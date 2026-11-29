@@ -13,9 +13,6 @@ import {
     MessageFlags,
     ComponentType,
     EmbedBuilder,
-    LabelBuilder,
-    FileUploadBuilder,
-    TextDisplayBuilder,
 } from 'discord.js';
 import { InteractionHelper } from '../../../utils/interactionHelper.js';
 import { successEmbed } from '../../../utils/embeds.js';
@@ -49,12 +46,21 @@ async function sendEphemeralFollowUp(interaction, payload) {
     }
 }
 
+function isValidHttpUrl(value) {
+    try {
+        const parsed = new URL(value);
+        return ['http:', 'https:'].includes(parsed.protocol);
+    } catch {
+        return false;
+    }
+}
+
 function buildDashboardEmbed(cfg, guild) {
     const welcomeChannel = cfg.channelId ? `<#${cfg.channelId}>` : '`Not set`';
     const goodbyeChannel = cfg.goodbyeChannelId ? `<#${cfg.goodbyeChannelId}>` : '`Not set`';
 
     const rawWelcome = cfg.welcomeMessage || 'Welcome {user} to {server}!';
-    const rawGoodbye = cfg.leaveMessage || '{user.tag} has left the server.';
+    const rawGoodbye = cfg.leaveMessage || '{username} has left the server.';
     const welcomePreview = `\`${rawWelcome.length > 55 ? rawWelcome.substring(0, 55) + '…' : rawWelcome}\``;
     const goodbyePreview = `\`${rawGoodbye.length > 55 ? rawGoodbye.substring(0, 55) + '…' : rawGoodbye}\``;
 
@@ -121,7 +127,7 @@ function buildButtonRow(cfg, guildId, disabled = false) {
     const goodbyeOn = cfg.goodbyeEnabled === true;
     const welcomePingOn = cfg.welcomePing === true;
     const goodbyePingOn = cfg.goodbyePing === true;
-    
+
     return [
         new ActionRowBuilder().addComponents(
             new ButtonBuilder()
@@ -173,10 +179,18 @@ export default {
     prefixOnly: false,
     async execute(interaction, config, client) {
         try {
+            if (!interaction.inGuild() || !interaction.guild || !interaction.channel) {
+                throw new TitanBotError(
+                    'Invalid guild or channel context',
+                    ErrorTypes.VALIDATION,
+                    'This command must be used inside a server text channel.',
+                );
+            }
+
             const guildId = interaction.guild.id;
             const cfg = await getWelcomeConfig(client, guildId);
 
-            if (!cfg.channelId && !cfg.goodbyeChannelId) {
+            if (!cfg?.channelId && !cfg?.goodbyeChannelId) {
                 throw new TitanBotError(
                     'Greet system not configured',
                     ErrorTypes.CONFIGURATION,
@@ -332,7 +346,7 @@ export default {
                                 new EmbedBuilder()
                                     .setTitle('Dashboard Timed Out')
                                     .setDescription('This dashboard has been closed due to inactivity. Please run the command again to continue.')
-                                    .setColor(getColor('error'))
+                                    .setColor(getColor('error')),
                             ],
                             components: [],
                         });
@@ -369,7 +383,7 @@ async function handleWelcomeChannel(selectInteraction, rootInteraction, cfg, gui
             new EmbedBuilder()
                 .setTitle('🟢 Welcome Channel')
                 .setDescription(
-                    `**Current:** ${cfg.channelId ?`<#${cfg.channelId}>`: '`Not set`'}\n\nSelect the channel where welcome messages will be sent.`,
+                    `**Current:** ${cfg.channelId ? `<#${cfg.channelId}>` : '`Not set`'}\n\nSelect the channel where welcome messages will be sent.`,
                 )
                 .setColor(getColor('info')),
         ],
@@ -410,10 +424,7 @@ async function handleWelcomeChannel(selectInteraction, rootInteraction, cfg, gui
 
     chanCollector.on('end', (collected, reason) => {
         if (reason === 'time' && collected.size === 0) {
-            replyUserError(selectInteraction, {
-                type: ErrorTypes.RATE_LIMIT,
-                message: 'No channel was selected. The setting was not changed.',
-            }).catch(() => {});
+            logger.debug('Welcome channel selection timed out.');
         }
     });
 }
@@ -426,7 +437,7 @@ async function handleWelcomeMessage(selectInteraction, rootInteraction, cfg, gui
             new ActionRowBuilder().addComponents(
                 new TextInputBuilder()
                     .setCustomId('message_input')
-                    .setLabel('Message (variables: {user}, {server}, etc)')
+                    .setLabel('Message ({user}, {username}, {server}, {memberCount})')
                     .setStyle(TextInputStyle.Paragraph)
                     .setValue(cfg.welcomeMessage || 'Welcome {user} to {server}!')
                     .setMaxLength(2000)
@@ -451,7 +462,16 @@ async function handleWelcomeMessage(selectInteraction, rootInteraction, cfg, gui
 
     if (!submitted) return;
 
-    cfg.welcomeMessage = submitted.fields.getTextInputValue('message_input').trim();
+    const nextMessage = submitted.fields.getTextInputValue('message_input').trim();
+    if (!nextMessage) {
+        await replyUserError(submitted, {
+            type: ErrorTypes.VALIDATION,
+            message: 'Welcome message cannot be empty.',
+        });
+        return;
+    }
+
+    cfg.welcomeMessage = nextMessage;
     await saveWelcomeConfig(client, guildId, cfg);
 
     await submitted.reply({
@@ -465,33 +485,19 @@ async function handleWelcomeMessage(selectInteraction, rootInteraction, cfg, gui
 async function handleWelcomeImage(selectInteraction, rootInteraction, cfg, guildId, client) {
     const modal = new ModalBuilder()
         .setCustomId('greet_cfg_welcome_image')
-        .setTitle('Set Welcome Image');
-
-    const imageHint = new TextDisplayBuilder()
-        .setContent('Provide a direct image URL **or** upload a file below. If both are given, the uploaded file takes priority. Leave the URL blank and skip the upload to remove the image.');
-
-    const urlLabel = new LabelBuilder()
-        .setLabel('Image URL (optional)')
-        .setTextInputComponent(
-            new TextInputBuilder()
-                .setCustomId('image_input')
-                .setPlaceholder('https://example.com/welcome.png')
-                .setStyle(TextInputStyle.Short)
-                .setValue(cfg.welcomeImage || '')
-                .setRequired(false),
+        .setTitle('Set Welcome Image')
+        .addComponents(
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('image_input')
+                    .setLabel('Direct Image URL (leave blank to remove)')
+                    .setPlaceholder('https://example.com/welcome.png')
+                    .setStyle(TextInputStyle.Short)
+                    .setValue(cfg.welcomeImage || '')
+                    .setMaxLength(500)
+                    .setRequired(false),
+            ),
         );
-
-    const uploadLabel = new LabelBuilder()
-        .setLabel('Or upload an image file (optional)')
-        .setFileUploadComponent(
-            new FileUploadBuilder()
-                .setCustomId('image_upload')
-                .setRequired(false),
-        );
-
-    modal
-        .addTextDisplayComponents(imageHint)
-        .addLabelComponents(urlLabel, uploadLabel);
 
     try {
         await selectInteraction.showModal(modal);
@@ -509,20 +515,14 @@ async function handleWelcomeImage(selectInteraction, rootInteraction, cfg, guild
 
     if (!submitted) return;
 
-    const uploadedFiles = submitted.fields.getUploadedFiles('image_upload');
-    let imageUrl = uploadedFiles?.at(0)?.url ?? submitted.fields.getTextInputValue('image_input').trim();
+    const imageUrl = submitted.fields.getTextInputValue('image_input').trim();
 
-    if (imageUrl) {
-        try {
-            new URL(imageUrl);
-            if (!['http:', 'https:'].includes(new URL(imageUrl).protocol)) {
-                await replyUserError(submitted, { type: ErrorTypes.VALIDATION, message: 'Image URL must start with `http://` or `https://`.' });
-                return;
-            }
-        } catch {
-            await replyUserError(submitted, { type: ErrorTypes.VALIDATION, message: 'Please provide a valid image URL.' });
-            return;
-        }
+    if (imageUrl && !isValidHttpUrl(imageUrl)) {
+        await replyUserError(submitted, {
+            type: ErrorTypes.VALIDATION,
+            message: 'Image URL must be a valid link starting with `http://` or `https://`.',
+        });
+        return;
     }
 
     cfg.welcomeImage = imageUrl || null;
@@ -531,26 +531,6 @@ async function handleWelcomeImage(selectInteraction, rootInteraction, cfg, guild
     await submitted.reply({
         embeds: [successEmbed('Welcome Image Updated', `Image ${imageUrl ? 'updated' : 'removed'} successfully.`)],
         flags: MessageFlags.Ephemeral,
-    });
-
-    await refreshDashboard(rootInteraction, cfg, guildId);
-}
-
-async function handleWelcomePing(selectInteraction, rootInteraction, cfg, guildId, client) {
-    if (!await deferComponent(selectInteraction)) {
-        return;
-    }
-
-    cfg.welcomePing = !cfg.welcomePing;
-    await saveWelcomeConfig(client, guildId, cfg);
-
-    await sendEphemeralFollowUp(selectInteraction, {
-        embeds: [
-            successEmbed(
-                '✅ Welcome Ping Updated',
-                `Joining users will${cfg.welcomePing ? '' : ' **not**'} be pinged in the welcome message.`,
-            ),
-        ],
     });
 
     await refreshDashboard(rootInteraction, cfg, guildId);
@@ -572,7 +552,7 @@ async function handleGoodbyeChannel(selectInteraction, rootInteraction, cfg, gui
             new EmbedBuilder()
                 .setTitle('🔴 Goodbye Channel')
                 .setDescription(
-                    `**Current:** ${cfg.goodbyeChannelId ?`<#${cfg.goodbyeChannelId}>`: '`Not set`'}\n\nSelect the channel where goodbye messages will be sent.`,
+                    `**Current:** ${cfg.goodbyeChannelId ? `<#${cfg.goodbyeChannelId}>` : '`Not set`'}\n\nSelect the channel where goodbye messages will be sent.`,
                 )
                 .setColor(getColor('info')),
         ],
@@ -613,10 +593,7 @@ async function handleGoodbyeChannel(selectInteraction, rootInteraction, cfg, gui
 
     chanCollector.on('end', (collected, reason) => {
         if (reason === 'time' && collected.size === 0) {
-            replyUserError(selectInteraction, {
-                type: ErrorTypes.RATE_LIMIT,
-                message: 'No channel was selected. The setting was not changed.',
-            }).catch(() => {});
+            logger.debug('Goodbye channel selection timed out.');
         }
     });
 }
@@ -629,9 +606,9 @@ async function handleGoodbyeMessage(selectInteraction, rootInteraction, cfg, gui
             new ActionRowBuilder().addComponents(
                 new TextInputBuilder()
                     .setCustomId('message_input')
-                    .setLabel('Message (variables: {user}, {server}, etc)')
+                    .setLabel('Message ({user}, {username}, {server}, {memberCount})')
                     .setStyle(TextInputStyle.Paragraph)
-                    .setValue(cfg.leaveMessage || '{user.tag} has left the server.')
+                    .setValue(cfg.leaveMessage || '{username} has left the server.')
                     .setMaxLength(2000)
                     .setMinLength(1)
                     .setRequired(true),
@@ -654,7 +631,16 @@ async function handleGoodbyeMessage(selectInteraction, rootInteraction, cfg, gui
 
     if (!submitted) return;
 
-    cfg.leaveMessage = submitted.fields.getTextInputValue('message_input').trim();
+    const nextMessage = submitted.fields.getTextInputValue('message_input').trim();
+    if (!nextMessage) {
+        await replyUserError(submitted, {
+            type: ErrorTypes.VALIDATION,
+            message: 'Goodbye message cannot be empty.',
+        });
+        return;
+    }
+
+    cfg.leaveMessage = nextMessage;
     await saveWelcomeConfig(client, guildId, cfg);
 
     await submitted.reply({
@@ -666,39 +652,26 @@ async function handleGoodbyeMessage(selectInteraction, rootInteraction, cfg, gui
 }
 
 async function handleGoodbyeImage(selectInteraction, rootInteraction, cfg, guildId, client) {
+    const currentImage =
+        typeof cfg.leaveEmbed?.image === 'string'
+            ? cfg.leaveEmbed.image
+            : cfg.leaveEmbed?.image?.url || '';
+
     const modal = new ModalBuilder()
         .setCustomId('greet_cfg_goodbye_image')
-        .setTitle('Set Goodbye Image');
-
-    const imageHint = new TextDisplayBuilder()
-        .setContent('Provide a direct image URL **or** upload a file below. If both are given, the uploaded file takes priority. Leave the URL blank and skip the upload to remove the image.');
-
-    const urlLabel = new LabelBuilder()
-        .setLabel('Image URL (optional)')
-        .setTextInputComponent(
-            new TextInputBuilder()
-                .setCustomId('image_input')
-                .setPlaceholder('https://example.com/goodbye.png')
-                .setStyle(TextInputStyle.Short)
-                .setValue(
-                    typeof cfg.leaveEmbed?.image === 'string'
-                        ? cfg.leaveEmbed.image
-                        : cfg.leaveEmbed?.image?.url || ''
-                )
-                .setRequired(false),
+        .setTitle('Set Goodbye Image')
+        .addComponents(
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('image_input')
+                    .setLabel('Direct Image URL (leave blank to remove)')
+                    .setPlaceholder('https://example.com/goodbye.png')
+                    .setStyle(TextInputStyle.Short)
+                    .setValue(currentImage)
+                    .setMaxLength(500)
+                    .setRequired(false),
+            ),
         );
-
-    const uploadLabel = new LabelBuilder()
-        .setLabel('Or upload an image file (optional)')
-        .setFileUploadComponent(
-            new FileUploadBuilder()
-                .setCustomId('image_upload')
-                .setRequired(false),
-        );
-
-    modal
-        .addTextDisplayComponents(imageHint)
-        .addLabelComponents(urlLabel, uploadLabel);
 
     try {
         await selectInteraction.showModal(modal);
@@ -716,25 +689,19 @@ async function handleGoodbyeImage(selectInteraction, rootInteraction, cfg, guild
 
     if (!submitted) return;
 
-    const uploadedFiles = submitted.fields.getUploadedFiles('image_upload');
-    let imageUrl = uploadedFiles?.at(0)?.url ?? submitted.fields.getTextInputValue('image_input').trim();
+    const imageUrl = submitted.fields.getTextInputValue('image_input').trim();
 
-    if (imageUrl) {
-        try {
-            new URL(imageUrl);
-            if (!['http:', 'https:'].includes(new URL(imageUrl).protocol)) {
-                await replyUserError(submitted, { type: ErrorTypes.VALIDATION, message: 'Image URL must start with `http://` or `https://`.' });
-                return;
-            }
-        } catch {
-            await replyUserError(submitted, { type: ErrorTypes.VALIDATION, message: 'Please provide a valid image URL.' });
-            return;
-        }
+    if (imageUrl && !isValidHttpUrl(imageUrl)) {
+        await replyUserError(submitted, {
+            type: ErrorTypes.VALIDATION,
+            message: 'Image URL must be a valid link starting with `http://` or `https://`.',
+        });
+        return;
     }
 
     const nextLeaveEmbed = { ...(cfg.leaveEmbed || {}) };
     if (imageUrl) {
-        nextLeaveEmbed.image = imageUrl;
+        nextLeaveEmbed.image = { url: imageUrl };
     } else {
         delete nextLeaveEmbed.image;
     }
@@ -745,26 +712,6 @@ async function handleGoodbyeImage(selectInteraction, rootInteraction, cfg, guild
     await submitted.reply({
         embeds: [successEmbed('Goodbye Image Updated', `Image ${imageUrl ? 'updated' : 'removed'} successfully.`)],
         flags: MessageFlags.Ephemeral,
-    });
-
-    await refreshDashboard(rootInteraction, cfg, guildId);
-}
-
-async function handleGoodbyePing(selectInteraction, rootInteraction, cfg, guildId, client) {
-    if (!await deferComponent(selectInteraction)) {
-        return;
-    }
-
-    cfg.goodbyePing = !cfg.goodbyePing;
-    await saveWelcomeConfig(client, guildId, cfg);
-
-    await sendEphemeralFollowUp(selectInteraction, {
-        embeds: [
-            successEmbed(
-                '✅ Goodbye Ping Updated',
-                `Leaving users will${cfg.goodbyePing ? '' : ' **not**'} be pinged in the goodbye message.`,
-            ),
-        ],
     });
 
     await refreshDashboard(rootInteraction, cfg, guildId);
