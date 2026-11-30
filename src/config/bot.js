@@ -107,7 +107,7 @@ export const botConfig = {
     currency: {
       name: "coins",
       namePlural: "coins",
-      symbol: "\$",
+      symbol: "$",
     },
     startingBalance: 0,
     baseBankCapacity: 100000,
@@ -313,7 +313,46 @@ export const botConfig = {
   },
 };
 
-export function validateConfig(config) {
+export function getColor(colorName, fallback = botConfig.embeds.colors.primary) {
+  const colors = botConfig.embeds.colors;
+  if (!colorName) return fallback;
+
+  if (typeof colorName === "string" && colorName.includes(".")) {
+    const parts = colorName.split(".");
+    let current = colors;
+    for (const part of parts) {
+      if (current && typeof current === "object" && part in current) {
+        current = current[part];
+      } else {
+        return fallback;
+      }
+    }
+    return typeof current === "string" ? current : fallback;
+  }
+
+  return typeof colors[colorName] === "string" ? colors[colorName] : fallback;
+}
+
+export function validateConfig(config = botConfig) {
   const errors = [];
 
-  if (process.env.NODE_ENV !== '
+  if (process.env.NODE_ENV !== "production" && !config?.commands?.prefix) {
+    errors.push("Command prefix is not configured");
+  }
+
+  if (config?.economy?.workMin > config?.economy?.workMax) {
+    errors.push("economy.workMin cannot be greater than economy.workMax");
+  }
+
+  if (config?.economy?.begMin > config?.economy?.begMax) {
+    errors.push("economy.begMin cannot be greater than economy.begMax");
+  }
+
+  if (errors.length > 0) {
+    logger.warn("Bot configuration warnings:", errors);
+  }
+
+  return errors;
+}
+
+export default botConfig;
