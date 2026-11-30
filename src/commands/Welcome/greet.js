@@ -5,6 +5,7 @@ import greetDashboard from './modules/greet_dashboard.js';
 
 export default {
     slashOnly: true,
+    category: 'Welcome',
     data: new SlashCommandBuilder()
         .setName('greet')
         .setDescription('Manage welcome & goodbye settings')
@@ -16,6 +17,8 @@ export default {
         ),
 
     async execute(interaction, config, client) {
+        const botClient = client || interaction.client;
+
         try {
             if (!interaction.inGuild()) {
                 return await replyUserError(interaction, {
@@ -35,7 +38,7 @@ export default {
 
             switch (subcommand) {
                 case 'dashboard':
-                    return await greetDashboard.execute(interaction, config, client);
+                    return await greetDashboard.execute(interaction, config, botClient);
                 default:
                     logger.warn(`Unknown /greet subcommand: ${subcommand}`);
                     return await replyUserError(interaction, {
