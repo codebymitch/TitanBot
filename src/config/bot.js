@@ -379,4 +379,25 @@ export function getBotMessage(key, replacements = {}) {
   return message;
 }
 
+export function isCommandCategoryEnabled(categoryName) {
+  if (!categoryName) return true;
+  const normalized = String(categoryName).trim().toLowerCase();
+  const features = botConfig.features || {};
+
+  if (normalized in features) {
+    return features[normalized] !== false;
+  }
+
+  const camelKey = normalized.replace(/[-_\s]+(.)?/g, (_, chr) => (chr ? chr.toUpperCase() : ''));
+  if (camelKey in features) {
+    return features[camelKey] !== false;
+  }
+
+  return true;
+}
+
+export function isMaintenanceMode(guildId = null) {
+  return Boolean(botConfig.commands?.maintenanceMode);
+}
+
 export default botConfig;
