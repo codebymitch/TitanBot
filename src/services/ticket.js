@@ -373,7 +373,7 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
       });
       
       await ticketMessage.edit({ 
-        embeds: [updatedEmbed],
+        embeds: [updatedEmbed, ...ticketMessage.embeds.slice(1)],
 components: []
       });
     }
@@ -460,7 +460,7 @@ export async function claimTicket(channel, claimer) {
       const row = buildTicketControlRow({ claimedBy: claimer.id });
       
       await ticketMessage.edit({ 
-        embeds: [embed],
+        embeds: [embed, ...ticketMessage.embeds.slice(1)],
         components: [row] 
       });
     }
@@ -586,7 +586,7 @@ export async function reopenTicket(channel, reopener) {
       const row = buildTicketControlRow({ claimedBy: ticketData.claimedBy });
       
       await ticketMessage.edit({ 
-        embeds: [embed],
+        embeds: [embed, ...ticketMessage.embeds.slice(1)],
         components: [row] 
       });
     }
@@ -908,7 +908,7 @@ export async function unclaimTicket(channel, unclaimer) {
       const row = buildTicketControlRow();
       
       await ticketMessage.edit({ 
-        embeds: [embed],
+        embeds: [embed, ...ticketMessage.embeds.slice(1)],
         components: [row] 
       });
     }
@@ -1018,7 +1018,9 @@ export async function updateTicketPriority(channel, priority, updater) {
         footer: embed.footer
       });
       
-      await ticketMessage.edit({ embeds: [updatedEmbed] });
+      await ticketMessage.edit({
+        embeds: [updatedEmbed, ...ticketMessage.embeds.slice(1)],
+      });
     }
     
     const updateEmbed = createEmbed({
