@@ -31,7 +31,10 @@ export default {
       const goodbyeChannelId = welcomeConfig?.goodbyeChannelId;
 
       if (welcomeConfig?.goodbyeEnabled && goodbyeChannelId) {
-        const channel = guild.channels.cache.get(goodbyeChannelId);
+        const channel =
+          guild.channels.cache.get(goodbyeChannelId) ||
+          (await guild.channels.fetch(goodbyeChannelId).catch(() => null));
+
         if (channel?.isTextBased?.()) {
           const me = guild.members.me;
           const permissions = me ? channel.permissionsFor(me) : null;
@@ -115,9 +118,11 @@ export default {
 
       try {
         const counters = await getServerCounters(client, guild.id);
-        for (const counter of counters || []) {
-          if (counter && counter.type && counter.channelId && counter.enabled !== false) {
-            await updateCounter(client, guild, counter);
+        if (Array.isArray(counters)) {
+          for (const counter of counters) {
+            if (counter?.type && counter?.channelId && counter.enabled !== false) {
+              await updateCounter(client, guild, counter);
+            }
           }
         }
       } catch (error) {
