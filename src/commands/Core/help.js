@@ -66,6 +66,15 @@ export async function createInitialHelpMenu(client, viewerId = null) {
                 ].join('\n'),
                 inline: false,
             },
+            {
+                name: '🔊 24/7 Voice',
+                value: [
+                    '`/join247` — Keep the bot connected to your current voice channel.',
+                    '`/leave247` — Disconnect and disable automatic rejoining.',
+                    'Requires **Manage Server**; the bot needs **View Channel** and **Connect**.',
+                ].join('\n'),
+                inline: false,
+            },
         ],
     });
 

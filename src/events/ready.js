@@ -16,6 +16,7 @@ import {
 } from "../services/chatLeaderboardService.js";
 import { startStreakBreakChecker } from "../services/streakService.js";
 import { startNotifyMonitor } from "../handlers/notificationHandler.js";
+import { restoreVoice247Connections } from "../services/voice247Service.js";
 
 /**
  * Set the bot presence. When `presence.rotateIntervalMs` > 0 and more than one
@@ -56,6 +57,11 @@ export default {
       startupLog(`Ready! Logged in as ${client.user.tag}`);
       startupLog(`Serving ${client.guilds.cache.size} guild(s)`);
       startupLog(`Loaded ${client.commands.size} commands`);
+
+      const voice247Summary = await restoreVoice247Connections(client);
+      startupLog(
+        `24/7 voice restore: ${voice247Summary.restored} restored, ${voice247Summary.failed} need attention`
+      );
 
       const reconciliationSummary = await reconcileReactionRoleMessages(client);
       startupLog(

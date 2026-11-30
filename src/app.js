@@ -11,6 +11,7 @@ import { getServerCounters, saveServerCounters, updateCounter } from './services
 import { flushVoiceSessions } from './services/voiceMilestoneService.js';
 import { stopChatLeaderboardUpdater } from './services/chatLeaderboardService.js';
 import { stopNotifyMonitor } from './handlers/notificationHandler.js';
+import { destroyAllVoice247Connections } from './services/voice247Service.js';
 import { logger, startupLog, shutdownLog } from './utils/logger.js';
 import { checkBirthdays } from './services/birthdayService.js';
 import { checkGiveaways } from './services/giveawayService.js';
@@ -349,6 +350,7 @@ class TitanBot extends Client {
       }
       await stopChatLeaderboardUpdater(this);
       stopNotifyMonitor(this);
+      destroyAllVoice247Connections();
       logger.info('✅ Cron jobs stopped');
 
       if (this.webServer) {

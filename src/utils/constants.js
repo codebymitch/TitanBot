@@ -45,6 +45,10 @@ export const DEFAULT_GUILD_CONFIG = {
         enabled: false,
         channelId: null
     },
+    voice247: {
+        enabled: false,
+        channelId: null
+    },
     musicStatus: {
         groups: [],
         live: { channelId: null, messageId: null }

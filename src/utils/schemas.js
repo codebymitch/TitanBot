@@ -64,6 +64,13 @@ const StreakConfigSchema = z
   })
   .default({ enabled: false, channelId: null });
 
+const Voice247ConfigSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    channelId: z.string().nullable().default(null),
+  })
+  .default({ enabled: false, channelId: null });
+
 export const GuildConfigSchema = z
   .object({
     prefix: z.string().optional(),
@@ -85,7 +92,8 @@ export const GuildConfigSchema = z
     ticketLogging: TicketLoggingSchema.optional(),
     enableLogging: z.boolean().optional(),
     verification: VerificationConfigSchema,
-    streak: StreakConfigSchema
+    streak: StreakConfigSchema,
+    voice247: Voice247ConfigSchema
   })
   .passthrough();
 
