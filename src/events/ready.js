@@ -9,7 +9,7 @@ import {
 } from "../services/panelHealthService.js";
 import { reconcileLevelRoles } from "../services/leveling/levelRoleSyncService.js";
 
-let cachedInitializeMusic;
+let cachedInitializeMusic = null;
 let checkedInitializeMusic = false;
 
 async function getInitializeMusic() {
@@ -18,9 +18,9 @@ async function getInitializeMusic() {
 
   try {
     const musicModule = await import("../services/music/music.js");
-    if (typeof musicModule.initializeMusic === "function") {
+    if (typeof musicModule?.initializeMusic === "function") {
       cachedInitializeMusic = musicModule.initializeMusic;
-    } else if (typeof musicModule.default === "function") {
+    } else if (typeof musicModule?.default === "function") {
       cachedInitializeMusic = musicModule.default;
     }
   } catch (error) {
@@ -49,12 +49,14 @@ export default {
 
   async execute(client) {
     try {
+      if (!client) return;
+
       if (client.user && config?.bot?.presence) {
         client.user.setPresence(config.bot.presence);
       }
 
       startupLog(`Ready! Logged in as ${client.user?.tag || "Bot"}`);
-      startupLog(`Serving ${client.guilds.cache.size} guild(s)`);
+      startupLog(`Serving ${client.guilds?.cache?.size ?? 0} guild(s)`);
       startupLog(`Loaded ${client.commands?.size ?? 0} commands`);
 
       const musicEnabled = client.config?.features?.music ?? true;
