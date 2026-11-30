@@ -11,7 +11,7 @@ export const botConfig = {
   // - "invisible" = appears offline
   presence: {
     // Current online state shown on Discord.
-    status: "online",
+    status: "idle",
 
     // How long each activity is shown before switching to the next one (ms).
     // Set to 0 to disable rotation (only the first activity is used).
