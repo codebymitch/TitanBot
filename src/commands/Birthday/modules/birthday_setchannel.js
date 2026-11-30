@@ -5,9 +5,15 @@ import { logger } from '../../../utils/logger.js';
 
 export default {
     async execute(interaction, config, client) {
-        if (!interaction.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
+        if (!interaction) return;
+
+        const hasManageGuild =
+            typeof interaction.member?.permissions?.has === 'function' &&
+            interaction.member.permissions.has(PermissionsBitField.Flags.ManageGuild);
+
+        if (!hasManageGuild) {
             const embed = new EmbedBuilder()
-                .setColor(0xFF0000)
+                .setColor(0xff0000)
                 .setTitle('Permission Denied')
                 .setDescription('You need **Manage Server** permissions to configure the birthday channel.');
             return InteractionHelper.safeReply(interaction, {
@@ -16,40 +22,51 @@ export default {
             });
         }
 
+        const botClient =
+            client ||
+            (config && typeof config === 'object' && 'user' in config ? config : interaction.client);
+
         try {
-            const channel = interaction.options.getChannel('channel');
-            const guildId = interaction.guildId;
-            const guildConfig = await getGuildConfig(client, guildId);
+            const channel = interaction.options?.getChannel('channel') ?? null;
+            const guildId = interaction.guildId || interaction.guild?.id;
+            const currentConfig = await getGuildConfig(botClient, guildId);
+            const nextConfig = currentConfig && typeof currentConfig === 'object' ? { ...currentConfig } : {};
 
             if (channel) {
-                guildConfig.birthdayChannelId = channel.id;
-                await setGuildConfig(client, guildId, guildConfig);
+                nextConfig.birthdayChannelId = channel.id;
+                await setGuildConfig(botClient, guildId, nextConfig);
+
                 const embed = new EmbedBuilder()
-                    .setColor(0x00FF00)
+                    .setColor(0x00ff00)
                     .setTitle('Birthday Announcements Enabled')
                     .setDescription(`Birthday announcements will now be posted in ${channel}.`);
-                return InteractionHelper.safeReply(interaction, {
-                    embeds: [embed],
-                    flags: MessageFlags.Ephemeral,
-                });
-            } else {
-                guildConfig.birthdayChannelId = null;
-                await setGuildConfig(client, guildId, guildConfig);
-                const embed = new EmbedBuilder()
-                    .setColor(0xFFFF00)
-                    .setTitle('Birthday Announcements Disabled')
-                    .setDescription('No channel provided — birthday announcements have been disabled.');
+
                 return InteractionHelper.safeReply(interaction, {
                     embeds: [embed],
                     flags: MessageFlags.Ephemeral,
                 });
             }
+
+            nextConfig.birthdayChannelId = null;
+            await setGuildConfig(botClient, guildId, nextConfig);
+
+            const embed = new EmbedBuilder()
+                .setColor(0xffff00)
+                .setTitle('Birthday Announcements Disabled')
+                .setDescription('No channel provided — birthday announcements have been disabled.');
+
+            return InteractionHelper.safeReply(interaction, {
+                embeds: [embed],
+                flags: MessageFlags.Ephemeral,
+            });
         } catch (error) {
             logger.error('birthday_setchannel error:', error);
+
             const embed = new EmbedBuilder()
-                .setColor(0xFF0000)
+                .setColor(0xff0000)
                 .setTitle('⚠️ Configuration Error')
                 .setDescription('Could not save the birthday channel configuration.');
+
             return InteractionHelper.safeReply(interaction, {
                 embeds: [embed],
                 flags: MessageFlags.Ephemeral,
