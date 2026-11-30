@@ -376,4 +376,32 @@ class TitanBot extends Client {
             await this.db.db.pool.end();
             logger.info('✅ Database connection closed');
           }
-        } catch (error)
+        } catch (error) {
+          logger.warn('Error closing database pool:', error.message);
+        }
+      }
+
+      logger.info('✅ Graceful shutdown complete');
+    } catch (error) {
+      logger.error('Error during shutdown:', error);
+    } finally {
+      process.exit(0);
+    }
+  }
+}
+
+const bot = new TitanBot();
+
+process.on('SIGINT', () => bot.shutdown('SIGINT'));
+process.on('SIGTERM', () => bot.shutdown('SIGTERM'));
+process.on('unhandledRejection', (reason) => {
+  handleTaskError(reason, ErrorCodes.UNHANDLED_REJECTION, { source: 'process.unhandledRejection' });
+});
+process.on('uncaughtException', (error) => {
+  handleTaskError(error, ErrorCodes.UNCAUGHT_EXCEPTION, { source: 'process.uncaughtException' });
+  bot.shutdown('UNCAUGHT_EXCEPTION');
+});
+
+bot.start();
+
+export default bot;
