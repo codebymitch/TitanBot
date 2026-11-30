@@ -1,4 +1,8 @@
-import { SlashCommandBuilder, PermissionFlagsBits } from 'discord.js';
+import {
+    SlashCommandBuilder,
+    PermissionFlagsBits,
+    InteractionContextType,
+} from 'discord.js';
 import { successEmbed } from '../../utils/embeds.js';
 import { logger } from '../../utils/logger.js';
 import { ModerationService } from '../../services/moderation/moderationService.js';
@@ -7,30 +11,39 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 
 export default {
     data: new SlashCommandBuilder()
-        .setName("untimeout")
-        .setDescription("Remove timeout from a user")
+        .setName('untimeout')
+        .setDescription('Remove timeout from a user')
+        .setContexts(InteractionContextType.Guild)
         .addUserOption((option) =>
             option
-                .setName("target")
-                .setDescription("User to untimeout")
+                .setName('target')
+                .setDescription('User to untimeout')
                 .setRequired(true),
         )
         .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
-    category: "moderation",
+    category: 'moderation',
 
     async execute(interaction, config, client) {
         const deferSuccess = await InteractionHelper.safeDefer(interaction);
         if (!deferSuccess) {
-            logger.warn(`Untimeout interaction defer failed`, {
-                userId: interaction.user.id,
+            logger.warn('Untimeout interaction defer failed', {
+                userId: interaction.user?.id,
                 guildId: interaction.guildId,
                 commandName: 'untimeout',
             });
             return;
         }
 
-        const targetUser = interaction.options.getUser("target");
-        const member = interaction.options.getMember("target");
+        if (!interaction.guild || !interaction.member) {
+            throw new TitanBotError(
+                'Guild context missing',
+                ErrorTypes.USER_INPUT,
+                'This command can only be used inside a server.',
+            );
+        }
+
+        const targetUser = interaction.options.getUser('target');
+        const member = interaction.options.getMember('target');
 
         if (!targetUser) {
             throw new TitanBotError(
@@ -43,9 +56,9 @@ export default {
 
         if (!member) {
             throw new TitanBotError(
-                "Target not found",
+                'Target not found',
                 ErrorTypes.USER_INPUT,
-                "The target user is not currently in this server.",
+                'The target user is not currently in this server.',
             );
         }
 
@@ -55,11 +68,11 @@ export default {
             moderator: interaction.member,
         });
 
+        const targetDisplay = targetUser.username || `<@${targetUser.id}>`;
+
         await InteractionHelper.safeEditReply(interaction, {
             embeds: [
-                successEmbed(
-                    `🔓 **Removed timeout** from ${targetUser.tag}`,
-                ),
+                successEmbed(`🔓 **Removed timeout** from ${targetDisplay}`),
             ],
         });
     },
