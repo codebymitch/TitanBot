@@ -313,6 +313,12 @@ export const botConfig = {
   },
 };
 
+export const BotConfig = botConfig;
+
+export function getDefaultApplicationQuestions() {
+  return [...(botConfig.applications?.defaultQuestions || [])];
+}
+
 export function getColor(colorName, fallback = botConfig.embeds.colors.primary) {
   const colors = botConfig.embeds.colors;
   if (!colorName) return fallback;
