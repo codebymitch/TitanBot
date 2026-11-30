@@ -9,71 +9,33 @@ import { createEmbed } from "../../utils/embeds.js";
 import {
     createSelectMenu,
 } from "../../utils/components.js";
-import fs from "fs/promises";
-import path from "path";
-import { fileURLToPath } from "url";
 import { isBotOwner } from "../../config/bot.js";
-import { OWNER_CATEGORIES } from "../../config/commands/commandCategories.js";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import {
+    formatCategoryName,
+    getCategoryIcon,
+    getCommandCategories,
+} from "../../config/commands/commandCategories.js";
 
 const CATEGORY_SELECT_ID = "help-category-select";
 const ALL_COMMANDS_ID = "help-all-commands";
 
-const CATEGORY_ICONS = {
-    AI: "🤖",
-    Core: "ℹ️",
-    Moderation: "🛡️",
-    Economy: "💰",
-    Fun: "🎮",
-    Utility: "🔧",
-    Ticket: "🎫",
-    Welcome: "👋",
-    Giveaway: "🎉",
-    Counter: "🔢",
-    Tools: "🛠️",
-    Sticky: "📌",
-    AutoReactions: "🔁",
-    Search: "🔍",
-    "Reaction Roles": "🎭",
-    Community: "👥",
-    Birthday: "🎂",
-    "Join To Create": "🔌",
-    Verification: "✅",
-    Owner: "👑",
-};
-
-function formatCategoryName(rawCategory) {
-    return rawCategory
-        .replace(/_/g, '')
-        .replace(/([a-z])([A-Z])/g, '$1 $2')
-        .replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
 export async function createInitialHelpMenu(client, viewerId = null) {
-    const commandsPath = path.join(__dirname, "../../commands");
-    const categoryDirs = (
-        await fs.readdir(commandsPath, { withFileTypes: true })
-    )
-        .filter((dirent) => dirent.isDirectory())
-        .map((dirent) => dirent.name)
-        // Kategori khusus owner cuma kelihatan buat bot owner.
-        .filter((name) => !OWNER_CATEGORIES.has(name.toLowerCase()) || isBotOwner(viewerId))
-        .sort();
+    const categories = getCommandCategories(client, {
+        includeOwner: isBotOwner(viewerId),
+    });
 
     const options = [
         {
             label: "📋 All Commands",
-            description: "Browse every available command in a single list",
+            description: "Browse all registered commands and their descriptions",
             value: ALL_COMMANDS_ID,
         },
-        ...categoryDirs.map((category) => {
+        ...categories.map((category) => {
             const categoryName = formatCategoryName(category);
-            const icon = CATEGORY_ICONS[categoryName] || "🔍";
+            const icon = getCategoryIcon(category);
             return {
                 label: `${icon} ${categoryName}`,
-                description: `View commands in the ${categoryName} category`,
+                description: `Browse ${categoryName} commands`,
                 value: category,
             };
         }),
@@ -89,27 +51,25 @@ export async function createInitialHelpMenu(client, viewerId = null) {
             {
                 name: '🚀 Getting Started',
                 value: [
-                    '**1. Launch setup** — Run `/configwizard` to configure prefix, mod role, and logs.',
-                    '**2. Enable systems** — Use `/commands dashboard` to turn categories on or off.',                    '**3. Browse commands** — Use the menu below to view categories and commands.',
+                    '**1. Configure** — Run `/configwizard` to set up this server.',
+                    '**2. Choose features** — Use `/commands dashboard` to enable or disable commands.',
+                    '**3. Browse** — Select a category or “All Commands” below.',
                 ].join('\n'),
                 inline: false,
             },
             {
                 name: 'ℹ️ How It Works',
                 value: [
-                    '• Dashboard commands manage each feature visually',
-                    '• Settings are saved per server',
-                    '• Slash commands and prefixes both work once enabled',
+                    '• Commands are grouped by feature and include usage descriptions.',
+                    '• Server settings and command access are managed per server.',
+                    '• Some commands require permissions or additional setup.',
                 ].join('\n'),
                 inline: false,
             },
         ],
     });
 
-    embed.setFooter({ 
-        text: "Made with ❤️" 
-    });
-    embed.setTimestamp();
+    embed.setFooter({ text: "Page 1 · Made with ❤️" });
 
     const bugReportButton = new ButtonBuilder()
         .setLabel("Report Bug")

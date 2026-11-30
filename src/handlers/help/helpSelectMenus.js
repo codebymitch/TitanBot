@@ -1,16 +1,15 @@
 import { createEmbed } from '../../utils/embeds.js';
 import { createButton, getPaginationRow } from '../../utils/components.js';
-import fs from 'fs/promises';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import { Collection, ActionRowBuilder, MessageFlags } from 'discord.js';
+import { Collection, ActionRowBuilder } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import { handleInteractionError } from '../../utils/errorHandler.js';
 import { isBotOwner } from '../../config/bot.js';
-import { OWNER_CATEGORIES } from '../../config/commands/commandCategories.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import {
+    formatCategoryName,
+    getCategoryIcon,
+    getCommandCategories,
+    OWNER_CATEGORIES,
+} from '../../config/commands/commandCategories.js';
 
 const BACK_BUTTON_ID = "help-back-to-main";
 const ALL_COMMANDS_ID = "help-all-commands";
@@ -20,37 +19,7 @@ const FOOTER_TEXT = "Made with ❤️";
 const SUBCOMMAND_TYPE = 1;
 const SUBCOMMAND_GROUP_TYPE = 2;
 
-const CATEGORY_ICONS = {
-    Core: "ℹ️",
-    Moderation: "🛡️",
-    Economy: "💰",
-    Fun: "🎮",
-    Utility: "🔧",
-    Ticket: "🎫",
-    Welcome: "👋",
-    Giveaway: "🎉",
-    Counter: "🔢",
-    Tools: "🛠️",
-    Sticky: "📌",
-    AutoReactions: "🔁",
-    Search: "🔍",
-    "Reaction Roles": "🎭",
-    Community: "👥",
-    Birthday: "🎂",
-    "Join To Create": "🔌",
-    Verification: "✅",
-    Config: "⚙️",
-    Owner: "👑",
-};
-
-function formatCategoryName(rawCategory) {
-    return rawCategory
-        .replace(/_/g, ' ')
-        .replace(/([a-z])([A-Z])/g, '$1 $2')
-        .replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
-function buildHelpEntries(command, category) {
+export function buildHelpEntries(command, category) {
     const commandData = normalizeCommandData(command);
     if (!commandData?.name) {
         return [];
@@ -123,6 +92,17 @@ function normalizeCommandData(command) {
     };
 }
 
+export function formatHelpCommandLine(command, registeredCommand = null) {
+    const mention = registeredCommand?.id
+        ? `</${command.displayName}:${registeredCommand.id}>`
+        : `\`/${command.displayName}\``;
+    const description = String(command.description || 'No description provided.')
+        .replace(/\s+/g, ' ')
+        .slice(0, 180);
+
+    return `${mention} · **${command.category}**\n${description}`;
+}
+
 /**
  * Bangun entri help untuk satu kategori dari registry command yang SUDAH live
  * (setelah command digabung jadi subcommand). Command yang sudah diserap jadi
@@ -145,13 +125,6 @@ function collectCategoryEntries(client, category) {
 
         const commandData = normalizeCommandData(command);
         if (!commandData?.name) continue;
-
-        if (
-            commandData.name === "help" ||
-            commandData.name === "commandlist"
-        ) {
-            continue;
-        }
 
         entries.push(...buildHelpEntries(command, categoryName));
     }
@@ -180,7 +153,7 @@ async function createCategoryCommandsMenu(category, client, viewerId = null) {
     }
 
     const categoryName = formatCategoryName(category);
-    const icon = CATEGORY_ICONS[categoryName] || "🔍";
+    const icon = getCategoryIcon(category);
 
     const categoryCommands = [];
 
@@ -257,8 +230,7 @@ async function createCategoryCommandsMenu(category, client, viewerId = null) {
         }
     }
 
-    embed.setFooter({ text: FOOTER_TEXT });
-    embed.setTimestamp();
+    embed.setFooter({ text: `Category Page 1 · ${FOOTER_TEXT}` });
 
     const backButton = createButton(
         BACK_BUTTON_ID,
@@ -277,18 +249,14 @@ async function createCategoryCommandsMenu(category, client, viewerId = null) {
 }
 
 export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
-    const commandsPerPage = 45;
+    const commandsPerPage = 20;
     const allCommands = [];
 
-    const commandsPath = path.join(__dirname, "../../commands");
-    const categoryDirs = (
-        await fs.readdir(commandsPath, { withFileTypes: true })
-    )
-        .filter((dirent) => dirent.isDirectory())
-        .map((dirent) => dirent.name)
-        .sort();
+    const categories = getCommandCategories(client, {
+        includeOwner: isBotOwner(viewerId),
+    });
 
-    for (const category of categoryDirs) {
+    for (const category of categories) {
         // Kategori khusus owner disembunyikan dari daftar all-commands non-owner.
         if (OWNER_CATEGORIES.has(category.toLowerCase()) && !isBotOwner(viewerId)) {
             continue;
@@ -318,42 +286,43 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
         logger.error('Error fetching registered commands:', error);
     }
 
-    const totalPages = Math.ceil(allCommands.length / commandsPerPage);
-    const startIndex = (page - 1) * commandsPerPage;
+    const totalPages = Math.max(1, Math.ceil(allCommands.length / commandsPerPage));
+    const currentPage = Math.min(Math.max(Number(page) || 1, 1), totalPages);
+    const startIndex = (currentPage - 1) * commandsPerPage;
     const endIndex = startIndex + commandsPerPage;
     const pageCommands = allCommands.slice(startIndex, endIndex);
 
     const embed = createEmbed({
         title: "📋 All Commands",
-        description: `Browse every available command in one list. Use the page buttons below to move through the full set.`
+        description: allCommands.length > 0
+            ? `Showing ${startIndex + 1}-${Math.min(endIndex, allCommands.length)} of ${allCommands.length} registered commands.`
+            : 'No commands are currently available.',
     });
 
-    embed.setFooter({ text: FOOTER_TEXT });
-    embed.setTimestamp();
+    embed.setFooter({ text: `Page ${currentPage} of ${totalPages} · ${FOOTER_TEXT}` });
 
     if (pageCommands.length > 0) {
-        const commandMentions = pageCommands.map((cmd) => {
-            const registeredCmd = registeredCommands.get(cmd.baseName);
-            if (registeredCmd && registeredCmd.id) {
-                return `</${cmd.displayName}:${registeredCmd.id}> · ${cmd.category}`;
+        const commandLines = pageCommands.map((cmd) =>
+            formatHelpCommandLine(cmd, registeredCommands.get(cmd.baseName)));
+
+        const chunks = [];
+        let currentChunk = '';
+        for (const line of commandLines) {
+            const candidate = currentChunk ? `${currentChunk}\n\n${line}` : line;
+            if (candidate.length > 1000 && currentChunk) {
+                chunks.push(currentChunk);
+                currentChunk = line;
+            } else {
+                currentChunk = candidate;
             }
-            return `\`/${cmd.displayName}\` · ${cmd.category}`;
-        });
+        }
+        if (currentChunk) chunks.push(currentChunk);
 
-        const columnCount = pageCommands.length > 20 ? 3 : (pageCommands.length > 10 ? 2 : 1);
-        const chunkSize = Math.ceil(commandMentions.length / columnCount);
-
-        for (let i = 0; i < columnCount; i++) {
-            const chunk = commandMentions
-                .slice(i * chunkSize, (i + 1) * chunkSize)
-                .join("\n");
-
-            if (!chunk) continue;
-
+        for (const [index, chunk] of chunks.entries()) {
             embed.addFields({
-                name: i === 0 ? `Commands (Page ${page})` : "Commands (cont.)",
+                name: index === 0 ? `Commands (Page ${currentPage})` : 'Commands (continued)',
                 value: chunk,
-                inline: columnCount > 1,
+                inline: false,
             });
         }
     }
@@ -363,7 +332,7 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
     if (totalPages > 1) {
         const paginationRow = getPaginationRow(
             PAGINATION_PREFIX,
-            page,
+            currentPage,
             totalPages,
         );
         components.push(paginationRow);
@@ -383,7 +352,7 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
     return {
         embeds: [embed],
         components,
-        currentPage: page,
+        currentPage,
         totalPages,
     };
 }

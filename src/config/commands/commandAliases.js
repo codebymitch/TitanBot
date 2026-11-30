@@ -35,12 +35,9 @@ export const commandAliases = {
     'untimeout': 'untimeout',
     'unmute': 'untimeout',
 
-    'rank': 'rank',
-    'lvl': 'rank',
-    'xp': 'rank',
-    'leaderboard': 'leaderboard',
-    'lb': 'leaderboard',
-    'top': 'leaderboard',
+    'leaderboard': 'eleaderboard',
+    'lb': 'eleaderboard',
+    'top': 'eleaderboard',
 
     'shop': 'shop',
     'buy': 'buy',

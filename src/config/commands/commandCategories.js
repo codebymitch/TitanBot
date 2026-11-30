@@ -5,6 +5,7 @@
 export const CATEGORY_ICONS = {
   Birthday: '🎂',
   AutoReactions: '🔁',
+  ChatLeaderboard: '🏆',
   Community: '👥',
   Core: 'ℹ️',
   Economy: '💰',
@@ -49,5 +50,26 @@ export function formatCategoryName(rawCategory) {
 }
 
 export function getCategoryIcon(category) {
-  return CATEGORY_ICONS[category] || CATEGORY_ICONS[formatCategoryName(category)] || '📁';
+  const key = normalizeCategoryKey(category);
+  const match = Object.entries(CATEGORY_ICONS)
+    .find(([name]) => normalizeCategoryKey(name) === key);
+  return match?.[1] || '📁';
+}
+
+export function getCommandCategories(client, { includeOwner = true } = {}) {
+  const categories = new Map();
+  const commands = client?.commands?.values?.();
+  if (!commands) return [];
+
+  for (const command of commands) {
+    const category = String(command?.category || '').trim();
+    if (!category) continue;
+
+    const key = normalizeCategoryKey(category);
+    if (!includeOwner && OWNER_CATEGORIES.has(key)) continue;
+    if (!categories.has(key)) categories.set(key, category);
+  }
+
+  return [...categories.values()].sort((left, right) =>
+    formatCategoryName(left).localeCompare(formatCategoryName(right)));
 }

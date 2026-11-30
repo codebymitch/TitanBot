@@ -41,7 +41,7 @@ export default {
                         .setRequired(false)
                 )
         ),
-    category: "utility",
+    category: "JoinToCreate",
 
     async execute(interaction, config, client) {
         try {
