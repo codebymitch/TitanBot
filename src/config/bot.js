@@ -365,4 +365,18 @@ export function validateConfig(config = botConfig) {
   return errors;
 }
 
+export function isBotOwner(userId) {
+  if (!userId) return false;
+  const owners = botConfig.commands?.owners || [];
+  return owners.includes(String(userId));
+}
+
+export function getBotMessage(key, replacements = {}) {
+  let message = botConfig.messages?.[key] || key || '';
+  for (const [placeholder, value] of Object.entries(replacements)) {
+    message = message.replaceAll(`{${placeholder}}`, String(value));
+  }
+  return message;
+}
+
 export default botConfig;
