@@ -13,16 +13,14 @@ const COMMAND_COUNT_WARN_THRESHOLD = 90;
 function getSubcommandInfo(commandData) {
     const subcommands = [];
 
-    if (commandData.options) {
+    if (Array.isArray(commandData?.options)) {
         for (const option of commandData.options) {
             if (option.type === 1) {
                 subcommands.push(option.name);
-            } else if (option.type === 2) {
-                if (option.options) {
-                    for (const subOption of option.options) {
-                        if (subOption.type === 1) {
-                            subcommands.push(`${option.name}/${subOption.name}`);
-                        }
+            } else if (option.type === 2 && Array.isArray(option.options)) {
+                for (const subOption of option.options) {
+                    if (subOption.type === 1) {
+                        subcommands.push(`${option.name}/${subOption.name}`);
                     }
                 }
             }
@@ -61,8 +59,9 @@ export async function loadCommands(client) {
     const uniqueCommandNames = new Set();
 
     for (const filePath of commandFiles) {
+        const normalizedPath = filePath.replace(/\\/g, '/');
+
         try {
-            const normalizedPath = filePath.replace(/\\/g, '/');
             const commandDir = path.dirname(filePath);
             const category = path.basename(commandDir);
 
@@ -71,7 +70,7 @@ export async function loadCommands(client) {
             const command = commandModule.default || commandModule;
 
             if (!command?.data || typeof command?.execute !== 'function') {
-                logger.warn(`Command at ${filePath} is missing required "data" or "execute" property.`);
+                logger.warn(`Command at ${normalizedPath} is missing required "data" or "execute" property.`);
                 continue;
             }
 
@@ -95,7 +94,7 @@ export async function loadCommands(client) {
                 logger.info(`  - Subcommands: ${subcommands.join(', ')}`);
             }
         } catch (error) {
-            logger.error(`Error loading command from ${filePath}:`, error);
+            logger.error(`Failed loading command [${normalizedPath}]: ${error?.message || error}`, error);
         }
     }
 
@@ -110,7 +109,7 @@ function collectCommandPayloads(client) {
 
     for (const command of client.commands.values()) {
         if (!command?.data || typeof command.data.toJSON !== 'function') {
-            logger.warn(`Command missing data or toJSON method: ${command}`);
+            logger.warn(`Command missing data or toJSON method: ${command?.data?.name || 'unknown'}`);
             continue;
         }
 
@@ -146,7 +145,7 @@ function validateCommands(commands) {
             validationErrors.push(`Command ${cmd.name} has description longer than 100 chars: "${cmd.description}" (${cmd.description.length} chars)`);
         }
 
-        if (!cmd.options) {
+        if (!Array.isArray(cmd.options)) {
             continue;
         }
 
@@ -158,7 +157,7 @@ function validateCommands(commands) {
                 validationErrors.push(`Command ${cmd.name} option ${option.name} has description longer than 100 chars: "${option.description}" (${option.description.length} chars)`);
             }
 
-            if (option.choices) {
+            if (Array.isArray(option.choices)) {
                 for (const choice of option.choices) {
                     if (choice.name && choice.name.length > 100) {
                         validationErrors.push(`Command ${cmd.name} option ${option.name} choice ${choice.name} has name longer than 100 chars: "${choice.name}" (${choice.name.length} chars)`);
@@ -169,7 +168,7 @@ function validateCommands(commands) {
                 }
             }
 
-            if (!option.options) {
+            if (!Array.isArray(option.options)) {
                 continue;
             }
 
@@ -181,7 +180,7 @@ function validateCommands(commands) {
                     validationErrors.push(`Command ${cmd.name} subcommand ${option.name} option ${subOption.name} has description longer than 100 chars: "${subOption.description}" (${subOption.description.length} chars)`);
                 }
 
-                if (!subOption.choices) {
+                if (!Array.isArray(subOption.choices)) {
                     continue;
                 }
 
