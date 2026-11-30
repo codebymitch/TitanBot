@@ -28,6 +28,7 @@ function liveStateFrom(data, prev = {}) {
     displayName: data.name || prev.displayName || null,
     avatar: data.avatar || prev.avatar || null,
     viewers: data.viewers ?? null,
+    totalViewers: data.totalViewers ?? prev.totalViewers ?? null,
     peakViewers: Math.max(prev.peakViewers ?? 0, data.viewers ?? 0) || (prev.peakViewers ?? null),
   };
 }
@@ -99,6 +100,8 @@ export async function checkTikTokSource(client, source, state) {
     next.liveStartedAt = null;
     next.liveId = null;
     next.viewers = null;
+    next.peakViewers = null;
+    next.totalViewers = null;
   } else if (liveResult.isLive && prev.isLive && liveResult.data) {
     Object.assign(next, liveStateFrom(liveResult.data, prev));
   }

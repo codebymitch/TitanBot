@@ -108,6 +108,7 @@ function firstValue(obj, paths) {
 
 function pickNumber(obj, paths) {
   const value = firstValue(obj, paths);
+  if (value == null || value === '') return null;
   const num = Number(value);
   return Number.isFinite(num) ? num : null;
 }
@@ -168,6 +169,14 @@ function normalizeLive(room, username) {
       'stats.totalUserCount',
       'liveRoomUserCount',
       'roomUserCount',
+    ]),
+    totalViewers: pickNumber(obj, [
+      'stats.totalViewers',
+      'stats.total_viewers',
+      'totalViewers',
+      'total_viewers',
+      'stats.totalViews',
+      'stats.total_views',
     ]),
     startedAt: toMs(firstValue(obj, ['startTime', 'start_time', 'createTime', 'create_time', 'stats.startTime'])),
     thumbnail: avatar,

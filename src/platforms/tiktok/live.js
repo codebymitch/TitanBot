@@ -28,6 +28,7 @@ export async function detectLive(username, meta = {}) {
       thumbnail: live.thumbnail || meta.avatar || null,
       avatar: meta.avatar || null,
       viewers: live.viewers,
+      totalViewers: live.totalViewers,
       startedAt: live.startedAt || Date.now(),
       liveId: live.id || null,
     },
