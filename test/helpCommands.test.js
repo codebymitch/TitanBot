@@ -7,6 +7,7 @@ import {
 } from '../src/config/commands/commandCategories.js';
 import {
   buildHelpEntries,
+  createAllCommandsMenu,
   formatHelpCommandLine,
   groupHelpEntriesByCategory,
 } from '../src/handlers/help/helpSelectMenus.js';
@@ -84,7 +85,7 @@ test('all commands entry shows a usable slash mention, category and feature desc
 
   assert.equal(
     line,
-    '</autoreply add:123456789012345678> · **Utility**\nCreate an automatic reply rule.',
+    '## Utility\n</autoreply add:123456789012345678>\n\u00a0\u00a0Create an automatic reply rule.',
   );
 });
 
@@ -110,4 +111,30 @@ test('all commands can be grouped under category headings in category order', ()
       ],
     },
   ]);
+});
+
+test('all commands render compact category sections without blank lines between commands', async () => {
+  const client = {
+    commands: new Map([
+      ['fun', {
+        category: 'Fun',
+        data: {
+          name: 'fun',
+          description: 'Fun commands',
+          options: [
+            { type: 1, name: 'count', description: 'Set up the counting game' },
+            { type: 1, name: 'truthordare', description: 'Start truth or dare' },
+          ],
+        },
+      }],
+    ]),
+  };
+
+  const result = await createAllCommandsMenu(1, client);
+  const description = result.embeds[0].data.description;
+
+  assert.match(description, /## Fun/);
+  assert.match(description, /`\/fun count`\n\u00a0\u00a0Set up the counting game\n`\/fun truthordare`\n\u00a0\u00a0Start truth or dare/);
+  assert.equal(description.includes('\n\n'), false);
+  assert.equal(result.embeds[0].data.fields, undefined);
 });

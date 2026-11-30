@@ -101,8 +101,8 @@ export function formatHelpCommandLine(command, registeredCommand = null, { inclu
         .slice(0, 180);
 
     return includeCategory
-        ? `${mention} · **${command.category}**\n${description}`
-        : `${mention}\n${description}`;
+        ? `## ${command.category}\n${mention}\n\u00a0\u00a0${description}`
+        : `${mention}\n\u00a0\u00a0${description}`;
 }
 
 export function groupHelpEntriesByCategory(entries) {
@@ -265,7 +265,7 @@ async function createCategoryCommandsMenu(category, client, viewerId = null) {
 }
 
 export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
-    const commandsPerPage = 20;
+    const commandsPerPage = 12;
     const allCommands = [];
 
     const categories = getCommandCategories(client, {
@@ -314,7 +314,7 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
     const embed = createEmbed({
         title: "📋 All Commands",
         description: allCommands.length > 0
-            ? `Showing ${startIndex + 1}-${Math.min(endIndex, allCommands.length)} of ${allCommands.length} slash commands and subcommands, grouped by category.`
+            ? ''
             : 'No commands are currently available.',
     });
 
@@ -322,34 +322,17 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
 
     if (pageCommands.length > 0) {
         const categoryGroups = groupHelpEntriesByCategory(pageCommands);
-        for (const group of categoryGroups) {
-            const commandLines = group.commands.map((command) =>
+        const sections = categoryGroups.map((group) => [
+            `## ${group.category}`,
+            ...group.commands.flatMap((command) => [
                 formatHelpCommandLine(
                     command,
                     registeredCommands.get(command.baseName),
                     { includeCategory: false },
-                ));
-            const chunks = [];
-            let currentChunk = '';
-            for (const line of commandLines) {
-                const candidate = currentChunk ? `${currentChunk}\n\n${line}` : line;
-                if (candidate.length > 1000 && currentChunk) {
-                    chunks.push(currentChunk);
-                    currentChunk = line;
-                } else {
-                    currentChunk = candidate;
-                }
-            }
-            if (currentChunk) chunks.push(currentChunk);
-
-            for (const [index, chunk] of chunks.entries()) {
-                embed.addFields({
-                    name: index === 0 ? group.category : `${group.category} (continued)`,
-                    value: chunk,
-                    inline: false,
-                });
-            }
-        }
+                ),
+            ]),
+        ].join('\n'));
+        embed.setDescription(sections.join('\n\n').trim());
     }
 
     const components = [];
