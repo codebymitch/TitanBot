@@ -61,7 +61,7 @@ function buildDashboardEmbed(cfg, guild) {
 
     const rawWelcome = cfg.welcomeMessage || 'Welcome {user} to {server}!';
     const rawGoodbye = cfg.leaveMessage || '{username} has left the server.';
-    const welcomePreview = `\`${rawWelcome.length > 55 ? rawWelcome.substring(0, 55) + '…' : rawWelcome}\``;
+    const welcomePreview = `\`\${rawWelcome.length > 55 ? rawWelcome.substring(0, 55) + '…' : rawWelcome}\``;
     const goodbyePreview = `\`${rawGoodbye.length > 55 ? rawGoodbye.substring(0, 55) + '…' : rawGoodbye}\``;
 
     return new EmbedBuilder()
@@ -220,6 +220,17 @@ export default {
                 time: 600_000,
             });
 
+            const btnCollector = interaction.channel.createMessageComponentCollector({
+                componentType: ComponentType.Button,
+                filter: i =>
+                    i.user.id === interaction.user.id &&
+                    (i.customId === `greet_cfg_toggle_welcome_${guildId}` ||
+                        i.customId === `greet_cfg_toggle_goodbye_${guildId}` ||
+                        i.customId === `greet_cfg_ping_welcome_${guildId}` ||
+                        i.customId === `greet_cfg_ping_goodbye_${guildId}`),
+                time: 600_000,
+            });
+
             collector.on('collect', async selectInteraction => {
                 const selectedOption = selectInteraction.values[0];
                 try {
@@ -264,17 +275,6 @@ export default {
                         message: errorMessage,
                     }).catch(() => {});
                 }
-            });
-
-            const btnCollector = interaction.channel.createMessageComponentCollector({
-                componentType: ComponentType.Button,
-                filter: i =>
-                    i.user.id === interaction.user.id &&
-                    (i.customId === `greet_cfg_toggle_welcome_${guildId}` ||
-                        i.customId === `greet_cfg_toggle_goodbye_${guildId}` ||
-                        i.customId === `greet_cfg_ping_welcome_${guildId}` ||
-                        i.customId === `greet_cfg_ping_goodbye_${guildId}`),
-                time: 600_000,
             });
 
             btnCollector.on('collect', async btnInteraction => {
@@ -338,8 +338,8 @@ export default {
             });
 
             collector.on('end', async (collected, reason) => {
+                btnCollector.stop();
                 if (reason === 'time') {
-                    btnCollector.stop();
                     try {
                         await InteractionHelper.safeEditReply(interaction, {
                             embeds: [
@@ -383,7 +383,7 @@ async function handleWelcomeChannel(selectInteraction, rootInteraction, cfg, gui
             new EmbedBuilder()
                 .setTitle('🟢 Welcome Channel')
                 .setDescription(
-                    `**Current:** ${cfg.channelId ? `<#${cfg.channelId}>` : '`Not set`'}\n\nSelect the channel where welcome messages will be sent.`,
+                    `**Current:** ${cfg.channelId ? `<#\${cfg.channelId}>` : '`Not set`'}\n\nSelect the channel where welcome messages will be sent.`,
                 )
                 .setColor(getColor('info')),
         ],
@@ -525,194 +525,4 @@ async function handleWelcomeImage(selectInteraction, rootInteraction, cfg, guild
         return;
     }
 
-    cfg.welcomeImage = imageUrl || null;
-    await saveWelcomeConfig(client, guildId, cfg);
-
-    await submitted.reply({
-        embeds: [successEmbed('Welcome Image Updated', `Image ${imageUrl ? 'updated' : 'removed'} successfully.`)],
-        flags: MessageFlags.Ephemeral,
-    });
-
-    await refreshDashboard(rootInteraction, cfg, guildId);
-}
-
-async function handleGoodbyeChannel(selectInteraction, rootInteraction, cfg, guildId, client) {
-    if (!await deferComponent(selectInteraction)) {
-        return;
-    }
-
-    const channelSelect = new ChannelSelectMenuBuilder()
-        .setCustomId('greet_cfg_goodbye_channel')
-        .setPlaceholder('Select a text channel...')
-        .addChannelTypes(ChannelType.GuildText)
-        .setMaxValues(1);
-
-    await sendEphemeralFollowUp(selectInteraction, {
-        embeds: [
-            new EmbedBuilder()
-                .setTitle('🔴 Goodbye Channel')
-                .setDescription(
-                    `**Current:** ${cfg.goodbyeChannelId ? `<#${cfg.goodbyeChannelId}>` : '`Not set`'}\n\nSelect the channel where goodbye messages will be sent.`,
-                )
-                .setColor(getColor('info')),
-        ],
-        components: [new ActionRowBuilder().addComponents(channelSelect)],
-    });
-
-    const chanCollector = rootInteraction.channel.createMessageComponentCollector({
-        componentType: ComponentType.ChannelSelect,
-        filter: i =>
-            i.user.id === selectInteraction.user.id && i.customId === 'greet_cfg_goodbye_channel',
-        time: 60_000,
-        max: 1,
-    });
-
-    chanCollector.on('collect', async chanInteraction => {
-        if (!await deferComponent(chanInteraction)) {
-            return;
-        }
-        const channel = chanInteraction.channels.first();
-
-        if (!botHasPermission(channel, ['ViewChannel', 'SendMessages', 'EmbedLinks'])) {
-            await replyUserError(chanInteraction, {
-                type: ErrorTypes.PERMISSION,
-                message: `I need **View Channel**, **Send Messages**, and **Embed Links** in ${channel}.`,
-            });
-            return;
-        }
-
-        cfg.goodbyeChannelId = channel.id;
-        await saveWelcomeConfig(client, guildId, cfg);
-
-        await sendEphemeralFollowUp(chanInteraction, {
-            embeds: [successEmbed('Channel Updated', `Goodbye messages will now be sent in ${channel}.`)],
-        });
-
-        await refreshDashboard(rootInteraction, cfg, guildId);
-    });
-
-    chanCollector.on('end', (collected, reason) => {
-        if (reason === 'time' && collected.size === 0) {
-            logger.debug('Goodbye channel selection timed out.');
-        }
-    });
-}
-
-async function handleGoodbyeMessage(selectInteraction, rootInteraction, cfg, guildId, client) {
-    const modal = new ModalBuilder()
-        .setCustomId('greet_cfg_goodbye_message')
-        .setTitle('Edit Goodbye Message')
-        .addComponents(
-            new ActionRowBuilder().addComponents(
-                new TextInputBuilder()
-                    .setCustomId('message_input')
-                    .setLabel('Message ({user}, {username}, {server}, {memberCount})')
-                    .setStyle(TextInputStyle.Paragraph)
-                    .setValue(cfg.leaveMessage || '{username} has left the server.')
-                    .setMaxLength(2000)
-                    .setMinLength(1)
-                    .setRequired(true),
-            ),
-        );
-
-    try {
-        await selectInteraction.showModal(modal);
-    } catch {
-        return;
-    }
-
-    const submitted = await selectInteraction
-        .awaitModalSubmit({
-            filter: i =>
-                i.customId === 'greet_cfg_goodbye_message' && i.user.id === selectInteraction.user.id,
-            time: 120_000,
-        })
-        .catch(() => null);
-
-    if (!submitted) return;
-
-    const nextMessage = submitted.fields.getTextInputValue('message_input').trim();
-    if (!nextMessage) {
-        await replyUserError(submitted, {
-            type: ErrorTypes.VALIDATION,
-            message: 'Goodbye message cannot be empty.',
-        });
-        return;
-    }
-
-    cfg.leaveMessage = nextMessage;
-    await saveWelcomeConfig(client, guildId, cfg);
-
-    await submitted.reply({
-        embeds: [successEmbed('Goodbye Message Updated', 'The goodbye message has been saved.')],
-        flags: MessageFlags.Ephemeral,
-    });
-
-    await refreshDashboard(rootInteraction, cfg, guildId);
-}
-
-async function handleGoodbyeImage(selectInteraction, rootInteraction, cfg, guildId, client) {
-    const currentImage =
-        typeof cfg.leaveEmbed?.image === 'string'
-            ? cfg.leaveEmbed.image
-            : cfg.leaveEmbed?.image?.url || '';
-
-    const modal = new ModalBuilder()
-        .setCustomId('greet_cfg_goodbye_image')
-        .setTitle('Set Goodbye Image')
-        .addComponents(
-            new ActionRowBuilder().addComponents(
-                new TextInputBuilder()
-                    .setCustomId('image_input')
-                    .setLabel('Direct Image URL (leave blank to remove)')
-                    .setPlaceholder('https://example.com/goodbye.png')
-                    .setStyle(TextInputStyle.Short)
-                    .setValue(currentImage)
-                    .setMaxLength(500)
-                    .setRequired(false),
-            ),
-        );
-
-    try {
-        await selectInteraction.showModal(modal);
-    } catch {
-        return;
-    }
-
-    const submitted = await selectInteraction
-        .awaitModalSubmit({
-            filter: i =>
-                i.customId === 'greet_cfg_goodbye_image' && i.user.id === selectInteraction.user.id,
-            time: 120_000,
-        })
-        .catch(() => null);
-
-    if (!submitted) return;
-
-    const imageUrl = submitted.fields.getTextInputValue('image_input').trim();
-
-    if (imageUrl && !isValidHttpUrl(imageUrl)) {
-        await replyUserError(submitted, {
-            type: ErrorTypes.VALIDATION,
-            message: 'Image URL must be a valid link starting with `http://` or `https://`.',
-        });
-        return;
-    }
-
-    const nextLeaveEmbed = { ...(cfg.leaveEmbed || {}) };
-    if (imageUrl) {
-        nextLeaveEmbed.image = { url: imageUrl };
-    } else {
-        delete nextLeaveEmbed.image;
-    }
-
-    cfg.leaveEmbed = nextLeaveEmbed;
-    await saveWelcomeConfig(client, guildId, cfg);
-
-    await submitted.reply({
-        embeds: [successEmbed('Goodbye Image Updated', `Image ${imageUrl ? 'updated' : 'removed'} successfully.`)],
-        flags: MessageFlags.Ephemeral,
-    });
-
-    await refreshDashboard(rootInteraction, cfg, guildId);
-}
+    cfg.welcomeImage
