@@ -18,6 +18,7 @@ import {
 } from '../../utils/database.js';
 
 const MAX_MODAL_QUESTIONS = 5;
+const MODAL_PREFIX = 'app_modal_';
 
 function getApplicationStatusPresentation(statusValue) {
     const normalized = typeof statusValue === 'string' ? statusValue.trim().toLowerCase() : 'unknown';
@@ -120,9 +121,9 @@ export async function handleApplicationModal(interaction) {
     if (!interaction?.isModalSubmit?.()) return;
 
     const customId = interaction.customId || '';
-    if (!customId.startsWith('app_modal_')) return;
+    if (!customId.startsWith(MODAL_PREFIX)) return;
 
-    const roleId = customId.split('_')[2];
+    const roleId = customId.slice(MODAL_PREFIX.length).trim();
     if (!roleId || !interaction.guild) {
         return await replyUserError(interaction, {
             type: ErrorTypes.CONFIGURATION,
@@ -190,7 +191,6 @@ export async function handleApplicationModal(interaction) {
 
         await InteractionHelper.safeEditReply(interaction, {
             embeds: [embed],
-            flags: [MessageFlags.Ephemeral],
         });
 
         const guildConfig = await getGuildConfig(interaction.client, interaction.guild.id);
@@ -339,7 +339,7 @@ async function handleSubmit(interaction, settings) {
     }
 
     const modal = new ModalBuilder()
-        .setCustomId(`app_modal_${applicationRole.roleId}`)
+        .setCustomId(`${MODAL_PREFIX}${applicationRole.roleId}`)
         .setTitle(`Application for ${applicationRole.name}`.slice(0, 45));
 
     const roleSettings = (await getApplicationRoleSettings(interaction.client, interaction.guild.id, applicationRole.roleId)) || {};
@@ -403,7 +403,6 @@ async function handleStatus(interaction) {
 
         return InteractionHelper.safeEditReply(interaction, {
             embeds: [embed],
-            flags: [MessageFlags.Ephemeral],
         });
     }
 
@@ -455,6 +454,5 @@ async function handleStatus(interaction) {
 
     return InteractionHelper.safeEditReply(interaction, {
         embeds: [embed],
-        flags: [MessageFlags.Ephemeral],
     });
 }
