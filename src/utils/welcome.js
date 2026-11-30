@@ -75,6 +75,10 @@ export function formatWelcomeMessage(message, data) {
     return result;
 }
 
+export function formatGoodbyeMessage(message, data) {
+    return formatWelcomeMessage(message || DEFAULT_TEMPLATES.goodbye, data);
+}
+
 export function getDefaultWelcomeMessage() {
     return DEFAULT_TEMPLATES.welcome;
 }
