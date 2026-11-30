@@ -26,7 +26,7 @@ test('live-start embed contains the expected stream details', () => {
 
   assert.equal(embed.color, EMBED_COLORS.liveStart);
   assert.equal(embed.title, `${platformEmoji('tiktok')} Baba_donk is LIVE on TikTok!`);
-  assert.equal(embed.description, 'Currently live');
+  assert.equal(embed.description, '**Currently live**');
   assert.deepEqual(embed.fields.map(({ name }) => name), [
     'Status',
     'Streamer',
@@ -36,12 +36,13 @@ test('live-start embed contains the expected stream details', () => {
     'Started',
     'Stream Title',
   ]);
-  assert.equal(fields.Status, `${emojis.liveStarted} LIVE`);
-  assert.equal(fields.Streamer, 'Baba_donk');
-  assert.equal(fields.Viewers, '53');
-  assert.equal(fields.Username, '@baba_donk.1');
-  assert.equal(fields.Started, `<t:${startEpoch}:R> (<t:${startEpoch}:F>)`);
-  assert.equal(fields['Stream Title'], 'dari kontak anda');
+  assert.equal(fields.Status, `${emojis.liveStarted} **LIVE**`);
+  assert.equal(fields.Streamer, '**Baba_donk**');
+  assert.equal(fields.Viewers, '**53**');
+  assert.equal(fields.Platform, `**${platformEmoji('tiktok')} TikTok**`);
+  assert.equal(fields.Username, '**@baba_donk.1**');
+  assert.equal(fields.Started, `<t:${startEpoch}:R>`);
+  assert.equal(fields['Stream Title'], '**dari kontak anda**');
   assert.equal(embed.footer.text, 'Powered by Manay');
 });
 
@@ -58,7 +59,7 @@ test('stream-ended embed contains totals, end time, title, and peak viewers', ()
   const fields = fieldsByName(embed);
 
   assert.equal(embed.color, EMBED_COLORS.liveEnd);
-  assert.equal(embed.title, `${emojis.liveEnded} STREAM ENDED Baba_donk Stream Ended`);
+  assert.equal(embed.title, `${platformEmoji('tiktok')} STREAM ENDED Baba_donk Stream Ended`);
   assert.equal(embed.description, '**Stream has ended.**');
   assert.deepEqual(embed.fields.map(({ name }) => name), [
     'Status',
@@ -71,7 +72,7 @@ test('stream-ended embed contains totals, end time, title, and peak viewers', ()
   assert.equal(fields.Status, `${emojis.liveEnded} **STREAM ENDED**`);
   assert.equal(fields.Streamer, '@baba_donk.1');
   assert.equal(fields['Total Viewers'], '1,582');
-  assert.equal(fields.Ended, `(<t:${endEpoch}:F>)`);
+  assert.equal(fields.Ended, `<t:${endEpoch}:R>`);
   assert.equal(fields['Stream Title'], '**dari kontak anda**');
   assert.equal(fields['Peak Viewers'], '54');
   assert.equal(embed.footer.text, 'Powered by Manay');

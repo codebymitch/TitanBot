@@ -5,12 +5,13 @@
 import {
   EMBED_COLORS,
   emojis,
+  platformEmoji,
   notifyFooter,
 } from '../config/notify.js';
 import {
   buildEmbed,
   pushField,
-  fullTime,
+  relativeTime,
   formatNumber,
 } from './embedUtils.js';
 
@@ -26,12 +27,12 @@ export function buildEndedEmbed(client, platform, data = {}) {
   const fields = [];
 
   const endedAt = data.endedAt || Date.now();
-  const endedFullTime = `(${fullTime(endedAt)})`;
+  const endedRelativeTime = relativeTime(endedAt);
 
   pushField(fields, 'Status', `${emojis.liveEnded} **STREAM ENDED**`, false);
   pushField(fields, 'Streamer', username ? `@${username}` : name, false);
   pushField(fields, 'Total Viewers', data.totalViewers != null ? formatNumber(data.totalViewers) : null, false);
-  pushField(fields, 'Ended', endedFullTime, false);
+  pushField(fields, 'Ended', endedRelativeTime, false);
 
   // Stream title — full-width, easy to read.
   const title = data.title && String(data.title).trim() ? String(data.title).trim() : null;
@@ -42,7 +43,7 @@ export function buildEndedEmbed(client, platform, data = {}) {
 
   return buildEmbed({
     color: EMBED_COLORS.liveEnd,
-    title: `${emojis.liveEnded} STREAM ENDED ${name} Stream Ended`,
+    title: `${platformEmoji(platform)} STREAM ENDED ${name} Stream Ended`,
     description: '**Stream has ended.**',
     url: data.url,
     thumbnail: data.thumbnail || data.avatar,
