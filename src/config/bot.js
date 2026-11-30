@@ -34,7 +34,7 @@ export const botConfig = {
         type: 4,               // Custom
       },
       {
-        name: "Selalu ada untuk kamu🫰🏼",
+        name: "/help | Show All Commands",
         state: "",
         type: 4,
       },
