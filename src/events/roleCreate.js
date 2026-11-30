@@ -9,7 +9,7 @@ export default {
 
   async execute(role) {
     try {
-      if (!role.guild) return;
+      if (!role?.guild || !role?.client) return;
 
       const lines = buildRoleAuditLines(role);
 
@@ -23,9 +23,8 @@ export default {
           lines,
         },
       });
-
     } catch (error) {
       logger.error('Error in roleCreate event:', error);
     }
-  }
+  },
 };
