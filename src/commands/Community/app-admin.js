@@ -371,3 +371,251 @@ async function handleReview(interaction) {
         time: 300_000,
         max: 1,
     });
+
+    collector.on('collect', async (buttonInteraction) => {
+        const isApprove = buttonInteraction.customId.includes('approve');
+
+        const reasonModal = new ModalBuilder()
+            .setCustomId(`app_review_reason_${appId}_${isApprove ? 'approve' : 'deny'}`)
+            .setTitle(`${isApprove ? 'Approve' : 'Deny'} Application - Reason`);
+
+        reasonModal.addComponents(
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('review_reason')
+                    .setLabel('Reason (optional)')
+                    .setStyle(TextInputStyle.Paragraph)
+                    .setPlaceholder('Provide a reason for this decision...')
+                    .setMaxLength(500)
+                    .setRequired(false),
+            ),
+        );
+
+        await buttonInteraction.showModal(reasonModal);
+
+        try {
+            const reasonSubmit = await buttonInteraction.awaitModalSubmit({
+                time: 5 * 60 * 1000,
+                filter: (i) =>
+                    i.customId === `app_review_reason_${appId}_${isApprove ? 'approve' : 'deny'}` &&
+                    i.user.id === buttonInteraction.user.id,
+            }).catch(() => null);
+
+            if (!reasonSubmit) return;
+
+            const reason = reasonSubmit.fields.getTextInputValue('review_reason').trim() || 'No reason provided.';
+            const action = isApprove ? 'approve' : 'deny';
+            const status = isApprove ? 'approved' : 'denied';
+
+            await ApplicationService.reviewApplication(
+                reasonSubmit.client,
+                interaction.guild.id,
+                appId,
+                {
+                    action,
+                    reason,
+                    reviewerId: reasonSubmit.user.id,
+                },
+            );
+
+            try {
+                const user = await reasonSubmit.client.users.fetch(application.userId);
+                const statusColor = getStatusColorByValue(status);
+                const reviewStatus = getApplicationStatusPresentation(status);
+                const dmEmbed = createEmbed({
+                    title: `${reviewStatus.statusEmoji} Application ${reviewStatus.statusLabel}`,
+                    description:
+                        `Your application for **${application.roleName}** has been **${status}**\n` +
+                        `**Note:** ${reason}\n\n` +
+                        `Use \`/apply status id:${appId}\` to view details.`,
+                }).setColor(statusColor);
+
+                await user.send({ embeds: [dmEmbed] });
+            } catch (error) {
+                logger.warn('Failed to send DM to user for application review', {
+                    error: error.message,
+                    userId: application.userId,
+                    applicationId: appId,
+                });
+            }
+
+            if (application.logMessageId && application.logChannelId) {
+                try {
+                    const statusColor = getStatusColorByValue(status);
+                    const logChannel = interaction.guild.channels.cache.get(
+                        application.logChannelId,
+                    );
+                    if (logChannel) {
+                        const logMessage = await logChannel.messages.fetch(
+                            application.logMessageId,
+                        );
+                        const embed = logMessage?.embeds?.[0];
+                        if (embed) {
+                            const reviewStatus = getApplicationStatusPresentation(status);
+                            const newEmbed = EmbedBuilder.from(embed)
+                                .setColor(statusColor)
+                                .spliceFields(0, 1, {
+                                    name: 'Status',
+                                    value: `${reviewStatus.statusEmoji} ${reviewStatus.statusLabel}`,
+                                });
+
+                            await logMessage.edit({
+                                embeds: [newEmbed],
+                                components: [],
+                            });
+                        }
+                    }
+                } catch (error) {
+                    logger.warn('Failed to update log message for application', {
+                        error: error.message,
+                        applicationId: appId,
+                        logMessageId: application.logMessageId,
+                    });
+                }
+            }
+
+            if (isApprove && application.roleId) {
+                try {
+                    const member = await interaction.guild.members.fetch(
+                        application.userId,
+                    );
+                    await member.roles.add(application.roleId);
+                } catch (error) {
+                    logger.error('Failed to assign role to approved applicant', {
+                        error: error.message,
+                        userId: application.userId,
+                        roleId: application.roleId,
+                        applicationId: appId,
+                    });
+                }
+            }
+
+            await reasonSubmit.reply({
+                embeds: [
+                    successEmbed(
+                        `Application ${status}`,
+                        `The application has been **${status}**.`,
+                    ),
+                ],
+                flags: ['Ephemeral'],
+            });
+        } catch (error) {
+            logger.error('Error reviewing application:', error);
+            await replyUserError(buttonInteraction, {
+                type: ErrorTypes.UNKNOWN,
+                message: 'An error occurred while reviewing the application.',
+            }).catch(() => {});
+        }
+    });
+
+    collector.on('end', async (_collected, reason) => {
+        if (reason === 'time') {
+            const timeoutEmbed = createEmbed({
+                title: 'Review Timeout',
+                description: 'The review buttons have timed out.',
+                color: 'warning',
+            });
+
+            await InteractionHelper.safeEditReply(interaction, {
+                embeds: [timeoutEmbed],
+                components: [],
+            }).catch(() => {});
+        }
+    });
+}
+
+async function handleList(interaction) {
+    const status = interaction.options.getString('status');
+    const roleFilter = interaction.options.getString('role');
+    const user = interaction.options.getUser('user');
+    const limit = interaction.options.getNumber('limit') || 10;
+
+    const filters = {
+        status: status || 'pending',
+    };
+
+    const rawApplications = await getApplications(
+        interaction.client,
+        interaction.guild.id,
+        filters,
+    );
+    let applications = Array.isArray(rawApplications) ? rawApplications : [];
+
+    if (roleFilter) {
+        applications = applications.filter((app) => app.roleId === roleFilter);
+    }
+
+    if (!user) {
+        applications = await Promise.all(
+            applications.map(async (app) => {
+                try {
+                    await interaction.guild.members.fetch(app.userId);
+                    return app;
+                } catch {
+                    await deleteApplication(interaction.client, interaction.guild.id, app.id, app.userId).catch(() => null);
+                    return null;
+                }
+            }),
+        ).then((results) => results.filter(Boolean));
+    } else {
+        applications = applications.filter((app) => app.userId === user.id);
+    }
+
+    if (applications.length === 0) {
+        const rawRoles = await getApplicationRoles(interaction.client, interaction.guild.id);
+        const applicationRoles = Array.isArray(rawRoles) ? rawRoles : [];
+
+        if (applicationRoles.length > 0) {
+            const embed = createEmbed({
+                title: 'No Applications Found',
+                description: 'No submitted applications found matching the specified criteria.\n\nHowever, the following application roles are configured:',
+            });
+
+            applicationRoles.forEach((appRole, index) => {
+                const role = interaction.guild.roles.cache.get(appRole.roleId);
+                embed.addFields({
+                    name: `${index + 1}. ${appRole.name}`,
+                    value: `**Role:** ${role ? `<@&${appRole.roleId}>` : 'Role not found'}\n**Available for applications:** Yes`,
+                    inline: false,
+                });
+            });
+
+            embed.setFooter({
+                text: 'Users can apply with /apply submit or see available roles with /apply list',
+            });
+
+            return InteractionHelper.safeEditReply(interaction, { embeds: [embed], flags: ['Ephemeral'] });
+        }
+
+        return await replyUserError(interaction, {
+            type: ErrorTypes.CONFIGURATION,
+            message:
+                'No applications found and no application roles configured.\n' +
+                'Use `/app-admin roles add` to configure application roles first.',
+        });
+    }
+
+    applications = applications
+        .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+        .slice(0, limit);
+
+    const embed = createEmbed({
+        title: `Applications (${filters.status})`,
+        description: `Showing **${applications.length}** application(s).`,
+        color: 'info',
+    });
+
+    for (const app of applications) {
+        const presentation = getApplicationStatusPresentation(app.status);
+        embed.addFields({
+            name: `${presentation.statusEmoji} ${app.roleName || 'Application'} — \`${app.id}\``,
+            value: `**Applicant:** <@${app.userId}>\n**Status:** ${presentation.statusLabel}`,
+            inline: false,
+        });
+    }
+
+    return await InteractionHelper.safeEditReply(interaction, {
+        embeds: [embed],
+        flags: ['Ephemeral'],
+    });
+}
