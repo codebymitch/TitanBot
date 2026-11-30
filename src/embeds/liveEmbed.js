@@ -1,6 +1,6 @@
 // liveEmbed.js
 //
-// Live-started embed. Sidebar: vivid green. Compact two-column layout with a
+// Live-started embed. Sidebar: vivid green. Single-column layout with a
 // dedicated stream-title section and the streamer thumbnail in the top-right.
 
 import {
@@ -12,7 +12,6 @@ import {
 } from '../config/notify.js';
 import {
   buildEmbed,
-  pushRow,
   pushField,
   timeString,
   formatNumber,
@@ -30,14 +29,16 @@ export function buildLiveEmbed(client, platform, data = {}) {
   const username = data.username ? String(data.username).replace(/^@/, '') : null;
   const fields = [];
 
-  // Two-column rows (left | right).
-  pushRow(fields, 'Status', `${emojis.liveStarted} LIVE`, 'Platform', `${platformEmoji(platform)} ${label}`);
-  pushRow(fields, 'Streamer', name, 'Username', username ? `@${username}` : null);
-  pushRow(fields, 'Viewers', data.viewers != null ? formatNumber(data.viewers) : null, 'Started', timeString(data.startedAt));
+  pushField(fields, 'Status', `${emojis.liveStarted} LIVE`, false);
+  pushField(fields, 'Streamer', name, false);
+  pushField(fields, 'Viewers', data.viewers != null ? formatNumber(data.viewers) : null, false);
+  pushField(fields, 'Platform', `${platformEmoji(platform)} ${label}`, false);
+  pushField(fields, 'Username', username ? `@${username}` : null, false);
+  pushField(fields, 'Started', timeString(data.startedAt), false);
 
   // Stream title — full-width, easy to read.
   const title = data.title && String(data.title).trim() ? String(data.title).trim() : null;
-  pushField(fields, 'Stream Title', title ? `**${title}**` : null, false);
+  pushField(fields, 'Stream Title', title, false);
 
   const titleText = `${platformEmoji(platform)} ${name} is LIVE on ${label}!`;
 

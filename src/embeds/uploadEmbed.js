@@ -1,6 +1,6 @@
 // uploadEmbed.js
 //
-// New-video embed. Sidebar: blue. Same compact two-column layout as the live
+// New-video embed. Sidebar: blue. Same single-column layout as the live
 // embeds for visual consistency.
 
 import {
@@ -11,7 +11,6 @@ import {
 } from '../config/notify.js';
 import {
   buildEmbed,
-  pushRow,
   pushField,
   timeString,
   formatNumber,
@@ -29,9 +28,10 @@ export function buildUploadEmbed(client, platform, data = {}) {
   const username = data.username ? String(data.username).replace(/^@/, '') : null;
   const fields = [];
 
-  // Two-column rows (left | right).
-  pushRow(fields, 'Creator', name, 'Username', username ? `@${username}` : null);
-  pushRow(fields, 'Uploaded', timeString(data.publishedAt || data.createdAt), 'Views', data.views != null ? formatNumber(data.views) : null);
+  pushField(fields, 'Creator', name, false);
+  pushField(fields, 'Username', username ? `@${username}` : null, false);
+  pushField(fields, 'Uploaded', timeString(data.publishedAt || data.createdAt), false);
+  pushField(fields, 'Views', data.views != null ? formatNumber(data.views) : null, false);
 
   // Video title — full-width, easy to read.
   const title = data.title && String(data.title).trim() ? String(data.title).trim() : null;

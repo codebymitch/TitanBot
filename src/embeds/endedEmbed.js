@@ -12,7 +12,6 @@ import {
 } from '../config/notify.js';
 import {
   buildEmbed,
-  pushRow,
   pushField,
   timeString,
   durationBetween,
@@ -35,23 +34,20 @@ export function buildEndedEmbed(client, platform, data = {}) {
     ? durationBetween(Date.now() - Number(data.durationMs), Date.now())
     : durationBetween(data.startedAt, data.endedAt || Date.now());
 
-  // Two-column rows (left | right).
-  pushRow(fields, 'Status', `${emojis.liveEnded} STREAM ENDED`, 'Platform', `${platformEmoji(platform)} ${label}`);
-  pushRow(fields, 'Streamer', name, 'Username', username ? `@${username}` : null);
-  pushRow(fields, 'Duration', duration, 'Ended', timeString(data.endedAt || Date.now()));
+  pushField(fields, 'Status', `${emojis.liveEnded} STREAM ENDED`, false);
+  pushField(fields, 'Platform', `${platformEmoji(platform)} ${label}`, false);
+  pushField(fields, 'Streamer', name, false);
+  pushField(fields, 'Username', username ? `@${username}` : null, false);
+  pushField(fields, 'Duration', duration, false);
+  pushField(fields, 'Ended', timeString(data.endedAt || Date.now()), false);
 
   // Stream title — full-width, easy to read.
   const title = data.title && String(data.title).trim() ? String(data.title).trim() : null;
   pushField(fields, 'Stream Title', title ? `**${title}**` : null, false);
 
   // Viewer stats.
-  pushRow(
-    fields,
-    'Peak Viewers',
-    data.maxViewers != null ? formatNumber(data.maxViewers) : null,
-    'Total Viewers',
-    data.totalViewers != null ? formatNumber(data.totalViewers) : null,
-  );
+  pushField(fields, 'Peak Viewers', data.maxViewers != null ? formatNumber(data.maxViewers) : null, false);
+  pushField(fields, 'Total Viewers', data.totalViewers != null ? formatNumber(data.totalViewers) : null, false);
 
   return buildEmbed({
     color: EMBED_COLORS.liveEnd,
