@@ -1,4 +1,5 @@
 import {
+  helpCloseButton,
   helpBackButton,
   helpPaginationButton,
 } from '../../../handlers/help/helpButtons.js';
@@ -15,4 +16,4 @@ const paginationInteractions = paginationIds.map((name) => ({
   execute: helpPaginationButton.execute,
 }));
 
-export default [helpBackButton, ...paginationInteractions];
+export default [helpCloseButton, helpBackButton, ...paginationInteractions];

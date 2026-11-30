@@ -137,4 +137,7 @@ test('all commands render compact category sections without blank lines between 
   assert.match(description, /`\/fun count`\n\u00a0\u00a0Set up the counting game\n`\/fun truthordare`\n\u00a0\u00a0Start truth or dare/);
   assert.equal(description.includes('\n\n'), false);
   assert.equal(result.embeds[0].data.fields, undefined);
+  assert.ok(result.components.some((row) =>
+    row.components.some((component) => component.data.custom_id === 'help-close'),
+  ));
 });

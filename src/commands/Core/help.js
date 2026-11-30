@@ -15,6 +15,10 @@ import {
     getCategoryIcon,
     getCommandCategories,
 } from "../../config/commands/commandCategories.js";
+import {
+    createHelpCloseButton,
+    HELP_MENU_TIMEOUT_MS,
+} from "../../handlers/help/helpComponents.js";
 
 const CATEGORY_SELECT_ID = "help-category-select";
 const ALL_COMMANDS_ID = "help-all-commands";
@@ -99,6 +103,7 @@ export async function createInitialHelpMenu(client, viewerId = null) {
     const buttonRow = new ActionRowBuilder().addComponents([
         bugReportButton,
         supportButton,
+        createHelpCloseButton(),
     ]);
 
     return {
@@ -118,9 +123,16 @@ export default {
         
         const { embeds, components } = await createInitialHelpMenu(client, interaction.user.id);
 
-        await InteractionHelper.safeEditReply(interaction, {
+        const sent = await InteractionHelper.safeEditReply(interaction, {
             embeds,
             components,
         });
+
+        if (sent) {
+            const timeout = setTimeout(() => {
+                interaction.deleteReply().catch(() => {});
+            }, HELP_MENU_TIMEOUT_MS);
+            timeout.unref?.();
+        }
     },
 };

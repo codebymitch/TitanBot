@@ -1,5 +1,6 @@
 import { createEmbed } from '../../utils/embeds.js';
 import { createButton, getPaginationRow } from '../../utils/components.js';
+import { createHelpCloseButton } from './helpComponents.js';
 import { Collection, ActionRowBuilder } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import { handleInteractionError } from '../../utils/errorHandler.js';
@@ -164,7 +165,7 @@ async function createCategoryCommandsMenu(category, client, viewerId = null) {
                 title: "🔒 Owner Commands",
                 description: "This category is only available to the bot owner.",
             })],
-            components: [new ActionRowBuilder().addComponents(backButton)],
+            components: [new ActionRowBuilder().addComponents(backButton, createHelpCloseButton())],
         };
     }
 
@@ -256,7 +257,7 @@ async function createCategoryCommandsMenu(category, client, viewerId = null) {
         false,
     );
 
-    const buttonRow = new ActionRowBuilder().addComponents(backButton);
+    const buttonRow = new ActionRowBuilder().addComponents(backButton, createHelpCloseButton());
 
     return {
         embeds: [embed],
@@ -354,7 +355,7 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
         false,
     );
 
-    const buttonRow = new ActionRowBuilder().addComponents(backButton);
+    const buttonRow = new ActionRowBuilder().addComponents(backButton, createHelpCloseButton());
     components.push(buttonRow);
 
     return {

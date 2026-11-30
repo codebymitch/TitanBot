@@ -1,9 +1,31 @@
 import { createAllCommandsMenu } from './helpSelectMenus.js';
 import { createInitialHelpMenu } from '../../commands/Core/help.js';
 import { logger } from '../../utils/logger.js';
+import { HELP_CLOSE_BUTTON_ID } from './helpComponents.js';
 
 const BACK_BUTTON_ID = "help-back-to-main";
 const PAGINATION_PREFIX = "help-page";
+
+export const helpCloseButton = {
+    name: HELP_CLOSE_BUTTON_ID,
+    async execute(interaction) {
+        try {
+            if (!interaction.deferred && !interaction.replied) {
+                await interaction.deferUpdate();
+            }
+            await interaction.deleteReply();
+        } catch (error) {
+            if ([10008, 10062, 40060].includes(error?.code)) {
+                logger.debug('Help menu was already closed or expired.', {
+                    customId: interaction.customId,
+                    errorCode: String(error.code),
+                });
+                return;
+            }
+            throw error;
+        }
+    },
+};
 
 export const helpBackButton = {
     name: BACK_BUTTON_ID,
