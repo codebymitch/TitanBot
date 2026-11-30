@@ -319,6 +319,10 @@ export function getDefaultApplicationQuestions() {
   return [...(botConfig.applications?.defaultQuestions || [])];
 }
 
+export function getCommandPrefix(guildId = null) {
+  return botConfig.commands?.prefix || process.env.PREFIX || '!';
+}
+
 export function getColor(colorName, fallback = botConfig.embeds.colors.primary) {
   const colors = botConfig.embeds.colors;
   if (!colorName) return fallback;
