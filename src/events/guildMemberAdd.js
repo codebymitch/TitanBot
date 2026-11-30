@@ -29,10 +29,9 @@ export default {
         const channel =
           guild.channels.cache.get(welcomeChannelId) ||
           (await guild.channels.fetch(welcomeChannelId).catch(() => null));
-        const me = guild.members.me;
+        const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
         const permissions = channel?.isTextBased?.() && me ? channel.permissionsFor(me) : null;
 
-        // تخطي رسالة الترحيب فقط عند نقص الصلاحيات مع استمرار باقي خطوات الدخول
         if (permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
           const formatData = { user, guild, member };
           const welcomeMessage = formatWelcomeMessage(
