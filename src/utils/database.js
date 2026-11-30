@@ -2,24 +2,9 @@
 
 import { pgDb } from './postgresDatabase.js';
 import { logger } from './logger.js';
-import { BotConfig, getDefaultApplicationQuestions } from '../config/bot.js';
+import { BotConfig } from '../config/bot.js';
 import { db, getFromDb, setInDb } from './database/wrapper.js';
-import {
-    getGuildConfigKey,
-    getGuildBirthdaysKey,
-    getLevelingKey,
-    getUserLevelKey,
-    getApplicationRolesKey,
-    getApplicationSettingsKey,
-    getUserApplicationsKey,
-    getApplicationKey,
-    getJoinToCreateConfigKey,
-    getJoinToCreateChannelsKey,
-    getWelcomeConfigKey,
-    getEconomyKey,
-    getAFKKey,
-    getUserLevelPrefix,
-} from './database/keys.js';
+import { getGuildBirthdaysKey } from './database/keys.js';
 
 export {
     db,
@@ -103,7 +88,47 @@ export async function insertVerificationAudit(record) {
             return await pgDb.insertVerificationAudit(record);
         }
 
-        const key = `verification:audit:${record.guildId}`; const existing = await getFromDb(key, []); const auditEntries = Array.isArray(existing) ? existing : []; const maxInMemoryAuditEntries = BotConfig?.verification?.maxInMemoryAuditEntries ?? 1000;  auditEntries.push({ ...record, createdAt: record.createdAt \vert{}\vert{} new Date().toISOString(), });  if (auditEntries.length > maxInMemoryAuditEntries) { auditEntries.splice(0, auditEntries.length - maxInMemoryAuditEntries); }  await setInDb(key, auditEntries); return true; } catch (error) { logger.error('Error storing verification audit:', error); return false; } }  export function unwrapReplitData(data) { if ( typeof data === 'object' && data !== null && data.ok !== undefined && data.value !== undefined ) { return unwrapReplitData(data.value); } return data; }  // Guild config access: import from services/config/guildConfig.js only. // Low-level storage lives in ./database/guildConfigStorage.js  export const getMessage = (key, replacements = {}) => { let message = BotConfig?.messages?.[key] \vert{}\vert{} key; for (const [k, v] of Object.entries(replacements)) { message = message.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+        const key = `verification:audit:${record.guildId}`;
+        const existing = await getFromDb(key, []);
+        const auditEntries = Array.isArray(existing) ? existing : [];
+        const maxInMemoryAuditEntries = BotConfig?.verification?.maxInMemoryAuditEntries ?? 1000;
+
+        auditEntries.push({
+            ...record,
+            createdAt: record.createdAt || new Date().toISOString(),
+        });
+
+        if (auditEntries.length > maxInMemoryAuditEntries) {
+            auditEntries.splice(0, auditEntries.length - maxInMemoryAuditEntries);
+        }
+
+        await setInDb(key, auditEntries);
+        return true;
+    } catch (error) {
+        logger.error('Error storing verification audit:', error);
+        return false;
+    }
+}
+
+export function unwrapReplitData(data) {
+    if (
+        typeof data === 'object' &&
+        data !== null &&
+        data.ok !== undefined &&
+        data.value !== undefined
+    ) {
+        return unwrapReplitData(data.value);
+    }
+    return data;
+}
+
+// Guild config access: import from services/config/guildConfig.js only.
+// Low-level storage lives in ./database/guildConfigStorage.js
+
+export const getMessage = (key, replacements = {}) => {
+    let message = BotConfig?.messages?.[key] || key;
+    for (const [k, v] of Object.entries(replacements)) {
+        message = message.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
     }
     return message;
 };
@@ -118,7 +143,7 @@ export const getColor = (path, fallback = '#000000') => {
 
     for (const part of parts) {
         if (!current || current[part] === undefined) {
-            logger.warn(`Color path '\${path}' not found in config, using fallback`);
+            logger.warn(`Color path '${path}' not found in config, using fallback`);
             return fallback;
         }
         current = current[part];
@@ -140,7 +165,7 @@ export async function getGuildBirthdays(client, guildId) {
         const rawData = await dbClient.get(key, {});
         return unwrapReplitData(rawData) || {};
     } catch (error) {
-        logger.error(`Error retrieving birthdays for guild \${guildId}:`, error);
+        logger.error(`Error retrieving birthdays for guild ${guildId}:`, error);
         return {};
     }
 }
@@ -160,7 +185,7 @@ export async function setBirthday(client, guildId, userId, month, day) {
         await dbClient.set(key, birthdays);
         return true;
     } catch (error) {
-        logger.error(`Error setting birthday for user ${userId} in guild${guildId}:`, error);
+        logger.error(`Error setting birthday for user ${userId} in guild ${guildId}:`, error);
         return false;
     }
 }
@@ -182,7 +207,7 @@ export async function deleteBirthday(client, guildId, userId) {
         }
         return true;
     } catch (error) {
-        logger.error(`Error deleting birthday for user ${userId} in guild${guildId}:`, error);
+        logger.error(`Error deleting birthday for user ${userId} in guild ${guildId}:`, error);
         return false;
     }
 }
@@ -262,9 +287,9 @@ export async function getEndedGiveaways(client) {
             const { pgConfig } = await import('../config/database/postgres.js');
 
             const result = await wrapper.db.pool.query(
-                `SELECT id, guild_id, message_id, data, ends_at 
-                 FROM \${pgConfig.tables.giveaways} 
-                 WHERE ends_at <= NOW() 
+                `SELECT id, guild_id, message_id, data, ends_at
+                 FROM ${pgConfig.tables.giveaways}
+                 WHERE ends_at <= NOW()
                  AND COALESCE((data->>'ended')::boolean, false) = false
                  ORDER BY ends_at ASC`,
             );
@@ -287,7 +312,7 @@ export async function getEndedGiveaways(client) {
     }
 }
 
-export async function markGiveawayEnded(client, giveawayId, endedData) {
+export async function markGiveawayEnded(client, giveawayId, endedData = {}) {
     try {
         const wrapper = resolveDbClient(client);
         if (!wrapper || typeof wrapper.get !== 'function') {
@@ -298,6 +323,17 @@ export async function markGiveawayEnded(client, giveawayId, endedData) {
             const { pgConfig } = await import('../config/database/postgres.js');
 
             await wrapper.db.pool.query(
-                `UPDATE \${pgConfig.tables.giveaways} 
-                 SET data = \$1, updated_at = NOW() 
-                 WHERE id =
+                `UPDATE ${pgConfig.tables.giveaways}
+                 SET data = $1::jsonb, updated_at = NOW()
+                 WHERE id = $2`,
+                [JSON.stringify(endedData || {}), giveawayId],
+            );
+            return true;
+        }
+
+        return false;
+    } catch (error) {
+        logger.error(`Error marking giveaway ${giveawayId} as ended:`, error);
+        return false;
+    }
+}
