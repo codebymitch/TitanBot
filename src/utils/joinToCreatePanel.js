@@ -1,9 +1,8 @@
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
-import { fileURLToPath } from 'node:url';
 import { createEmbed } from './embeds.js';
 
-const CONTROL_IMAGE_PATH = fileURLToPath(new URL('../assets/jtc-control-reference.png', import.meta.url));
-const CONTROL_IMAGE_NAME = 'jtc-control-reference.png';
+// Default panel artwork used when a server has not configured its own image.
+const DEFAULT_PANEL_IMAGE_URL = 'https://i.supaimg.com/e6a0e633-3e0b-472f-bba3-c79e34b9385b/d9c502a2-618b-4ec5-b480-66371121d7b2.png';
 
 const PANEL_ROWS = [
     [
@@ -38,18 +37,19 @@ const PANEL_ROWS = [
 
 /**
  * Build the public control panel message for temporary voice channels.
- * @param {string|null} imageUrl Custom image URL. Falls back to the bundled default image when empty.
+ * @param {string|null} imageUrl Custom image URL. Falls back to the default artwork when empty.
+ * @param {{ buffer: Buffer, name: string }|null} file Uploaded image to embed inline instead of a URL.
  * @returns {{ embeds: import('discord.js').EmbedBuilder[], components: import('discord.js').ActionRowBuilder[], files?: import('discord.js').AttachmentBuilder[] }}
  */
-export function createJoinToCreatePanel(imageUrl = null) {
+export function createJoinToCreatePanel(imageUrl = null, file = null) {
     const customImage = typeof imageUrl === 'string' ? imageUrl.trim() : '';
-    const useCustomImage = customImage.length > 0;
+    const resolvedImage = customImage.length > 0 ? customImage : DEFAULT_PANEL_IMAGE_URL;
 
     const embed = createEmbed({
         title: 'TempVoice Interface',
         description: 'Atur voice channel tempat kamu berada. Pemilik room atau moderator dapat mengganti nama, membatasi member, memindahkan user, dan mengunci room.',
         color: 'info',
-        image: useCustomImage ? customImage : `attachment://${CONTROL_IMAGE_NAME}`,
+        image: file ? `attachment://${file.name}` : resolvedImage,
         footer: 'Klaim, transfer, dan reset hanya tersedia untuk temporary room.',
     });
 
@@ -69,14 +69,11 @@ export function createJoinToCreatePanel(imageUrl = null) {
         components,
     };
 
-    if (useCustomImage) {
-        return payload;
+    if (file) {
+        payload.files = [new AttachmentBuilder(file.buffer, { name: file.name })];
     }
 
-    return {
-        ...payload,
-        files: [new AttachmentBuilder(CONTROL_IMAGE_PATH, { name: CONTROL_IMAGE_NAME })],
-    };
+    return payload;
 }
 
 export default createJoinToCreatePanel;

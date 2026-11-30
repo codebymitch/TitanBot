@@ -80,10 +80,16 @@ async function persistPanelMessageId(client, guildId, guildConfig, messageId) {
 }
 
 function buildPanelEmbed(config) {
-    return new EmbedBuilder()
+    const embed = new EmbedBuilder()
         .setTitle('Support Tickets')
         .setDescription(config.ticketPanelMessage || 'Click the button below to create a support ticket.')
         .setColor(getColor('info'));
+
+    if (config.ticketPanelImage) {
+        embed.setImage(config.ticketPanelImage);
+    }
+
+    return embed;
 }
 
 function buildPanelButtonRow(config) {
@@ -160,6 +166,7 @@ function buildDashboardEmbed(config, guild, panelStatus = null, ticketStats = nu
             { name: 'Closed Tickets Category', value: closedCategory, inline: true },
             { name: '\u200B', value: '\u200B', inline: true },
             { name: 'Panel Message', value: panelMsg, inline: false },
+            { name: 'Panel Image', value: config.ticketPanelImage ? '`Set`' : '`Not set`', inline: false },
             { name: 'Button Label', value: btnLabel, inline: true },
             { name: 'Max Tickets/User', value: String(config.maxTicketsPerUser || 3), inline: true },
             { name: 'DM on Close', value: config.dmOnClose !== false ? 'Enabled' : 'Disabled', inline: true },
@@ -189,6 +196,11 @@ function buildSelectMenu(guildId) {
                 .setDescription('Change the label on the Create Ticket button')
                 .setValue('button_label')
                 .setEmoji('🏷️'),
+            new StringSelectMenuOptionBuilder()
+                .setLabel('Edit Panel Image')
+                .setDescription('Set or remove the image shown on the ticket panel')
+                .setValue('panel_image')
+                .setEmoji('🖼️'),
             new StringSelectMenuOptionBuilder()
                 .setLabel('Change Open Tickets Category')
                 .setDescription('Category where new tickets are created')
@@ -298,6 +310,9 @@ export default {
                             break;
                         case 'button_label':
                             await handleButtonLabel(selectInteraction, interaction, guildConfig, guildId, client);
+                            break;
+                        case 'panel_image':
+                            await handlePanelImage(selectInteraction, interaction, guildConfig, guildId, client);
                             break;
                         case 'staff_role':
                             await handleStaffRole(selectInteraction, interaction, guildConfig, guildId, client);
@@ -442,6 +457,67 @@ async function handleButtonLabel(selectInteraction, rootInteraction, guildConfig
                 `Button label changed to \`${newLabel}\`.${
                     panelUpdated
                         ? '\nThe live ticket panel button has also been updated.'
+                        : '\n> **Note:** The live panel could not be located. Use **Repost Panel** on the dashboard to restore it.'
+                }`,
+            ),
+        ],
+        flags: MessageFlags.Ephemeral,
+    });
+
+    await refreshDashboard(rootInteraction, guildConfig, guildId, client);
+}
+
+async function handlePanelImage(selectInteraction, rootInteraction, guildConfig, guildId, client) {
+    const modal = new ModalBuilder()
+        .setCustomId('ticket_cfg_panel_image')
+        .setTitle('🖼️ Edit Panel Image')
+        .addComponents(
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('panel_image_input')
+                    .setLabel('Image URL (https, leave empty to remove)')
+                    .setStyle(TextInputStyle.Short)
+                    .setValue(guildConfig.ticketPanelImage || '')
+                    .setMaxLength(500)
+                    .setRequired(false)
+                    .setPlaceholder('https://example.com/banner.png'),
+            ),
+        );
+
+    await selectInteraction.showModal(modal);
+
+    const submitted = await selectInteraction
+        .awaitModalSubmit({
+            filter: i =>
+                i.customId === 'ticket_cfg_panel_image' && i.user.id === selectInteraction.user.id,
+            time: 120_000,
+        })
+        .catch(() => null);
+
+    if (!submitted) return;
+
+    const raw = submitted.fields.getTextInputValue('panel_image_input').trim();
+
+    if (raw && !/^https?:\/\//i.test(raw)) {
+        await replyUserError(submitted, {
+            type: ErrorTypes.VALIDATION,
+            message: 'The panel image must be a valid URL starting with `http://` or `https://`.',
+        });
+        return;
+    }
+
+    guildConfig.ticketPanelImage = raw || null;
+    await setGuildConfig(client, guildId, guildConfig);
+
+    const panelUpdated = await updateLivePanel(client, rootInteraction.guild, guildConfig, guildId);
+
+    await submitted.reply({
+        embeds: [
+            successEmbed(
+                '✅ Panel Image Updated',
+                `${raw ? `The panel image has been set to \`${raw}\`.` : 'The panel image has been removed.'}${
+                    panelUpdated
+                        ? '\nThe live ticket panel has also been refreshed.'
                         : '\n> **Note:** The live panel could not be located. Use **Repost Panel** on the dashboard to restore it.'
                 }`,
             ),
@@ -953,6 +1029,7 @@ async function handleDeleteSystem(btnInteraction, rootInteraction, guildConfig, 
         'ticketClosedCategoryId',
         'ticketPanelMessage',
         'ticketButtonLabel',
+        'ticketPanelImage',
         'maxTicketsPerUser',
         'dmOnClose',
     ];
