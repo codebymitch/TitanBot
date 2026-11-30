@@ -14,7 +14,7 @@ export default {
         .addSubcommand(subcommand =>
             subcommand
                 .setName('setup')
-                .setDescription('Set up the welcome message')
+                .setDescription('Set up or update the welcome message')
                 .addChannelOption(option =>
                     option.setName('channel')
                         .setDescription('The channel to send welcome messages to')
@@ -70,17 +70,9 @@ export default {
         if (subcommand === 'setup') {
             const channel = options.getChannel('channel');
             const message = options.getString('message');
-            const image = options.getString('image');
+            const rawImage = options.getString('image');
+            const image = rawImage ? rawImage.trim() : null;
             const ping = options.getBoolean('ping') ?? false;
-
-            const existingConfig = await getWelcomeConfig(client, guild.id);
-            if (existingConfig?.enabled && existingConfig?.channelId) {
-                logger.info(`[Welcome] Setup blocked because config already exists in channel ${existingConfig.channelId} for guild ${guild.id}`);
-                return await replyUserError(interaction, {
-                    type: ErrorTypes.VALIDATION,
-                    message: `Welcome is already configured for <#${existingConfig.channelId}>. Use **/greet dashboard** to customize channel, message, ping, or image.`
-                });
-            }
 
             if (!message || message.trim().length === 0) {
                 logger.warn(`[Welcome] Empty message provided by ${interaction.user.tag} in ${guild.name}`);
@@ -96,7 +88,7 @@ export default {
                     if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
                         throw new Error('Invalid protocol');
                     }
-                } catch (e) {
+                } catch {
                     logger.warn(`[Welcome] Invalid image URL provided by ${interaction.user.tag}: ${image}`);
                     return await replyUserError(interaction, {
                         type: ErrorTypes.VALIDATION,
@@ -115,17 +107,20 @@ export default {
             }
 
             try {
+                const existingConfig = await getWelcomeConfig(client, guild.id);
+
                 await updateWelcomeConfig(client, guild.id, {
+                    ...(existingConfig || {}),
                     enabled: true,
                     channelId: channel.id,
-                    welcomeMessage: message,
-                    welcomeImage: image || undefined,
+                    welcomeMessage: message.trim(),
+                    welcomeImage: image,
                     welcomePing: ping
                 });
 
                 logger.info(`[Welcome] Setup configured by ${interaction.user.tag} for guild ${guild.name} (${guild.id})`);
 
-                const previewMessage = formatWelcomeMessage(message, {
+                const previewMessage = formatWelcomeMessage(message.trim(), {
                     user: interaction.user,
                     guild
                 });
