@@ -14,6 +14,7 @@ import { getTicketData, saveTicketData, deleteTicketData, getOpenTicketCountForU
 import { logger } from '../utils/logger.js';
 import { createEmbed, errorEmbed } from '../utils/embeds.js';
 import { logTicketEvent } from '../utils/ticket/ticketLogging.js';
+import { formatTicketReason } from '../utils/ticket/ticketReason.js';
 import { createError, ErrorTypes } from '../utils/errorHandler.js';
 import { ensureTypedServiceError, wrapServiceBoundary } from '../utils/serviceErrorBoundary.js';
 import { PRIORITY_MAP } from '../utils/helpers.js';
@@ -171,16 +172,22 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     await saveTicketData(guild.id, channel.id, ticketData);
     
     const priorityInfo = PRIORITY_MAP[priority] || PRIORITY_MAP.none;
+    const reasonDisplay = formatTicketReason(reason);
     
     const embed = createEmbed({
       title: `Ticket #${ticketNumber}`,
-      description: `${member.toString()}, thanks for creating a ticket!\n\n**Reason:** ${reason}\n**Priority:** ${priorityInfo.emoji} ${priorityInfo.label}`,
+      description: `${member.toString()}, thanks for creating a ticket!\n\n**Priority:** ${priorityInfo.emoji} ${priorityInfo.label}`,
       color: priorityInfo.color,
       fields: [
         { name: 'Status', value: '🟢 Open', inline: true },
         { name: 'Claimed By', value: 'Not claimed', inline: true },
         { name: 'Created', value: `<t:${Math.floor(Date.now() / 1000)}:R>`, inline: true },
       ],
+    });
+    const reasonEmbed = createEmbed({
+      title: 'Reason',
+      description: reasonDisplay,
+      color: priorityInfo.color,
     });
     
     const row = buildTicketControlRow();
@@ -205,7 +212,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     
     const ticketMessage = await channel.send({ 
       content: messageContent,
-      embeds: [embed],
+      embeds: [embed, reasonEmbed],
       components: [row] 
     });
 
