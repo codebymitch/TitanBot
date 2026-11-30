@@ -258,7 +258,7 @@ export async function playQuery(client, interaction, query) {
         return {
             embed: successEmbed(
                 'Playlist Added',
-                `**${playlistInfo?.name || 'Playlist'}**\nAdded ${added} of ${(tracks || []).length} track(s).${skipped ? ` Skipped \${skipped} duplicate(s).` : ''}`,
+                `**${playlistInfo?.name || 'Playlist'}**\nAdded ${added} of ${(tracks || []).length} track(s).${skipped ? ` Skipped ${skipped} duplicate(s).` : ''}`,
             ),
         };
     }
@@ -424,4 +424,223 @@ export async function setLoopMode(client, interaction, mode) {
     guildData.loop = mode;
     player.setLoop(mode);
 
-    const labels = { none: 'Off', track: 'Track', queue: 'Queue
+    const labels = { none: 'Off', track: 'Track', queue: 'Queue' };
+    await refreshPlayerMessage(client, interaction.guild.id);
+    return successEmbed('Loop Updated', `Loop mode set to **${labels[mode] || mode}**.`);
+}
+
+export async function toggleLoop(client, interaction) {
+    const guildData = getGuildMusicData(interaction?.guild?.id);
+    const next = guildData.loop === 'none' ? 'track' : guildData.loop === 'track' ? 'queue' : 'none';
+    return setLoopMode(client, interaction, next);
+}
+
+export async function setVolume(client, interaction, volume) {
+    const player = getPlayer(client, interaction?.guild?.id);
+    if (!player) {
+        throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'No active music player.');
+    }
+    assertCanControl(interaction.member, player);
+
+    const guildData = getGuildMusicData(interaction.guild.id);
+    guildData.volume = Math.max(0, Math.min(100, volume));
+    player.setVolume(guildData.volume);
+    await refreshPlayerMessage(client, interaction.guild.id);
+    return successEmbed('Volume Updated', `Volume set to **${guildData.volume}%**.`);
+}
+
+export async function adjustVolume(client, interaction, delta) {
+    const guildData = getGuildMusicData(interaction?.guild?.id);
+    return setVolume(client, interaction, guildData.volume + delta);
+}
+
+export async function seekTrack(client, interaction, seconds) {
+    const player = getPlayer(client, interaction?.guild?.id);
+    if (!player?.current) {
+        throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'Nothing is playing right now.');
+    }
+    assertCanControl(interaction.member, player);
+
+    const info = player.current.info || {};
+    if (info.isStream || info.isSeekable === false) {
+        throw new TitanBotError(
+            'Not seekable',
+            ErrorTypes.USER_INPUT,
+            'This track cannot be seeked (it may be a live stream).',
+        );
+    }
+
+    const position = Math.max(0, seconds * 1000);
+    if (info.length && position > info.length) {
+        throw new TitanBotError(
+            'Seek out of range',
+            ErrorTypes.USER_INPUT,
+            `You can only seek up to ${Math.floor(info.length / 1000)}s for this track.`,
+        );
+    }
+
+    player.seek(position);
+    await refreshPlayerMessage(client, interaction.guild.id);
+    return successEmbed('Seeked', `Seeked to **${seconds}s**.`);
+}
+
+export async function removeFromQueue(client, interaction, index) {
+    const player = getPlayer(client, interaction?.guild?.id);
+    if (!player?.queue?.length) {
+        throw new TitanBotError('Empty queue', ErrorTypes.USER_INPUT, 'The queue is empty.');
+    }
+    assertCanControl(interaction.member, player);
+
+    const queueIndex = index - 1;
+    if (queueIndex < 0 || queueIndex >= player.queue.length) {
+        throw new TitanBotError('Invalid index', ErrorTypes.USER_INPUT, `Invalid queue position. Queue has ${player.queue.length} track(s).`);
+    }
+
+    const removed = player.queue[queueIndex];
+    player.queue.remove(queueIndex);
+    await refreshPlayerMessage(client, interaction.guild.id);
+    return successEmbed('Removed', `Removed **${removed.info?.title || 'track'}** from the queue.`);
+}
+
+export async function moveInQueue(client, interaction, from, to) {
+    const player = getPlayer(client, interaction?.guild?.id);
+    if (!player?.queue?.length) {
+        throw new TitanBotError('Empty queue', ErrorTypes.USER_INPUT, 'The queue is empty.');
+    }
+    assertCanControl(interaction.member, player);
+
+    const fromIndex = from - 1;
+    const toIndex = to - 1;
+    if (fromIndex < 0 || fromIndex >= player.queue.length || toIndex < 0 || toIndex >= player.queue.length) {
+        throw new TitanBotError('Invalid index', ErrorTypes.USER_INPUT, 'Invalid queue positions.');
+    }
+
+    const track = player.queue[fromIndex];
+    player.queue.remove(fromIndex);
+    player.queue.splice(toIndex, 0, track);
+    await refreshPlayerMessage(client, interaction.guild.id);
+    return successEmbed('Moved', `Moved **${track.info?.title || 'track'}** to position #${to}.`);
+}
+
+export async function clearQueue(client, interaction) {
+    const player = getPlayer(client, interaction?.guild?.id);
+    if (!player?.queue?.length) {
+        throw new TitanBotError('Empty queue', ErrorTypes.USER_INPUT, 'The queue is already empty.');
+    }
+    assertCanControl(interaction.member, player);
+    player.queue.clear();
+    await refreshPlayerMessage(client, interaction.guild.id);
+    return successEmbed('Queue Cleared', 'All queued tracks were removed.');
+}
+
+export async function setTwentyFourSeven(client, interaction, enabled) {
+    const guildData = getGuildMusicData(interaction?.guild?.id);
+    guildData.twentyFourSeven = enabled;
+    return successEmbed(
+        '24/7 Mode',
+        enabled
+            ? '24/7 mode enabled. The bot will stay in the voice channel when the queue ends.'
+            : '24/7 mode disabled. The bot will leave after 30 seconds of idle time.',
+    );
+}
+
+export function buildNowPlayingReply(client, guildId) {
+    const player = getPlayer(client, guildId);
+    if (!player?.current) {
+        throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'Nothing is playing right now.');
+    }
+    const guildData = getGuildMusicData(guildId);
+    return {
+        embeds: [buildNowPlayingEmbed(player.current, player, guildData)],
+    };
+}
+
+export function buildQueueReply(client, guildId, page = 0) {
+    const player = getPlayer(client, guildId);
+    if (!player) {
+        throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'No active music player.');
+    }
+
+    const totalPages = Math.max(1, Math.ceil((player.queue?.length || 0) / getQueuePageSize()));
+    const safePage = Math.min(Math.max(page, 0), totalPages - 1);
+
+    return {
+        embeds: [buildQueueEmbed(player.queue, player.current, safePage)],
+        components: totalPages > 1 ? [buildQueuePaginationRow(safePage, totalPages)] : [],
+        page: safePage,
+        totalPages,
+    };
+}
+
+export async function destroyPlayerSession(client, guildId, player, guildData, { forceDisconnect = false } = {}) {
+    clearUpdateInterval(guildData);
+    if (guildData.idleTimeout) {
+        clearTimeout(guildData.idleTimeout);
+        guildData.idleTimeout = null;
+    }
+
+    guildData.previousTracks = [];
+    guildData.stopConfirmPending = null;
+    guildData.autoPaused = false;
+    guildData.queuePages?.clear();
+
+    if (guildData.playerMessageId && guildData.playerChannelId) {
+        try {
+            const channel = client?.channels?.cache?.get(guildData.playerChannelId);
+            if (channel) {
+                const msg = await channel.messages.fetch(guildData.playerMessageId);
+                await msg.delete();
+            }
+        } catch {
+            // message already deleted
+        }
+    }
+
+    guildData.playerMessageId = null;
+    guildData.playerChannelId = null;
+
+    if (player) {
+        player.queue?.clear?.();
+        player.stop?.();
+        if (forceDisconnect || !guildData.twentyFourSeven) {
+            player.destroy?.();
+        }
+    }
+}
+
+export async function leaveVoiceChannel(client, interaction) {
+    assertRiffyAvailable(client);
+
+    const guildId = interaction?.guild?.id;
+    const player = getPlayer(client, guildId);
+    if (!player) {
+        throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'I am not in a voice channel.');
+    }
+    assertCanControl(interaction.member, player);
+
+    const channel = interaction.guild.channels.cache.get(player.voiceChannel);
+    const channelName = channel?.name || 'voice channel';
+    const guildData = getGuildMusicData(guildId);
+
+    await destroyPlayerSession(client, guildId, player, guildData, { forceDisconnect: true });
+
+    return successEmbed('Left Voice Channel', `Disconnected from **${channelName}**.`);
+}
+
+export async function replyMusicSuccess(interaction, embed) {
+    const options = { embeds: [embed] };
+    if (!interaction._isPrefixCommand) {
+        options.flags = MessageFlags.Ephemeral;
+    }
+    await InteractionHelper.safeReply(interaction, options);
+}
+
+export async function initializeMusic(client) {
+    if (!client?.riffy) {
+        logger?.warn?.('initializeMusic called without client.riffy attached.');
+        return false;
+    }
+    return true;
+}
+
+export default initializeMusic;
