@@ -31,7 +31,7 @@ export const botConfig = {
       {
         name: "/help | Show All Commands", // required by Discord API, not shown in the client
         state: "",     // this is what people actually see
-        type: 1,               // Streaming
+        type: 1,               // Custom
       },
       {
         name: "/help | Show All Commands",
