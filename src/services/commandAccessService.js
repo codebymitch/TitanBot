@@ -35,6 +35,12 @@ export function buildCommandRegistry(client, { includeOwner = true } = {}) {
       continue;
     }
 
+    // Command yang sudah diserap jadi subcommand parent tidak ditampilkan
+    // sebagai command top-level (parent-nya yang menampilkan subcommand itu).
+    if (command.__groupParent) {
+      continue;
+    }
+
     const category = command.category || 'Core';
     const categoryKey = normalizeCategoryKey(category);
 

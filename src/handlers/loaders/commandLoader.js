@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import { Collection } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import botConfig from '../../config/bot.js';
+import { buildCommandGroups } from './commandGroupLoader.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -117,6 +118,16 @@ export async function loadCommands(client) {
     }
     
     logger.info(`Loaded ${uniqueCommands.size} commands`);
+
+    // Gabungkan fitur sejenis jadi satu command + subcommand (lihat commandGroups.js).
+    // Child yang diserap ditandai __groupParent supaya tidak diregistrasi top-level.
+    buildCommandGroups(client);
+
+    const registrableCount = Array.from(client.commands.values())
+        .filter((cmd) => cmd.data?.name && !cmd.__groupParent)
+        .length;
+    logger.info(`Registrable top-level commands after grouping: ${registrableCount}`);
+
     return client.commands;
 }
 
@@ -128,6 +139,11 @@ function collectCommandPayloads(client) {
     for (const command of client.commands.values()) {
         if (!command.data || typeof command.data.toJSON !== 'function') {
             logger.warn(`Command missing data or toJSON method: ${command}`);
+            continue;
+        }
+
+        // Command yang sudah diserap jadi subcommand tidak diregistrasi top-level.
+        if (command.__groupParent) {
             continue;
         }
 

@@ -123,6 +123,42 @@ function normalizeCommandData(command) {
     };
 }
 
+/**
+ * Bangun entri help untuk satu kategori dari registry command yang SUDAH live
+ * (setelah command digabung jadi subcommand). Command yang sudah diserap jadi
+ * subcommand (`__groupParent`) dilewati supaya tidak dobel, sedangkan parent-nya
+ * otomatis menampilkan semua subcommand hasil gabungan.
+ */
+function collectCategoryEntries(client, category) {
+    const entries = [];
+
+    if (!client?.commands) {
+        return entries;
+    }
+
+    const categoryName = formatCategoryName(category);
+
+    for (const command of client.commands.values()) {
+        if (command.__groupParent) continue;
+        if (!command?.data) continue;
+        if (command.category !== category) continue;
+
+        const commandData = normalizeCommandData(command);
+        if (!commandData?.name) continue;
+
+        if (
+            commandData.name === "help" ||
+            commandData.name === "commandlist"
+        ) {
+            continue;
+        }
+
+        entries.push(...buildHelpEntries(command, categoryName));
+    }
+
+    return entries;
+}
+
 async function createCategoryCommandsMenu(category, client, viewerId = null) {
     // Kategori khusus owner: jangan tampilkan ke non-owner.
     if (OWNER_CATEGORIES.has(category.toLowerCase()) && !isBotOwner(viewerId)) {
@@ -149,30 +185,10 @@ async function createCategoryCommandsMenu(category, client, viewerId = null) {
     const categoryCommands = [];
 
     try {
-        const categoryPath = path.join(__dirname, "../../commands", category);
-        const commandFiles = (await fs.readdir(categoryPath))
-            .filter((file) => file.endsWith(".js"))
-            .sort();
-
-        for (const file of commandFiles) {
-            const filePath = path.join(categoryPath, file);
-            const commandModule = await import(`file://${filePath}`);
-            const command = commandModule.default;
-            const commandData = normalizeCommandData(command);
-
-            if (commandData) {
-                if (
-                    commandData.name === "help" ||
-                    commandData.name === "commandlist"
-                )
-                    continue;
-
-                categoryCommands.push(...buildHelpEntries(command, categoryName));
-            }
-        }
+        categoryCommands.push(...collectCategoryEntries(client, category));
     } catch (error) {
         logger.error(
-            `Error reading commands from category ${category}:`,
+            `Error building commands for category ${category}:`,
             error,
         );
     }
@@ -279,36 +295,10 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
         }
 
         try {
-            const categoryPath = path.join(
-                __dirname,
-                "../../commands",
-                category,
-            );
-            const commandFiles = (await fs.readdir(categoryPath))
-                .filter((file) => file.endsWith(".js"))
-                .sort();
-
-            for (const file of commandFiles) {
-                const filePath = path.join(categoryPath, file);
-                const commandModule = await import(`file://${filePath}`);
-                const command = commandModule.default;
-                const commandData = normalizeCommandData(command);
-
-                if (commandData) {
-                    if (
-                        commandData.name === "help" ||
-                        commandData.name === "commandlist"
-                    )
-                        continue;
-
-                    const categoryName = formatCategoryName(category);
-
-                    allCommands.push(...buildHelpEntries(command, categoryName));
-                }
-            }
+            allCommands.push(...collectCategoryEntries(client, category));
         } catch (error) {
             logger.error(
-                `Error reading commands from category ${category}:`,
+                `Error building commands for category ${category}:`,
                 error,
             );
         }
