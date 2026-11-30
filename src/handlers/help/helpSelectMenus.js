@@ -92,7 +92,7 @@ function normalizeCommandData(command) {
     };
 }
 
-export function formatHelpCommandLine(command, registeredCommand = null) {
+export function formatHelpCommandLine(command, registeredCommand = null, { includeCategory = true } = {}) {
     const mention = registeredCommand?.id
         ? `</${command.displayName}:${registeredCommand.id}>`
         : `\`/${command.displayName}\``;
@@ -100,7 +100,23 @@ export function formatHelpCommandLine(command, registeredCommand = null) {
         .replace(/\s+/g, ' ')
         .slice(0, 180);
 
-    return `${mention} · **${command.category}**\n${description}`;
+    return includeCategory
+        ? `${mention} · **${command.category}**\n${description}`
+        : `${mention}\n${description}`;
+}
+
+export function groupHelpEntriesByCategory(entries) {
+    const groups = new Map();
+    for (const entry of entries || []) {
+        const category = entry.category || 'Other';
+        if (!groups.has(category)) groups.set(category, []);
+        groups.get(category).push(entry);
+    }
+
+    return [...groups.entries()].map(([category, commands]) => ({
+        category,
+        commands: commands.sort((left, right) => left.displayName.localeCompare(right.displayName)),
+    }));
 }
 
 /**
@@ -263,7 +279,8 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
         }
 
         try {
-            allCommands.push(...collectCategoryEntries(client, category));
+            allCommands.push(...collectCategoryEntries(client, category)
+                .sort((left, right) => left.displayName.localeCompare(right.displayName)));
         } catch (error) {
             logger.error(
                 `Error building commands for category ${category}:`,
@@ -272,7 +289,9 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
         }
     }
 
-    allCommands.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    allCommands.forEach((entry) => {
+        entry.category = formatCategoryName(entry.category);
+    });
 
     let registeredCommands = new Collection();
     try {
@@ -295,35 +314,41 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
     const embed = createEmbed({
         title: "📋 All Commands",
         description: allCommands.length > 0
-            ? `Showing ${startIndex + 1}-${Math.min(endIndex, allCommands.length)} of ${allCommands.length} registered commands.`
+            ? `Showing ${startIndex + 1}-${Math.min(endIndex, allCommands.length)} of ${allCommands.length} slash commands and subcommands, grouped by category.`
             : 'No commands are currently available.',
     });
 
     embed.setFooter({ text: `Page ${currentPage} of ${totalPages} · ${FOOTER_TEXT}` });
 
     if (pageCommands.length > 0) {
-        const commandLines = pageCommands.map((cmd) =>
-            formatHelpCommandLine(cmd, registeredCommands.get(cmd.baseName)));
-
-        const chunks = [];
-        let currentChunk = '';
-        for (const line of commandLines) {
-            const candidate = currentChunk ? `${currentChunk}\n\n${line}` : line;
-            if (candidate.length > 1000 && currentChunk) {
-                chunks.push(currentChunk);
-                currentChunk = line;
-            } else {
-                currentChunk = candidate;
+        const categoryGroups = groupHelpEntriesByCategory(pageCommands);
+        for (const group of categoryGroups) {
+            const commandLines = group.commands.map((command) =>
+                formatHelpCommandLine(
+                    command,
+                    registeredCommands.get(command.baseName),
+                    { includeCategory: false },
+                ));
+            const chunks = [];
+            let currentChunk = '';
+            for (const line of commandLines) {
+                const candidate = currentChunk ? `${currentChunk}\n\n${line}` : line;
+                if (candidate.length > 1000 && currentChunk) {
+                    chunks.push(currentChunk);
+                    currentChunk = line;
+                } else {
+                    currentChunk = candidate;
+                }
             }
-        }
-        if (currentChunk) chunks.push(currentChunk);
+            if (currentChunk) chunks.push(currentChunk);
 
-        for (const [index, chunk] of chunks.entries()) {
-            embed.addFields({
-                name: index === 0 ? `Commands (Page ${currentPage})` : 'Commands (continued)',
-                value: chunk,
-                inline: false,
-            });
+            for (const [index, chunk] of chunks.entries()) {
+                embed.addFields({
+                    name: index === 0 ? group.category : `${group.category} (continued)`,
+                    value: chunk,
+                    inline: false,
+                });
+            }
         }
     }
 

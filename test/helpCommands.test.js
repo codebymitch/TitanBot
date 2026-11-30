@@ -8,6 +8,7 @@ import {
 import {
   buildHelpEntries,
   formatHelpCommandLine,
+  groupHelpEntriesByCategory,
 } from '../src/handlers/help/helpSelectMenus.js';
 
 test('category labels and icons are consistent across case and separators', () => {
@@ -85,4 +86,28 @@ test('all commands entry shows a usable slash mention, category and feature desc
     line,
     '</autoreply add:123456789012345678> · **Utility**\nCreate an automatic reply rule.',
   );
+});
+
+test('all commands can be grouped under category headings in category order', () => {
+  const groups = groupHelpEntriesByCategory([
+    { category: 'Fun', displayName: 'fun truth', description: 'Truth or dare' },
+    { category: 'Fun', displayName: 'fun count', description: 'Counting game' },
+    { category: 'Economy', displayName: 'economy daily', description: 'Daily reward' },
+  ]);
+
+  assert.deepEqual(groups, [
+    {
+      category: 'Fun',
+      commands: [
+        { category: 'Fun', displayName: 'fun count', description: 'Counting game' },
+        { category: 'Fun', displayName: 'fun truth', description: 'Truth or dare' },
+      ],
+    },
+    {
+      category: 'Economy',
+      commands: [
+        { category: 'Economy', displayName: 'economy daily', description: 'Daily reward' },
+      ],
+    },
+  ]);
 });
