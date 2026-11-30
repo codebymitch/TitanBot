@@ -1,14 +1,11 @@
 import { SlashCommandBuilder, PermissionFlagsBits, MessageFlags, ChannelType } from 'discord.js';
 import { successEmbed } from '../../utils/embeds.js';
 import { createJoinToCreatePanel } from '../../utils/joinToCreatePanel.js';
-import { fetchAttachmentImage } from '../../utils/attachmentImage.js';
 import { logger } from '../../utils/logger.js';
 import { TitanBotError, ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import {
     hasManageGuildPermission,
-    setPanelImage,
-    getPanelImage,
     getConfiguration,
     initializeJoinToCreate,
     removeTriggerChannel
@@ -24,17 +21,6 @@ export default {
             subcommand
                 .setName("panel")
                 .setDescription("Post the temporary voice control panel in this channel.")
-                .addStringOption((option) =>
-                    option
-                        .setName("image")
-                        .setDescription("Custom image URL for the panel embed (saved for this server).")
-                        .setMaxLength(500)
-                )
-                .addAttachmentOption((option) =>
-                    option
-                        .setName("image_file")
-                        .setDescription("Upload an image file to use on the panel (saved for this server).")
-                )
         )
         .addSubcommand((subcommand) =>
             subcommand
@@ -112,51 +98,10 @@ async function handlePanelSubcommand(interaction, client) {
         );
     }
 
-    const guildId = interaction.guild.id;
-    const imageOption = interaction.options.getString('image');
-    const uploadedImage = interaction.options.getAttachment('image_file');
-
-    if (imageOption && uploadedImage) {
-        throw new TitanBotError(
-            'Both image and image_file provided',
-            ErrorTypes.VALIDATION,
-            'Choose only one: `image` (link) or `image_file` (upload).'
-        );
-    }
-
-    if (uploadedImage) {
-        const image = await fetchAttachmentImage(uploadedImage);
-        if (!image) {
-            throw new TitanBotError(
-                'Invalid image attachment',
-                ErrorTypes.VALIDATION,
-                'The uploaded file must be an image (PNG/JPG/GIF/WEBP) up to 8 MB.'
-            );
-        }
-
-        const sentPanel = await channel.send(createJoinToCreatePanel(null, image));
-        const permanentUrl = sentPanel.attachments.first()?.url || null;
-        if (permanentUrl) {
-            await setPanelImage(client, guildId, permanentUrl);
-        }
-
-        return await InteractionHelper.safeEditReply(interaction, {
-            embeds: [successEmbed('Panel Posted', `The voice control panel was posted in ${channel} using the uploaded image.`)]
-        });
-    }
-
-    if (imageOption) {
-        await setPanelImage(client, guildId, imageOption);
-    }
-
-    const panelImage = await getPanelImage(client, guildId);
-
-    await channel.send(createJoinToCreatePanel(panelImage));
+    await channel.send(createJoinToCreatePanel());
 
     return await InteractionHelper.safeEditReply(interaction, {
-        embeds: [successEmbed('Panel Posted', imageOption
-            ? `The voice control panel was posted in ${channel} using the new image.`
-            : `The voice control panel was posted in ${channel}.`)]
+        embeds: [successEmbed('Panel Posted', `The voice control panel was posted in ${channel}.`)]
     });
 }
 
