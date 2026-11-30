@@ -6,7 +6,7 @@ import { ResponseCoordinator } from '../utils/responseCoordinator.js';
 import { InteractionHelper } from '../utils/interactionHelper.js';
 import { handleInteractionError } from '../utils/errorHandler.js';
 
-let cachedMusicComponentHandler;
+let cachedMusicComponentHandler = null;
 let checkedMusicComponentHandler = false;
 
 async function getMusicComponentHandler() {
@@ -15,11 +15,11 @@ async function getMusicComponentHandler() {
 
   try {
     const musicModule = await import('../services/music/music.js');
-    if (typeof musicModule.handleMusicComponent === 'function') {
+    if (typeof musicModule?.handleMusicComponent === 'function') {
       cachedMusicComponentHandler = musicModule.handleMusicComponent;
     }
   } catch (error) {
-    logger.warn(`⚠️  Music component handler unavailable (../services/music/music.js): ${error.message}`);
+    logger.debug(`Music component handler not found (../services/music/music.js): ${error.message}`);
   }
 
   return cachedMusicComponentHandler;
@@ -29,6 +29,8 @@ export default {
   name: Events.InteractionCreate,
   async execute(interaction, client) {
     if (!interaction) return;
+
+    const botClient = client || interaction.client;
 
     ResponseCoordinator.attach(interaction);
     InteractionHelper.patchInteractionResponses(interaction);
@@ -40,7 +42,7 @@ export default {
           await InteractionHelper.safeDefer(interaction);
         }
 
-        const command = client.commands?.get(interaction.commandName);
+        const command = botClient?.commands?.get(interaction.commandName);
         if (!command) {
           await InteractionHelper.safeReply(interaction, {
             content: '❌ هذا الأمر غير متاح حالياً.',
@@ -49,14 +51,14 @@ export default {
           return;
         }
 
-        await command.execute(interaction, client);
+        await command.execute(interaction, botClient);
         return;
       }
 
       if (interaction.isAutocomplete()) {
-        const command = client.commands?.get(interaction.commandName);
-        if (command?.autocomplete) {
-          await command.autocomplete(interaction, client);
+        const command = botClient?.commands?.get(interaction.commandName);
+        if (typeof command?.autocomplete === 'function') {
+          await command.autocomplete(interaction, botClient);
         }
         return;
       }
@@ -65,13 +67,13 @@ export default {
         if (interaction.customId?.startsWith('music_')) {
           const handleMusicComponent = await getMusicComponentHandler();
           if (handleMusicComponent) {
-            const handled = await handleMusicComponent(interaction, client);
+            const handled = await handleMusicComponent(interaction, botClient);
             if (handled) return;
           }
 
-          const musicCommand = client.commands?.get('music') || client.commands?.get('play');
-          if (musicCommand?.handleComponent) {
-            await musicCommand.handleComponent(interaction, client);
+          const musicCommand = botClient?.commands?.get('music') || botClient?.commands?.get('play');
+          if (typeof musicCommand?.handleComponent === 'function') {
+            await musicCommand.handleComponent(interaction, botClient);
           }
         }
       }
