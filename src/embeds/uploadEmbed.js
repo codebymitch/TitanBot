@@ -11,6 +11,7 @@ import {
 } from '../config/notify.js';
 import {
   buildEmbed,
+  pushRow,
   pushField,
   timeString,
   formatNumber,
@@ -28,13 +29,9 @@ export function buildUploadEmbed(client, platform, data = {}) {
   const username = data.username ? String(data.username).replace(/^@/, '') : null;
   const fields = [];
 
-  // Left column
-  pushField(fields, 'Creator', name, true);
-  pushField(fields, 'Uploaded', timeString(data.publishedAt || data.createdAt), true);
-
-  // Right column
-  pushField(fields, 'Username', username ? `@${username}` : null, true);
-  pushField(fields, 'Views', data.views != null ? formatNumber(data.views) : null, true);
+  // Two-column rows (left | right).
+  pushRow(fields, 'Creator', name, 'Username', username ? `@${username}` : null);
+  pushRow(fields, 'Uploaded', timeString(data.publishedAt || data.createdAt), 'Views', data.views != null ? formatNumber(data.views) : null);
 
   // Video title — full-width, easy to read.
   const title = data.title && String(data.title).trim() ? String(data.title).trim() : null;

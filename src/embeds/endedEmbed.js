@@ -1,7 +1,7 @@
 // endedEmbed.js
 //
 // Live-ended embed. Sidebar: red. Mirrors the live-started layout for a
-// consistent look, with duration and peak viewer stats added.
+// consistent look, with duration and peak-viewer stats added.
 
 import {
   EMBED_COLORS,
@@ -12,6 +12,7 @@ import {
 } from '../config/notify.js';
 import {
   buildEmbed,
+  pushRow,
   pushField,
   timeString,
   durationBetween,
@@ -30,27 +31,27 @@ export function buildEndedEmbed(client, platform, data = {}) {
   const username = data.username ? String(data.username).replace(/^@/, '') : null;
   const fields = [];
 
-  // Left column
-  pushField(fields, 'Status', `${emojis.liveEnded} STREAM ENDED`, true);
-  pushField(fields, 'Streamer', name, true);
-
   const duration = data.durationMs != null
     ? durationBetween(Date.now() - Number(data.durationMs), Date.now())
     : durationBetween(data.startedAt, data.endedAt || Date.now());
-  pushField(fields, 'Duration', duration, true);
 
-  // Right column
-  pushField(fields, 'Platform', `${platformEmoji(platform)} ${label}`, true);
-  pushField(fields, 'Username', username ? `@${username}` : null, true);
-  pushField(fields, 'Ended', timeString(data.endedAt || Date.now()), true);
+  // Two-column rows (left | right).
+  pushRow(fields, 'Status', `${emojis.liveEnded} STREAM ENDED`, 'Platform', `${platformEmoji(platform)} ${label}`);
+  pushRow(fields, 'Streamer', name, 'Username', username ? `@${username}` : null);
+  pushRow(fields, 'Duration', duration, 'Ended', timeString(data.endedAt || Date.now()));
 
   // Stream title — full-width, easy to read.
   const title = data.title && String(data.title).trim() ? String(data.title).trim() : null;
   pushField(fields, 'Stream Title', title ? `**${title}**` : null, false);
 
   // Viewer stats.
-  pushField(fields, 'Peak Viewers', data.maxViewers != null ? formatNumber(data.maxViewers) : null, true);
-  pushField(fields, 'Total Viewers', data.totalViewers != null ? formatNumber(data.totalViewers) : null, true);
+  pushRow(
+    fields,
+    'Peak Viewers',
+    data.maxViewers != null ? formatNumber(data.maxViewers) : null,
+    'Total Viewers',
+    data.totalViewers != null ? formatNumber(data.totalViewers) : null,
+  );
 
   return buildEmbed({
     color: EMBED_COLORS.liveEnd,

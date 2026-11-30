@@ -170,6 +170,30 @@ export function pushField(list, name, value, inline = true) {
   list.push({ name, value: text, inline });
 }
 
+/**
+ * Push an invisible spacer field. Discord packs consecutive inline fields into
+ * rows of 3, so inserting a spacer after every pair forces a clean 2-column
+ * layout instead of 3 columns or a single stacked column.
+ */
+export function pushSpacer(list) {
+  const zwsp = '\u200b';
+  list.push({ name: zwsp, value: zwsp, inline: true });
+}
+
+/**
+ * Push a two-column row: a left field and a right field, followed by a spacer
+ * so Discord renders them side by side. Either side may be null/empty and will
+ * be skipped (the spacer keeps the remaining field on its own row).
+ */
+export function pushRow(list, leftName, leftValue, rightName, rightValue) {
+  const hadLeft = leftValue != null && String(leftValue).trim() !== '';
+  const hadRight = rightValue != null && String(rightValue).trim() !== '';
+  if (!hadLeft && !hadRight) return;
+  if (hadLeft) pushField(list, leftName, leftValue, true);
+  if (hadRight) pushField(list, rightName, rightValue, true);
+  pushSpacer(list);
+}
+
 /** Build a "link" style button row (no interaction handler required). */
 export function linkButtonRow(label, url) {
   const safe = safeUrl(url);
@@ -199,5 +223,7 @@ export default {
   formatNumber,
   buildEmbed,
   pushField,
+  pushSpacer,
+  pushRow,
   linkButtonRow,
 };
