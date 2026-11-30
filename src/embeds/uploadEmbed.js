@@ -1,6 +1,7 @@
 // uploadEmbed.js
 //
-// New-video embed. Sidebar: blue (#3498DB). Title carries the platform emoji.
+// New-video embed. Sidebar: blue. Same compact two-column layout as the live
+// embeds for visual consistency.
 
 import {
   EMBED_COLORS,
@@ -23,23 +24,30 @@ import {
  */
 export function buildUploadEmbed(client, platform, data = {}) {
   const label = platformLabel(platform);
-
-  const title = `${platformEmoji(platform)} New Video Uploaded on ${label}!`;
-
+  const name = data.name || data.username || 'Unknown';
+  const username = data.username ? String(data.username).replace(/^@/, '') : null;
   const fields = [];
-  pushField(fields, 'Creator', data.name || data.username || 'Unknown', true);
-  pushField(fields, 'Username', data.username ? `@${data.username.replace(/^@/, '')}` : null, true);
 
+  // Left column
+  pushField(fields, 'Creator', name, true);
   pushField(fields, 'Uploaded', timeString(data.publishedAt || data.createdAt), true);
+
+  // Right column
+  pushField(fields, 'Username', username ? `@${username}` : null, true);
   pushField(fields, 'Views', data.views != null ? formatNumber(data.views) : null, true);
+
+  // Video title — full-width, easy to read.
+  const title = data.title && String(data.title).trim() ? String(data.title).trim() : null;
+  pushField(fields, 'Video Title', title ? `**${title}**` : null, false);
 
   return buildEmbed({
     color: EMBED_COLORS.video,
-    title,
-    description: data.description && String(data.description).trim() ? String(data.description).trim() : null,
+    title: `NEW VIDEO ${platformEmoji(platform)}`,
+    description: data.description && String(data.description).trim()
+      ? String(data.description).trim()
+      : null,
     url: data.url,
-    author: data.name ? { name: data.name, iconURL: data.avatar } : null,
-    thumbnail: data.thumbnail,
+    thumbnail: data.thumbnail || data.avatar,
     fields,
     footer: notifyFooter(client),
     timestamp: true,

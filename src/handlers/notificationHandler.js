@@ -50,7 +50,7 @@ const EMBED_BUILDERS = {
 };
 
 const WATCH_LABELS = {
-  tiktok: 'Watch on TikTok',
+  tiktok: '🎵 Watch on TikTok ↗',
 };
 
 function sleep(ms) {

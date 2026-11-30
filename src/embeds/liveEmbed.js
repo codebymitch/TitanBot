@@ -1,7 +1,7 @@
 // liveEmbed.js
 //
-// Live-started embed. Sidebar: green (#00FF00). Title carries the custom
-// "live started" status emoji + the platform emoji.
+// Live-started embed. Sidebar: vivid green. Compact two-column layout with a
+// dedicated title section, streamer thumbnail in the top-right corner.
 
 import {
   EMBED_COLORS,
@@ -9,7 +9,6 @@ import {
   platformEmoji,
   platformLabel,
   notifyFooter,
-  statusEmoji,
 } from '../config/notify.js';
 import {
   buildEmbed,
@@ -27,23 +26,28 @@ import {
 export function buildLiveEmbed(client, platform, data = {}) {
   const label = platformLabel(platform);
   const name = data.name || data.username || 'Unknown';
+  const username = data.username ? String(data.username).replace(/^@/, '') : null;
   const fields = [];
 
+  // Left column
   pushField(fields, 'Status', `${emojis.liveStarted} LIVE`, true);
-  pushField(fields, 'Platform', `${platformEmoji(platform)} ${label}`, true);
   pushField(fields, 'Streamer', name, true);
-  pushField(fields, 'Username', data.username ? `@${data.username.replace(/^@/, '')}` : null, true);
-
-  pushField(fields, 'Started', timeString(data.startedAt), true);
   pushField(fields, 'Viewers', data.viewers != null ? formatNumber(data.viewers) : null, true);
-  pushField(fields, 'Title', data.title || null, false);
+
+  // Right column
+  pushField(fields, 'Platform', `${platformEmoji(platform)} ${label}`, true);
+  pushField(fields, 'Username', username ? `@${username}` : null, true);
+  pushField(fields, 'Started', timeString(data.startedAt), true);
+
+  // Stream title — full-width, easy to read.
+  const title = data.title && String(data.title).trim() ? String(data.title).trim() : null;
+  pushField(fields, 'Stream Title', title ? `**${title}**` : null, false);
 
   return buildEmbed({
     color: EMBED_COLORS.liveStart,
-    title: `${statusEmoji('live_start')} ${platformEmoji(platform)} ${name} is LIVE on ${label}!`,
+    title: `LIVE ON ${label.toUpperCase()} ${platformEmoji(platform)}`,
     description: 'Currently live',
     url: data.url,
-    author: data.name ? { name: `Live on ${label}`, iconURL: data.avatar } : null,
     thumbnail: data.thumbnail || data.avatar,
     fields,
     footer: notifyFooter(client),
