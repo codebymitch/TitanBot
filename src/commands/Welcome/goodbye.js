@@ -14,7 +14,7 @@ export default {
         .addSubcommand(subcommand =>
             subcommand
                 .setName('setup')
-                .setDescription('Set up the goodbye message')
+                .setDescription('Set up or update the goodbye message')
                 .addChannelOption(option =>
                     option.setName('channel')
                         .setDescription('The channel to send goodbye messages to')
@@ -70,17 +70,9 @@ export default {
         if (subcommand === 'setup') {
             const channel = options.getChannel('channel');
             const message = options.getString('message');
-            const image = options.getString('image');
+            const rawImage = options.getString('image');
+            const image = rawImage ? rawImage.trim() : null;
             const ping = options.getBoolean('ping') ?? false;
-
-            const existingConfig = await getWelcomeConfig(client, guild.id);
-            if (existingConfig?.goodbyeEnabled && existingConfig?.goodbyeChannelId) {
-                logger.info(`[Goodbye] Setup blocked because config already exists in channel ${existingConfig.goodbyeChannelId} for guild ${guild.id}`);
-                return await replyUserError(interaction, {
-                    type: ErrorTypes.VALIDATION,
-                    message: `Goodbye is already configured for <#${existingConfig.goodbyeChannelId}>. Use **/greet dashboard** to customize channel, message, ping, or image.`
-                });
-            }
 
             if (!message || message.trim().length === 0) {
                 logger.warn(`[Goodbye] Empty message provided by ${interaction.user.tag} in ${guild.name}`);
@@ -96,7 +88,7 @@ export default {
                     if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
                         throw new Error('Invalid protocol');
                     }
-                } catch (e) {
+                } catch {
                     logger.warn(`[Goodbye] Invalid image URL provided by ${interaction.user.tag}: ${image}`);
                     return await replyUserError(interaction, {
                         type: ErrorTypes.VALIDATION,
@@ -115,23 +107,28 @@ export default {
             }
 
             try {
+                const existingConfig = await getWelcomeConfig(client, guild.id);
+                const trimmedMessage = message.trim();
+
                 await updateWelcomeConfig(client, guild.id, {
+                    ...(existingConfig || {}),
                     goodbyeEnabled: true,
                     goodbyeChannelId: channel.id,
-                    leaveMessage: message,
+                    leaveMessage: trimmedMessage,
                     goodbyePing: ping,
                     leaveEmbed: {
+                        ...(existingConfig?.leaveEmbed && !image ? { ...existingConfig.leaveEmbed } : {}),
                         title: 'Goodbye {username}',
-                        description: message,
+                        description: trimmedMessage,
                         color: getColor('error'),
                         footer: `Goodbye from ${guild.name}!`,
-                        ...(image && { image: { url: image } })
-                    }
+                        ...(image ? { image: { url: image } } : {}),
+                    },
                 });
 
                 logger.info(`[Goodbye] Setup configured by ${interaction.user.tag} for guild ${guild.name} (${guild.id})`);
 
-                const previewMessage = formatWelcomeMessage(message, {
+                const previewMessage = formatWelcomeMessage(trimmedMessage, {
                     user: interaction.user,
                     guild
                 });
