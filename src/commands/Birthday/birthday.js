@@ -10,6 +10,7 @@ import nextBirthdays from './modules/next_birthdays.js';
 import birthdaySetchannel from './modules/birthday_setchannel.js';
 
 export default {
+    category: 'Birthday',
     data: new SlashCommandBuilder()
         .setName('birthday')
         .setDescription('Birthday system commands')
