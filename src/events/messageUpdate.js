@@ -11,19 +11,29 @@ export default {
 
   async execute(oldMessage, newMessage) {
     try {
-      if (!newMessage.guild || newMessage.author?.bot) return;
+      if (!newMessage?.guild || !newMessage?.client || newMessage.author?.bot) return;
 
-      if (oldMessage.content === newMessage.content) return;
+      const prevContent = oldMessage?.content ?? null;
+      const nextContent = newMessage.content ?? null;
+
+      if (prevContent === nextContent) return;
+
+      const createdTimestampSec = newMessage.createdTimestamp
+        ? Math.floor(newMessage.createdTimestamp / 1000)
+        : Math.floor(Date.now() / 1000);
 
       const metaLines = [
-        formatLogLine('Channel', newMessage.channel ? `${newMessage.channel.name} ${newMessage.channel.toString()}` : 'Unknown'),
+        formatLogLine(
+          'Channel',
+          newMessage.channel ? `${newMessage.channel.name} ${newMessage.channel.toString()}` : 'Unknown',
+        ),
         formatLogLine('Message ID', `\`${newMessage.id}\``),
         formatLogLine('Message author', newMessage.author ? newMessage.author.toString() : 'Unknown'),
-        formatLogLine('Message created', `<t:${Math.floor(newMessage.createdTimestamp / 1000)}:R>`),
+        formatLogLine('Message created', `<t:${createdTimestampSec}:R>`),
       ];
 
-      const oldContent = oldMessage.content || '*(empty message)*';
-      const newContent = newMessage.content || '*(empty message)*';
+      const oldContent = prevContent || '*(empty message)*';
+      const newContent = nextContent || '*(empty message)*';
       const oldContentTruncated = oldContent.length > MAX_LOGGED_EDIT_CONTENT_LENGTH
         ? `${oldContent.substring(0, MAX_LOGGED_EDIT_CONTENT_LENGTH - 3)}...`
         : oldContent;
@@ -44,12 +54,11 @@ export default {
             { name: 'After', value: newContentTruncated, inline: true },
           ],
           userId: newMessage.author?.id,
-          channelId: newMessage.channel.id,
-        }
+          channelId: newMessage.channel?.id ?? null,
+        },
       });
-
     } catch (error) {
       logger.error('Error in messageUpdate event:', error);
     }
-  }
+  },
 };
