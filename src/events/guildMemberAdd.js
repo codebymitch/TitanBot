@@ -26,7 +26,9 @@ export default {
       const welcomeChannelId = welcomeConfig?.channelId;
 
       if (welcomeConfig?.enabled && welcomeChannelId) {
-        const channel = guild.channels.cache.get(welcomeChannelId);
+        const channel =
+          guild.channels.cache.get(welcomeChannelId) ||
+          (await guild.channels.fetch(welcomeChannelId).catch(() => null));
         const me = guild.members.me;
         const permissions = channel?.isTextBased?.() && me ? channel.permissionsFor(me) : null;
 
@@ -89,7 +91,9 @@ export default {
         const singleRoleId = welcomeConfig.roleIds[0];
 
         const applyAutoRole = async () => {
-          const role = guild.roles.cache.get(singleRoleId);
+          const role =
+            guild.roles.cache.get(singleRoleId) ||
+            (await guild.roles.fetch(singleRoleId).catch(() => null));
           if (role) {
             await assignRoleSafely(member, role);
           }
@@ -133,9 +137,11 @@ export default {
 
       try {
         const counters = await getServerCounters(client, guild.id);
-        for (const counter of counters || []) {
-          if (counter && counter.type && counter.channelId && counter.enabled !== false) {
-            await updateCounter(client, guild, counter);
+        if (Array.isArray(counters)) {
+          for (const counter of counters) {
+            if (counter?.type && counter?.channelId && counter.enabled !== false) {
+              await updateCounter(client, guild, counter);
+            }
           }
         }
       } catch (error) {
