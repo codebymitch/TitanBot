@@ -491,6 +491,9 @@ export const botConfig = {
     utility: true,
     community: true,
     fun: true,
+
+    // Notifications (TikTok & YouTube).
+    notify: true,
   },
 };
 
@@ -555,6 +558,7 @@ const COMMAND_CATEGORY_FEATURE_MAP = {
   jointocreate: "joinToCreate",
   logging: "logging",
   moderation: "moderation",
+  notify: "notify",
   reaction_roles: "reactionRoles",
   autoreactions: "autoReactions",
   search: "search",

@@ -15,6 +15,7 @@ import {
   updateChatLeaderboards,
 } from "../services/chatLeaderboardService.js";
 import { startStreakBreakChecker } from "../services/streakService.js";
+import { startNotifyMonitor } from "../handlers/notificationHandler.js";
 
 /**
  * Set the bot presence. When `presence.rotateIntervalMs` > 0 and more than one
@@ -85,6 +86,9 @@ export default {
       await updateChatLeaderboards(client);
       startChatLeaderboardUpdater(client);
       startStreakBreakChecker(client);
+
+      // TikTok & YouTube notification monitor.
+      startNotifyMonitor(client);
 
     } catch (error) {
       logger.error("Error in ready event:", error);

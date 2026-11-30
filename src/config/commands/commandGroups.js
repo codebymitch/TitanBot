@@ -80,6 +80,15 @@ export const commandGroups = [
     base: 'welcome', // sudah punya subcommand "setup", "dashboard", "goodbye"
     members: ['autorole'],
   },
+  {
+    name: 'notify',
+    description: 'TikTok & YouTube live/video notifications',
+    // Tiap member adalah command mandiri yang diserap jadi subcommand /notify.
+    members: [
+      'setup', 'add', 'remove', 'list', 'channel', 'mention',
+      'message', 'test', 'status', 'interval', 'toggle',
+    ],
+  },
 ];
 
 export default commandGroups;

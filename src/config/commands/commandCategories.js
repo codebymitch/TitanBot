@@ -13,6 +13,7 @@ export const CATEGORY_ICONS = {
   JoinToCreate: '🔌',
   Logging: '📝',
   Moderation: '🛡️',
+  Notify: '🔔',
   Owner: '👑',
   Reaction_roles: '🎭',
   Search: '🔍',

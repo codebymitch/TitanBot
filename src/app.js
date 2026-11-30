@@ -10,6 +10,7 @@ import { getGuildConfig } from './services/config/guildConfig.js';
 import { getServerCounters, saveServerCounters, updateCounter } from './services/serverstatsService.js';
 import { flushVoiceSessions } from './services/voiceMilestoneService.js';
 import { stopChatLeaderboardUpdater } from './services/chatLeaderboardService.js';
+import { stopNotifyMonitor } from './handlers/notificationHandler.js';
 import { logger, startupLog, shutdownLog } from './utils/logger.js';
 import { checkBirthdays } from './services/birthdayService.js';
 import { checkGiveaways } from './services/giveawayService.js';
@@ -347,6 +348,7 @@ class TitanBot extends Client {
         this.voiceMilestoneLeaderboardTimer = null;
       }
       await stopChatLeaderboardUpdater(this);
+      stopNotifyMonitor(this);
       logger.info('✅ Cron jobs stopped');
 
       if (this.webServer) {

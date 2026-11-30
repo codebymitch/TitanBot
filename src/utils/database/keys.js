@@ -140,6 +140,24 @@ export function getGiveawayLockKey(messageId) {
     return `giveaway:lock:${messageId}`;
 }
 
+// ---------------------------------------------------------------------------
+// TikTok & YouTube notification system
+// ---------------------------------------------------------------------------
+// NOTE: these keys are intentionally NOT in the structured key registry, so they
+// are routed to the persistent `temp_data` table (no TTL) — data survives restarts.
+
+export function getNotifyConfigKey(guildId) {
+    return `guild:${guildId}:notify:config`;
+}
+
+export function getNotifySourcesKey(guildId) {
+    return `guild:${guildId}:notify:sources`;
+}
+
+export function getNotifyStateKey(guildId) {
+    return `guild:${guildId}:notify:state`;
+}
+
 /**
  * Legacy key patterns mapped to canonical builders.
  * Used by migration script and read-time fallback.
