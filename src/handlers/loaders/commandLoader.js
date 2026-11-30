@@ -94,7 +94,8 @@ export async function loadCommands(client) {
                 logger.info(`  - Subcommands: ${subcommands.join(', ')}`);
             }
         } catch (error) {
-            logger.error(`Failed loading command [${normalizedPath}]: ${error?.message || error}`, error);
+            const detail = error?.stack || error?.message || String(error);
+            logger.error(`Failed loading command [${normalizedPath}]: ${error?.name || 'Error'}: ${error?.message || error}\n${detail}`);
         }
     }
 
