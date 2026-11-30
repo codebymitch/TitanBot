@@ -72,14 +72,6 @@ export default {
                         )
                         .setRequired(false),
                 )
-                .addIntegerOption((option) =>
-                    option
-                        .setName("max_tickets_per_user")
-                        .setDescription("Maximum number of tickets a user can create (default: 3)")
-                        .setMinValue(1)
-                        .setMaxValue(10)
-                        .setRequired(false),
-                )
                 .addBooleanOption((option) =>
                     option
                         .setName("dm_on_close")
@@ -147,7 +139,6 @@ const panelMessage = interaction.options.getString("panel_message") || "Click th
             const buttonLabel =
                 interaction.options.getString("button_label") ||
 "Create Ticket";
-            const maxTicketsPerUser = interaction.options.getInteger("max_tickets_per_user") || 3;
 const dmOnClose = interaction.options.getBoolean("dm_on_close") !== false;
 
             // Optional panel image: either an https URL or an uploaded image file.
@@ -215,7 +206,6 @@ description: panelMessage,
                     currentConfig.ticketPanelImage = panelImageFile
                         ? (sentPanel.attachments.first()?.url || null)
                         : imageUrl;
-                    currentConfig.maxTicketsPerUser = maxTicketsPerUser;
                     currentConfig.dmOnClose = dmOnClose;
 
                     await setGuildConfig(client, interaction.guildId, currentConfig);
@@ -224,7 +214,6 @@ description: panelMessage,
                         categoryId: categoryChannel?.id,
                         closedCategoryId: closedCategoryChannel?.id,
                         staffRoleId: staffRole?.id,
-                        maxTickets: maxTicketsPerUser,
                         dmOnClose: dmOnClose,
                     });
                 } else {
@@ -249,7 +238,7 @@ description: panelMessage,
                     successMessage += `**${staffRole.name}** role will have access to tickets.`;
                 }
                 
-                successMessage += `\n\n**Max Tickets Per User:** ${maxTicketsPerUser}\n**DM on Close:** ${dmOnClose ? 'Enabled' : 'Disabled'}`;
+                successMessage += `\n\n**Open Ticket Limit:** Unlimited\n**DM on Close:** ${dmOnClose ? 'Enabled' : 'Disabled'}`;
                 successMessage += `\n**Panel Image:** ${(panelImageFile || imageUrl) ? 'Set' : 'None'}`;
 
                 await InteractionHelper.safeEditReply(interaction, {
@@ -269,7 +258,6 @@ description: panelMessage,
                     categoryId: categoryChannel?.id,
                     closedCategoryId: closedCategoryChannel?.id,
                     staffRoleId: staffRole?.id,
-                    maxTickets: maxTicketsPerUser,
                     dmOnClose: dmOnClose,
                     commandName: 'ticket_setup'
                 });
@@ -304,11 +292,6 @@ description: panelMessage,
                             value: staffRole
                                 ? staffRole.toString()
                                 : "None specified.",
-                            inline: true,
-                        },
-                        {
-                            name: "Max Tickets Per User",
-                            value: maxTicketsPerUser.toString(),
                             inline: true,
                         },
                         {

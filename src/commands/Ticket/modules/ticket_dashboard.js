@@ -168,7 +168,7 @@ function buildDashboardEmbed(config, guild, panelStatus = null, ticketStats = nu
             { name: 'Panel Message', value: panelMsg, inline: false },
             { name: 'Panel Image', value: config.ticketPanelImage ? '`Set`' : '`Not set`', inline: false },
             { name: 'Button Label', value: btnLabel, inline: true },
-            { name: 'Max Tickets/User', value: String(config.maxTicketsPerUser || 3), inline: true },
+            { name: 'Open Ticket Limit', value: 'Unlimited', inline: true },
             { name: 'DM on Close', value: config.dmOnClose !== false ? 'Enabled' : 'Disabled', inline: true },
             { name: 'Ticket Logs Channel', value: ticketLogsChannel, inline: true },
             { name: 'Transcript Channel', value: transcriptChannel, inline: true },
@@ -211,11 +211,6 @@ function buildSelectMenu(guildId) {
                 .setDescription('Category where closed tickets are moved')
                 .setValue('closed_category')
                 .setEmoji('📂'),
-            new StringSelectMenuOptionBuilder()
-                .setLabel('Set Max Tickets per User')
-                .setDescription('Limit how many open tickets one user can have at once')
-                .setValue('max_tickets')
-                .setEmoji('🔢'),
             new StringSelectMenuOptionBuilder()
                 .setLabel('Set Ticket Logs Channel')
                 .setDescription('Channel to receive ticket feedback, lifecycle events, and logs')
@@ -322,9 +317,6 @@ export default {
                             break;
                         case 'closed_category':
                             await handleClosedCategory(selectInteraction, interaction, guildConfig, guildId, client);
-                            break;
-                        case 'max_tickets':
-                            await handleMaxTickets(selectInteraction, interaction, guildConfig, guildId, client);
                             break;
                         case 'logs_channel':
                             await handleLogsChannel(selectInteraction, interaction, guildConfig, guildId, client);
@@ -704,63 +696,6 @@ async function handleClosedCategory(selectInteraction, rootInteraction, guildCon
     });
 }
 
-async function handleMaxTickets(selectInteraction, rootInteraction, guildConfig, guildId, client) {
-    const modal = new ModalBuilder()
-        .setCustomId('ticket_cfg_max_tickets')
-        .setTitle('Set Max Tickets per User')
-        .addComponents(
-            new ActionRowBuilder().addComponents(
-                new TextInputBuilder()
-                    .setCustomId('max_tickets_input')
-                    .setLabel('Max Open Tickets (1–10)')
-                    .setStyle(TextInputStyle.Short)
-                    .setValue(String(guildConfig.maxTicketsPerUser || 3))
-                    .setMaxLength(2)
-                    .setMinLength(1)
-                    .setRequired(true)
-                    .setPlaceholder('3'),
-            ),
-        );
-
-    await selectInteraction.showModal(modal);
-
-    const submitted = await selectInteraction
-        .awaitModalSubmit({
-            filter: i =>
-                i.customId === 'ticket_cfg_max_tickets' && i.user.id === selectInteraction.user.id,
-            time: 120_000,
-        })
-        .catch(() => null);
-
-    if (!submitted) return;
-
-    const raw = submitted.fields.getTextInputValue('max_tickets_input').trim();
-    const newMax = parseInt(raw, 10);
-
-    if (Number.isNaN(newMax) || newMax < 1 || newMax > 10) {
-        await replyUserError(submitted, {
-            type: ErrorTypes.VALIDATION,
-            message: 'Max tickets must be a whole number between **1** and **10**.',
-        });
-        return;
-    }
-
-    guildConfig.maxTicketsPerUser = newMax;
-    await setGuildConfig(client, guildId, guildConfig);
-
-    await submitted.reply({
-        embeds: [
-            successEmbed(
-                'Max Tickets Updated',
-                `Users can now have at most **${newMax}** open ticket${newMax !== 1 ? 's' : ''} at a time.`,
-            ),
-        ],
-        flags: MessageFlags.Ephemeral,
-    });
-
-    await refreshDashboard(rootInteraction, guildConfig, guildId, client);
-}
-
 async function handleDmOnClose(btnInteraction, rootInteraction, guildConfig, guildId, client) {
     await btnInteraction.deferUpdate();
 
@@ -917,22 +852,18 @@ async function handleCheckUser(selectInteraction, rootInteraction, guildConfig, 
     userCollector.on('collect', async userInteraction => {
         await userInteraction.deferUpdate();
         const targetUser = userInteraction.users.first();
-        const maxTickets = guildConfig.maxTicketsPerUser || 3;
         const openCount = await getUserTicketCount(guildId, targetUser.id);
-        const atLimit = openCount >= maxTickets;
 
         await userInteraction.followUp({
             embeds: [
                 new EmbedBuilder()
                     .setTitle(`Ticket Check — ${targetUser.username}`)
                     .setDescription(
-                        `**Open Tickets:** ${openCount} / ${maxTickets}\n` +
-                            `**Remaining:** ${Math.max(0, maxTickets - openCount)}\n\n` +
-                            (atLimit
-                                ? '⚠️ This user has reached their ticket limit.'
-                                : '✅ This user can still open more tickets.'),
+                        `**Open Tickets:** ${openCount}\n` +
+                            '**Open Ticket Limit:** Unlimited\n\n' +
+                            '✅ This user can create more tickets.',
                     )
-                    .setColor(atLimit ? getColor('error') : getColor('success'))
+                    .setColor(getColor('success'))
                     .setThumbnail(targetUser.displayAvatarURL({ size: 64 }))
                     .setTimestamp(),
             ],
