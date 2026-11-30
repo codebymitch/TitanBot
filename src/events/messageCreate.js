@@ -19,6 +19,7 @@ import { handleGuess as handleTebakGambarGuess } from '../services/tebakGambarSe
 import { handleStickyMessage } from '../services/stickyService.js';
 import { handleAutoReaction } from '../services/autoReactionService.js';
 import { handleChatRoleReward } from '../services/chatRoleRewardService.js';
+import { handleAutoReply } from '../services/autoReplyService.js';
 import StreakService from '../services/streakService.js';
 import { trackChatMessage } from '../services/chatLeaderboardService.js';
 
@@ -57,6 +58,10 @@ export default {
       // Chat role reward: beri role otomatis kalau pesan dikirim di channel yang
       // sudah dikonfigurasi lewat /chatrole.
       await handleChatRoleReward(message, client);
+
+      // Auto-reply: bot membalas pesan di channel tertentu dengan teks custom
+      // yang dikonfigurasi lewat /autoreply.
+      await handleAutoReply(message, client);
 
       await handleStreakActivity(message, client);
 
