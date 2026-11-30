@@ -4,7 +4,7 @@
 // shared key-value store (`client.db`) that reads/writes the three notify keys:
 //
 //   guild:{guildId}:notify:config   -> channel, mention, messages, toggles...
-//   guild:{guildId}:notify:sources  -> monitored TikTok usernames / YouTube channels
+//   guild:{guildId}:notify:sources  -> monitored TikTok usernames
 //   guild:{guildId}:notify:state    -> last known activity (dedup + restart safety)
 //
 // Because these keys are not part of the structured registry they land in the

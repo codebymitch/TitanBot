@@ -11,7 +11,6 @@ import { logger } from '../../utils/logger.js';
 
 const TOGGLE_CHOICES = [
   { name: 'TikTok monitoring (all TikTok events)', value: 'platform:tiktok' },
-  { name: 'YouTube monitoring (all YouTube events)', value: 'platform:youtube' },
   ...EVENT_KEYS.map((key) => ({ name: EVENT_META[key].label, value: key })),
   { name: 'All events', value: 'all' },
 ];
@@ -55,7 +54,7 @@ export default {
       const platform = target.slice('platform:'.length);
       const platforms = { ...config.platforms, [platform]: on };
       await updateNotifyConfig(client, interaction.guildId, { platforms });
-      summary = `${platform === 'youtube' ? 'YouTube' : 'TikTok'} monitoring is now ${boolBadge(on)}.`;
+      summary = `TikTok monitoring is now ${boolBadge(on)}.`;
     } else {
       const keys = target === 'all' ? [...EVENT_KEYS] : [target];
       const events = { ...config.events };

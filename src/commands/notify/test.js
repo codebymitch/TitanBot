@@ -91,7 +91,7 @@ export default {
         '',
         '**Custom emoji unavailable:** ' +
           emojiStatus.missing.map((name) => `\`${name}\``).join(', '),
-        'Upload the custom emoji (`open`, `close`, `tiktok`, `youtube`) to a server the bot is in, ' +
+        'Upload the custom emoji (`open`, `close`, `tiktok`) to a server the bot is in, ' +
           'or register them as application emoji, then run `/notify test` again. Until then Discord shows the raw `:name:` text.',
       );
     } else {

@@ -1,12 +1,11 @@
 // commands/notify/add.js
 //
-// /notify add — add a TikTok creator or YouTube channel to monitoring.
+// /notify add — add a TikTok creator to the monitor list.
 
 import { SlashCommandBuilder } from 'discord.js';
 
 import { getNotifySources, saveNotifySources } from '../../database/database.js';
-import { resolveChannelId, fetchChannelInfo, hasApiKey } from '../../platforms/youtube/api.js';
-import { resolveUsername, isConfigured as isTikTokConfigured } from '../../platforms/tiktok/api.js';
+import { resolveUsername, supportsUploads } from '../../platforms/tiktok/api.js';
 import { platformLabel } from '../../config/notify.js';
 import {
   guardNotify,
@@ -21,7 +20,7 @@ import { logger } from '../../utils/logger.js';
 export default {
   data: new SlashCommandBuilder()
     .setName('add')
-    .setDescription('Add a TikTok account or YouTube channel to the monitor list.')
+    .setDescription('Add a TikTok account to the monitor list.')
     .addStringOption((option) =>
       option
         .setName('platform')
@@ -32,7 +31,7 @@ export default {
     .addStringOption((option) =>
       option
         .setName('account')
-        .setDescription('TikTok @username or YouTube channel ID / URL / @handle.')
+        .setDescription('TikTok @username, handle, or profile URL.')
         .setRequired(true),
     )
     .setDMPermission(false),
@@ -45,78 +44,39 @@ export default {
     const account = interaction.options.getString('account');
     const sources = await getNotifySources(client, interaction.guildId);
 
-    if (platform === 'tiktok') {
-      const username = normalizeTikTokUsername(resolveUsername(account) || account);
-      if (!username) {
-        await replyWarning(interaction, 'Invalid TikTok username', 'Provide a username such as `@creator`.');
-        return;
-      }
-
-      if (sources.tiktok.some((entry) => entry.username.toLowerCase() === username.toLowerCase())) {
-        await replyWarning(interaction, 'Already monitored', `\`@${username}\` is already on the TikTok list.`);
-        return;
-      }
-
-      sources.tiktok.push({
-        username,
-        displayName: username,
-        addedBy: interaction.user.id,
-        addedAt: Date.now(),
-      });
-      await saveNotifySources(client, interaction.guildId, sources);
-
-      logger.info('Notify source added (tiktok)', { guildId: interaction.guildId, username, userId: interaction.user.id });
-
-      const note = isTikTokConfigured()
-        ? ''
-        : '\n\n⚠️ TikTok monitoring needs a trusted provider — set `TIKTOK_PROVIDER_URL` in `.env` (see README).';
-      await replySuccess(
-        interaction,
-        `TikTok creator added`,
-        `**@${username}** is now monitored.\nPlatform: ${platformLabel('tiktok')}${note}`,
-      );
+    const username = normalizeTikTokUsername(resolveUsername(account) || account);
+    if (!username) {
+      await replyWarning(interaction, 'Invalid TikTok username', 'Provide a username such as `@creator`.');
       return;
     }
 
-    // YouTube
-    const channelId = await resolveChannelId(account);
-    if (!channelId) {
-      await replyWarning(
-        interaction,
-        'Could not resolve YouTube channel',
-        [
-          'Provide the **channel ID** (`UC...`) or a full channel URL.',
-          hasApiKey()
-            ? 'The `@handle` form could not be resolved — double-check the spelling.'
-            : 'Resolving `@handles` requires a `YOUTUBE_API_KEY` in `.env`.',
-        ].join('\n'),
-      );
+    if (sources.tiktok.some((entry) => entry.username.toLowerCase() === username.toLowerCase())) {
+      await replyWarning(interaction, 'Already monitored', `\`@${username}\` is already on the TikTok list.`);
       return;
     }
 
-    if (sources.youtube.some((entry) => entry.channelId === channelId)) {
-      await replyWarning(interaction, 'Already monitored', `\`${channelId}\` is already on the YouTube list.`);
-      return;
-    }
-
-    const info = await fetchChannelInfo(channelId).catch(() => null);
-    sources.youtube.push({
-      channelId,
-      username: account,
-      displayName: info?.title || account,
+    sources.tiktok.push({
+      username,
+      displayName: username,
       addedBy: interaction.user.id,
       addedAt: Date.now(),
     });
     await saveNotifySources(client, interaction.guildId, sources);
 
-    logger.info('Notify source added (youtube)', { guildId: interaction.guildId, channelId, userId: interaction.user.id });
+    logger.info('Notify source added (tiktok)', {
+      guildId: interaction.guildId,
+      username,
+      userId: interaction.user.id,
+    });
 
-    const lines = [
-      `**${info?.title || channelId}** is now monitored.`,
-      `Channel ID: \`${channelId}\``,
-      '',
-      'ℹ️ New uploads are detected via the public RSS feed; live detection & view counts need `YOUTUBE_API_KEY`.',
-    ];
-    await replySuccess(interaction, 'YouTube channel added', lines.join('\n'));
+    const note = supportsUploads()
+      ? ''
+      : '\n\nℹ️ Live alerts work out of the box. New-video alerts need an external provider — set `TIKTOK_PROVIDER_URL` in `.env` (see README).';
+
+    await replySuccess(
+      interaction,
+      'TikTok creator added',
+      `**@${username}** is now monitored.\nPlatform: ${platformLabel(platform)}${note}`,
+    );
   },
 };

@@ -1,34 +1,47 @@
 // platforms/tiktok/api.js
 //
-// TikTok integration.
+// TikTok integration with two interchangeable providers, chosen automatically:
 //
-// IMPORTANT — platform limitation (stated transparently):
-// TikTok does not offer a public, official API for monitoring an arbitrary
-// creator's live status or uploads. Scraping the website or bypassing login is
-// against TikTok's Terms of Service, so this module does NOT do that.
+//   1. EXTERNAL — when TIKTOK_PROVIDER_URL is set, a trusted monitoring service
+//      that speaks the JSON contract below takes over. It covers live status AND
+//      upload detection.
 //
-// Instead it integrates with a *trusted monitoring provider* that the operator
-// configures via .env (TIKTOK_PROVIDER_URL + optional TIKTOK_PROVIDER_KEY). Any
-// compliant provider that speaks the documented JSON contract below works —
-// self-hosted or commercial.
+//   2. BUILT-IN — when TIKTOK_PROVIDER_URL is empty, the bundled
+//      `tiktok-live-connector` library is used (see builtinProvider.js). It
+//      covers live start/end + room info. It cannot list uploads, so the
+//      "New Video" event is reported as unavailable in this mode.
 //
-// Documented provider contract:
+// Nothing here scrapes pages, bypasses login, or invents statistics — missing
+// data is reported as unavailable instead of being fabricated.
+//
+// External provider contract (JSON):
 //   GET {baseUrl}/user/{username}         -> { user: { id, uniqueId, nickname, avatarUrl } }
 //   GET {baseUrl}/user/{username}/live    -> { live: { isLive, id, title, viewers, startedAt, coverUrl, url } }
 //   GET {baseUrl}/user/{username}/videos  -> { videos: [ { id, title, description, coverUrl, views, publishedAt, url } ] }
-//
-// When no provider is configured every function returns { supported: false }
-// and the notification system reports TikTok monitoring as unavailable instead
-// of fabricating data.
 
 import { createHttpClient, withRetry } from '../../utils/httpClient.js';
 import { logger } from '../../utils/logger.js';
 import { getTikTokProvider } from '../../config/notify.js';
+import * as builtin from './builtinProvider.js';
 
 let providerClient = null;
 
+/**
+ * Which provider currently serves TikTok data.
+ * @returns {'external'|'builtin'}
+ */
+export function getProviderMode() {
+  return getTikTokProvider().configured ? 'external' : 'builtin';
+}
+
+/** TikTok monitoring is always available: external when configured, built-in otherwise. */
 export function isConfigured() {
-  return getTikTokProvider().configured;
+  return true;
+}
+
+/** Upload detection needs the external provider — the built-in connector cannot list videos. */
+export function supportsUploads() {
+  return getProviderMode() === 'external';
 }
 
 function getClient() {
@@ -120,8 +133,9 @@ function normalizeVideo(video = {}) {
   };
 }
 
-/** Fetch a creator profile. */
-export async function fetchUserProfile(username) {
+// --- external provider ------------------------------------------------------
+
+async function externalFetchUserProfile(username) {
   const client = getClient();
   if (!client) return { supported: false };
   const handle = sanitizeUsername(username);
@@ -138,8 +152,7 @@ export async function fetchUserProfile(username) {
   }
 }
 
-/** Fetch current live status for a creator. */
-export async function fetchLiveStatus(username) {
+async function externalFetchLiveStatus(username) {
   const client = getClient();
   if (!client) return { supported: false };
   const handle = sanitizeUsername(username);
@@ -152,12 +165,11 @@ export async function fetchLiveStatus(username) {
     return { supported: true, live };
   } catch (error) {
     logger.warn(`[notify:tiktok] Failed to fetch live status for ${handle}: ${error.message}`);
-    return { supported: true, live: { isLive: false }, error: error.message };
+    return { supported: false, error: error.message };
   }
 }
 
-/** Fetch recent videos for a creator (newest first). */
-export async function fetchRecentVideos(username, limit = 10) {
+async function externalFetchRecentVideos(username, limit = 10) {
   const client = getClient();
   if (!client) return { supported: false, videos: [] };
   const handle = sanitizeUsername(username);
@@ -171,12 +183,34 @@ export async function fetchRecentVideos(username, limit = 10) {
     return { supported: true, videos: videos.slice(0, limit) };
   } catch (error) {
     logger.warn(`[notify:tiktok] Failed to fetch videos for ${handle}: ${error.message}`);
-    return { supported: true, videos: [], error: error.message };
+    return { supported: false, videos: [], error: error.message };
   }
 }
 
+// --- public API (provider-agnostic) ----------------------------------------
+
+/** Fetch a creator profile (external provider only). */
+export async function fetchUserProfile(username) {
+  if (getProviderMode() === 'external') return externalFetchUserProfile(username);
+  return { supported: false };
+}
+
+/** Fetch the current live status for a creator. */
+export async function fetchLiveStatus(username) {
+  if (getProviderMode() === 'external') return externalFetchLiveStatus(username);
+  return builtin.fetchLiveStatus(username);
+}
+
+/** Fetch recent videos for a creator (requires the external provider). */
+export async function fetchRecentVideos(username, limit = 10) {
+  if (getProviderMode() === 'external') return externalFetchRecentVideos(username, limit);
+  return builtin.fetchRecentVideos(username, limit);
+}
+
 export default {
+  getProviderMode,
   isConfigured,
+  supportsUploads,
   resolveUsername,
   fetchUserProfile,
   fetchLiveStatus,

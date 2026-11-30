@@ -2,7 +2,7 @@
 //
 // Collects recent TikTok videos from the configured provider.
 
-import { fetchRecentVideos, isConfigured } from './api.js';
+import { fetchRecentVideos, supportsUploads } from './api.js';
 
 /**
  * @param {string} username
@@ -10,7 +10,7 @@ import { fetchRecentVideos, isConfigured } from './api.js';
  * @returns {Promise<{ supported: boolean, videos: Array<object> }>}
  */
 export async function collectUploads(username, { limit = 10, meta = {} } = {}) {
-  if (!isConfigured()) return { supported: false, videos: [] };
+  if (!supportsUploads()) return { supported: false, videos: [] };
 
   const result = await fetchRecentVideos(username, limit);
   if (!result.supported) return { supported: false, videos: [] };

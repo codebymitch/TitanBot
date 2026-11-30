@@ -1,6 +1,6 @@
 // handlers/notificationHandler.js
 //
-// The heart of the TikTok & YouTube notification system: a single scheduler
+// The heart of the TikTok notification system: a single scheduler
 // that wakes up on a fixed tick, decides which guilds are "due" for a poll,
 // runs the per-platform monitors, persists the resulting state (dedup +
 // restart safety) and delivers the resulting notifications to Discord.
@@ -34,7 +34,6 @@ import {
   saveNotifyState,
 } from '../database/database.js';
 import { checkTikTokSource } from '../platforms/tiktok/monitor.js';
-import { checkYouTubeSource } from '../platforms/youtube/monitor.js';
 import { buildLiveEmbed } from '../embeds/liveEmbed.js';
 import { buildEndedEmbed } from '../embeds/endedEmbed.js';
 import { buildUploadEmbed } from '../embeds/uploadEmbed.js';
@@ -46,16 +45,12 @@ const DISPATCH_GAP_MS = 350;
 /** Per-event embed builder + notification button label. */
 const EMBED_BUILDERS = {
   tiktokLive: (client, data) => buildLiveEmbed(client, 'tiktok', data),
-  youtubeLive: (client, data) => buildLiveEmbed(client, 'youtube', data),
   tiktokEnded: (client, data) => buildEndedEmbed(client, 'tiktok', data),
-  youtubeEnded: (client, data) => buildEndedEmbed(client, 'youtube', data),
   tiktokVideo: (client, data) => buildUploadEmbed(client, 'tiktok', data),
-  youtubeVideo: (client, data) => buildUploadEmbed(client, 'youtube', data),
 };
 
 const WATCH_LABELS = {
   tiktok: 'Watch on TikTok',
-  youtube: 'Watch on YouTube',
 };
 
 function sleep(ms) {
@@ -82,9 +77,6 @@ function resolveWatchUrl(platform, data) {
   if (data?.url) return data.url;
   if (platform === 'tiktok' && data?.username) {
     return `https://www.tiktok.com/@${String(data.username).replace(/^@/, '')}`;
-  }
-  if (platform === 'youtube' && data?.channelId) {
-    return `https://www.youtube.com/channel/${data.channelId}`;
   }
   return null;
 }
@@ -187,7 +179,6 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
 
   const nextState = {
     tiktok: { ...state.tiktok },
-    youtube: { ...state.youtube },
   };
 
   if (config.platforms.tiktok && sources.tiktok.length > 0) {
@@ -204,20 +195,6 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
     }
   }
 
-  if (config.platforms.youtube && sources.youtube.length > 0) {
-    for (const source of sources.youtube) {
-      try {
-        const result = await checkYouTubeSource(client, source, nextState);
-        if (result?.nextState) {
-          nextState.youtube[source.channelId] = result.nextState;
-        }
-        if (Array.isArray(result?.events)) events.push(...result.events);
-      } catch (error) {
-        logger.warn(`[notify] YouTube check failed for ${source.channelId}: ${error.message}`);
-      }
-    }
-  }
-
   // Persist state BEFORE delivery so a failed send can never duplicate.
   await saveNotifyState(client, guildId, nextState);
 
@@ -229,7 +206,7 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
     if (events.length > 1) await sleep(DISPATCH_GAP_MS);
   }
 
-  return { checked: sources.tiktok.length + sources.youtube.length, delivered };
+  return { checked: sources.tiktok.length, delivered };
 }
 
 /** One scheduler tick: poll every guild that is currently due. */
@@ -321,7 +298,6 @@ export function getEmojiStatus(client) {
 
 const SAMPLE_URLS = {
   tiktok: 'https://www.tiktok.com/@tiktok',
-  youtube: 'https://www.youtube.com',
 };
 
 /** Build representative sample data for a given event key. */
@@ -335,9 +311,8 @@ export function sampleEventData(eventKey) {
 
   if (meta.type === 'live_start') {
     return {
-      name: platform === 'youtube' ? 'Sample Channel' : 'Sample Streamer',
+      name: 'Sample Streamer',
       username: 'sample_creator',
-      channelId: 'UC_sample_channel_id',
       title: `Sample ${label} live stream title`,
       url: SAMPLE_URLS[platform],
       thumbnail: null,
@@ -349,9 +324,8 @@ export function sampleEventData(eventKey) {
 
   if (meta.type === 'live_end') {
     return {
-      name: platform === 'youtube' ? 'Sample Channel' : 'Sample Streamer',
+      name: 'Sample Streamer',
       username: 'sample_creator',
-      channelId: 'UC_sample_channel_id',
       title: `Sample ${label} live stream title`,
       url: SAMPLE_URLS[platform],
       thumbnail: null,
@@ -367,9 +341,8 @@ export function sampleEventData(eventKey) {
   }
 
   return {
-    name: platform === 'youtube' ? 'Sample Channel' : 'Sample Creator',
+    name: 'Sample Creator',
     username: 'sample_creator',
-    channelId: 'UC_sample_channel_id',
     title: `Sample ${label} video title`,
     description: `This is a preview of the ${label} new-video notification embed.`,
     url: SAMPLE_URLS[platform],

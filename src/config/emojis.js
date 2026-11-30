@@ -15,27 +15,23 @@ export const LIVE_STARTED = '<a:open:1573216908667523182>';
 export const LIVE_ENDED = '<a:close:1573216813238591518>';
 /** Platform: TikTok. */
 export const TIKTOK = '<:tiktok:1575835210279424092>';
-/** Platform: YouTube. */
-export const YOUTUBE = '<:youtube:1575835150024048791>';
 
 /** Raw emoji IDs (used for availability checks). */
 export const EMOJI_IDS = Object.freeze({
   liveStarted: '1573216908667523182',
   liveEnded: '1573216813238591518',
   tiktok: '1575835210279424092',
-  youtube: '1575835150024048791',
 });
 
 export const emojis = {
   liveStarted: LIVE_STARTED,
   liveEnded: LIVE_ENDED,
   tiktok: TIKTOK,
-  youtube: YOUTUBE,
 };
 
 /** Emoji by platform key. */
 export function platformEmoji(platform) {
-  return platform === 'youtube' ? YOUTUBE : platform === 'tiktok' ? TIKTOK : '';
+  return platform === 'tiktok' ? TIKTOK : '';
 }
 
 /** Emoji by event type. */
@@ -60,7 +56,6 @@ export function areEmojisAvailable(client) {
     ['liveStarted', EMOJI_IDS.liveStarted],
     ['liveEnded', EMOJI_IDS.liveEnded],
     ['tiktok', EMOJI_IDS.tiktok],
-    ['youtube', EMOJI_IDS.youtube],
   ]);
 
   const found = new Set();

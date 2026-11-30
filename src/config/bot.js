@@ -492,7 +492,7 @@ export const botConfig = {
     community: true,
     fun: true,
 
-    // Notifications (TikTok & YouTube).
+    // Notifications (TikTok).
     notify: true,
   },
 };

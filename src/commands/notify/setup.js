@@ -19,7 +19,7 @@ import { logger } from '../../utils/logger.js';
 export default {
   data: new SlashCommandBuilder()
     .setName('setup')
-    .setDescription('Set up the TikTok & YouTube notification system for this server.')
+    .setDescription('Set up the TikTok notification system for this server.')
     .addChannelOption((option) =>
       option
         .setName('channel')
@@ -75,9 +75,9 @@ export default {
       [
         `**Channel:** <#${channel.id}>`,
         `**Interval:** every ${config.intervalSec}s`,
-        `**TikTok:** ${boolBadge(config.platforms.tiktok)}  **YouTube:** ${boolBadge(config.platforms.youtube)}`,
+        `**TikTok:** ${boolBadge(config.platforms.tiktok)}`,
         '',
-        `Next: \`/notify add\` a ${platformLabel('tiktok')} account or ${platformLabel('youtube')} channel, then \`/notify test\` to preview.`,
+        `Next: \`/notify add\` a ${platformLabel('tiktok')} account, then \`/notify test\` to preview.`,
       ].join('\n'),
     );
   },

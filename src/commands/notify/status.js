@@ -6,7 +6,13 @@ import { SlashCommandBuilder } from 'discord.js';
 
 import { getNotifyConfig, getNotifySources } from '../../database/database.js';
 import { areEmojisAvailable } from '../../config/emojis.js';
-import { EVENT_KEYS, EVENT_META, hasYouTubeApiKey, isTikTokProviderConfigured } from '../../config/notify.js';
+import {
+  EVENT_KEYS,
+  EVENT_META,
+  getTikTokPollIntervalSec,
+  hasTikTokSignApiKey,
+  isTikTokProviderConfigured,
+} from '../../config/notify.js';
 import { createEmbed } from '../../utils/embeds.js';
 import { guardNotify, defer, replyEmbed, boolBadge } from '../../utils/notifyCommands.js';
 
@@ -28,15 +34,18 @@ export default {
     const emoji = areEmojisAvailable(client);
     const dbStatus = client.db?.getStatus?.() || { isDegraded: true, connectionType: 'none' };
     const running = Boolean(client.notifyMonitorTimer);
+    const external = isTikTokProviderConfigured();
 
     const eventsSummary = EVENT_KEYS
       .map((key) => `${EVENT_META[key].label}: ${boolBadge(config.events[key])}`)
       .join('\n');
 
     const providerSummary = [
-      `YouTube API key: ${boolBadge(hasYouTubeApiKey())}`,
-      `YouTube RSS feed: ${boolBadge(true)}`,
-      `TikTok provider: ${boolBadge(isTikTokProviderConfigured())}`,
+      `Mode: ${external ? 'External provider' : 'Built-in connector'}`,
+      `External URL: ${boolBadge(external)}`,
+      `Signing key: ${boolBadge(hasTikTokSignApiKey())}`,
+      `Poll interval: ${getTikTokPollIntervalSec()}s`,
+      `New-video alerts: ${boolBadge(external)}`,
     ].join('\n');
 
     const embed = createEmbed({
@@ -55,14 +64,11 @@ export default {
         },
         {
           name: 'Sources',
-          value: [
-            `TikTok ${boolBadge(config.platforms.tiktok)}: ${sources.tiktok.length} account(s)`,
-            `YouTube ${boolBadge(config.platforms.youtube)}: ${sources.youtube.length} channel(s)`,
-          ].join('\n'),
+          value: `TikTok ${boolBadge(config.platforms.tiktok)}: ${sources.tiktok.length} account(s)`,
           inline: true,
         },
         { name: 'Events', value: eventsSummary, inline: false },
-        { name: 'Providers', value: providerSummary, inline: true },
+        { name: 'Provider', value: providerSummary, inline: false },
         {
           name: 'Custom emoji',
           value: emoji.available

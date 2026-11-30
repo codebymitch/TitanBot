@@ -77,7 +77,13 @@ TitanBot offers a complete suite of tools for Discord server management and comm
 - **Welcome Messages** - Greet new members
 - **Auto Roles** - Assign roles on join
 - **Custom Embeds** - Personalized messages
-  
+
+### TikTok Notifications
+- **Live Alerts** - Notify when a creator goes live
+- **Stream Ended** - Post a summary when the stream ends
+- **New Video** - Alert on new uploads (external provider)
+- **No Setup Needed** - Built-in provider works out of the box
+
 </td>
 </tr>
 </table>
@@ -186,6 +192,39 @@ docker pull ghcr.io/codebymitch/titanbot:main
    ```
    This gives clear startup/online status messages while keeping logs simple for non-technical operators.
    If port `3000` is busy, the bot tries the next available ports automatically (up to `PORT_RETRY_ATTEMPTS`).
+
+### TikTok Notifications
+
+TitanBot can post live/video alerts for TikTok creators into a channel.
+
+**Setup (in Discord):**
+1. `/notify setup` — pick the notification channel.
+2. `/notify add` — add a creator (`@username`, handle, or profile URL).
+3. `/notify test` — preview the notification embeds.
+
+Other commands: `/notify list`, `/notify remove`, `/notify status`, `/notify toggle`.
+
+**Providers:** the built-in provider works with **no configuration**. It uses the
+bundled [`tiktok-live-connector`](https://www.npmjs.com/package/tiktok-live-connector)
+library to read the live room (status, title, start time, viewers) and covers
+**live started** and **stream ended** alerts.
+
+New-video alerts need an external provider, because the connector cannot list uploads.
+Set `TIKTOK_PROVIDER_URL` to switch to an external provider — it takes over completely
+when present. To keep TikTok's rate limits happy, the same creator is polled at most
+every `TIKTOK_POLL_INTERVAL_SEC` seconds (clamped to 120–300s, default `180`).
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `TIKTOK_PROVIDER_URL` | No | External provider base URL. When empty, the built-in connector is used. |
+| `TIKTOK_PROVIDER_KEY` | No | Bearer token sent to the external provider, if it requires one. |
+| `TIKTOK_SIGN_API_KEY` | No | Optional [Euler Stream](https://www.eulerstream.com) signing key for the built-in connector (helps with rate limits / signature errors). |
+| `TIKTOK_POLL_INTERVAL_SEC` | No | Seconds between polls of the same creator (clamped 120–300, default `180`). |
+
+If TikTok is unreachable or changes its protocol, the bot retries with backoff,
+logs the reason, and keeps running — it never crashes and never posts a false
+"stream ended".
+
 
 ### Multiple servers
 

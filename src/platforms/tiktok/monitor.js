@@ -5,7 +5,7 @@
 // persisted state, and emit normalised events. Never throws.
 
 import { logger } from '../../utils/logger.js';
-import { isConfigured } from './api.js';
+import { supportsUploads } from './api.js';
 import { detectLive } from './live.js';
 import { collectUploads } from './uploads.js';
 import { buildEndedData } from './ended.js';
@@ -50,13 +50,6 @@ export async function checkTikTokSource(client, source, state) {
     avatar: prev?.avatar || null,
   };
 
-  if (!isConfigured()) {
-    // No provider → cannot monitor. Report honestly, do not fabricate events.
-    next.initialized = next.initialized ?? false;
-    next.checkedAt = Date.now();
-    return { events, nextState: next, supported: false };
-  }
-
   const meta = { displayName: next.displayName, avatar: next.avatar };
 
   let liveResult = { supported: true, isLive: false };
@@ -64,14 +57,19 @@ export async function checkTikTokSource(client, source, state) {
     liveResult = await detectLive(username, meta);
   } catch (error) {
     logger.warn(`[notify:tiktok] Failed to check live status for ${username}: ${error.message}`);
+    liveResult = { supported: false, isLive: false };
   }
 
+  // Upload detection needs the external provider — the built-in connector
+  // cannot list videos, so we skip it entirely instead of reporting "no videos".
   let uploads = [];
-  try {
-    const result = await collectUploads(username, { limit: 10, meta });
-    uploads = result.videos || [];
-  } catch (error) {
-    logger.warn(`[notify:tiktok] Failed to fetch videos for ${username}: ${error.message}`);
+  if (supportsUploads()) {
+    try {
+      const result = await collectUploads(username, { limit: 10, meta });
+      uploads = result.videos || [];
+    } catch (error) {
+      logger.warn(`[notify:tiktok] Failed to fetch videos for ${username}: ${error.message}`);
+    }
   }
 
   if (!prev || prev.initialized !== true) {
@@ -85,8 +83,11 @@ export async function checkTikTokSource(client, source, state) {
     return { events, nextState: next, supported: true };
   }
 
-  // Live transitions.
-  if (liveResult.isLive && !prev.isLive && liveResult.data) {
+  // Live transitions. When the provider errored (supported === false) we keep
+  // the previous live state so a transient outage never fires a false "ended".
+  if (liveResult.supported === false) {
+    logger.debug?.(`[notify:tiktok] Live status unavailable for ${username}; keeping previous state.`);
+  } else if (liveResult.isLive && !prev.isLive && liveResult.data) {
     events.push({ eventKey: 'tiktokLive', platform: 'tiktok', data: liveResult.data });
     Object.assign(next, liveStateFrom(liveResult.data, prev));
   } else if (!liveResult.isLive && prev.isLive) {

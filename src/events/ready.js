@@ -87,7 +87,7 @@ export default {
       startChatLeaderboardUpdater(client);
       startStreakBreakChecker(client);
 
-      // TikTok & YouTube notification monitor.
+      // TikTok notification monitor.
       startNotifyMonitor(client);
 
     } catch (error) {

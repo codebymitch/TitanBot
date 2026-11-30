@@ -50,7 +50,6 @@ export async function replyEmbed(interaction, embed) {
 
 export const PLATFORM_CHOICES = [
   { name: 'TikTok', value: 'tiktok' },
-  { name: 'YouTube', value: 'youtube' },
 ];
 
 /** Event choices (optionally with an "All events" entry) for select options. */
@@ -83,21 +82,6 @@ export function normalizeTikTokUsername(input) {
     .replace(/^@/, '')
     .split(/[/?#]/)[0]
     .trim();
-}
-
-/** Extract a YouTube channel id / handle / URL from raw user input. */
-export function normalizeYouTubeInput(input) {
-  const raw = String(input || '').trim();
-  if (!raw) return { channelId: null, handle: null };
-  if (/^UC[\w-]{20,}$/.test(raw)) return { channelId: raw, handle: null };
-
-  const atMatch = raw.match(/@[\w.-]+/);
-  if (atMatch) return { channelId: null, handle: atMatch[0] };
-
-  const channelMatch = raw.match(/channel\/(UC[\w-]+)/i);
-  if (channelMatch) return { channelId: channelMatch[1], handle: null };
-
-  return { channelId: null, handle: raw };
 }
 
 /** A tidy text badge for a toggle state (Unicode emoji get stripped by the embed layer). */

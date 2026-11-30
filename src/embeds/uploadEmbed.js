@@ -17,26 +17,18 @@ import {
 
 /**
  * @param {import('discord.js').Client} client
- * @param {'tiktok'|'youtube'} platform
+ * @param {'tiktok'} platform
  * @param {object} data
  * @returns {object} plain API embed
  */
 export function buildUploadEmbed(client, platform, data = {}) {
   const label = platformLabel(platform);
-  const isYouTube = platform === 'youtube';
 
-  const typeLabel = data.isShort ? `${label} Shorts` : label;
-  const title = `${platformEmoji(platform)} New Video Uploaded on ${typeLabel}!`;
+  const title = `${platformEmoji(platform)} New Video Uploaded on ${label}!`;
 
   const fields = [];
-  if (isYouTube) {
-    pushField(fields, 'Channel', data.name || data.channelId || 'Unknown', true);
-    pushField(fields, 'Type', data.isShort ? 'Shorts' : 'Video', true);
-    pushField(fields, 'Video', data.title || null, false);
-  } else {
-    pushField(fields, 'Creator', data.name || data.username || 'Unknown', true);
-    pushField(fields, 'Username', data.username ? `@${data.username.replace(/^@/, '')}` : null, true);
-  }
+  pushField(fields, 'Creator', data.name || data.username || 'Unknown', true);
+  pushField(fields, 'Username', data.username ? `@${data.username.replace(/^@/, '')}` : null, true);
 
   pushField(fields, 'Uploaded', timeString(data.publishedAt || data.createdAt), true);
   pushField(fields, 'Views', data.views != null ? formatNumber(data.views) : null, true);

@@ -20,35 +20,22 @@ import {
 
 /**
  * @param {import('discord.js').Client} client
- * @param {'tiktok'|'youtube'} platform
+ * @param {'tiktok'} platform
  * @param {object} data
  * @returns {object} plain API embed
  */
 export function buildLiveEmbed(client, platform, data = {}) {
   const label = platformLabel(platform);
-  const name = data.name || data.username || data.channelId || 'Unknown';
+  const name = data.name || data.username || 'Unknown';
   const fields = [];
-
-  const isYouTube = platform === 'youtube';
 
   pushField(fields, 'Status', `${emojis.liveStarted} LIVE`, true);
   pushField(fields, 'Platform', `${platformEmoji(platform)} ${label}`, true);
-
-  if (isYouTube) {
-    pushField(fields, 'Channel', name, true);
-    pushField(fields, 'Channel ID', data.channelId ? `\`${data.channelId}\`` : null, true);
-  } else {
-    pushField(fields, 'Streamer', name, true);
-    pushField(fields, 'Username', data.username ? `@${data.username.replace(/^@/, '')}` : null, true);
-  }
+  pushField(fields, 'Streamer', name, true);
+  pushField(fields, 'Username', data.username ? `@${data.username.replace(/^@/, '')}` : null, true);
 
   pushField(fields, 'Started', timeString(data.startedAt), true);
-  pushField(
-    fields,
-    isYouTube ? 'Concurrent Viewers' : 'Viewers',
-    data.viewers != null ? formatNumber(data.viewers) : null,
-    true,
-  );
+  pushField(fields, 'Viewers', data.viewers != null ? formatNumber(data.viewers) : null, true);
   pushField(fields, 'Title', data.title || null, false);
 
   return buildEmbed({

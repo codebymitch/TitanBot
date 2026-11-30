@@ -2,7 +2,7 @@
 //
 // Normalises an active TikTok live session for the live-started embed.
 
-import { fetchLiveStatus, isConfigured } from './api.js';
+import { fetchLiveStatus } from './api.js';
 
 /**
  * @param {string} username
@@ -10,12 +10,11 @@ import { fetchLiveStatus, isConfigured } from './api.js';
  * @returns {Promise<{ supported: boolean, isLive: boolean, data?: object }>}
  */
 export async function detectLive(username, meta = {}) {
-  if (!isConfigured()) return { supported: false, isLive: false };
-
   const result = await fetchLiveStatus(username);
-  if (!result.supported || !result.live?.isLive) {
-    return { supported: true, isLive: false };
-  }
+
+  // A provider error is NOT "offline": signal it so callers keep prior state.
+  if (!result.supported) return { supported: false, isLive: false };
+  if (!result.live?.isLive) return { supported: true, isLive: false };
 
   const live = result.live;
   return {

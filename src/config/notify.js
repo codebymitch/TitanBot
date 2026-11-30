@@ -1,22 +1,19 @@
 // notify.js
 //
-// Central defaults + shared metadata for the TikTok & YouTube notification
-// system. Everything that needs an event list, a color, a mention rule or a
-// "safe" default config reads it from here so behaviour stays consistent.
+// Central defaults + shared metadata for the TikTok notification system.
+// Everything that needs an event list, a color, a mention rule or a "safe"
+// default config reads it from here so behaviour stays consistent.
 
 import { emojis, platformEmoji, statusEmoji } from './emojis.js';
 
 /** Supported platforms. */
-export const PLATFORMS = Object.freeze(['tiktok', 'youtube']);
+export const PLATFORMS = Object.freeze(['tiktok']);
 
 /** Canonical event keys (used in config, state and notifications). */
 export const EVENT_KEYS = Object.freeze([
   'tiktokLive',
   'tiktokEnded',
   'tiktokVideo',
-  'youtubeLive',
-  'youtubeEnded',
-  'youtubeVideo',
 ]);
 
 /** Metadata for every event key. */
@@ -24,9 +21,6 @@ export const EVENT_META = Object.freeze({
   tiktokLive: { platform: 'tiktok', type: 'live_start', label: 'TikTok Live Started' },
   tiktokEnded: { platform: 'tiktok', type: 'live_end', label: 'TikTok Live Ended' },
   tiktokVideo: { platform: 'tiktok', type: 'video', label: 'TikTok New Video' },
-  youtubeLive: { platform: 'youtube', type: 'live_start', label: 'YouTube Live Started' },
-  youtubeEnded: { platform: 'youtube', type: 'live_end', label: 'YouTube Live Ended' },
-  youtubeVideo: { platform: 'youtube', type: 'video', label: 'YouTube New Video' },
 });
 
 /** Sidebar colors (integers, as required by the Discord embed API). */
@@ -48,7 +42,6 @@ export const SCHEDULER_TICK_MS = 30_000;
 
 /** Human readable labels. */
 export function platformLabel(platform) {
-  if (platform === 'youtube') return 'YouTube';
   if (platform === 'tiktok') return 'TikTok';
   return 'Unknown';
 }
@@ -118,7 +111,7 @@ export function defaultNotifyConfig() {
     enabled: true,
     channelId: null,
     intervalSec: DEFAULT_INTERVAL_SEC,
-    platforms: { tiktok: true, youtube: true },
+    platforms: { tiktok: true },
     events,
     mention,
     mentionRoles,
@@ -129,12 +122,12 @@ export function defaultNotifyConfig() {
 
 /** Default (empty) source list container. */
 export function defaultSources() {
-  return { tiktok: [], youtube: [] };
+  return { tiktok: [] };
 }
 
 /** Default (empty) monitoring state container. */
 export function defaultState() {
-  return { tiktok: {}, youtube: {} };
+  return { tiktok: {} };
 }
 
 function asBool(value, fallback) {
@@ -176,7 +169,6 @@ export function normalizeNotifyConfig(raw) {
     intervalSec: clampInterval(source.intervalSec ?? base.intervalSec),
     platforms: {
       tiktok: asBool(source.platforms?.tiktok, base.platforms.tiktok),
-      youtube: asBool(source.platforms?.youtube, base.platforms.youtube),
     },
     events,
     mention,
@@ -191,41 +183,23 @@ export function normalizeNotifyConfig(raw) {
 /** Normalise a raw stored source list. */
 export function normalizeSources(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
-  const normalizeEntry = (entry) => {
-    if (!entry || typeof entry !== 'object') return null;
-    if (source && typeof entry.username === 'string' && entry.username) {
-      return {
-        username: entry.username.replace(/^@/, '').trim(),
-        displayName: entry.displayName || entry.username,
-        addedBy: entry.addedBy || null,
-        addedAt: entry.addedAt || null,
-      };
-    }
-    return null;
-  };
 
   const tiktok = Array.isArray(source.tiktok)
-    ? source.tiktok.map(normalizeEntry).filter((e) => e && e.username)
-    : [];
-
-  const youtube = Array.isArray(source.youtube)
-    ? source.youtube
+    ? source.tiktok
         .map((entry) => {
           if (!entry || typeof entry !== 'object') return null;
-          const channelId = typeof entry.channelId === 'string' ? entry.channelId : null;
-          if (!channelId) return null;
+          if (typeof entry.username !== 'string' || !entry.username) return null;
           return {
-            channelId,
-            username: entry.username || entry.displayName || null,
-            displayName: entry.displayName || entry.username || channelId,
+            username: entry.username.replace(/^@/, '').trim(),
+            displayName: entry.displayName || entry.username,
             addedBy: entry.addedBy || null,
             addedAt: entry.addedAt || null,
           };
         })
-        .filter(Boolean)
+        .filter((entry) => entry && entry.username)
     : [];
 
-  return { tiktok, youtube };
+  return { tiktok };
 }
 
 /** Normalise a raw stored monitoring state. */
@@ -233,18 +207,12 @@ export function normalizeState(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
   return {
     tiktok: source.tiktok && typeof source.tiktok === 'object' ? source.tiktok : {},
-    youtube: source.youtube && typeof source.youtube === 'object' ? source.youtube : {},
   };
 }
 
 /** Key used inside the state object for a TikTok source. */
 export function tiktokStateKey(username) {
   return String(username || '').replace(/^@/, '').trim().toLowerCase();
-}
-
-/** Key used inside the state object for a YouTube source. */
-export function youtubeStateKey(channelId) {
-  return String(channelId || '').trim();
 }
 
 /** Whether a specific event is enabled in a normalised config. */
@@ -257,26 +225,26 @@ export function isEventEnabled(config, eventKey) {
 }
 
 // ---------------------------------------------------------------------------
-// API / provider configuration (read from .env — never logged to Discord)
+// TikTok provider configuration (read from .env — never logged to Discord)
 // ---------------------------------------------------------------------------
+//
+// Two provider modes exist and are selected automatically:
+//
+//   * EXTERNAL — when TIKTOK_PROVIDER_URL is set. Any compliant monitoring
+//     service that speaks the documented JSON contract (see platforms/tiktok/api.js)
+//     takes over completely (live status + uploads).
+//
+//   * BUILT-IN — when TIKTOK_PROVIDER_URL is empty. The bundled
+//     `tiktok-live-connector` library is used directly (no extra setup). It can
+//     detect live start/end + room info, but cannot list uploaded videos.
 
-/** YouTube Data API v3 key. Optional: RSS feeds work without it, but live
- *  detection + view counts + Shorts duration require the key. */
-export function getYouTubeApiKey() {
-  const key = process.env.YOUTUBE_API_KEY?.trim();
-  return key || null;
-}
-
-/** Whether the YouTube Data API is available. */
-export function hasYouTubeApiKey() {
-  return Boolean(getYouTubeApiKey());
-}
+/** Default delay between built-in polls of the same creator (seconds). */
+export const DEFAULT_TIKTOK_POLL_SEC = 180;
+export const MIN_TIKTOK_POLL_SEC = 120;
+export const MAX_TIKTOK_POLL_SEC = 300;
 
 /**
- * TikTok does not expose a public API for arbitrary creator monitoring, so the
- * system integrates with a trusted provider (self-hosted or commercial) that
- * the operator configures. When unset, TikTok monitoring is reported as
- * unavailable instead of scraping.
+ * External provider (optional). When unset the built-in connector is used.
  *
  * Expected provider contract (JSON):
  *   GET {baseUrl}/user/{username}          -> { user: {...} }
@@ -289,8 +257,30 @@ export function getTikTokProvider() {
   return { baseUrl, apiKey, configured: Boolean(baseUrl) };
 }
 
+/** Whether an external provider URL is configured. */
 export function isTikTokProviderConfigured() {
   return getTikTokProvider().configured;
+}
+
+export function isExternalTikTokProvider() {
+  return isTikTokProviderConfigured();
+}
+
+/** Optional Euler Stream signing key for the built-in connector. */
+export function getTikTokSignApiKey() {
+  const key = process.env.TIKTOK_SIGN_API_KEY?.trim();
+  return key || null;
+}
+
+export function hasTikTokSignApiKey() {
+  return Boolean(getTikTokSignApiKey());
+}
+
+/** Delay (seconds) between polls of the same creator via the built-in connector. */
+export function getTikTokPollIntervalSec() {
+  const raw = Number(process.env.TIKTOK_POLL_INTERVAL_SEC);
+  if (!Number.isFinite(raw)) return DEFAULT_TIKTOK_POLL_SEC;
+  return Math.min(MAX_TIKTOK_POLL_SEC, Math.max(MIN_TIKTOK_POLL_SEC, Math.round(raw)));
 }
 
 export default {
@@ -299,15 +289,30 @@ export default {
   EVENT_META,
   EMBED_COLORS,
   MENTION_TYPES,
+  DEFAULT_INTERVAL_SEC,
+  MIN_INTERVAL_SEC,
+  MAX_INTERVAL_SEC,
+  SCHEDULER_TICK_MS,
+  DEFAULT_TIKTOK_POLL_SEC,
+  MIN_TIKTOK_POLL_SEC,
+  MAX_TIKTOK_POLL_SEC,
+  platformLabel,
+  notifyFooter,
+  clampInterval,
+  parseIntervalInput,
+  buildMentionString,
   defaultNotifyConfig,
   defaultSources,
   defaultState,
   normalizeNotifyConfig,
   normalizeSources,
   normalizeState,
+  tiktokStateKey,
   isEventEnabled,
-  getYouTubeApiKey,
-  hasYouTubeApiKey,
   getTikTokProvider,
   isTikTokProviderConfigured,
+  isExternalTikTokProvider,
+  getTikTokSignApiKey,
+  hasTikTokSignApiKey,
+  getTikTokPollIntervalSec,
 };

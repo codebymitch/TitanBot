@@ -141,7 +141,7 @@ export function getGiveawayLockKey(messageId) {
 }
 
 // ---------------------------------------------------------------------------
-// TikTok & YouTube notification system
+// TikTok notification system
 // ---------------------------------------------------------------------------
 // NOTE: these keys are intentionally NOT in the structured key registry, so they
 // are routed to the persistent `temp_data` table (no TTL) — data survives restarts.

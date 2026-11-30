@@ -1,7 +1,7 @@
 // httpClient.js
 //
 // Small axios wrapper with a sane timeout, bounded retries with exponential
-// backoff and Retry-After support. Used by the TikTok/YouTube providers so a
+// backoff and Retry-After support. Used by the TikTok provider so a
 // flaky upstream never produces an unhandled rejection or a hammering loop.
 
 import axios from 'axios';

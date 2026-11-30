@@ -82,7 +82,7 @@ export const commandGroups = [
   },
   {
     name: 'notify',
-    description: 'TikTok & YouTube live/video notifications',
+    description: 'TikTok live/video notifications',
     // Tiap member adalah command mandiri yang diserap jadi subcommand /notify.
     members: [
       'setup', 'add', 'remove', 'list', 'channel', 'mention',
