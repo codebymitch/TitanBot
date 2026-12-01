@@ -7,6 +7,7 @@ import boosterRoleModals from '../src/interactions/modals/boosterCustomRole.js';
 import {
     areRoleIconsSupported,
     buildBoosterRolePanel,
+    buildBoosterRoleTutorialEmbed,
     createBoosterRole,
     deleteBoosterRole,
     editBoosterRole,
@@ -65,11 +66,17 @@ test('booster actions require an active boost, persistent database and Manage Ro
 test('panel and interaction handlers expose the complete booster role interface', () => {
     const panel = buildBoosterRolePanel().toJSON();
     const description = panel.description;
+    assert.equal(panel.title, '🌙 MOONVEIL — BOOSTER CUSTOM ROLE');
     for (const feature of ['Create Role', 'Edit Role', 'Upload Icon', 'Delete Role', 'Info Role']) {
         assert.match(description, new RegExp(feature));
     }
     assert.match(description, /Enhanced Role Styles/);
     assert.match(description, /Role Icons/);
+
+    const tutorial = buildBoosterRoleTutorialEmbed().toJSON();
+    assert.equal(tutorial.title, '📖 TUTORIAL — CUSTOM ROLE');
+    assert.match(tutorial.description, /F47FFF/);
+    assert.match(tutorial.description, /Hanya Server Booster aktif/);
 
     assert.equal(boosterRoleCommand.data.name, 'boosterrole');
     assert.equal(

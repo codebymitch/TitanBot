@@ -7,7 +7,10 @@ import {
     SlashCommandBuilder,
 } from 'discord.js';
 import { logger } from '../../utils/logger.js';
-import { buildBoosterRolePanel } from '../../services/boosterCustomRoleService.js';
+import {
+    buildBoosterRolePanel,
+    buildBoosterRoleTutorialEmbed,
+} from '../../services/boosterCustomRoleService.js';
 
 export default {
     slashOnly: true,
@@ -69,7 +72,7 @@ export default {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         try {
             await channel.send({
-                embeds: [buildBoosterRolePanel()],
+                embeds: [buildBoosterRolePanel(), buildBoosterRoleTutorialEmbed()],
                 components: [buttons, infoButton],
                 allowedMentions: { parse: [] },
             });
