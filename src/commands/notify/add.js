@@ -31,7 +31,7 @@ export default {
     .addStringOption((option) =>
       option
         .setName('account')
-        .setDescription('TikTok @username, handle, or profile URL.')
+        .setDescription('masukin tikTok username contoh Baba_donk.1 , atau pake link profil url')
         .setRequired(true),
     )
     .setDMPermission(false),
