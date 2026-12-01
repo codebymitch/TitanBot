@@ -41,10 +41,6 @@ export const DEFAULT_GUILD_CONFIG = {
     verification: {
         enabled: false
     },
-    streak: {
-        enabled: false,
-        channelId: null
-    },
     voice247: {
         enabled: false,
         channelId: null

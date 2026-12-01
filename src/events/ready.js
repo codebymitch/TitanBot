@@ -14,7 +14,6 @@ import {
   startChatLeaderboardUpdater,
   updateChatLeaderboards,
 } from "../services/chatLeaderboardService.js";
-import { startStreakBreakChecker } from "../services/streakService.js";
 import { startNotifyMonitor } from "../handlers/notificationHandler.js";
 import { restoreVoice247Connections } from "../services/voice247Service.js";
 
@@ -91,7 +90,6 @@ export default {
       await initializeChatLeaderboards(client);
       await updateChatLeaderboards(client);
       startChatLeaderboardUpdater(client);
-      startStreakBreakChecker(client);
 
       // TikTok notification monitor.
       startNotifyMonitor(client);
