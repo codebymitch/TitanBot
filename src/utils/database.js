@@ -47,6 +47,7 @@ export {
     getGiveawayEntryKey,
     getGiveawayLockKey,
     getAnnouncementChannelKey,
+    getBoosterCustomRoleKey,
     canonicalizeKey,
     getLegacyVariantsForCanonical,
 } from './database/keys.js';

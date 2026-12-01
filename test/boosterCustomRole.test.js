@@ -1,0 +1,268 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { PermissionFlagsBits } from 'discord.js';
+import boosterRoleCommand from '../src/commands/Tools/boosterrole.js';
+import boosterRoleButtons from '../src/interactions/buttons/boosterCustomRole.js';
+import boosterRoleModals from '../src/interactions/modals/boosterCustomRole.js';
+import {
+    areRoleIconsSupported,
+    buildBoosterRolePanel,
+    createBoosterRole,
+    deleteBoosterRole,
+    editBoosterRole,
+    getBoosterRequirementError,
+    isGradientStyleSupported,
+    isUnicodeEmoji,
+    parseHexColor,
+    readAndValidateRoleIcon,
+} from '../src/services/boosterCustomRoleService.js';
+
+test('HEX colors accept optional hash and reject malformed values', () => {
+    assert.deepEqual(parseHexColor('F47FFF'), { hex: '#F47FFF', value: 0xf47fff });
+    assert.deepEqual(parseHexColor('#8b5cf6'), { hex: '#8B5CF6', value: 0x8b5cf6 });
+    for (const value of ['#FFF', 'GGGGGG', 'F47FFF00', '']) {
+        assert.equal(parseHexColor(value), null);
+    }
+});
+
+test('role emoji accepts one Unicode emoji and rejects custom emoji or plain text', () => {
+    assert.equal(isUnicodeEmoji('🌙'), true);
+    assert.equal(isUnicodeEmoji('🏳️‍🌈'), true);
+    assert.equal(isUnicodeEmoji(''), true);
+    assert.equal(isUnicodeEmoji('moon'), false);
+    assert.equal(isUnicodeEmoji('<:moon:123456789012345678>'), false);
+    assert.equal(isUnicodeEmoji('🌙✨'), false);
+});
+
+test('server style support is checked against Discord guild feature flags', () => {
+    assert.equal(isGradientStyleSupported({ features: ['ENHANCED_ROLE_COLORS'] }), true);
+    assert.equal(isGradientStyleSupported({ features: [] }), false);
+    assert.equal(areRoleIconsSupported({ features: ['ROLE_ICONS'] }), true);
+    assert.equal(areRoleIconsSupported({ features: [] }), false);
+});
+
+test('booster actions require an active boost, persistent database and Manage Roles', () => {
+    const base = {
+        guild: {
+            members: {
+                me: {
+                    permissions: { has: permission => permission === PermissionFlagsBits.ManageRoles },
+                },
+            },
+        },
+        client: { db: { isAvailable: () => true } },
+        member: { premiumSince: new Date() },
+    };
+    assert.equal(getBoosterRequirementError(base), null);
+    assert.match(getBoosterRequirementError({ ...base, member: { premiumSince: null } }), /active Server Boosters/);
+    assert.match(getBoosterRequirementError({ ...base, client: { db: { isAvailable: () => false } } }), /PostgreSQL/);
+    assert.match(getBoosterRequirementError({
+        ...base,
+        guild: { members: { me: { permissions: { has: () => false } } } },
+    }), /Manage Roles/);
+});
+
+test('panel and interaction handlers expose the complete booster role interface', () => {
+    const panel = buildBoosterRolePanel().toJSON();
+    const description = panel.description;
+    for (const feature of ['Create Role', 'Edit Role', 'Upload Icon', 'Delete Role', 'Info Role']) {
+        assert.match(description, new RegExp(feature));
+    }
+    assert.match(description, /Enhanced Role Styles/);
+    assert.match(description, /Role Icons/);
+
+    assert.equal(boosterRoleCommand.data.name, 'boosterrole');
+    assert.equal(
+        boosterRoleCommand.data.toJSON().default_member_permissions,
+        String(PermissionFlagsBits.ManageGuild),
+    );
+    for (const name of [
+        'booster_role_create',
+        'booster_role_edit',
+        'booster_role_icon',
+        'booster_role_delete',
+        'booster_role_info',
+        'booster_role_delete_confirm',
+        'booster_role_delete_cancel',
+    ]) {
+        assert.equal(boosterRoleButtons.some(handler => handler.name === name && typeof handler.execute === 'function'), true);
+    }
+    for (const name of [
+        'booster_role_create_modal',
+        'booster_role_edit_modal',
+        'booster_role_icon_modal',
+    ]) {
+        assert.equal(boosterRoleModals.some(handler => handler.name === name && typeof handler.execute === 'function'), true);
+    }
+});
+
+test('role icon upload rejects invalid format and oversize attachments before fetching', async () => {
+    await assert.rejects(
+        readAndValidateRoleIcon({ size: 20, contentType: 'image/gif', url: 'https://cdn.discordapp.com/icon.gif' }),
+        /Supported role icon formats/,
+    );
+    await assert.rejects(
+        readAndValidateRoleIcon({ size: 256 * 1024 + 1, contentType: 'image/png', url: 'https://cdn.discordapp.com/icon.png' }),
+        /256 KB/,
+    );
+});
+
+test('role edits persist the values returned by Discord instead of stale role data', async () => {
+    const stored = [];
+    const role = {
+        id: '333333333333333333',
+        name: 'Old name',
+        position: 1,
+        managed: false,
+        unicodeEmoji: '🌙',
+        icon: null,
+        async edit(options) {
+            assert.deepEqual(options.colors, { primaryColor: 0xf47fff, secondaryColor: 0x8b5cf6 });
+            assert.equal(options.unicodeEmoji, '✨');
+            return { ...this, name: options.name, unicodeEmoji: options.unicodeEmoji };
+        },
+    };
+    const record = {
+        userId: '111111111111111111',
+        guildId: '222222222222222222',
+        roleId: role.id,
+        roleName: role.name,
+        createdAt: Date.now(),
+    };
+    const client = {
+        db: {
+            isAvailable: () => true,
+            get: async () => record,
+            set: async (_key, value) => stored.push(value),
+        },
+    };
+    const guild = {
+        id: record.guildId,
+        features: ['ENHANCED_ROLE_COLORS', 'ROLE_ICONS'],
+        members: {
+            me: {
+                permissions: { has: () => true },
+                roles: { highest: { position: 10 } },
+            },
+        },
+        roles: {
+            cache: new Map([[role.id, role]]),
+            fetch: async () => role,
+        },
+    };
+
+    await editBoosterRole({
+        guild,
+        user: { id: record.userId },
+        member: { premiumSince: new Date() },
+        client,
+    }, {
+        name: 'New name',
+        firstColor: 'F47FFF',
+        secondColor: '8B5CF6',
+        emoji: '✨',
+    });
+
+    assert.equal(stored[0].roleName, 'New name');
+    assert.equal(stored[0].unicodeEmoji, '✨');
+    assert.deepEqual(stored[0].gradientColors, { first: '#F47FFF', second: '#8B5CF6' });
+});
+
+test('role deletion refuses a database record owned by someone else', async () => {
+    let roleDeleted = false;
+    const client = {
+        db: {
+            isAvailable: () => true,
+            get: async () => ({
+                userId: '999999999999999999',
+                guildId: '222222222222222222',
+                roleId: '333333333333333333',
+            }),
+            delete: async () => true,
+        },
+    };
+    const guild = {
+        id: '222222222222222222',
+        members: {
+            me: {
+                permissions: { has: () => true },
+                roles: { highest: { position: 10 } },
+            },
+        },
+        roles: {
+            cache: new Map([['333333333333333333', {
+                id: '333333333333333333',
+                position: 1,
+                managed: false,
+                async delete() {
+                    roleDeleted = true;
+                },
+            }]]),
+            fetch: async () => null,
+        },
+    };
+
+    await assert.rejects(
+        deleteBoosterRole({
+            guild,
+            user: { id: '111111111111111111' },
+            member: { premiumSince: new Date() },
+            client,
+        }),
+        /do not have a custom role/,
+    );
+    assert.equal(roleDeleted, false);
+});
+
+test('role creation rolls back if the booster loses boost before final assignment', async () => {
+    let roleDeleted = false;
+    const role = {
+        id: '333333333333333333',
+        name: 'My role',
+        position: 1,
+        managed: false,
+        async delete() {
+            roleDeleted = true;
+        },
+    };
+    const client = {
+        db: {
+            isAvailable: () => true,
+            get: async () => null,
+            set: async () => true,
+            delete: async () => true,
+        },
+    };
+    const guild = {
+        id: '222222222222222222',
+        features: ['ENHANCED_ROLE_COLORS'],
+        members: {
+            me: {
+                permissions: { has: () => true },
+                roles: { highest: { position: 10 } },
+            },
+            fetch: async () => ({ premiumSince: null, roles: { add: async () => assert.fail('must not assign') } }),
+        },
+        roles: {
+            create: async options => {
+                assert.deepEqual(options.colors, { primaryColor: 0xf47fff, secondaryColor: 0x8b5cf6 });
+                return role;
+            },
+        },
+    };
+
+    await assert.rejects(
+        createBoosterRole({
+            guild,
+            user: { id: '111111111111111111' },
+            member: { premiumSince: new Date() },
+            client,
+        }, {
+            name: 'My role',
+            firstColor: 'F47FFF',
+            secondColor: '8B5CF6',
+        }),
+        /boost ended/i,
+    );
+    assert.equal(roleDeleted, true);
+});
