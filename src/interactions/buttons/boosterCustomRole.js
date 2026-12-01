@@ -61,8 +61,6 @@ const handlers = [
                 .setTitle('🚀 Buat Custom Role')
                 .addComponents(
                     textInput('role_name', '🏷️ Nama Role', 'Contoh: Role Manay', { minLength: 1 }),
-                    textInput('first_color', '🎨 Warna Pertama (HEX)', 'Contoh: F47FFF atau #F47FFF', { maxLength: 7, minLength: 6 }),
-                    textInput('second_color', '🌈 Warna Kedua (HEX)', 'Contoh: 8B5CF6 atau #8B5CF6', { maxLength: 7, minLength: 6 }),
                 );
             await interaction.showModal(modal).catch(error => replyError(interaction, error));
         },
@@ -76,8 +74,6 @@ const handlers = [
                 .setTitle('🎨 Edit Custom Role')
                 .addComponents(
                     textInput('role_name', '🏷️ Nama Role (opsional)', 'Kosongkan untuk mempertahankan nama saat ini', { required: false }),
-                    textInput('first_color', '🎨 Warna Gradient Pertama (HEX)', 'Kosongkan agar tetap • contoh: F47FFF', { required: false, maxLength: 7, minLength: 6 }),
-                    textInput('second_color', '🌈 Warna Gradient Kedua (HEX)', 'Kosongkan agar tetap • contoh: 8B5CF6', { required: false, maxLength: 7, minLength: 6 }),
                     textInput('role_emoji', '😀 Emoji Unicode (opsional)', 'Kosongkan agar tetap • ketik HAPUS untuk menghapus', { required: false, maxLength: 32 }),
                 );
             await interaction.showModal(modal).catch(error => replyError(interaction, error));
