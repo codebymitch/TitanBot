@@ -158,7 +158,7 @@ async function buildChatLeaderboardPayload(client, guild) {
     .setColor(0xA753D2)
     .setTitle('<a:speechbubble:1571443989175996566> TOP ALL TIME CHAT')
     .setDescription([
-      '═════════════════════',
+      '',
       rankingLines.length ? rankingLines.join('\n') : 'Belum ada pesan yang tercatat.',
       '═════════════════════',
       `<:users:1571422486841528463> **${participantCount} peserta** · <a:typing:1571436147610095646> **${formatCount(totalMessages)} total pesan**`,
