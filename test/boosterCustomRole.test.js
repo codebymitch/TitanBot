@@ -71,26 +71,24 @@ test('panel and interaction handlers expose the complete booster role interface'
     for (const feature of ['Create Role', 'Edit Role', 'Upload Icon', 'Delete Role', 'Info Role']) {
         assert.match(description, new RegExp(feature));
     }
-    assert.match(description, /satu warna HEX solid/i);
-    assert.match(description, /dua warna HEX/i);
-    assert.match(description, /Enhanced Role Styles/);
-    assert.match(description, /Role Icons/);
-    assert.match(description, /🌙 Buat dan kelola/);
+    assert.match(description, /Buat dan kelola role personal khusus Server Booster\./);
+    assert.match(description, /\*\*Edit Role\*\* - Ubah nama, warna, dan emoji/);
+    assert.match(description, /\*\*Info Role\*\* - Lihat informasi custom role milikmu/);
 
     const tutorial = buildBoosterRoleTutorialEmbed().toJSON();
     assert.equal(tutorial.title, '📖 TUTORIAL — CUSTOM ROLE');
     for (const section of [
-        '🚀 **1. Membuat custom role**',
-        '🎨 **2. Mengatur warna**',
-        '🖌️ **3. Mengubah custom role**',
-        '🖼️ **4. Memasang gambar role**',
-        '🗑️ **5. Menghapus custom role**',
-        '📌 **Ketentuan**',
+        '**1. Membuat custom role**',
+        'Tekan **Create Role**, lalu isi nama role',
+        '**2. Mengatur warna**\nKedua warna wajib diisi',
+        '**3. Mengubah custom role**\nTekan **Edit Role** untuk mengganti nama, warna',
+        '**4. Memasang gambar role**\nTekan tombol **Upload Icon**, pilih gambar pada formulir, lalu tekan Submit. Fitur ini memerlukan dukungan Role Icons dari Discord.',
+        '**5. Menghapus custom role**\nTekan **Delete Role** jika ingin menghapus role milikmu sendiri.',
+        '**Ketentuan**',
+        '• Jangan gunakan nama, emoji, atau gambar yang melanggar peraturan **Manay Society**',
     ]) {
-        assert.ok(tutorial.description.includes(section), `missing emoji section: ${section}`);
+        assert.ok(tutorial.description.includes(section), `missing tutorial copy: ${section}`);
     }
-    assert.match(tutorial.description, /F47FFF/);
-    assert.match(tutorial.description, /Gradient asli/);
     assert.match(tutorial.description, /Hanya Server Booster aktif/);
 
     assert.equal(boosterRoleCommand.data.name, 'boosterrole');
@@ -116,6 +114,29 @@ test('panel and interaction handlers expose the complete booster role interface'
     ]) {
         assert.equal(boosterRoleModals.some(handler => handler.name === name && typeof handler.execute === 'function'), true);
     }
+});
+
+test('booster role panel places Info Role beside Delete Role', async () => {
+    let sentPayload;
+    const channel = {
+        isTextBased: () => true,
+        permissionsFor: () => ({ has: () => true }),
+        send: async payload => {
+            sentPayload = payload;
+        },
+    };
+    await boosterRoleCommand.execute({
+        channel,
+        guild: { members: { me: {} } },
+        deferReply: async () => {},
+        editReply: async () => {},
+    });
+
+    assert.equal(sentPayload.components.length, 1);
+    assert.deepEqual(
+        sentPayload.components[0].components.map(button => button.data.label),
+        ['Create Role', 'Edit Role', 'Upload Icon', 'Delete Role', 'Info Role'],
+    );
 });
 
 test('button prompts use Indonesian copy with emoji', async () => {

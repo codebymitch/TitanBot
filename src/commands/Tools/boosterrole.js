@@ -60,8 +60,6 @@ export default {
                 .setLabel('Delete Role')
                 .setEmoji('🗑️')
                 .setStyle(ButtonStyle.Danger),
-        );
-        const infoButton = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setCustomId('booster_role_info')
                 .setLabel('Info Role')
@@ -73,7 +71,7 @@ export default {
         try {
             await channel.send({
                 embeds: [buildBoosterRolePanel(), buildBoosterRoleTutorialEmbed()],
-                components: [buttons, infoButton],
+                components: [buttons],
                 allowedMentions: { parse: [] },
             });
             await interaction.editReply({
