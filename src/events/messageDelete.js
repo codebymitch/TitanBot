@@ -12,13 +12,15 @@ export default {
 
   async execute(message) {
     try {
-      if (!message.guild) return;
+      if (!message?.guild || !message?.client) return;
 
       try {
         const reactionRoleData = await getReactionRoleMessage(message.client, message.guild.id, message.id);
         if (reactionRoleData) {
           await deleteReactionRoleMessage(message.client, message.guild.id, message.id);
-          logger.info(`Cleaned up reaction role database entry for manually deleted message ${message.id} in guild ${message.guild.id}`);
+          logger.info(
+            `Cleaned up reaction role database entry for manually deleted message ${message.id} in guild ${message.guild.id}`,
+          );
 
           try {
             await logEvent({
@@ -28,12 +30,15 @@ export default {
               data: {
                 title: 'Reaction Role Removed',
                 lines: [
-                  formatLogLine('Channel', message.channel ? `${message.channel.name} ${message.channel.toString()}` : 'Unknown'),
+                  formatLogLine(
+                    'Channel',
+                    message.channel ? `${message.channel.name} ${message.channel.toString()}` : 'Unknown',
+                  ),
                   formatLogLine('Message ID', `\`${message.id}\``),
                   formatLogLine('Cleanup', 'Database entry removed automatically'),
                 ],
                 quoted: true,
-              }
+              },
             });
           } catch (logCleanupError) {
             logger.warn('Failed to log reaction role cleanup after manual message deletion:', logCleanupError);
@@ -45,22 +50,30 @@ export default {
 
       if (message.author?.bot) return;
 
+      const createdTimestampSec = message.createdTimestamp
+        ? Math.floor(message.createdTimestamp / 1000)
+        : Math.floor(Date.now() / 1000);
+
       const metaLines = [
-        formatLogLine('Channel', message.channel ? `${message.channel.name} ${message.channel.toString()}` : 'Unknown'),
+        formatLogLine(
+          'Channel',
+          message.channel ? `${message.channel.name} ${message.channel.toString()}` : 'Unknown',
+        ),
         formatLogLine('Message ID', `\`${message.id}\``),
         formatLogLine('Message author', message.author ? message.author.toString() : 'Unknown'),
-        formatLogLine('Message created', `<t:${Math.floor(message.createdTimestamp / 1000)}:R>`),
+        formatLogLine('Message created', `<t:${createdTimestampSec}:R>`),
       ];
 
       let messageBody = null;
-      if (message.content) {
+      if (typeof message.content === 'string' && message.content.length > 0) {
         messageBody = message.content.length > MAX_LOGGED_MESSAGE_CONTENT_LENGTH
           ? `${message.content.substring(0, MAX_LOGGED_MESSAGE_CONTENT_LENGTH - 3)}...`
           : message.content;
       }
 
-      if (message.attachments.size > 0) {
-        metaLines.push(formatLogLine('Attachments', String(message.attachments.size)));
+      const attachmentsCount = message.attachments?.size ?? 0;
+      if (attachmentsCount > 0) {
+        metaLines.push(formatLogLine('Attachments', String(attachmentsCount)));
       }
 
       await logEvent({
@@ -71,14 +84,13 @@ export default {
           title: 'Message deleted',
           lines: metaLines,
           quoted: true,
-          section: messageBody ? { title: 'Message', body: messageBody || '*(empty message)*' } : null,
+          section: messageBody ? { title: 'Message', body: messageBody } : null,
           userId: message.author?.id,
-          channelId: message.channel.id,
-        }
+          channelId: message.channel?.id ?? null,
+        },
       });
-
     } catch (error) {
       logger.error('Error in messageDelete event:', error);
     }
-  }
+  },
 };

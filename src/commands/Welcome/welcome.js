@@ -1,5 +1,5 @@
 import { getColor } from '../../config/bot.js';
-import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder, MessageFlags } from 'discord.js';
+import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder } from 'discord.js';
 import { getWelcomeConfig, updateWelcomeConfig } from '../../utils/database.js';
 import { formatWelcomeMessage, truncateForEmbedField } from '../../utils/welcome.js';
 import { logger } from '../../utils/logger.js';
@@ -14,7 +14,7 @@ export default {
         .addSubcommand(subcommand =>
             subcommand
                 .setName('setup')
-                .setDescription('Set up the welcome message')
+                .setDescription('Set up or update the welcome message')
                 .addChannelOption(option =>
                     option.setName('channel')
                         .setDescription('The channel to send welcome messages to')
@@ -34,10 +34,17 @@ export default {
                         .setRequired(false))),
 
     async execute(interaction) {
+        if (!interaction.inGuild() || !interaction.guild) {
+            return await replyUserError(interaction, {
+                type: ErrorTypes.VALIDATION,
+                message: 'This command can only be used inside a server.'
+            });
+        }
+
         try {
             const deferSuccess = await InteractionHelper.safeDefer(interaction);
             if (!deferSuccess) {
-                logger.warn(`Welcome interaction defer failed`, {
+                logger.warn('Welcome interaction defer failed', {
                     userId: interaction.user.id,
                     guildId: interaction.guildId,
                     commandName: 'welcome'
@@ -45,14 +52,17 @@ export default {
                 return;
             }
         } catch (deferError) {
-            logger.error(`Welcome defer error`, { error: deferError.message });
+            logger.error('Welcome defer error', { error: deferError.message });
             return;
         }
 
         const { options, guild, client } = interaction;
 
         if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-            return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need the **Manage Server** permission to use `/welcome`.' });
+            return await replyUserError(interaction, {
+                type: ErrorTypes.PERMISSION,
+                message: 'You need the **Manage Server** permission to use `/welcome`.'
+            });
         }
 
         const subcommand = options.getSubcommand();
@@ -60,41 +70,57 @@ export default {
         if (subcommand === 'setup') {
             const channel = options.getChannel('channel');
             const message = options.getString('message');
-            const image = options.getString('image');
+            const rawImage = options.getString('image');
+            const image = rawImage ? rawImage.trim() : null;
             const ping = options.getBoolean('ping') ?? false;
 
-            const existingConfig = await getWelcomeConfig(client, guild.id);
-            if (existingConfig?.channelId) {
-                logger.info(`[Welcome] Setup blocked because config already exists in channel ${existingConfig.channelId} for guild ${guild.id}`);
-                return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: `Welcome is already configured for <#${existingConfig.channelId}>. Use **/greet dashboard** to customize channel, message, ping, or image.` });
-            }
-            
             if (!message || message.trim().length === 0) {
                 logger.warn(`[Welcome] Empty message provided by ${interaction.user.tag} in ${guild.name}`);
-                return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'Welcome message cannot be empty' });
+                return await replyUserError(interaction, {
+                    type: ErrorTypes.VALIDATION,
+                    message: 'Welcome message cannot be empty.'
+                });
             }
 
             if (image) {
                 try {
-                    new URL(image);
-                } catch (e) {
+                    const parsedUrl = new URL(image);
+                    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+                        throw new Error('Invalid protocol');
+                    }
+                } catch {
                     logger.warn(`[Welcome] Invalid image URL provided by ${interaction.user.tag}: ${image}`);
-                    return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'Please provide a valid image URL (must start with http:// or https://' });
+                    return await replyUserError(interaction, {
+                        type: ErrorTypes.VALIDATION,
+                        message: 'Please provide a valid image URL (must start with http:// or https://).'
+                    });
                 }
             }
 
+            const botMember = guild.members.me ?? await guild.members.fetchMe();
+            const channelPerms = channel.permissionsFor(botMember);
+            if (!channelPerms?.has([PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+                return await replyUserError(interaction, {
+                    type: ErrorTypes.PERMISSION,
+                    message: `I need **Send Messages** and **Embed Links** permissions in ${channel}.`
+                });
+            }
+
             try {
+                const existingConfig = await getWelcomeConfig(client, guild.id);
+
                 await updateWelcomeConfig(client, guild.id, {
+                    ...(existingConfig || {}),
                     enabled: true,
                     channelId: channel.id,
-                    welcomeMessage: message,
-                    welcomeImage: image || undefined,
+                    welcomeMessage: message.trim(),
+                    welcomeImage: image,
                     welcomePing: ping
                 });
 
                 logger.info(`[Welcome] Setup configured by ${interaction.user.tag} for guild ${guild.name} (${guild.id})`);
 
-                const previewMessage = formatWelcomeMessage(message, {
+                const previewMessage = formatWelcomeMessage(message.trim(), {
                     user: interaction.user,
                     guild
                 });
@@ -117,7 +143,10 @@ export default {
                 await InteractionHelper.safeEditReply(interaction, { embeds: [embed] });
             } catch (error) {
                 logger.error(`[Welcome] Failed to setup welcome system for guild ${guild.id}:`, error);
-                await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'An error occurred while configuring the welcome system. Please try again.' });
+                await replyUserError(interaction, {
+                    type: ErrorTypes.UNKNOWN,
+                    message: 'An error occurred while configuring the welcome system. Please try again.'
+                });
             }
         }
     },

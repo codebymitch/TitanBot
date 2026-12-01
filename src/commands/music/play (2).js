@@ -13,12 +13,16 @@ export default {
         ),
 
     async execute(interaction, config, client) {
+        const botClient = client || interaction.client;
+
         const deferred = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
         if (!deferred) {
             return;
         }
 
-        const result = await playQuery(client, interaction, interaction.options.getString('query'));
-        await replyMusicSuccess(interaction, result.embed);
+        const query = interaction.options.getString('query', true);
+        const result = await playQuery(botClient, interaction, query);
+        const embed = result?.embed ?? result;
+        await replyMusicSuccess(interaction, embed);
     },
 };

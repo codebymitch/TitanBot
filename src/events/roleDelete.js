@@ -9,9 +9,10 @@ export default {
 
   async execute(role) {
     try {
-      if (!role.guild) return;
+      if (!role?.guild || !role?.client) return;
 
       const lines = buildRoleAuditLines(role, { includeMemberCount: true });
+      const roleName = role.name || 'Unknown Role';
 
       await logEvent({
         client: role.client,
@@ -19,13 +20,12 @@ export default {
         eventType: EVENT_TYPES.ROLE_DELETE,
         data: {
           title: 'Role Deleted',
-          headline: `**${role.name}** was deleted`,
+          headline: `**${roleName}** was deleted`,
           lines,
         },
       });
-
     } catch (error) {
       logger.error('Error in roleDelete event:', error);
     }
-  }
+  },
 };

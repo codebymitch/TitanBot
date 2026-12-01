@@ -26,22 +26,25 @@ export default {
   name: Events.MessageCreate,
   async execute(message, client) {
     try {
-      if (message.author.bot || !message.guild) return;
+      if (!message?.author || message.author.bot || !message.guild) return;
+
+      const botClient = client || message.client;
+      if (!botClient) return;
 
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
 
-      const countingProcessed = await handleCountingGame(message, client);
+      const countingProcessed = await handleCountingGame(message, botClient);
       if (countingProcessed) {
         return;
       }
 
-      await handlePrefixCommand(message, client);
+      await handlePrefixCommand(message, botClient);
 
-      await handleLeveling(message, client);
+      await handleLeveling(message, botClient);
     } catch (error) {
       logger.error('Error in messageCreate event:', error);
     }
-  }
+  },
 };
 
 async function handlePrefixCommand(message, client) {
@@ -49,9 +52,9 @@ async function handlePrefixCommand(message, client) {
     const guildConfig = await getGuildConfig(client, message.guild.id);
     const prefix = guildConfig?.prefix || getCommandPrefix();
     const parsed = parsePrefixCommand(message.content, prefix);
-    
+
     if (!parsed) {
-      return; 
+      return;
     }
 
     let { commandName, args } = parsed;
@@ -66,11 +69,11 @@ async function handlePrefixCommand(message, client) {
 
     const resolvedCommandName = resolveCommandAlias(commandName);
     logger.info(`Resolved command name: ${resolvedCommandName}`);
-    const command = client.commands.get(resolvedCommandName);
+    const command = client.commands?.get(resolvedCommandName);
 
     if (!command) {
       logger.warn(`Command not found: ${resolvedCommandName}`);
-      return; 
+      return;
     }
 
     if (isMaintenanceMode() && !isBotOwner(message.author.id)) {
@@ -139,7 +142,7 @@ async function handlePrefixCommand(message, client) {
     }
 
     logger.info(`Executing prefix command: ${prefix}${commandName} (resolved to ${resolvedCommandName}) by ${message.author.tag}`);
-    
+
     await executePrefixCommand(command, message, args, client, prefix, guildConfig);
   } catch (error) {
     logger.error('Error handling prefix command:', error);
@@ -149,7 +152,7 @@ async function handlePrefixCommand(message, client) {
 async function handleCountingGame(message, client) {
   try {
     const config = await getCountingGameConfig(client, message.guild.id);
-    if (!config.enabled || !config.channelId || message.channel.id !== config.channelId) {
+    if (!config?.enabled || !config.channelId || message.channel.id !== config.channelId) {
       return false;
     }
 
@@ -191,7 +194,7 @@ async function handleLeveling(message, client) {
     }
 
     const levelingConfig = await getLevelingConfig(client, message.guild.id);
-    
+
     if (!levelingConfig?.enabled) {
       return;
     }
@@ -201,10 +204,8 @@ async function handleLeveling(message, client) {
     }
 
     if (levelingConfig.ignoredRoles?.length > 0) {
-      const member = await message.guild.members.fetch(message.author.id).catch(() => {
-        return null;
-      });
-      if (member && member.roles.cache.some(role => levelingConfig.ignoredRoles.includes(role.id))) {
+      const member = await message.guild.members.fetch(message.author.id).catch(() => null);
+      if (member && member.roles.cache.some((role) => levelingConfig.ignoredRoles.includes(role.id))) {
         return;
       }
     }
@@ -244,7 +245,7 @@ async function handleLeveling(message, client) {
 
     if (result?.leveledUp) {
       logger.info(
-        `${message.author.tag} leveled up to level ${result.level} in ${message.guild.name}`
+        `${message.author.tag} leveled up to level ${result.level} in ${message.guild.name}`,
       );
     }
   } catch (error) {

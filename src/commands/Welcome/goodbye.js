@@ -1,5 +1,5 @@
 import { getColor } from '../../config/bot.js';
-import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder, MessageFlags } from 'discord.js';
+import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder } from 'discord.js';
 import { getWelcomeConfig, updateWelcomeConfig } from '../../utils/database.js';
 import { formatWelcomeMessage, truncateForEmbedField } from '../../utils/welcome.js';
 import { logger } from '../../utils/logger.js';
@@ -14,7 +14,7 @@ export default {
         .addSubcommand(subcommand =>
             subcommand
                 .setName('setup')
-                .setDescription('Set up the goodbye message')
+                .setDescription('Set up or update the goodbye message')
                 .addChannelOption(option =>
                     option.setName('channel')
                         .setDescription('The channel to send goodbye messages to')
@@ -34,20 +34,35 @@ export default {
                         .setRequired(false))),
 
     async execute(interaction) {
-        const deferSuccess = await InteractionHelper.safeDefer(interaction);
-        if (!deferSuccess) {
-            logger.warn(`Goodbye interaction defer failed`, {
-                userId: interaction.user.id,
-                guildId: interaction.guildId,
-                commandName: 'goodbye'
+        if (!interaction.inGuild() || !interaction.guild) {
+            return await replyUserError(interaction, {
+                type: ErrorTypes.VALIDATION,
+                message: 'This command can only be used inside a server.'
             });
+        }
+
+        try {
+            const deferSuccess = await InteractionHelper.safeDefer(interaction);
+            if (!deferSuccess) {
+                logger.warn('Goodbye interaction defer failed', {
+                    userId: interaction.user.id,
+                    guildId: interaction.guildId,
+                    commandName: 'goodbye'
+                });
+                return;
+            }
+        } catch (deferError) {
+            logger.error('Goodbye defer error', { error: deferError.message });
             return;
         }
 
         const { options, guild, client } = interaction;
 
         if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-            return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need the **Manage Server** permission to use `/goodbye`.' });
+            return await replyUserError(interaction, {
+                type: ErrorTypes.PERMISSION,
+                message: 'You need the **Manage Server** permission to use `/goodbye`.'
+            });
         }
 
         const subcommand = options.getSubcommand();
@@ -55,47 +70,65 @@ export default {
         if (subcommand === 'setup') {
             const channel = options.getChannel('channel');
             const message = options.getString('message');
-            const image = options.getString('image');
+            const rawImage = options.getString('image');
+            const image = rawImage ? rawImage.trim() : null;
             const ping = options.getBoolean('ping') ?? false;
-
-            const existingConfig = await getWelcomeConfig(client, guild.id);
-            if (existingConfig?.goodbyeChannelId) {
-                logger.info(`[Goodbye] Setup blocked because config already exists in channel ${existingConfig.goodbyeChannelId} for guild ${guild.id}`);
-                return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: `Goodbye is already configured for <#${existingConfig.goodbyeChannelId}>. Use **/greet dashboard** to customize channel, message, ping, or image.` });
-            }
 
             if (!message || message.trim().length === 0) {
                 logger.warn(`[Goodbye] Empty message provided by ${interaction.user.tag} in ${guild.name}`);
-                return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'Goodbye message cannot be empty' });
+                return await replyUserError(interaction, {
+                    type: ErrorTypes.VALIDATION,
+                    message: 'Goodbye message cannot be empty.'
+                });
             }
 
             if (image) {
                 try {
-                    new URL(image);
-                } catch (e) {
+                    const parsedUrl = new URL(image);
+                    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+                        throw new Error('Invalid protocol');
+                    }
+                } catch {
                     logger.warn(`[Goodbye] Invalid image URL provided by ${interaction.user.tag}: ${image}`);
-                    return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'Please provide a valid image URL (must start with http:// or https://' });
+                    return await replyUserError(interaction, {
+                        type: ErrorTypes.VALIDATION,
+                        message: 'Please provide a valid image URL (must start with http:// or https://).'
+                    });
                 }
             }
 
+            const botMember = guild.members.me ?? await guild.members.fetchMe();
+            const channelPerms = channel.permissionsFor(botMember);
+            if (!channelPerms?.has([PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+                return await replyUserError(interaction, {
+                    type: ErrorTypes.PERMISSION,
+                    message: `I need **Send Messages** and **Embed Links** permissions in ${channel}.`
+                });
+            }
+
             try {
+                const existingConfig = await getWelcomeConfig(client, guild.id);
+                const trimmedMessage = message.trim();
+
                 await updateWelcomeConfig(client, guild.id, {
+                    ...(existingConfig || {}),
                     goodbyeEnabled: true,
                     goodbyeChannelId: channel.id,
-                    leaveMessage: message,
+                    leaveMessage: trimmedMessage,
                     goodbyePing: ping,
                     leaveEmbed: {
-                        title: "Goodbye {user.tag}",
-                        description: message,
+                        ...(existingConfig?.leaveEmbed && !image ? { ...existingConfig.leaveEmbed } : {}),
+                        title: 'Goodbye {username}',
+                        description: trimmedMessage,
                         color: getColor('error'),
                         footer: `Goodbye from ${guild.name}!`,
-                        ...(image && { image: { url: image } })
-                    }
+                        ...(image ? { image: { url: image } } : {}),
+                    },
                 });
 
                 logger.info(`[Goodbye] Setup configured by ${interaction.user.tag} for guild ${guild.name} (${guild.id})`);
 
-                const previewMessage = formatWelcomeMessage(message, {
+                const previewMessage = formatWelcomeMessage(trimmedMessage, {
                     user: interaction.user,
                     guild
                 });
@@ -118,7 +151,10 @@ export default {
                 await InteractionHelper.safeEditReply(interaction, { embeds: [embed] });
             } catch (error) {
                 logger.error(`[Goodbye] Failed to setup goodbye system for guild ${guild.id}:`, error);
-                await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'An error occurred while configuring the goodbye system. Please try again.' });
+                await replyUserError(interaction, {
+                    type: ErrorTypes.UNKNOWN,
+                    message: 'An error occurred while configuring the goodbye system. Please try again.'
+                });
             }
         }
     },

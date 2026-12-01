@@ -8,11 +8,15 @@ export default {
 
   async execute(oldMember, newMember) {
     try {
-      if (!newMember.guild) return;
+      if (!oldMember || !newMember?.guild || !newMember.user) {
+        return;
+      }
 
       if (oldMember.nickname !== newMember.nickname) {
+        const client = newMember.client || oldMember.client;
+
         await logEvent({
-          client: newMember.client,
+          client,
           guildId: newMember.guild.id,
           eventType: EVENT_TYPES.MEMBER_NAME_CHANGE,
           data: {
@@ -25,14 +29,11 @@ export default {
             ],
             thumbnail: newMember.user.displayAvatarURL({ dynamic: true }),
             userId: newMember.user.id,
-          }
+          },
         });
-
-        return;
       }
-
     } catch (error) {
       logger.error('Error in guildMemberUpdate event:', error);
     }
-  }
+  },
 };
