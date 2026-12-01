@@ -1,34 +1,83 @@
-// Server setup templates
+// Server setup templates (V2)
 //
 // Setiap template mendeskripsikan struktur server yang berbeda: roles,
-// categories, text/voice channels dan permission-nya. Provisioner
-// (provisioner.js) yang mengeksekusi pembuatannya, jadi file ini hanya berisi
-// data. Channel "readonly" hanya bisa dibaca @everyone; channel "private"
-// disembunyikan dari @everyone dan hanya dibuka untuk role tertentu.
+// categories, text/voice channels dan permission-nya. Nama yang dipakai di
+// Discord digabung dari `emoji` + `name` (lihat helpers di bawah), jadi data di
+// sini tetap mudah dibaca sementara hasil di server tampil dengan emoji.
+//
+// Provisioner (provisioner.js) yang mengeksekusi pembuatannya, file ini hanya
+// berisi data + helper kecil.
 
 import { PermissionFlagsBits } from 'discord.js';
 
 const P = PermissionFlagsBits;
 
+/** Separator yang dipakai Discord communities (U+30FB). */
+export const NAME_SEPARATOR = '・';
+
+// Reusable permission groups -------------------------------------------------
+const ADMIN = [
+  P.ManageGuild,
+  P.ManageRoles,
+  P.ManageChannels,
+  P.KickMembers,
+  P.BanMembers,
+  P.ManageMessages,
+  P.ModerateMembers,
+  P.ViewAuditLog,
+  P.ManageWebhooks,
+  P.ManageNicknames,
+];
+const MOD = [P.ManageMessages, P.KickMembers, P.ModerateMembers, P.ViewAuditLog, P.ManageNicknames];
+const DJ = [P.MuteMembers, P.MoveMembers, P.PrioritySpeaker];
+const SUPPORT = [P.ManageMessages, P.ModerateMembers];
+
 /**
- * @typedef {Object} TemplateRole
- * @property {string} name
- * @property {string} color
- * @property {boolean} [hoist]
- * @property {boolean} [mentionable]
- * @property {bigint[]} [permissions]
+ * Role factory. Mengembalikan objek baru tiap pemanggilan supaya template tidak
+ * saling berbagi referensi.
  *
+ * Catatan hierarchy: hanya role Owner yang memakai Administrator. Role lain
+ * diberi permission secukupnya. Role dibuat dari yang paling tinggi ke paling
+ * rendah agar urutan hierarchy di Discord benar.
+ */
+const roles = {
+  owner: () => ({ emoji: '👑', name: 'Owner', color: '#f1c40f', hoist: true, mentionable: true, permissions: [P.Administrator] }),
+  administrator: () => ({ emoji: '🛡️', name: 'Administrator', color: '#e74c3c', hoist: true, mentionable: true, permissions: [...ADMIN] }),
+  moderator: () => ({ emoji: '🔨', name: 'Moderator', color: '#3498db', hoist: true, mentionable: true, permissions: [...MOD] }),
+  vip: () => ({ emoji: '💎', name: 'VIP', color: '#eb459e', hoist: true, permissions: [] }),
+  booster: () => ({ emoji: '🌟', name: 'Booster', color: '#ff88d7', hoist: true, permissions: [] }),
+  member: () => ({ emoji: '🎖️', name: 'Member', color: '#99aab5', permissions: [] }),
+  newbie: () => ({ emoji: '🌱', name: 'Newbie', color: '#57f287', permissions: [] }),
+  bots: () => ({ emoji: '🤖', name: 'Bots', color: '#5865f2', permissions: [] }),
+  proGamer: () => ({ emoji: '🏆', name: 'Pro Gamer', color: '#9b59b6', hoist: true, permissions: [] }),
+  gamer: () => ({ emoji: '🎮', name: 'Gamer', color: '#57f287', permissions: [] }),
+  dj: () => ({ emoji: '🎧', name: 'DJ', color: '#e67e22', hoist: true, permissions: [...DJ] }),
+  listener: () => ({ emoji: '🎵', name: 'Listener', color: '#57f287', permissions: [] }),
+  otaku: () => ({ emoji: '🍥', name: 'Otaku', color: '#9b59b6', hoist: true, permissions: [] }),
+  supportTeam: () => ({ emoji: '🎫', name: 'Support Team', color: '#3498db', hoist: true, mentionable: true, permissions: [...SUPPORT] }),
+  verifiedSeller: () => ({ emoji: '💎', name: 'Verified Seller', color: '#57f287', hoist: true, permissions: [] }),
+  middleman: () => ({ emoji: '🤝', name: 'Middleman', color: '#f1c40f', hoist: true, mentionable: true, permissions: [...SUPPORT] }),
+  buyer: () => ({ emoji: '🛒', name: 'Buyer', color: '#99aab5', permissions: [] }),
+};
+
+/** Channel/role builders keep the template data terse and consistent. */
+const ch = (emoji, name, extra = {}) => ({ emoji, name, type: 'text', ...extra });
+const vc = (emoji, name, extra = {}) => ({ emoji, name, type: 'voice', ...extra });
+const announce = (emoji, name, extra = {}) => ({ emoji, name, type: 'announcement', readonly: true, ...extra });
+
+/**
  * @typedef {Object} TemplateChannel
+ * @property {string} emoji
  * @property {string} name
- * @property {'text'|'voice'|'announcement'|'forum'} type
+ * @property {'text'|'voice'|'announcement'} type
  * @property {boolean} [readonly]
- * @property {boolean} [private]
- * @property {string[]} [allowRoles]  Role names allowed when `private`
  * @property {string} [topic]
  * @property {number} [userLimit]
  *
  * @typedef {Object} TemplateCategory
+ * @property {string} emoji
  * @property {string} name
+ * @property {boolean} [staff]  Private area — hidden from @everyone.
  * @property {TemplateChannel[]} channels
  *
  * @typedef {Object} ServerTemplate
@@ -36,7 +85,8 @@ const P = PermissionFlagsBits;
  * @property {string} label
  * @property {string} emoji
  * @property {string} summary
- * @property {TemplateRole[]} roles
+ * @property {string[]} staffRoles
+ * @property {object[]} roles
  * @property {TemplateCategory[]} categories
  */
 
@@ -45,43 +95,46 @@ export const serverTemplates = [
   {
     id: 'community',
     label: 'Community Server',
-    emoji: '👥',
-    summary: 'A welcoming general-purpose hub with info, chat, voice and staff areas.',
-    roles: [
-      { name: 'Founder', color: '#ff88d7', hoist: true, mentionable: true, permissions: [P.Administrator] },
-      { name: 'Administrator', color: '#e74c3c', hoist: true, permissions: [P.ManageGuild, P.ManageRoles, P.ManageChannels, P.KickMembers, P.BanMembers] },
-      { name: 'Moderator', color: '#3498db', hoist: true, permissions: [P.ManageMessages, P.KickMembers, P.ModerateMembers, P.ViewAuditLog] },
-      { name: 'Member', color: '#99aab5', permissions: [] },
-      { name: 'Bots', color: '#5865f2', permissions: [] },
-    ],
+    emoji: '🌐',
+    summary: 'A welcoming general hub with info, chat, voice lounges and a private staff area.',
+    staffRoles: ['Owner', 'Administrator', 'Moderator'],
+    roles: [roles.owner(), roles.administrator(), roles.moderator(), roles.vip(), roles.booster(), roles.member(), roles.newbie(), roles.bots()],
     categories: [
       {
-        name: 'Information',
+        emoji: '📌',
+        name: 'INFORMATION',
         channels: [
-          { name: 'welcome', type: 'text', readonly: true, topic: 'Welcome to the community! Please introduce yourself.' },
-          { name: 'rules', type: 'text', readonly: true, topic: 'Read the rules before chatting.' },
-          { name: 'announcements', type: 'announcement', readonly: true, topic: 'Official server announcements.' },
+          ch('👋', 'welcome', { topic: 'Welcome to the community! Please introduce yourself.' }),
+          ch('📜', 'rules', { readonly: true, topic: 'Read and follow the rules before chatting.' }),
+          announce('📢', 'announcements', { topic: 'Official server announcements.' }),
+          ch('🎭', 'roles', { readonly: true, topic: 'Pick your roles here.' }),
+          ch('📋', 'server-info', { readonly: true, topic: 'Everything you need to know about the server.' }),
         ],
       },
       {
-        name: 'Community',
+        emoji: '💬',
+        name: 'COMMUNITY',
         channels: [
-          { name: 'general', type: 'text', topic: 'General chat for everyone.' },
-          { name: 'introductions', type: 'text', topic: 'Tell us a bit about yourself.' },
-          { name: 'suggestions', type: 'text', topic: 'Share ideas to improve the server.' },
+          ch('💬', 'general', { topic: 'General chat for everyone.' }),
+          ch('🌍', 'introductions', { topic: 'Tell us a bit about yourself.' }),
+          ch('📸', 'media', { topic: 'Share photos, art and videos.' }),
+          ch('💡', 'suggestions', { topic: 'Share ideas to improve the server.' }),
+          ch('🤝', 'partnership', { topic: 'Partner with us.' }),
+          ch('🤖', 'bot-commands', { topic: 'Use bot commands here.' }),
         ],
       },
       {
-        name: 'Voice Channels',
-        channels: [
-          { name: 'General VC', type: 'voice' },
-          { name: 'Community Lounge', type: 'voice', userLimit: 10 },
-        ],
+        emoji: '🔊',
+        name: 'VOICE LOUNGE',
+        channels: [vc('🔊', 'General VC'), vc('🎵', 'Music Lounge'), vc('💤', 'Chill Zone')],
       },
       {
-        name: 'Staff',
+        emoji: '🔒',
+        name: 'STAFF AREA',
+        staff: true,
         channels: [
-          { name: 'staff-chat', type: 'text', private: true, allowRoles: ['Administrator', 'Moderator'] },
+          ch('🛡️', 'staff-chat', { topic: 'Private staff discussion.' }),
+          ch('📋', 'staff-logs', { topic: 'Server logs and audits.' }),
         ],
       },
     ],
@@ -90,47 +143,42 @@ export const serverTemplates = [
     id: 'gaming',
     label: 'Gaming Server',
     emoji: '🎮',
-    summary: 'Squad up with game hubs, voice lobbies, tournaments and clip channels.',
-    roles: [
-      { name: 'Server Owner', color: '#e91e63', hoist: true, mentionable: true, permissions: [P.Administrator] },
-      { name: 'Admin', color: '#e67e22', hoist: true, permissions: [P.ManageGuild, P.ManageChannels, P.KickMembers, P.BanMembers] },
-      { name: 'Moderator', color: '#3498db', hoist: true, permissions: [P.ManageMessages, P.ModerateMembers, P.ViewAuditLog] },
-      { name: 'Pro Gamer', color: '#9b59b6', hoist: true, permissions: [] },
-      { name: 'Gamer', color: '#57f287', permissions: [] },
-      { name: 'Bots', color: '#5865f2', permissions: [] },
-    ],
+    summary: 'Squad up with game zones, voice lobbies, clips and tournament channels.',
+    staffRoles: ['Owner', 'Administrator', 'Moderator'],
+    roles: [roles.owner(), roles.administrator(), roles.moderator(), roles.proGamer(), roles.gamer(), roles.booster(), roles.bots()],
     categories: [
       {
-        name: 'Welcome',
+        emoji: '📌',
+        name: 'INFORMATION',
         channels: [
-          { name: 'welcome', type: 'text', readonly: true, topic: 'Welcome to the squad!' },
-          { name: 'rules', type: 'text', readonly: true, topic: 'House rules for a fair game.' },
-          { name: 'announcements', type: 'announcement', readonly: true, topic: 'Patch notes and events.' },
+          ch('👋', 'welcome', { topic: 'Welcome to the squad!' }),
+          ch('📜', 'rules', { readonly: true, topic: 'House rules for fair play.' }),
+          announce('📢', 'game-news', { topic: 'Patch notes, updates and events.' }),
+          ch('🎮', 'game-roles', { readonly: true, topic: 'Choose the games you play.' }),
         ],
       },
       {
-        name: 'Game Hub',
+        emoji: '🎮',
+        name: 'GAMING ZONE',
         channels: [
-          { name: 'general', type: 'text', topic: 'Talk about anything gaming.' },
-          { name: 'looking-for-group', type: 'text', topic: 'Find teammates for your next match.' },
-          { name: 'game-clips', type: 'text', topic: 'Post your best plays.' },
+          ch('💬', 'general-gaming', { topic: 'Talk about anything gaming.' }),
+          ch('🕹️', 'game-chat', { topic: 'Discuss your current games.' }),
+          ch('🏆', 'game-clips', { topic: 'Post your best plays.' }),
+          ch('📸', 'screenshots', { topic: 'Share your screenshots.' }),
+          ch('🔎', 'looking-for-team', { topic: 'Find teammates for your next match.' }),
+          ch('🏅', 'tournament', { topic: 'Tournament announcements and sign-ups.' }),
         ],
       },
       {
-        name: 'Voice Lobbies',
-        channels: [
-          { name: 'General VC', type: 'voice' },
-          { name: 'Gaming VC 1', type: 'voice', userLimit: 5 },
-          { name: 'Gaming VC 2', type: 'voice', userLimit: 5 },
-          { name: 'AFK', type: 'voice' },
-        ],
+        emoji: '🔊',
+        name: 'GAMING VOICE',
+        channels: [vc('🎮', 'Squad 1', { userLimit: 5 }), vc('🎮', 'Squad 2', { userLimit: 5 }), vc('🎧', 'Chill Gaming')],
       },
       {
-        name: 'Tournaments',
-        channels: [
-          { name: 'tournament-info', type: 'text', readonly: true, topic: 'Upcoming tournaments and sign-ups.' },
-          { name: 'match-results', type: 'text', topic: 'Post and discuss results.' },
-        ],
+        emoji: '🔒',
+        name: 'STAFF AREA',
+        staff: true,
+        channels: [ch('🛡️', 'staff-chat'), ch('📋', 'game-logs')],
       },
     ],
   },
@@ -138,38 +186,42 @@ export const serverTemplates = [
     id: 'social',
     label: 'Social Server',
     emoji: '💬',
-    summary: 'A casual hangout with meme, media and always-on voice rooms.',
-    roles: [
-      { name: 'Host', color: '#ff88d7', hoist: true, mentionable: true, permissions: [P.ManageGuild, P.ManageChannels] },
-      { name: 'Moderator', color: '#3498db', hoist: true, permissions: [P.ManageMessages, P.ModerateMembers] },
-      { name: 'VIP', color: '#f1c40f', hoist: true, permissions: [] },
-      { name: 'Member', color: '#99aab5', permissions: [] },
-      { name: 'Bots', color: '#5865f2', permissions: [] },
-    ],
+    summary: 'A casual hangout with daily chat, memes, creativity and always-on voice rooms.',
+    staffRoles: ['Owner', 'Administrator', 'Moderator'],
+    roles: [roles.owner(), roles.administrator(), roles.moderator(), roles.vip(), roles.booster(), roles.member(), roles.bots()],
     categories: [
       {
-        name: 'Start Here',
+        emoji: '📌',
+        name: 'INFORMATION',
         channels: [
-          { name: 'welcome', type: 'text', readonly: true, topic: 'Say hi and make yourself at home.' },
-          { name: 'rules', type: 'text', readonly: true, topic: 'Keep the vibes friendly.' },
-          { name: 'announcements', type: 'announcement', readonly: true, topic: 'News and events.' },
+          ch('👋', 'welcome', { topic: 'Say hi and make yourself at home.' }),
+          ch('📜', 'rules', { readonly: true, topic: 'Keep the vibes friendly.' }),
+          announce('📢', 'announcements', { topic: 'News and events.' }),
         ],
       },
       {
-        name: 'Hangout',
+        emoji: '💬',
+        name: 'SOCIAL ZONE',
         channels: [
-          { name: 'general', type: 'text', topic: 'Chill and talk about anything.' },
-          { name: 'memes', type: 'text', topic: 'Only the freshest memes.' },
-          { name: 'media', type: 'text', topic: 'Share photos, art and videos.' },
+          ch('💬', 'general', { topic: 'Chill and talk about anything.' }),
+          ch('💕', 'daily-chat', { topic: 'Chat about your day.' }),
+          ch('📸', 'selfies', { topic: 'Share your selfies.' }),
+          ch('🎨', 'creativity', { topic: 'Art, edits and creations.' }),
+          ch('🎵', 'music-sharing', { topic: 'Share what you are listening to.' }),
+          ch('😂', 'memes', { topic: 'Only the freshest memes.' }),
+          ch('❓', 'confessions', { topic: 'Anonymous confessions.' }),
         ],
       },
       {
-        name: 'Voice Rooms',
-        channels: [
-          { name: 'Hangout VC', type: 'voice' },
-          { name: 'Music VC', type: 'voice' },
-          { name: 'Chill VC', type: 'voice' },
-        ],
+        emoji: '🔊',
+        name: 'HANGOUT',
+        channels: [vc('💤', 'chill-room'), vc('🎤', 'karaoke'), vc('💬', 'talk-room')],
+      },
+      {
+        emoji: '🔒',
+        name: 'STAFF AREA',
+        staff: true,
+        channels: [ch('🛡️', 'staff-chat'), ch('📋', 'staff-logs')],
       },
     ],
   },
@@ -177,121 +229,128 @@ export const serverTemplates = [
     id: 'music',
     label: 'Music Server',
     emoji: '🎵',
-    summary: 'Listening rooms, song requests and karaoke for music lovers.',
-    roles: [
-      { name: 'Station Manager', color: '#9b59b6', hoist: true, mentionable: true, permissions: [P.ManageGuild, P.ManageChannels] },
-      { name: 'DJ', color: '#e67e22', hoist: true, permissions: [P.MuteMembers, P.MoveMembers, P.PrioritySpeaker] },
-      { name: 'Moderator', color: '#3498db', hoist: true, permissions: [P.ManageMessages, P.ModerateMembers] },
-      { name: 'Listener', color: '#57f287', permissions: [] },
-      { name: 'Bots', color: '#5865f2', permissions: [] },
-    ],
+    summary: 'Listening rooms, song requests, karaoke and artist talk for music lovers.',
+    staffRoles: ['Owner', 'Administrator', 'Moderator', 'DJ'],
+    roles: [roles.owner(), roles.administrator(), roles.moderator(), roles.dj(), roles.listener(), roles.bots()],
     categories: [
       {
-        name: 'Info',
+        emoji: '📌',
+        name: 'INFORMATION',
         channels: [
-          { name: 'welcome', type: 'text', readonly: true, topic: 'Welcome to the station!' },
-          { name: 'rules', type: 'text', readonly: true, topic: 'Respect the DJs and the queue.' },
-          { name: 'announcements', type: 'announcement', readonly: true, topic: 'Events, releases and updates.' },
+          ch('👋', 'welcome', { topic: 'Welcome to the station!' }),
+          ch('📜', 'rules', { readonly: true, topic: 'Respect the DJs and the queue.' }),
+          announce('📢', 'announcements', { topic: 'Events, releases and updates.' }),
         ],
       },
       {
-        name: 'Music',
+        emoji: '🎵',
+        name: 'MUSIC ZONE',
         channels: [
-          { name: 'general', type: 'text', topic: 'Talk music with everyone.' },
-          { name: 'song-requests', type: 'text', topic: 'Drop your song requests here.' },
-          { name: 'now-playing', type: 'text', readonly: true, topic: 'Currently playing tracks.' },
+          ch('🎧', 'music-chat', { topic: 'Talk music with everyone.' }),
+          ch('🎼', 'song-requests', { topic: 'Drop your song requests here.' }),
+          ch('🎤', 'lyrics', { topic: 'Share and discuss lyrics.' }),
+          ch('🎹', 'music-sharing', { topic: 'Share your own mixes and covers.' }),
+          ch('💿', 'artist-talk', { topic: 'Talk about your favourite artists.' }),
         ],
       },
       {
-        name: 'Stage',
-        channels: [
-          { name: 'Music VC', type: 'voice' },
-          { name: 'Karaoke VC', type: 'voice', userLimit: 8 },
-          { name: 'Waiting Room', type: 'voice' },
-        ],
+        emoji: '🔊',
+        name: 'MUSIC LOUNGE',
+        channels: [vc('🎵', 'Listening Room 1'), vc('🎶', 'Listening Room 2'), vc('🎤', 'Karaoke', { userLimit: 8 })],
+      },
+      {
+        emoji: '🔒',
+        name: 'STAFF AREA',
+        staff: true,
+        channels: [ch('🛡️', 'staff-chat'), ch('📋', 'music-logs')],
       },
     ],
   },
   {
     id: 'anime',
     label: 'Anime Server',
-    emoji: '⛩️',
-    summary: 'Anime talk, manga, cosplay and watch-party voice rooms.',
-    roles: [
-      { name: 'Sensei', color: '#ff88d7', hoist: true, mentionable: true, permissions: [P.ManageGuild, P.ManageChannels] },
-      { name: 'Moderator', color: '#3498db', hoist: true, permissions: [P.ManageMessages, P.ModerateMembers] },
-      { name: 'Otaku', color: '#9b59b6', hoist: true, permissions: [] },
-      { name: 'Weeb', color: '#57f287', permissions: [] },
-      { name: 'Bots', color: '#5865f2', permissions: [] },
-    ],
+    emoji: '🍥',
+    summary: 'Anime talk, manga, fan-art, spoiler zones and watch-party voice rooms.',
+    staffRoles: ['Owner', 'Administrator', 'Moderator'],
+    roles: [roles.owner(), roles.administrator(), roles.moderator(), roles.otaku(), roles.newbie(), roles.bots()],
     categories: [
       {
-        name: 'Info',
+        emoji: '📌',
+        name: 'INFORMATION',
         channels: [
-          { name: 'welcome', type: 'text', readonly: true, topic: 'Welcome, nakama!' },
-          { name: 'rules', type: 'text', readonly: true, topic: 'No spoilers without tags.' },
-          { name: 'announcements', type: 'announcement', readonly: true, topic: 'Simulcast and event news.' },
+          ch('👋', 'welcome', { topic: 'Welcome, nakama!' }),
+          ch('📜', 'rules', { readonly: true, topic: 'No spoilers without tags.' }),
+          announce('📢', 'announcements', { topic: 'Simulcast and event news.' }),
+          ch('🎭', 'anime-roles', { readonly: true, topic: 'Pick the series you follow.' }),
         ],
       },
       {
-        name: 'Anime',
+        emoji: '🍥',
+        name: 'ANIME ZONE',
         channels: [
-          { name: 'general', type: 'text', topic: 'General anime chat.' },
-          { name: 'anime-talk', type: 'text', topic: 'Discuss the latest episodes.' },
-          { name: 'manga', type: 'text', topic: 'Manga and light novels.' },
-          { name: 'cosplay', type: 'text', topic: 'Show off your cosplay.' },
+          ch('💬', 'anime-chat', { topic: 'General anime chat.' }),
+          ch('📺', 'currently-watching', { topic: 'What are you watching right now?' }),
+          ch('📖', 'manga-corner', { topic: 'Manga and light novels.' }),
+          ch('🎬', 'anime-recommendations', { topic: 'Recommend and request series.' }),
+          ch('⚠️', 'spoilers', { topic: 'Spoiler discussion goes here only.' }),
+          ch('🎨', 'fan-art', { topic: 'Show off your fan-art.' }),
+          ch('😂', 'anime-memes', { topic: 'Anime memes and edits.' }),
         ],
       },
       {
-        name: 'Watch Party',
-        channels: [
-          { name: 'Anime VC', type: 'voice' },
-          { name: 'Watch Party', type: 'voice', userLimit: 12 },
-        ],
+        emoji: '🔊',
+        name: 'OTAKU LOUNGE',
+        channels: [vc('🍜', 'Anime Talk'), vc('🎧', 'Watch Party', { userLimit: 12 })],
+      },
+      {
+        emoji: '🔒',
+        name: 'STAFF AREA',
+        staff: true,
+        channels: [ch('🛡️', 'staff-chat'), ch('📋', 'anime-logs')],
       },
     ],
   },
   {
     id: 'support',
     label: 'Support Server',
-    emoji: '🛠️',
-    summary: 'FAQ, ticket intake and dedicated staff coordination for product support.',
-    roles: [
-      { name: 'Support Lead', color: '#e74c3c', hoist: true, mentionable: true, permissions: [P.ManageGuild, P.ManageChannels, P.ManageMessages] },
-      { name: 'Support Team', color: '#3498db', hoist: true, permissions: [P.ManageMessages, P.ModerateMembers] },
-      { name: 'Moderator', color: '#9b59b6', hoist: true, permissions: [P.ManageMessages, P.KickMembers, P.ModerateMembers] },
-      { name: 'Member', color: '#99aab5', permissions: [] },
-      { name: 'Bots', color: '#5865f2', permissions: [] },
-    ],
+    emoji: '🎫',
+    summary: 'FAQ, ticket intake, help desk and dedicated staff coordination.',
+    staffRoles: ['Owner', 'Administrator', 'Moderator', 'Support Team'],
+    roles: [roles.owner(), roles.administrator(), roles.moderator(), roles.supportTeam(), roles.member(), roles.bots()],
     categories: [
       {
-        name: 'Info',
+        emoji: '📌',
+        name: 'INFORMATION',
         channels: [
-          { name: 'welcome', type: 'text', readonly: true, topic: 'Welcome! How can we help?' },
-          { name: 'rules', type: 'text', readonly: true, topic: 'Read before opening a ticket.' },
-          { name: 'announcements', type: 'announcement', readonly: true, topic: 'Status updates and maintenance.' },
+          ch('👋', 'welcome', { topic: 'Welcome! How can we help?' }),
+          ch('📜', 'rules', { readonly: true, topic: 'Read before opening a ticket.' }),
+          announce('📢', 'announcements', { topic: 'Status updates and maintenance.' }),
+          ch('📚', 'faq', { readonly: true, topic: 'Answers to common questions.' }),
         ],
       },
       {
-        name: 'Support',
+        emoji: '🎫',
+        name: 'SUPPORT CENTER',
         channels: [
-          { name: 'general', type: 'text', topic: 'General help and community answers.' },
-          { name: 'faq', type: 'text', readonly: true, topic: 'Answers to common questions.' },
-          { name: 'create-a-ticket', type: 'text', readonly: true, topic: 'React or run the ticket command to get help.' },
+          ch('🎫', 'open-ticket', { topic: 'Open a ticket from here.' }),
+          ch('❓', 'help', { topic: 'Ask the community for help.' }),
+          ch('💡', 'suggestions', { topic: 'Suggest improvements.' }),
+          ch('📋', 'status', { readonly: true, topic: 'Service status updates.' }),
         ],
       },
       {
-        name: 'Voice',
-        channels: [
-          { name: 'Support VC', type: 'voice' },
-          { name: 'Waiting Room', type: 'voice' },
-        ],
+        emoji: '🔊',
+        name: 'SUPPORT VOICE',
+        channels: [vc('🎧', 'Support Room'), vc('🔊', 'Waiting Room')],
       },
       {
-        name: 'Staff',
+        emoji: '🔒',
+        name: 'STAFF AREA',
+        staff: true,
         channels: [
-          { name: 'staff-chat', type: 'text', private: true, allowRoles: ['Support Lead', 'Support Team', 'Moderator'] },
-          { name: 'staff-logs', type: 'text', private: true, allowRoles: ['Support Lead'] },
+          ch('🛡️', 'staff-chat'),
+          ch('🎫', 'ticket-logs'),
+          ch('📋', 'staff-logs'),
         ],
       },
     ],
@@ -300,56 +359,117 @@ export const serverTemplates = [
     id: 'marketplace',
     label: 'Marketplace Server',
     emoji: '🛒',
-    summary: 'Buy, sell and trade with listings, vouches and a trade voice room.',
-    roles: [
-      { name: 'Owner', color: '#e74c3c', hoist: true, mentionable: true, permissions: [P.Administrator] },
-      { name: 'Middleman', color: '#f1c40f', hoist: true, permissions: [P.ManageMessages, P.ModerateMembers] },
-      { name: 'Moderator', color: '#3498db', hoist: true, permissions: [P.ManageMessages, P.KickMembers, P.ModerateMembers] },
-      { name: 'Verified Seller', color: '#57f287', hoist: true, permissions: [] },
-      { name: 'Buyer', color: '#99aab5', permissions: [] },
-      { name: 'Bots', color: '#5865f2', permissions: [] },
-    ],
+    summary: 'Buy, sell and trade with listings, reviews, order tracking and customer service.',
+    staffRoles: ['Owner', 'Administrator', 'Moderator', 'Middleman'],
+    roles: [roles.owner(), roles.administrator(), roles.moderator(), roles.middleman(), roles.verifiedSeller(), roles.buyer(), roles.bots()],
     categories: [
       {
-        name: 'Info',
+        emoji: '📌',
+        name: 'INFORMATION',
         channels: [
-          { name: 'welcome', type: 'text', readonly: true, topic: 'Welcome to the marketplace!' },
-          { name: 'rules', type: 'text', readonly: true, topic: 'Trade safely and follow the rules.' },
-          { name: 'announcements', type: 'announcement', readonly: true, topic: 'Store updates and featured deals.' },
+          ch('👋', 'welcome', { topic: 'Welcome to the marketplace!' }),
+          ch('📜', 'rules', { readonly: true, topic: 'Trade safely and follow the rules.' }),
+          announce('📢', 'announcements', { topic: 'Store updates and featured deals.' }),
+          ch('🏷️', 'seller-info', { readonly: true, topic: 'How to become a verified seller.' }),
         ],
       },
       {
-        name: 'Marketplace',
+        emoji: '🛍️',
+        name: 'MARKETPLACE',
         channels: [
-          { name: 'general', type: 'text', topic: 'General marketplace chat.' },
-          { name: 'buy-sell', type: 'text', topic: 'Post what you are buying or selling.' },
-          { name: 'listings', type: 'text', topic: 'Browse current listings.' },
-          { name: 'vouches', type: 'text', topic: 'Leave a vouch after a trade.' },
+          ch('🛒', 'product-listing', { topic: 'Browse current products.' }),
+          ch('💰', 'buy-sell', { topic: 'Post what you are buying or selling.' }),
+          ch('🔎', 'looking-for', { topic: 'Request specific items.' }),
+          ch('⭐', 'reviews', { topic: 'Leave a review after a trade.' }),
+          ch('📦', 'order-status', { topic: 'Track your orders.' }),
+          ch('🤝', 'partnership', { topic: 'Partnership requests.' }),
         ],
       },
       {
-        name: 'Voice',
+        emoji: '🎫',
+        name: 'CUSTOMER SERVICE',
         channels: [
-          { name: 'Trade VC', type: 'voice' },
-          { name: 'Support VC', type: 'voice', userLimit: 4 },
+          ch('🎫', 'open-ticket', { topic: 'Open a ticket from here.' }),
+          ch('❓', 'customer-help', { topic: 'Get help with your order.' }),
+          ch('⚠️', 'report-seller', { topic: 'Report a seller to staff.' }),
+        ],
+      },
+      {
+        emoji: '🔒',
+        name: 'STAFF AREA',
+        staff: true,
+        channels: [
+          ch('🛡️', 'staff-chat'),
+          ch('📋', 'transaction-logs'),
+          ch('🚨', 'reports'),
         ],
       },
     ],
   },
 ];
 
+/** Discord display name for a channel spec. */
+export function channelDisplayName(spec) {
+  return `${spec.emoji}${NAME_SEPARATOR}${spec.name}`;
+}
+
+/** Discord display name for a category spec. */
+export function categoryDisplayName(spec) {
+  return `${spec.emoji}${NAME_SEPARATOR}${spec.name}`;
+}
+
+/** Discord display name for a role spec. */
+export function roleDisplayName(spec) {
+  return `${spec.emoji} ${spec.name}`;
+}
+
 /** Look up a template by its id. */
 export function getTemplate(id) {
   return serverTemplates.find((template) => template.id === id) || null;
 }
 
-/** All channel specs of a template, flattened with their parent category name. */
+/** Flattened channels of a template with their parent category attached. */
 export function listTemplateChannels(template) {
   const entries = [];
   for (const category of template.categories) {
     for (const channel of category.channels) {
-      entries.push({ category: category.name, ...channel });
+      entries.push({ category, ...channel });
     }
   }
   return entries;
+}
+
+/**
+ * Count what a template will create, for the preview and progress screens.
+ * @returns {{ categories: number, textChannels: number, voiceChannels: number, roles: number }}
+ */
+export function countTemplate(template) {
+  let textChannels = 0;
+  let voiceChannels = 0;
+  for (const category of template.categories) {
+    for (const channel of category.channels) {
+      if (channel.type === 'voice') voiceChannels += 1;
+      else textChannels += 1;
+    }
+  }
+  return {
+    categories: template.categories.length,
+    textChannels,
+    voiceChannels,
+    roles: template.roles.length,
+  };
+}
+
+/** Human-readable permission configuration summary for the preview embed. */
+export function summarizePermissions(template) {
+  const staffAreas = template.categories.filter((category) => category.staff).length;
+  const readOnlyChannels = listTemplateChannels(template).filter(
+    (channel) => channel.readonly || channel.type === 'announcement',
+  ).length;
+
+  const parts = [];
+  if (staffAreas > 0) parts.push(`🔒 ${staffAreas} private staff area`);
+  if (readOnlyChannels > 0) parts.push(`📢 ${readOnlyChannels} restricted channel(s)`);
+  parts.push(`🎭 ${template.staffRoles.length} staff role(s)`);
+  return parts.join(' • ');
 }
