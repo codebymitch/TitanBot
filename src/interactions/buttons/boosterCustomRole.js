@@ -40,15 +40,6 @@ function boosterGate(interaction, requireManageRoles = true) {
     return true;
 }
 
-function gradientGate(interaction) {
-    if (isGradientStyleSupported(interaction.guild)) return true;
-    interaction.reply({
-        content: '🎨 Server ini belum mendukung Discord Enhanced Role Styles. Aktifkan fitur tersebut untuk menggunakan warna gradient.',
-        flags: MessageFlags.Ephemeral,
-    }).catch(() => {});
-    return false;
-}
-
 function textInput(customId, label, placeholder, options = {}) {
     const input = new TextInputBuilder()
         .setCustomId(customId)
@@ -66,14 +57,20 @@ const handlers = [
         name: 'booster_role_create',
         async execute(interaction) {
             if (!boosterGate(interaction)) return;
-            if (!gradientGate(interaction)) return;
+            const colorInputs = isGradientStyleSupported(interaction.guild)
+                ? [
+                    textInput('first_color', '🎨 Warna Pertama (HEX)', 'Contoh: F47FFF atau #F47FFF', { maxLength: 7, minLength: 6 }),
+                    textInput('second_color', '🌈 Warna Kedua (HEX)', 'Contoh: 8B5CF6 atau #8B5CF6', { maxLength: 7, minLength: 6 }),
+                ]
+                : [
+                    textInput('role_color', '🔵 Warna Role (HEX)', 'Contoh: 3498DB atau #3498DB', { maxLength: 7, minLength: 6 }),
+                ];
             const modal = new ModalBuilder()
                 .setCustomId('booster_role_create_modal')
                 .setTitle('🚀 Buat Custom Role')
                 .addComponents(
                     textInput('role_name', '🏷️ Nama Role', 'Contoh: Role Manay', { minLength: 1 }),
-                    textInput('first_color', '🎨 Warna Pertama (HEX)', 'Contoh: F47FFF atau #F47FFF', { maxLength: 7, minLength: 6 }),
-                    textInput('second_color', '🌈 Warna Kedua (HEX)', 'Contoh: 8B5CF6 atau #8B5CF6', { maxLength: 7, minLength: 6 }),
+                    ...colorInputs,
                 );
             await interaction.showModal(modal).catch(error => replyError(interaction, error));
         },
@@ -82,14 +79,20 @@ const handlers = [
         name: 'booster_role_edit',
         async execute(interaction) {
             if (!boosterGate(interaction)) return;
-            if (!gradientGate(interaction)) return;
+            const colorInputs = isGradientStyleSupported(interaction.guild)
+                ? [
+                    textInput('first_color', '🎨 Warna Gradient Pertama (HEX)', 'Kosongkan agar tetap • contoh: F47FFF', { required: false, maxLength: 7, minLength: 6 }),
+                    textInput('second_color', '🌈 Warna Gradient Kedua (HEX)', 'Kosongkan agar tetap • contoh: 8B5CF6', { required: false, maxLength: 7, minLength: 6 }),
+                ]
+                : [
+                    textInput('role_color', '🔵 Warna Role (HEX)', 'Kosongkan agar tetap • contoh: 3498DB', { required: false, maxLength: 7, minLength: 6 }),
+                ];
             const modal = new ModalBuilder()
                 .setCustomId('booster_role_edit_modal')
                 .setTitle('🎨 Edit Custom Role')
                 .addComponents(
                     textInput('role_name', '🏷️ Nama Role (opsional)', 'Kosongkan untuk mempertahankan nama saat ini', { required: false }),
-                    textInput('first_color', '🎨 Warna Gradient Pertama (HEX)', 'Kosongkan agar tetap • contoh: F47FFF', { required: false, maxLength: 7, minLength: 6 }),
-                    textInput('second_color', '🌈 Warna Gradient Kedua (HEX)', 'Kosongkan agar tetap • contoh: 8B5CF6', { required: false, maxLength: 7, minLength: 6 }),
+                    ...colorInputs,
                     textInput('role_emoji', '😀 Emoji Unicode (opsional)', 'Kosongkan agar tetap • ketik HAPUS untuk menghapus', { required: false, maxLength: 32 }),
                 );
             await interaction.showModal(modal).catch(error => replyError(interaction, error));

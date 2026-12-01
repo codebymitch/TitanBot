@@ -3,6 +3,7 @@ import { logger } from '../../utils/logger.js';
 import {
     createBoosterRole,
     editBoosterRole,
+    isGradientStyleSupported,
     uploadBoosterRoleIcon,
 } from '../../services/boosterCustomRoleService.js';
 
@@ -24,13 +25,18 @@ const handlers = [
         async execute(interaction) {
             await begin(interaction);
             try {
+                const colorOptions = isGradientStyleSupported(interaction.guild)
+                    ? {
+                        firstColor: interaction.fields.getTextInputValue('first_color'),
+                        secondColor: interaction.fields.getTextInputValue('second_color'),
+                    }
+                    : { color: interaction.fields.getTextInputValue('role_color') };
                 const role = await createBoosterRole(interaction, {
                     name: interaction.fields.getTextInputValue('role_name'),
-                    firstColor: interaction.fields.getTextInputValue('first_color'),
-                    secondColor: interaction.fields.getTextInputValue('second_color'),
+                    ...colorOptions,
                 });
                 await interaction.editReply({
-                    content: `✅ Gradient custom role ${role} berhasil dibuat dan diberikan kepadamu.`,
+                    content: `✅ Custom role ${role} berhasil dibuat dengan warna ${isGradientStyleSupported(interaction.guild) ? 'gradient' : 'solid'} dan diberikan kepadamu.`,
                     allowedMentions: { parse: [] },
                 });
             } catch (error) {
@@ -43,10 +49,15 @@ const handlers = [
         async execute(interaction) {
             await begin(interaction);
             try {
+                const colorOptions = isGradientStyleSupported(interaction.guild)
+                    ? {
+                        firstColor: interaction.fields.getTextInputValue('first_color'),
+                        secondColor: interaction.fields.getTextInputValue('second_color'),
+                    }
+                    : { color: interaction.fields.getTextInputValue('role_color') };
                 await editBoosterRole(interaction, {
                     name: interaction.fields.getTextInputValue('role_name'),
-                    firstColor: interaction.fields.getTextInputValue('first_color'),
-                    secondColor: interaction.fields.getTextInputValue('second_color'),
+                    ...colorOptions,
                     emoji: interaction.fields.getTextInputValue('role_emoji'),
                 });
                 await interaction.editReply({ content: '✅ Custom role berhasil diperbarui.' });
