@@ -19,7 +19,7 @@ import {
 
 async function replyError(interaction, error) {
     logger.warn(`Booster custom role button failed (${interaction.customId}):`, error);
-    const content = error?.message || 'The request could not be completed. Please try again.';
+    const content = error?.message || '⚠️ Permintaan tidak dapat diproses. Silakan coba lagi.';
     const options = { content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } };
     if (interaction.deferred && !interaction.replied) {
         await interaction.editReply({ content, allowedMentions: { parse: [] } }).catch(() => {});
@@ -58,11 +58,11 @@ const handlers = [
             if (!boosterGate(interaction)) return;
             const modal = new ModalBuilder()
                 .setCustomId('booster_role_create_modal')
-                .setTitle('Create Your Custom Role')
+                .setTitle('🚀 Buat Custom Role')
                 .addComponents(
-                    textInput('role_name', 'Role Name', 'My Manay Role', { minLength: 1 }),
-                    textInput('first_color', 'First Color (HEX)', 'F47FFF or #F47FFF', { maxLength: 7, minLength: 6 }),
-                    textInput('second_color', 'Second Color (HEX)', '8B5CF6 or #8B5CF6', { maxLength: 7, minLength: 6 }),
+                    textInput('role_name', '🏷️ Nama Role', 'Contoh: Role Manay', { minLength: 1 }),
+                    textInput('first_color', '🎨 Warna Pertama (HEX)', 'Contoh: F47FFF atau #F47FFF', { maxLength: 7, minLength: 6 }),
+                    textInput('second_color', '🌈 Warna Kedua (HEX)', 'Contoh: 8B5CF6 atau #8B5CF6', { maxLength: 7, minLength: 6 }),
                 );
             await interaction.showModal(modal).catch(error => replyError(interaction, error));
         },
@@ -73,12 +73,12 @@ const handlers = [
             if (!boosterGate(interaction)) return;
             const modal = new ModalBuilder()
                 .setCustomId('booster_role_edit_modal')
-                .setTitle('Edit Your Custom Role')
+                .setTitle('🎨 Edit Custom Role')
                 .addComponents(
-                    textInput('role_name', 'Role Name (optional)', 'Blank keeps the current name', { required: false }),
-                    textInput('first_color', 'First Gradient Color (HEX)', 'Blank keeps current • e.g. F47FFF', { required: false, maxLength: 7, minLength: 6 }),
-                    textInput('second_color', 'Second Gradient Color (HEX)', 'Blank keeps current • e.g. 8B5CF6', { required: false, maxLength: 7, minLength: 6 }),
-                    textInput('role_emoji', 'Unicode Emoji (optional)', 'Blank keeps current • type NONE to clear', { required: false, maxLength: 32 }),
+                    textInput('role_name', '🏷️ Nama Role (opsional)', 'Kosongkan untuk mempertahankan nama saat ini', { required: false }),
+                    textInput('first_color', '🎨 Warna Gradient Pertama (HEX)', 'Kosongkan agar tetap • contoh: F47FFF', { required: false, maxLength: 7, minLength: 6 }),
+                    textInput('second_color', '🌈 Warna Gradient Kedua (HEX)', 'Kosongkan agar tetap • contoh: 8B5CF6', { required: false, maxLength: 7, minLength: 6 }),
+                    textInput('role_emoji', '😀 Emoji Unicode (opsional)', 'Kosongkan agar tetap • ketik HAPUS untuk menghapus', { required: false, maxLength: 32 }),
                 );
             await interaction.showModal(modal).catch(error => replyError(interaction, error));
         },
@@ -93,12 +93,12 @@ const handlers = [
                 .setMaxValues(1)
                 .setRequired(true);
             const uploadLabel = new LabelBuilder()
-                .setLabel('Role Icon')
-                .setDescription('Upload one PNG, JPEG, or WebP image up to 256 KB.')
+                .setLabel('🖼️ Ikon Role')
+                .setDescription('Unggah satu gambar PNG, JPEG, atau WebP maksimal 256 KB.')
                 .setFileUploadComponent(upload);
             const modal = new ModalBuilder()
                 .setCustomId('booster_role_icon_modal')
-                .setTitle('Upload Your Role Icon')
+                .setTitle('🖼️ Unggah Ikon Role')
                 .addLabelComponents(uploadLabel);
             await interaction.showModal(modal).catch(error => replyError(interaction, error));
         },
@@ -110,19 +110,19 @@ const handlers = [
             const buttons = new ActionRowBuilder().addComponents(
                 new ButtonBuilder()
                     .setCustomId('booster_role_delete_confirm')
-                    .setLabel('Confirm Delete')
+                    .setLabel('✅ Ya, Hapus')
                     .setStyle(ButtonStyle.Danger),
                 new ButtonBuilder()
                     .setCustomId('booster_role_delete_cancel')
-                    .setLabel('Cancel')
+                    .setLabel('❌ Batal')
                     .setStyle(ButtonStyle.Secondary),
             );
             await interaction.reply({
                 embeds: [
                     new EmbedBuilder()
                         .setColor(0xed4245)
-                        .setTitle('Delete Your Custom Role?')
-                        .setDescription('This permanently deletes your role and removes it from your account.'),
+                        .setTitle('🗑️ Hapus Custom Role?')
+                        .setDescription('Role ini akan dihapus secara permanen dari server dan akunmu. Yakin ingin melanjutkan?'),
                 ],
                 components: [buttons],
                 flags: MessageFlags.Ephemeral,
@@ -136,7 +136,7 @@ const handlers = [
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
             try {
                 await deleteBoosterRole(interaction);
-                await interaction.editReply({ content: 'Your custom role has been deleted.', components: [] });
+                await interaction.editReply({ content: '✅ Custom role berhasil dihapus.', components: [] });
             } catch (error) {
                 await replyError(interaction, error);
             }
@@ -145,7 +145,7 @@ const handlers = [
     {
         name: 'booster_role_delete_cancel',
         async execute(interaction) {
-            await interaction.update({ content: 'Role deletion cancelled.', embeds: [], components: [] });
+            await interaction.update({ content: '❌ Penghapusan role dibatalkan.', embeds: [], components: [] });
         },
     },
     {

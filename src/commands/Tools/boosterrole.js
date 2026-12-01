@@ -16,14 +16,14 @@ export default {
     slashOnly: true,
     data: new SlashCommandBuilder()
         .setName('boosterrole')
-        .setDescription('Post the Server Booster custom role panel')
+        .setDescription('Kirim panel custom role Server Booster')
         .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
 
     async execute(interaction) {
         const channel = interaction.channel;
         if (!channel?.isTextBased?.() || typeof channel.send !== 'function') {
             await interaction.reply({
-                content: 'This command must be used in a text channel.',
+                content: '⚠️ Perintah ini hanya dapat digunakan di kanal teks.',
                 flags: MessageFlags.Ephemeral,
             });
             return;
@@ -33,7 +33,7 @@ export default {
         const permissions = botMember ? channel.permissionsFor(botMember) : null;
         if (!permissions?.has([PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
             await interaction.reply({
-                content: 'I need **Send Messages** and **Embed Links** permissions in this channel.',
+                content: '⚠️ Bot memerlukan izin **Send Messages** dan **Embed Links** di kanal ini.',
                 flags: MessageFlags.Ephemeral,
             });
             return;
@@ -77,13 +77,13 @@ export default {
                 allowedMentions: { parse: [] },
             });
             await interaction.editReply({
-                content: `Booster custom role panel posted in ${channel}.`,
+                content: `✅ Panel custom role booster berhasil dikirim ke ${channel}.`,
                 allowedMentions: { parse: [] },
             });
         } catch (error) {
             logger.error('Failed to post booster custom role panel:', error);
             await interaction.editReply({
-                content: 'I could not post the booster role panel in this channel.',
+                content: '⚠️ Panel custom role booster tidak dapat dikirim ke kanal ini.',
             }).catch(() => {});
         }
     },

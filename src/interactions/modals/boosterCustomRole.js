@@ -13,7 +13,7 @@ async function begin(interaction) {
 async function respondError(interaction, error) {
     logger.warn(`Booster custom role modal failed (${interaction.customId}):`, error);
     await interaction.editReply({
-        content: error?.message || 'The request could not be completed. Please try again.',
+        content: error?.message || '⚠️ Permintaan tidak dapat diproses. Silakan coba lagi.',
         allowedMentions: { parse: [] },
     }).catch(() => {});
 }
@@ -30,7 +30,7 @@ const handlers = [
                     secondColor: interaction.fields.getTextInputValue('second_color'),
                 });
                 await interaction.editReply({
-                    content: `Your gradient custom role ${role} has been created and assigned to you.`,
+                    content: `✅ Gradient custom role ${role} berhasil dibuat dan diberikan kepadamu.`,
                     allowedMentions: { parse: [] },
                 });
             } catch (error) {
@@ -49,7 +49,7 @@ const handlers = [
                     secondColor: interaction.fields.getTextInputValue('second_color'),
                     emoji: interaction.fields.getTextInputValue('role_emoji'),
                 });
-                await interaction.editReply({ content: 'Your custom role has been updated.' });
+                await interaction.editReply({ content: '✅ Custom role berhasil diperbarui.' });
             } catch (error) {
                 await respondError(interaction, error);
             }
@@ -63,9 +63,9 @@ const handlers = [
                 const uploaded = interaction.fields.getUploadedFiles('role_icon_file');
                 const attachment = uploaded?.first?.()
                     ?? uploaded?.values?.().next?.().value;
-                if (!attachment) throw new Error('Attach one PNG, JPEG, or WebP image.');
+                if (!attachment) throw new Error('🖼️ Lampirkan satu gambar PNG, JPEG, atau WebP.');
                 await uploadBoosterRoleIcon(interaction, attachment);
-                await interaction.editReply({ content: 'Your custom role icon has been uploaded.' });
+                await interaction.editReply({ content: '✅ Ikon custom role berhasil diunggah.' });
             } catch (error) {
                 await respondError(interaction, error);
             }

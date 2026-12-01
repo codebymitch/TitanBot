@@ -64,7 +64,7 @@ export function buildBoosterRoleTutorialEmbed() {
             'Tekan **Edit Role** untuk mengganti nama, warna, atau emoji Unicode.',
             '',
             '**4. Memasang gambar role**',
-            'Tekan **Upload Icon**, pilih gambar pada formulir, lalu tekan Submit. Fitur ini memerlukan dukungan Role Icons dari Discord.',
+            'Tekan **Upload Icon**, pilih gambar pada formulir, lalu tekan **Kirim**. Fitur ini memerlukan dukungan Role Icons dari Discord.',
             '',
             '**5. Menghapus custom role**',
             'Tekan **Delete Role** dan konfirmasi untuk menghapus role milikmu.',
@@ -87,19 +87,19 @@ export function buildBoosterRoleInfoEmbed(role, record, owner) {
 
     const embed = new EmbedBuilder()
         .setColor(Number.isInteger(firstColor) ? firstColor : getColor('primary'))
-        .setTitle('ℹ️ Your Custom Role')
-        .setDescription(`Managed for ${owner}.`)
+        .setTitle('ℹ️ Informasi Custom Role')
+        .setDescription(`Role personal milik ${owner}.`)
         .addFields(
-            { name: 'Role Name', value: `\`${role.name}\``, inline: true },
-            { name: 'Role ID', value: `\`${role.id}\``, inline: true },
-            { name: 'Role Owner', value: `<@${record.userId}>`, inline: true },
-            { name: 'Gradient Color 1', value: `\`${firstHex}\``, inline: true },
-            { name: 'Gradient Color 2', value: `\`${secondHex}\``, inline: true },
-            { name: 'Role Emoji', value: role.unicodeEmoji || 'Not set', inline: true },
-            { name: 'Role Icon', value: roleIcon ? `[View icon](${roleIcon})` : 'Not set', inline: true },
-            { name: 'Creation Date', value: `<t:${Math.floor(role.createdTimestamp / 1000)}:F>`, inline: true },
+            { name: '🏷️ Nama Role', value: `\`${role.name}\``, inline: true },
+            { name: '🆔 ID Role', value: `\`${role.id}\``, inline: true },
+            { name: '👤 Pemilik Role', value: `<@${record.userId}>`, inline: true },
+            { name: '🎨 Warna Gradient 1', value: `\`${firstHex}\``, inline: true },
+            { name: '🌈 Warna Gradient 2', value: `\`${secondHex}\``, inline: true },
+            { name: '😀 Emoji Role', value: role.unicodeEmoji || 'Tidak diatur', inline: true },
+            { name: '🖼️ Ikon Role', value: roleIcon ? `[Lihat ikon](${roleIcon})` : 'Tidak diatur', inline: true },
+            { name: '📅 Tanggal Dibuat', value: `<t:${Math.floor(role.createdTimestamp / 1000)}:F>`, inline: true },
         )
-        .setFooter({ text: `Created ${new Date(record.createdAt).toLocaleDateString()}` });
+        .setFooter({ text: `Dibuat ${new Date(record.createdAt).toLocaleDateString('id-ID')}` });
 
     if (roleIcon) embed.setThumbnail(roleIcon);
     return embed;
@@ -130,7 +130,7 @@ export function canBotManageRoles(guild, role = null) {
 
 export async function getBoosterRoleRecord(client, guildId, userId) {
     if (!isPersistentDatabaseReady(client)) {
-        throw new Error('Persistent PostgreSQL storage is unavailable. Booster role actions are temporarily disabled.');
+        throw new Error('⚠️ Penyimpanan PostgreSQL sedang tidak tersedia. Fitur custom role dinonaktifkan sementara.');
     }
 
     return client.db.get(getBoosterRoleKey(guildId, userId), null);
@@ -138,11 +138,11 @@ export async function getBoosterRoleRecord(client, guildId, userId) {
 
 async function saveBoosterRoleRecord(client, record) {
     if (!isPersistentDatabaseReady(client)) {
-        throw new Error('Persistent PostgreSQL storage is unavailable. Your role changes were not saved.');
+        throw new Error('⚠️ Penyimpanan PostgreSQL sedang tidak tersedia. Perubahan role belum tersimpan.');
     }
 
     const saved = await client.db.set(getBoosterRoleKey(record.guildId, record.userId), record);
-    if (!saved) throw new Error('The custom role could not be saved to the database.');
+    if (!saved) throw new Error('⚠️ Custom role tidak dapat disimpan ke database.');
 }
 
 export async function fetchOwnedRole(guild, record, userId) {
@@ -152,33 +152,33 @@ export async function fetchOwnedRole(guild, record, userId) {
 }
 
 export function getBoosterRequirementError(interaction, { requireManageRoles = true } = {}) {
-    if (!interaction.guild || !interaction.member) return 'This feature can only be used inside a server.';
-    if (!isActiveBooster(interaction.member)) return 'This feature is available only to active Server Boosters.';
+    if (!interaction.guild || !interaction.member) return '⚠️ Fitur ini hanya dapat digunakan di dalam server.';
+    if (!isActiveBooster(interaction.member)) return '🚀 Fitur ini hanya tersedia untuk Server Booster aktif.';
     if (!isPersistentDatabaseReady(interaction.client)) {
-        return 'Persistent PostgreSQL storage is unavailable. Please try again after the database connection is restored.';
+        return '⚠️ Database PostgreSQL sedang tidak tersedia. Coba lagi setelah koneksi pulih.';
     }
     if (requireManageRoles && !canBotManageRoles(interaction.guild)) {
-        return 'The bot needs the **Manage Roles** permission to manage custom roles.';
+        return '⚠️ Bot memerlukan izin **Manage Roles** untuk mengelola custom role.';
     }
     return null;
 }
 
 function requireGradientSupport(guild) {
     if (!isGradientStyleSupported(guild)) {
-        throw new Error('This server does not currently support Discord Enhanced Role Styles. Enable the feature before using gradient colors.');
+        throw new Error('🎨 Server ini belum mendukung Discord Enhanced Role Styles. Aktifkan fitur tersebut untuk menggunakan warna gradient.');
     }
 }
 
 function requireRoleIconSupport(guild) {
     if (!areRoleIconsSupported(guild)) {
-        throw new Error('This server does not currently support Discord Role Icons.');
+        throw new Error('🖼️ Server ini belum mendukung Discord Role Icons.');
     }
 }
 
 function requireEditableOwnedRole(role, guild) {
-    if (!role) throw new Error('Your custom role could not be found. Create a new one from the panel.');
+    if (!role) throw new Error('⚠️ Custom role milikmu tidak ditemukan. Buat role baru melalui panel.');
     if (!canBotManageRoles(guild, role)) {
-        throw new Error('The bot cannot manage this role. Move its highest role above the custom role and grant **Manage Roles**.');
+        throw new Error('⚠️ Bot tidak dapat mengelola role ini. Pindahkan role tertinggi bot ke atas custom role dan berikan izin **Manage Roles**.');
     }
 }
 
@@ -190,16 +190,16 @@ export async function createBoosterRole(interaction, { name, firstColor, secondC
 
     const first = parseHexColor(firstColor);
     const second = parseHexColor(secondColor);
-    if (!first || !second) throw new Error('Use two valid six-digit HEX colors, for example `F47FFF` and `8B5CF6`.');
+    if (!first || !second) throw new Error('🎨 Masukkan dua warna HEX yang valid (6 digit), contoh `F47FFF` dan `8B5CF6`.');
 
     const cleanName = String(name ?? '').trim();
-    if (!cleanName || cleanName.length > 100) throw new Error('Role names must contain 1 to 100 characters.');
+    if (!cleanName || cleanName.length > 100) throw new Error('🏷️ Nama role harus berisi 1 sampai 100 karakter.');
 
     return Mutex.runExclusive(getBoosterRoleKey(guild.id, user.id), async () => {
         const existing = await getBoosterRoleRecord(client, guild.id, user.id);
         if (existing) {
             const existingRole = await fetchOwnedRole(guild, existing, user.id);
-            if (existingRole) throw new Error('You already have a custom role. Use **Edit Role** or **Delete Role** instead.');
+            if (existingRole) throw new Error('⚠️ Kamu sudah memiliki custom role. Gunakan **Edit Role** atau **Delete Role**.');
             await client.db.delete(getBoosterRoleKey(guild.id, user.id));
         }
 
@@ -217,7 +217,7 @@ export async function createBoosterRole(interaction, { name, firstColor, secondC
             requireEditableOwnedRole(role, guild);
             const member = await guild.members.fetch({ user: user.id, force: true });
             if (!isActiveBooster(member)) {
-                throw new Error('Your Server Boost ended before the role could be created.');
+                throw new Error('🚀 Status boost-mu berakhir sebelum role selesai dibuat.');
             }
             await member.roles.add(role, 'Assign personal booster custom role');
 
@@ -252,9 +252,9 @@ export async function editBoosterRole(interaction, { name, firstColor, secondCol
     const requestedFirstColor = String(firstColor ?? '').trim();
     const requestedSecondColor = String(secondColor ?? '').trim();
     const cleanEmoji = String(emoji ?? '').trim();
-    const clearsEmoji = cleanEmoji.toLowerCase() === 'none';
+    const clearsEmoji = ['none', 'hapus'].includes(cleanEmoji.toLowerCase());
     if (cleanEmoji && !clearsEmoji && !isUnicodeEmoji(cleanEmoji)) {
-        throw new Error('Enter one Unicode emoji, leave it blank to keep the current emoji, or type `NONE` to clear it.');
+        throw new Error('😀 Masukkan satu emoji Unicode, kosongkan untuk mempertahankan emoji saat ini, atau ketik `HAPUS` untuk menghapusnya.');
     }
 
     await Mutex.runExclusive(getBoosterRoleKey(guild.id, user.id), async () => {
@@ -271,11 +271,11 @@ export async function editBoosterRole(interaction, { name, firstColor, secondCol
         const first = requestedFirstColor ? parseHexColor(requestedFirstColor) : currentFirstColor;
         const second = requestedSecondColor ? parseHexColor(requestedSecondColor) : currentSecondColor;
         if (!first || !second) {
-            throw new Error('Enter two valid six-digit HEX colors, for example `F47FFF` and `8B5CF6`.');
+            throw new Error('🎨 Masukkan dua warna HEX yang valid (6 digit), contoh `F47FFF` dan `8B5CF6`.');
         }
 
         const cleanName = requestedName || role.name;
-        if (!cleanName || cleanName.length > 100) throw new Error('Role names must contain 1 to 100 characters.');
+        if (!cleanName || cleanName.length > 100) throw new Error('🏷️ Nama role harus berisi 1 sampai 100 karakter.');
 
         const editOptions = {
             name: cleanName,
@@ -315,31 +315,31 @@ function getImageFormat(buffer) {
 
 export async function readAndValidateRoleIcon(attachment) {
     if (!attachment || !Number.isFinite(attachment.size) || attachment.size <= 0) {
-        throw new Error('Attach one PNG, JPEG, or WebP image.');
+        throw new Error('🖼️ Lampirkan satu gambar PNG, JPEG, atau WebP.');
     }
     if (attachment.size > BOOSTER_ROLE_ICON_MAX_BYTES) {
-        throw new Error('Role icons must be 256 KB or smaller.');
+        throw new Error('🖼️ Ukuran ikon role maksimal 256 KB.');
     }
 
     const contentType = String(attachment.contentType ?? '').split(';')[0].toLowerCase();
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(contentType)) {
-        throw new Error('Supported role icon formats are PNG, JPEG, and WebP.');
+        throw new Error('🖼️ Format ikon yang didukung: PNG, JPEG, dan WebP.');
     }
 
     const url = new URL(attachment.url);
     if (!['cdn.discordapp.com', 'media.discordapp.net'].includes(url.hostname)) {
-        throw new Error('The uploaded file URL is not a valid Discord attachment.');
+        throw new Error('⚠️ Tautan file yang diunggah bukan lampiran Discord yang valid.');
     }
 
     const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-    if (!response.ok) throw new Error('Could not download the uploaded image from Discord.');
+    if (!response.ok) throw new Error('⚠️ Gambar yang diunggah tidak dapat diunduh dari Discord.');
 
     const declaredLength = Number(response.headers.get('content-length'));
     if (Number.isFinite(declaredLength) && declaredLength > BOOSTER_ROLE_ICON_MAX_BYTES) {
-        throw new Error('Role icons must be 256 KB or smaller.');
+        throw new Error('🖼️ Ukuran ikon role maksimal 256 KB.');
     }
 
-    if (!response.body) throw new Error('Could not read the uploaded image from Discord.');
+    if (!response.body) throw new Error('⚠️ File gambar dari Discord tidak dapat dibaca.');
     const reader = response.body.getReader();
     const chunks = [];
     let totalBytes = 0;
@@ -349,16 +349,16 @@ export async function readAndValidateRoleIcon(attachment) {
         totalBytes += value.byteLength;
         if (totalBytes > BOOSTER_ROLE_ICON_MAX_BYTES) {
             await reader.cancel();
-            throw new Error('Role icons must be 256 KB or smaller.');
+            throw new Error('🖼️ Ukuran ikon role maksimal 256 KB.');
         }
         chunks.push(Buffer.from(value));
     }
     const buffer = Buffer.concat(chunks, totalBytes);
     if (!buffer.length || buffer.length > BOOSTER_ROLE_ICON_MAX_BYTES) {
-        throw new Error('Role icons must be a non-empty image no larger than 256 KB.');
+        throw new Error('🖼️ Ikon harus berupa gambar yang tidak kosong dan berukuran maksimal 256 KB.');
     }
     if (getImageFormat(buffer) !== contentType) {
-        throw new Error('The uploaded file contents do not match its PNG, JPEG, or WebP image type.');
+        throw new Error('⚠️ Isi file tidak sesuai dengan format gambar PNG, JPEG, atau WebP.');
     }
     return buffer;
 }
@@ -393,7 +393,7 @@ export async function deleteBoosterRole(interaction) {
     return Mutex.runExclusive(getBoosterRoleKey(guild.id, user.id), async () => {
         const record = await getBoosterRoleRecord(client, guild.id, user.id);
         if (!record || record.userId !== user.id || record.guildId !== guild.id) {
-            throw new Error('You do not have a custom role to delete.');
+            throw new Error('ℹ️ Kamu belum memiliki custom role untuk dihapus.');
         }
 
         const role = await fetchOwnedRole(guild, record, user.id);
@@ -403,7 +403,7 @@ export async function deleteBoosterRole(interaction) {
         }
 
         const removed = await client.db.delete(getBoosterRoleKey(guild.id, user.id));
-        if (!removed) throw new Error('The role was deleted, but its database record could not be cleared.');
+        if (!removed) throw new Error('⚠️ Role sudah dihapus, tetapi datanya gagal dibersihkan dari database.');
     });
 }
 
@@ -412,7 +412,7 @@ export async function sendBoosterRoleInfo(interaction) {
     const record = await getBoosterRoleRecord(client, guild.id, user.id);
     const role = await fetchOwnedRole(guild, record, user.id);
     if (!role || record.userId !== user.id || record.guildId !== guild.id) {
-        await interaction.editReply({ content: 'You have not created a custom role yet.' });
+        await interaction.editReply({ content: 'ℹ️ Kamu belum membuat custom role.' });
         return;
     }
 

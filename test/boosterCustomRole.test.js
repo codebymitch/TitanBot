@@ -55,7 +55,7 @@ test('booster actions require an active boost, persistent database and Manage Ro
         member: { premiumSince: new Date() },
     };
     assert.equal(getBoosterRequirementError(base), null);
-    assert.match(getBoosterRequirementError({ ...base, member: { premiumSince: null } }), /active Server Boosters/);
+    assert.match(getBoosterRequirementError({ ...base, member: { premiumSince: null } }), /Server Booster aktif/);
     assert.match(getBoosterRequirementError({ ...base, client: { db: { isAvailable: () => false } } }), /PostgreSQL/);
     assert.match(getBoosterRequirementError({
         ...base,
@@ -103,10 +103,50 @@ test('panel and interaction handlers expose the complete booster role interface'
     }
 });
 
+test('button prompts use Indonesian copy with emoji', async () => {
+    const interactionBase = {
+        guild: {
+            members: {
+                me: { permissions: { has: () => true } },
+            },
+        },
+        member: { premiumSince: new Date() },
+        client: { db: { isAvailable: () => true } },
+    };
+
+    let modalPayload;
+    const editHandler = boosterRoleButtons.find(handler => handler.name === 'booster_role_edit');
+    await editHandler.execute({
+        ...interactionBase,
+        customId: 'booster_role_edit',
+        showModal: async modal => {
+            modalPayload = modal.toJSON();
+        },
+    });
+    assert.equal(modalPayload.title, '🎨 Edit Custom Role');
+    assert.match(JSON.stringify(modalPayload), /Warna Gradient Pertama/);
+    assert.match(JSON.stringify(modalPayload), /HAPUS/);
+
+    let deletePayload;
+    const deleteHandler = boosterRoleButtons.find(handler => handler.name === 'booster_role_delete');
+    await deleteHandler.execute({
+        ...interactionBase,
+        customId: 'booster_role_delete',
+        reply: async payload => {
+            deletePayload = payload;
+        },
+    });
+    assert.equal(deletePayload.embeds[0].data.title, '🗑️ Hapus Custom Role?');
+    assert.deepEqual(
+        deletePayload.components[0].components.map(button => button.data.label),
+        ['✅ Ya, Hapus', '❌ Batal'],
+    );
+});
+
 test('role icon upload rejects invalid format and oversize attachments before fetching', async () => {
     await assert.rejects(
         readAndValidateRoleIcon({ size: 20, contentType: 'image/gif', url: 'https://cdn.discordapp.com/icon.gif' }),
-        /Supported role icon formats/,
+        /Format ikon yang didukung/,
     );
     await assert.rejects(
         readAndValidateRoleIcon({ size: 256 * 1024 + 1, contentType: 'image/png', url: 'https://cdn.discordapp.com/icon.png' }),
@@ -216,7 +256,7 @@ test('role deletion refuses a database record owned by someone else', async () =
             member: { premiumSince: new Date() },
             client,
         }),
-        /do not have a custom role/,
+        /belum memiliki custom role/,
     );
     assert.equal(roleDeleted, false);
 });
@@ -269,7 +309,7 @@ test('role creation rolls back if the booster loses boost before final assignmen
             firstColor: 'F47FFF',
             secondColor: '8B5CF6',
         }),
-        /boost ended/i,
+        /boost-mu berakhir/i,
     );
     assert.equal(roleDeleted, true);
 });
