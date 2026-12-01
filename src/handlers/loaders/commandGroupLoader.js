@@ -135,26 +135,31 @@ function applyGroup(client, group) {
 
     if (!category) category = member.category || 'Core';
 
+    // Nama yang tampil sebagai subcommand di parent. Command boleh menimpa
+    // namanya sendiri lewat __groupSubcommandName (mis. notify setup) supaya
+    // nama top-level-nya bisa unik tanpa mengubah UX "/notify setup".
+    const subcommandName = member.__groupSubcommandName || memberJson.name;
+
     const subs = memberOptions.filter((opt) => opt.type === SUBCOMMAND);
 
     if (subs.length > 0) {
       entries.push({
         type: SUBCOMMAND_GROUP,
-        name: memberJson.name,
+        name: subcommandName,
         description: truncate(memberJson.description),
         options: subs.map(mapChildSubcommand),
       });
       for (const sub of subs) {
-        routes.set(`${memberJson.name} ${sub.name}`, member);
+        routes.set(`${subcommandName} ${sub.name}`, member);
       }
     } else {
       entries.push({
         type: SUBCOMMAND,
-        name: memberJson.name,
+        name: subcommandName,
         description: truncate(memberJson.description),
         options: clone(memberOptions.filter((opt) => opt.type !== SUBCOMMAND && opt.type !== SUBCOMMAND_GROUP)),
       });
-      routes.set(memberJson.name, member);
+      routes.set(subcommandName, member);
     }
 
     absorbed.push(memberName);

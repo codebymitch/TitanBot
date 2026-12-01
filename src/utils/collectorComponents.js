@@ -3,6 +3,11 @@ const COLLECTOR_MANAGED_PREFIXES = [
   'config_select',
   'config_wizard',
   'cmdaccess_',
+  'setup_select',
+  'setup_preview',
+  'setup_confirm',
+  'setup_cancel',
+  'setup_back',
 ];
 
 export function isCollectorManagedComponent(customId = '') {

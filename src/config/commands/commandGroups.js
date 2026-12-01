@@ -84,8 +84,9 @@ export const commandGroups = [
     name: 'notify',
     description: 'TikTok live/video notifications',
     // Tiap member adalah command mandiri yang diserap jadi subcommand /notify.
+    // 'notifysetup' menampilkan sebagai "setup" (lihat __groupSubcommandName).
     members: [
-      'setup', 'add', 'remove', 'list', 'channel', 'mention',
+      'notifysetup', 'add', 'remove', 'list', 'channel', 'mention',
       'message', 'test', 'status', 'interval', 'toggle',
     ],
   },

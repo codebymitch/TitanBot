@@ -17,8 +17,11 @@ import { guardNotify, defer, replySuccess, replyWarning, boolBadge } from '../..
 import { logger } from '../../utils/logger.js';
 
 export default {
+  // Discord top-level name is prefixed to avoid clashing with the standalone
+  // /setup command (advanced server setup). Inside /notify it still shows as
+  // "setup" thanks to __groupSubcommandName (honored by commandGroupLoader).
   data: new SlashCommandBuilder()
-    .setName('setup')
+    .setName('notifysetup')
     .setDescription('Set up the TikTok notification system for this server.')
     .addChannelOption((option) =>
       option
@@ -34,6 +37,9 @@ export default {
         .setRequired(false),
     )
     .setDMPermission(false),
+
+  // Display name used when grouped under /notify (keeps "/notify setup").
+  __groupSubcommandName: 'setup',
 
   async execute(interaction, guildConfig, client) {
     if (!(await guardNotify(interaction, client))) return;

@@ -19,6 +19,7 @@ export const CATEGORY_ICONS = {
   Reaction_roles: '🎭',
   Search: '🔍',
   ServerStats: '📈',
+  Setup: '🧩',
   Streak: '🔥',
   Sticky: '📌',
   Ticket: '🎫',
