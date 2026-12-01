@@ -1,10 +1,15 @@
-// /clearserver — 🗑️ Clear Server
+// /clearserver — 🧹 Clear Server (keep one channel)
 //
-// Menghapus SEMUA text channel, voice channel dan category di server. Aksi ini
+// Menghapus SEMUA text channel, voice channel dan category di server, TETAPI
+// menyisakan SATU channel supaya server tidak pernah kosong total. Aksi ini
 // destruktif & tidak bisa dibatalkan, jadi:
 // - hanya administrator;
 // - WAJIB dikonfirmasi lewat tombol sebelum eksekusi;
 // - tidak pernah menghapus role, member, atau pengaturan server.
+//
+// Channel yang disisakan: channel tempat command dijalankan (kalau berupa
+// channel biasa). Kalau dijalankan dari category, channel text pertama yang
+// dipakai; kalau tetap tidak ada, bot membuat satu channel teks.
 //
 // Lihat juga: /setupserver (membangun struktur server dari template).
 
@@ -36,11 +41,26 @@ const DELETE_REASON = 'Clear Server (/clearserver)';
 // Warna danger supaya jelas bahwa ini aksi destruktif.
 const CLEAR_COLOR = 'error';
 
+/** Nama channel teks yang dibuat kalau server sama sekali tidak punya channel. */
+const FALLBACK_CHANNEL_NAME = 'general';
+
 const BOT_NAME = botConfig.embeds?.footer?.text || 'MannNayla';
 const BOT_VERSION = pkg?.version || '1.0.0';
-const CLEAR_FOOTER = `${BOT_NAME} v${BOT_VERSION} • This action is irreversible`;
+const CLEAR_FOOTER = `${BOT_NAME} v${BOT_VERSION} • Keeps 1 channel • Irreversible`;
 
 const VOICE_TYPES = new Set([ChannelType.GuildVoice, ChannelType.GuildStageVoice]);
+
+function isCategory(channel) {
+  return channel?.type === ChannelType.GuildCategory;
+}
+
+function isVoice(channel) {
+  return VOICE_TYPES.has(channel?.type);
+}
+
+function isTextChannel(channel) {
+  return channel && !isCategory(channel) && !isVoice(channel);
+}
 
 function truncate(value, max = 256) {
   const text = String(value ?? '');
@@ -48,11 +68,35 @@ function truncate(value, max = 256) {
   return `${text.slice(0, max - 3)}...`;
 }
 
-function buildConfirmEmbed(counts) {
+/**
+ * Tentukan satu channel yang akan disisakan dari penghapusan.
+ * @returns {Promise<import('discord.js').GuildBasedChannel>}
+ */
+async function resolveKeeper(guild, invocationChannel, all) {
+  if (invocationChannel && !isCategory(invocationChannel)) {
+    return invocationChannel;
+  }
+
+  const fallback = all.find((channel) => isTextChannel(channel));
+  if (fallback) return fallback;
+
+  const voiceFallback = all.find((channel) => isVoice(channel));
+  if (voiceFallback) return voiceFallback;
+
+  // Server benar-benar kosong: buat satu channel teks supaya tidak nol channel.
+  return guild.channels.create({
+    name: FALLBACK_CHANNEL_NAME,
+    type: ChannelType.GuildText,
+    reason: DELETE_REASON,
+  });
+}
+
+function buildConfirmEmbed(counts, keeperName) {
   return createRichEmbed({
-    title: '🗑️ Clear Server — Confirmation',
+    title: '🧹 Clear Server — Confirmation',
     description: [
-      'This will **permanently delete** every channel and category in this server. ⚠️',
+      'This will **permanently delete** every channel and category in this server, ',
+      `**except one channel**: \`${keeperName}\`. ⚠️`,
       '',
       '**This action is irreversible.** Once confirmed, there is no way to undo it.',
       '🔒 Roles, members and server settings will **not** be touched.',
@@ -63,6 +107,7 @@ function buildConfirmEmbed(counts) {
       { name: '🔊 Voice channels', value: `**${counts.voice}**`, inline: true },
       { name: '📁 Categories', value: `**${counts.categories}**`, inline: true },
       { name: '🧮 Total to delete', value: `**${counts.total}**`, inline: true },
+      { name: '🧹 Channel kept', value: `\`${keeperName}\``, inline: true },
     ],
     footer: CLEAR_FOOTER,
   });
@@ -85,7 +130,7 @@ function buildConfirmRow(guildId) {
 
 function buildProgressEmbed(done, total, label) {
   return createRichEmbed({
-    title: '🗑️ Deleting Channels...',
+    title: '🗑️ Clearing Server...',
     description: 'This can take a moment on large servers. ⏳',
     color: CLEAR_COLOR,
     fields: [
@@ -96,7 +141,7 @@ function buildProgressEmbed(done, total, label) {
   });
 }
 
-function buildResultEmbed(result) {
+function buildResultEmbed(result, keeperName) {
   const deleted = result.text.length + result.voice.length + result.categories.length;
 
   const fields = [
@@ -104,6 +149,7 @@ function buildResultEmbed(result) {
     { name: '🔊 Voice channels', value: `**${result.voice.length}**`, inline: true },
     { name: '📁 Categories', value: `**${result.categories.length}**`, inline: true },
     { name: '🧮 Total deleted', value: `**${deleted}**`, inline: true },
+    { name: '🧹 Channel kept', value: `\`${keeperName}\``, inline: true },
   ];
 
   if (result.errors.length > 0) {
@@ -119,7 +165,7 @@ function buildResultEmbed(result) {
     title: hasErrors ? '✅ Server Clear Completed with Issues' : '✅ Server Clear Completed!',
     description: hasErrors
       ? 'Most channels were removed, but a few could not be deleted. See the details below.'
-      : 'All channels and categories have been removed. Your server is now a clean slate. 🧹',
+      : 'Every channel and category was removed except one. Your server is now a clean slate. 🧹',
     color: hasErrors ? 'warning' : 'success',
     fields,
     footer: CLEAR_FOOTER,
@@ -144,8 +190,8 @@ function buildExpiredEmbed() {
   });
 }
 
-async function runClear(interaction, groups) {
-  // Children (text + voice) dulu, baru category, supaya rapi.
+async function runClear(interaction, groups, keeper, inPlace) {
+  // Children (text + voice, kecuali keeper) dulu, baru category.
   const order = [...groups.text, ...groups.voice, ...groups.categories];
   const total = order.length;
 
@@ -153,9 +199,22 @@ async function runClear(interaction, groups) {
 
   const bucketOf = (channel) => {
     if (channel.type === ChannelType.GuildCategory) return result.categories;
-    if (VOICE_TYPES.has(channel.type)) return result.voice;
+    if (isVoice(channel)) return result.voice;
     return result.text;
   };
+
+  // Lepas keeper dari category-nya supaya tidak ikut terkena saat category
+  // dihapus (kalau memang sedang berada di dalam category).
+  if (keeper.parentId) {
+    try {
+      await keeper.setParent(null);
+    } catch (error) {
+      logger.debug('Clear server could not detach keeper from its category', {
+        channelId: keeper.id,
+        error: error.message,
+      });
+    }
+  }
 
   let done = 0;
   let lastUpdate = 0;
@@ -175,9 +234,10 @@ async function runClear(interaction, groups) {
   await InteractionHelper.safeEditReply(interaction, {
     embeds: [buildProgressEmbed(0, total, 'Starting...')],
     components: [],
-  });
+  }).catch(() => {});
 
   for (const channel of order) {
+    if (channel.id === keeper.id) continue;
     try {
       await channel.delete(DELETE_REASON);
       bucketOf(channel).push(channel.name);
@@ -195,23 +255,42 @@ async function runClear(interaction, groups) {
   logger.info('Clear server finished', {
     guildId: interaction.guildId,
     userId: interaction.user.id,
+    keptChannelId: keeper.id,
     deletedText: result.text.length,
     deletedVoice: result.voice.length,
     deletedCategories: result.categories.length,
     errors: result.errors.length,
   });
 
+  const summary = buildResultEmbed(result, keeper.name);
+
   await InteractionHelper.safeEditReply(interaction, {
-    embeds: [buildResultEmbed(result)],
+    embeds: [summary],
     components: [],
-  });
+  }).catch(() => {});
+
+  // Kalau command dijalankan dari channel lain yang ikut terhapus, kirim juga
+  // ringkasan ke channel yang disisakan supaya hasilnya tetap terlihat.
+  if (!inPlace) {
+    try {
+      const target = await interaction.client.channels.fetch(keeper.id);
+      if (target?.isTextBased?.()) {
+        await target.send({ embeds: [summary] });
+      }
+    } catch (error) {
+      logger.debug('Clear server could not post summary to kept channel', {
+        channelId: keeper.id,
+        error: error.message,
+      });
+    }
+  }
 }
 
 export default {
   slashOnly: true,
   data: new SlashCommandBuilder()
     .setName('clearserver')
-    .setDescription('Delete all channels and categories (destructive)')
+    .setDescription('Delete all channels but keep one (destructive)')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .setDMPermission(false),
   category: 'Setup',
@@ -261,27 +340,26 @@ export default {
       }
 
       const all = [...channels.values()].filter(Boolean);
-      const groups = {
-        categories: all.filter((channel) => channel.type === ChannelType.GuildCategory),
-        voice: all.filter((channel) => VOICE_TYPES.has(channel.type)),
-        text: all.filter(
-          (channel) => channel.type !== ChannelType.GuildCategory && !VOICE_TYPES.has(channel.type),
-        ),
-      };
+      const keeper = await resolveKeeper(interaction.guild, interaction.channel, all);
+      const inPlace = keeper.id === interaction.channelId;
+
+      const categories = all.filter((channel) => channel.type === ChannelType.GuildCategory);
+      const voice = all.filter((channel) => isVoice(channel) && channel.id !== keeper.id);
+      const text = all.filter((channel) => isTextChannel(channel) && channel.id !== keeper.id);
 
       const counts = {
-        text: groups.text.length,
-        voice: groups.voice.length,
-        categories: groups.categories.length,
-        total: all.length,
+        text: text.length,
+        voice: voice.length,
+        categories: categories.length,
+        total: text.length + voice.length + categories.length,
       };
 
       if (counts.total === 0) {
         await InteractionHelper.safeEditReply(interaction, {
           embeds: [
             createRichEmbed({
-              title: '🗑️ Clear Server',
-              description: 'There are no channels or categories to delete — this server is already empty. ✅',
+              title: '🧹 Clear Server',
+              description: `Nothing to delete — the only channel left is \`${keeper.name}\`. ✅`,
               color: 'info',
               footer: CLEAR_FOOTER,
             }),
@@ -291,7 +369,7 @@ export default {
       }
 
       await InteractionHelper.safeEditReply(interaction, {
-        embeds: [buildConfirmEmbed(counts)],
+        embeds: [buildConfirmEmbed(counts, keeper.name)],
         components: [buildConfirmRow(interaction.guildId)],
       });
 
@@ -322,7 +400,7 @@ export default {
           if (componentInteraction.customId.startsWith(`${CONFIRM_ID}:`)) {
             await componentInteraction.deferUpdate();
             collector.stop('confirmed');
-            await runClear(interaction, groups);
+            await runClear(interaction, { text, voice, categories }, keeper, inPlace);
           }
         } catch (error) {
           logger.error('Clear server button interaction failed', error);

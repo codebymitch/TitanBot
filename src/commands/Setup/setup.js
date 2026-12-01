@@ -87,8 +87,8 @@ function buildSelectionEmbed() {
   });
 }
 
-function formatChannelLabel(channel) {
-  const name = channelDisplayName(channel);
+function formatChannelLabel(channel, index, total) {
+  const name = channelDisplayName(channel, index, total);
   if (channel.type === 'voice') return `🔊 ${name}`;
   if (channel.type === 'announcement') return `📢 ${name}`;
   if (channel.type === 'forum') return `💬 ${name}`;
@@ -128,7 +128,11 @@ function buildPreviewEmbed(template) {
   for (const category of template.categories) {
     fields.push({
       name: `▸ ${categoryDisplayName(category)}${category.staff ? '  🔒' : ''}`,
-      value: truncate(category.channels.map(formatChannelLabel).join('\n')),
+      value: truncate(
+        category.channels
+          .map((channel, index, arr) => formatChannelLabel(channel, index, arr.length))
+          .join('\n'),
+      ),
     });
   }
 

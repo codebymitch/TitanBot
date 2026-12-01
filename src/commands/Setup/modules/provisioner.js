@@ -208,11 +208,13 @@ export async function provisionTemplate(guild, template, { onProgress } = {}) {
   const textChannelSpecs = [];
   const voiceChannelSpecs = [];
   for (const category of template.categories) {
-    for (const channel of category.channels) {
-      const entry = { category, channel };
+    // index/total dipakai untuk menentukan prefix ╭／│／╰ tiap channel.
+    const total = category.channels.length;
+    category.channels.forEach((channel, index) => {
+      const entry = { category, channel, index, total };
       if (channel.type === 'voice') voiceChannelSpecs.push(entry);
       else textChannelSpecs.push(entry);
-    }
+    });
   }
 
   const total =
@@ -320,8 +322,8 @@ export async function provisionTemplate(guild, template, { onProgress } = {}) {
 
   // 3) & 4) Channels ---------------------------------------------------------
   const createChannels = async (specs, voice) => {
-    for (const { category, channel } of specs) {
-      const displayName = channelDisplayName(channel);
+    for (const { category, channel, index, total } of specs) {
+      const displayName = channelDisplayName(channel, index, total);
       const parent = parentByCategory.get(category);
 
       if (!parent) {

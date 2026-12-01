@@ -1,9 +1,9 @@
 // Server setup templates (V2)
 //
 // Setiap template mendeskripsikan struktur server yang berbeda: roles,
-// categories, text/voice channels dan permission-nya. Nama yang dipakai di
-// Discord digabung dari `emoji` + `name` (lihat helpers di bawah), jadi data di
-// sini tetap mudah dibaca sementara hasil di server tampil dengan emoji.
+// categories, text/voice channels dan permission-nya. Nama tampil di Discord
+// dirangkai oleh helper di bawah — channel memakai format ╭／│／╰ + emoji,
+// category memakai ═════・NAMA・═════ — jadi data di sini tetap mudah dibaca.
 //
 // Provisioner (provisioner.js) yang mengeksekusi pembuatannya, file ini hanya
 // berisi data + helper kecil.
@@ -14,6 +14,22 @@ const P = PermissionFlagsBits;
 
 /** Separator yang dipakai Discord communities (U+30FB). */
 export const NAME_SEPARATOR = '・';
+
+/**
+ * Format penamaan channel di server — prefix ditentukan otomatis dari posisi
+ * channel di dalam category-nya:
+ *   channel pertama : ╭ㆍ{emoji}﹕{nama}
+ *   channel tengah  : │ㆍ{emoji}﹕{nama}
+ *   channel terakhir: ╰ㆍ{emoji}﹕{nama}
+ * Karakter: ╭ (U+256D), │ (U+2502), ╰ (U+2570), ㆍ (U+318D), ﹕ (U+FE55).
+ */
+const CHANNEL_BRANCH_FIRST = '╭ㆍ';
+const CHANNEL_BRANCH_MIDDLE = '│ㆍ';
+const CHANNEL_BRANCH_LAST = '╰ㆍ';
+const CHANNEL_EMOJI_SEPARATOR = '﹕';
+
+/** Dekorasi nama category: ═════・NAMA・═════ (tetap, tidak berubah). */
+const CATEGORY_DECORATION = '═════';
 
 // Reusable permission groups -------------------------------------------------
 const ADMIN = [
@@ -408,14 +424,28 @@ export const serverTemplates = [
   },
 ];
 
-/** Discord display name for a channel spec. */
-export function channelDisplayName(spec) {
-  return `${spec.emoji}${NAME_SEPARATOR}${spec.name}`;
+/**
+ * Tentukan prefix (branch) channel berdasarkan posisinya di dalam category.
+ * @param {number} index posisi channel (0-based)
+ * @param {number} total jumlah channel di category tersebut
+ */
+export function channelBranch(index, total) {
+  if (total <= 1 || index === 0) return CHANNEL_BRANCH_FIRST;
+  if (index === total - 1) return CHANNEL_BRANCH_LAST;
+  return CHANNEL_BRANCH_MIDDLE;
 }
 
-/** Discord display name for a category spec. */
+/**
+ * Discord display name untuk sebuah channel spec, memakai format
+ * `╭ㆍ{emoji}﹕{nama}`, `│ㆍ...` atau `╰ㆍ...` sesuai posisinya.
+ */
+export function channelDisplayName(spec, index = 0, total = 1) {
+  return `${channelBranch(index, total)}${spec.emoji}${CHANNEL_EMOJI_SEPARATOR}${spec.name}`;
+}
+
+/** Discord display name untuk sebuah category spec: `═════・NAMA・═════`. */
 export function categoryDisplayName(spec) {
-  return `${spec.emoji}${NAME_SEPARATOR}${spec.name}`;
+  return `${CATEGORY_DECORATION}${NAME_SEPARATOR}${spec.name}${NAME_SEPARATOR}${CATEGORY_DECORATION}`;
 }
 
 /** Discord display name for a role spec. */
