@@ -21,6 +21,96 @@ import { TitanBotError, ErrorTypes, replyUserError } from '../../../utils/errorH
 import { getWelcomeConfig, saveWelcomeConfig } from '../../../utils/database.js';
 import { botHasPermission } from '../../../utils/permissionGuard.js';
 
+function normalizeGreetConfig(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+
+    const channelId =
+        src.channelId ??
+        src.welcomeChannelId ??
+        src.welcome_channel_id ??
+        src.welcomeChannel ??
+        null;
+
+    const goodbyeChannelId =
+        src.goodbyeChannelId ??
+        src.goodbye_channel_id ??
+        src.leaveChannelId ??
+        src.leave_channel_id ??
+        src.goodbyeChannel ??
+        null;
+
+    const welcomeMessage =
+        src.welcomeMessage ??
+        src.welcome_message ??
+        src.joinMessage ??
+        'Welcome {user} to {server}!';
+
+    const leaveMessage =
+        src.leaveMessage ??
+        src.leave_message ??
+        src.goodbyeMessage ??
+        src.goodbye_message ??
+        '{username} has left the server.';
+
+    const welcomeImage =
+        src.welcomeImage ??
+        src.welcome_image ??
+        src.joinImage ??
+        null;
+
+    const goodbyeImage =
+        src.goodbyeImage ??
+        src.goodbye_image ??
+        src.leaveImage ??
+        null;
+
+    const enabled =
+        typeof src.enabled === 'boolean'
+            ? src.enabled
+            : typeof src.welcomeEnabled === 'boolean'
+                ? src.welcomeEnabled
+                : typeof src.welcome_enabled === 'boolean'
+                    ? src.welcome_enabled
+                    : Boolean(channelId);
+
+    const goodbyeEnabled =
+        typeof src.goodbyeEnabled === 'boolean'
+            ? src.goodbyeEnabled
+            : typeof src.goodbye_enabled === 'boolean'
+                ? src.goodbye_enabled
+                : typeof src.leaveEnabled === 'boolean'
+                    ? src.leaveEnabled
+                    : Boolean(goodbyeChannelId);
+
+    const welcomePing =
+        typeof src.welcomePing === 'boolean'
+            ? src.welcomePing
+            : typeof src.welcome_ping === 'boolean'
+                ? src.welcome_ping
+                : false;
+
+    const goodbyePing =
+        typeof src.goodbyePing === 'boolean'
+            ? src.goodbyePing
+            : typeof src.goodbye_ping === 'boolean'
+                ? src.goodbye_ping
+                : false;
+
+    return {
+        ...src,
+        channelId,
+        goodbyeChannelId,
+        welcomeMessage,
+        leaveMessage,
+        welcomeImage,
+        goodbyeImage,
+        enabled,
+        goodbyeEnabled,
+        welcomePing,
+        goodbyePing,
+    };
+}
+
 async function deferComponent(interaction) {
     if (interaction.deferred || interaction.replied) {
         return true;
@@ -56,8 +146,8 @@ function isValidHttpUrl(value) {
 }
 
 function buildDashboardEmbed(cfg, guild) {
-    const welcomeChannel = cfg.channelId ? `<#${cfg.channelId}>` : '`Not set`';
-    const goodbyeChannel = cfg.goodbyeChannelId ? `<#${cfg.goodbyeChannelId}>` : '`Not set`';
+    const welcomeChannel = cfg.channelId ? `<#\${cfg.channelId}>` : '`Not set`';
+    const goodbyeChannel = cfg.goodbyeChannelId ? `<#\${cfg.goodbyeChannelId}>` : '`Not set`';
 
     const rawWelcome = cfg.welcomeMessage || 'Welcome {user} to {server}!';
     const rawGoodbye = cfg.leaveMessage || '{username} has left the server.';
@@ -67,7 +157,7 @@ function buildDashboardEmbed(cfg, guild) {
     return new EmbedBuilder()
         .setTitle('👋 Greet System Dashboard')
         .setDescription(
-            `Manage welcome & goodbye settings for **${guild.name}**.\nUse the toggles to enable/disable each side, then select an option to edit.`,
+            `Manage welcome & goodbye settings for **\${guild.name}**.\nUse the toggles to enable/disable each side, then select an option to edit.`,
         )
         .setColor(getColor('info'))
         .addFields(
@@ -86,7 +176,7 @@ function buildDashboardEmbed(cfg, guild) {
 
 function buildSelectMenu(guildId) {
     return new StringSelectMenuBuilder()
-        .setCustomId(`greet_cfg_${guildId}`)
+        .setCustomId(`greet_cfg_\${guildId}`)
         .setPlaceholder('Select a setting to configure...')
         .addOptions(
             new StringSelectMenuOptionBuilder()
@@ -131,13 +221,7 @@ function buildButtonRow(cfg, guildId, disabled = false) {
     return [
         new ActionRowBuilder().addComponents(
             new ButtonBuilder()
-                .setCustomId(`greet_cfg_toggle_welcome_${guildId}`)
-                .setLabel('Welcome')
-                .setStyle(welcomeOn ? ButtonStyle.Success : ButtonStyle.Danger)
-                .setEmoji('🟢')
-                .setDisabled(disabled),
-            new ButtonBuilder()
-                .setCustomId(`greet_cfg_toggle_goodbye_${guildId}`)
+                .setCustomId(`greet_cfg_toggle_welcome_${guildId}`) .setLabel('Welcome') .setStyle(welcomeOn ? ButtonStyle.Success : ButtonStyle.Danger) .setEmoji('🟢') .setDisabled(disabled), new ButtonBuilder() .setCustomId(`greet_cfg_toggle_goodbye_${guildId}`)
                 .setLabel('Goodbye')
                 .setStyle(goodbyeOn ? ButtonStyle.Success : ButtonStyle.Danger)
                 .setEmoji('🔴')
@@ -145,378 +229,4 @@ function buildButtonRow(cfg, guildId, disabled = false) {
         ),
         new ActionRowBuilder().addComponents(
             new ButtonBuilder()
-                .setCustomId(`greet_cfg_ping_welcome_${guildId}`)
-                .setLabel('Ping Welcome')
-                .setStyle(welcomePingOn ? ButtonStyle.Primary : ButtonStyle.Secondary)
-                .setEmoji('🔔')
-                .setDisabled(disabled),
-            new ButtonBuilder()
-                .setCustomId(`greet_cfg_ping_goodbye_${guildId}`)
-                .setLabel('Ping Goodbye')
-                .setStyle(goodbyePingOn ? ButtonStyle.Primary : ButtonStyle.Secondary)
-                .setEmoji('🔔')
-                .setDisabled(disabled),
-        ),
-    ];
-}
-
-async function refreshDashboard(rootInteraction, cfg, guildId) {
-    try {
-        const selectMenu = buildSelectMenu(guildId);
-        await InteractionHelper.safeEditReply(rootInteraction, {
-            embeds: [buildDashboardEmbed(cfg, rootInteraction.guild)],
-            components: [
-                ...buildButtonRow(cfg, guildId),
-                new ActionRowBuilder().addComponents(selectMenu),
-            ],
-        });
-    } catch (error) {
-        logger.debug('Could not refresh greet dashboard (interaction may have expired):', error.message);
-    }
-}
-
-async function handleChannelSelection(selectInteraction, rootInteraction, cfg, guildId, client, mode) {
-    const isWelcome = mode === 'welcome';
-    const menuCustomId = `greet_cfg_${mode}_channel_select_${guildId}`;
-
-    await selectInteraction.deferUpdate();
-
-    const channelMenu = new ChannelSelectMenuBuilder()
-        .setCustomId(menuCustomId)
-        .setPlaceholder(`Select a ${mode} channel...`)
-        .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
-        .setMinValues(1)
-        .setMaxValues(1);
-
-    const promptMessage = await sendEphemeralFollowUp(selectInteraction, {
-        content: `Choose the **${mode}** channel below (expires in 60 seconds):`,
-        components: [new ActionRowBuilder().addComponents(channelMenu)],
-    });
-
-    if (!promptMessage?.awaitMessageComponent) {
-        return;
-    }
-
-    const picked = await promptMessage
-        .awaitMessageComponent({
-            componentType: ComponentType.ChannelSelect,
-            filter: i => i.user.id === selectInteraction.user.id && i.customId === menuCustomId,
-            time: 60_000,
-        })
-        .catch(() => null);
-
-    if (!picked) {
-        await promptMessage.edit({ content: '⌛ Channel selection timed out.', components: [] }).catch(() => {});
-        return;
-    }
-
-    const chosenChannel = picked.channels.first();
-    if (!chosenChannel) {
-        throw new TitanBotError('No channel selected', ErrorTypes.VALIDATION, 'Please select a valid channel.');
-    }
-
-    const permissionCheck = await botHasPermission(picked.guild, chosenChannel, ['ViewChannel', 'SendMessages']);
-    if (permissionCheck === false) {
-        throw new TitanBotError(
-            'Missing channel permissions',
-            ErrorTypes.CONFIGURATION,
-            `I need **View Channel** and **Send Messages** permissions in <#${chosenChannel.id}>.`,
-        );
-    }
-
-    if (isWelcome) {
-        cfg.channelId = chosenChannel.id;
-    } else {
-        cfg.goodbyeChannelId = chosenChannel.id;
-    }
-
-    await saveWelcomeConfig(client, guildId, cfg);
-    await picked.update({ content: `✅ Set ${mode} channel to <#${chosenChannel.id}>.`, components: [] });
-    await refreshDashboard(rootInteraction, cfg, guildId);
-}
-
-async function handleTextModal(selectInteraction, rootInteraction, cfg, guildId, client, fieldType) {
-    const isWelcome = fieldType.startsWith('welcome_');
-    const isMessage = fieldType.endsWith('_message');
-    const modalCustomId = `greet_cfg_modal_${fieldType}_${guildId}`;
-    const inputCustomId = `greet_cfg_input_${fieldType}`;
-
-    const currentValue = isMessage
-        ? (isWelcome ? cfg.welcomeMessage || '' : cfg.leaveMessage || '')
-        : (isWelcome ? cfg.welcomeImage || '' : cfg.goodbyeImage || '');
-
-    const modal = new ModalBuilder()
-        .setCustomId(modalCustomId)
-        .setTitle(
-            isMessage
-                ? `Edit ${isWelcome ? 'Welcome' : 'Goodbye'} Message`
-                : `Set ${isWelcome ? 'Welcome' : 'Goodbye'} Image URL`,
-        );
-
-    const input = new TextInputBuilder()
-        .setCustomId(inputCustomId)
-        .setLabel(isMessage ? 'Message Text' : 'Image URL (leave empty to clear)')
-        .setStyle(isMessage ? TextInputStyle.Paragraph : TextInputStyle.Short)
-        .setRequired(!isMessage)
-        .setMaxLength(isMessage ? 1500 : 500);
-
-    if (currentValue) {
-        input.setValue(currentValue.slice(0, isMessage ? 1500 : 500));
-    }
-
-    modal.addComponents(new ActionRowBuilder().addComponents(input));
-    await selectInteraction.showModal(modal);
-
-    const submitted = await selectInteraction
-        .awaitModalSubmit({
-            time: 120_000,
-            filter: i => i.customId === modalCustomId && i.user.id === selectInteraction.user.id,
-        })
-        .catch(() => null);
-
-    if (!submitted) {
-        return;
-    }
-
-    const rawInput = submitted.fields.getTextInputValue(inputCustomId).trim();
-
-    if (isMessage) {
-        if (!rawInput) {
-            throw new TitanBotError('Empty message', ErrorTypes.VALIDATION, 'Message text cannot be empty.');
-        }
-        if (isWelcome) {
-            cfg.welcomeMessage = rawInput;
-        } else {
-            cfg.leaveMessage = rawInput;
-        }
-    } else {
-        if (rawInput && !isValidHttpUrl(rawInput)) {
-            throw new TitanBotError(
-                'Invalid image URL',
-                ErrorTypes.VALIDATION,
-                'Please enter a valid `http://` or `https://` image URL, or leave it blank to remove the image.',
-            );
-        }
-        if (isWelcome) {
-            cfg.welcomeImage = rawInput || null;
-        } else {
-            cfg.goodbyeImage = rawInput || null;
-        }
-    }
-
-    await saveWelcomeConfig(client, guildId, cfg);
-    await submitted.reply({
-        embeds: [successEmbed('✅ Settings Saved', 'Configuration has been updated.')],
-        flags: MessageFlags.Ephemeral,
-    });
-    await refreshDashboard(rootInteraction, cfg, guildId);
-}
-
-async function handleWelcomeChannel(selectInteraction, rootInteraction, cfg, guildId, client) {
-    await handleChannelSelection(selectInteraction, rootInteraction, cfg, guildId, client, 'welcome');
-}
-
-async function handleGoodbyeChannel(selectInteraction, rootInteraction, cfg, guildId, client) {
-    await handleChannelSelection(selectInteraction, rootInteraction, cfg, guildId, client, 'goodbye');
-}
-
-async function handleWelcomeMessage(selectInteraction, rootInteraction, cfg, guildId, client) {
-    await handleTextModal(selectInteraction, rootInteraction, cfg, guildId, client, 'welcome_message');
-}
-
-async function handleGoodbyeMessage(selectInteraction, rootInteraction, cfg, guildId, client) {
-    await handleTextModal(selectInteraction, rootInteraction, cfg, guildId, client, 'goodbye_message');
-}
-
-async function handleWelcomeImage(selectInteraction, rootInteraction, cfg, guildId, client) {
-    await handleTextModal(selectInteraction, rootInteraction, cfg, guildId, client, 'welcome_image');
-}
-
-async function handleGoodbyeImage(selectInteraction, rootInteraction, cfg, guildId, client) {
-    await handleTextModal(selectInteraction, rootInteraction, cfg, guildId, client, 'goodbye_image');
-}
-
-export default {
-    prefixOnly: false,
-    async execute(interaction, config, client) {
-        try {
-            if (!interaction.inGuild() || !interaction.guild || !interaction.channel) {
-                throw new TitanBotError(
-                    'Invalid guild or channel context',
-                    ErrorTypes.VALIDATION,
-                    'This command must be used inside a server text channel.',
-                );
-            }
-
-            const guildId = interaction.guild.id;
-            const cfg = await getWelcomeConfig(client, guildId);
-
-            if (!cfg?.channelId && !cfg?.goodbyeChannelId) {
-                throw new TitanBotError(
-                    'Greet system not configured',
-                    ErrorTypes.CONFIGURATION,
-                    'Neither Welcome nor Goodbye has been set up yet. Run `/welcome setup` or `/goodbye setup` first.',
-                );
-            }
-
-            await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
-            if (!interaction.deferred) {
-                return;
-            }
-
-            const selectMenu = buildSelectMenu(guildId);
-
-            await InteractionHelper.safeEditReply(interaction, {
-                embeds: [buildDashboardEmbed(cfg, interaction.guild)],
-                components: [
-                    ...buildButtonRow(cfg, guildId),
-                    new ActionRowBuilder().addComponents(selectMenu),
-                ],
-            });
-
-            const collector = interaction.channel.createMessageComponentCollector({
-                componentType: ComponentType.StringSelect,
-                filter: i =>
-                    i.user.id === interaction.user.id && i.customId === `greet_cfg_${guildId}`,
-                time: 600_000,
-            });
-
-            const btnCollector = interaction.channel.createMessageComponentCollector({
-                componentType: ComponentType.Button,
-                filter: i =>
-                    i.user.id === interaction.user.id &&
-                    (i.customId === `greet_cfg_toggle_welcome_${guildId}` ||
-                        i.customId === `greet_cfg_toggle_goodbye_${guildId}` ||
-                        i.customId === `greet_cfg_ping_welcome_${guildId}` ||
-                        i.customId === `greet_cfg_ping_goodbye_${guildId}`),
-                time: 600_000,
-            });
-
-            collector.on('collect', async selectInteraction => {
-                const selectedOption = selectInteraction.values[0];
-                try {
-                    switch (selectedOption) {
-                        case 'welcome_channel':
-                            await handleWelcomeChannel(selectInteraction, interaction, cfg, guildId, client);
-                            break;
-                        case 'welcome_message':
-                            await handleWelcomeMessage(selectInteraction, interaction, cfg, guildId, client);
-                            break;
-                        case 'welcome_image':
-                            await handleWelcomeImage(selectInteraction, interaction, cfg, guildId, client);
-                            break;
-                        case 'goodbye_channel':
-                            await handleGoodbyeChannel(selectInteraction, interaction, cfg, guildId, client);
-                            break;
-                        case 'goodbye_message':
-                            await handleGoodbyeMessage(selectInteraction, interaction, cfg, guildId, client);
-                            break;
-                        case 'goodbye_image':
-                            await handleGoodbyeImage(selectInteraction, interaction, cfg, guildId, client);
-                            break;
-                    }
-                } catch (error) {
-                    if (error instanceof TitanBotError) {
-                        logger.debug(`Greet config validation error: ${error.message}`);
-                    } else {
-                        logger.error('Unexpected greet dashboard error:', error);
-                    }
-
-                    const errorMessage =
-                        error instanceof TitanBotError
-                            ? error.userMessage || 'An error occurred while processing your selection.'
-                            : 'An unexpected error occurred while updating the configuration.';
-
-                    if (!selectInteraction.replied && !selectInteraction.deferred) {
-                        await selectInteraction.deferUpdate().catch(() => {});
-                    }
-
-                    await replyUserError(selectInteraction, {
-                        type: ErrorTypes.CONFIGURATION,
-                        message: errorMessage,
-                    }).catch(() => {});
-                }
-            });
-
-            btnCollector.on('collect', async btnInteraction => {
-                try {
-                    if (!await deferComponent(btnInteraction)) {
-                        return;
-                    }
-
-                    const customId = btnInteraction.customId;
-
-                    if (customId === `greet_cfg_toggle_welcome_${guildId}`) {
-                        cfg.enabled = !cfg.enabled;
-                        await saveWelcomeConfig(client, guildId, cfg);
-                        await sendEphemeralFollowUp(btnInteraction, {
-                            embeds: [
-                                successEmbed(
-                                    '✅ Welcome Updated',
-                                    `Welcome messages are now **${cfg.enabled ? 'enabled' : 'disabled'}**.`,
-                                ),
-                            ],
-                        });
-                    } else if (customId === `greet_cfg_toggle_goodbye_${guildId}`) {
-                        cfg.goodbyeEnabled = !cfg.goodbyeEnabled;
-                        await saveWelcomeConfig(client, guildId, cfg);
-                        await sendEphemeralFollowUp(btnInteraction, {
-                            embeds: [
-                                successEmbed(
-                                    '✅ Goodbye Updated',
-                                    `Goodbye messages are now **${cfg.goodbyeEnabled ? 'enabled' : 'disabled'}**.`,
-                                ),
-                            ],
-                        });
-                    } else if (customId === `greet_cfg_ping_welcome_${guildId}`) {
-                        cfg.welcomePing = !cfg.welcomePing;
-                        await saveWelcomeConfig(client, guildId, cfg);
-                        await sendEphemeralFollowUp(btnInteraction, {
-                            embeds: [
-                                successEmbed(
-                                    '✅ Welcome Ping Updated',
-                                    `Joining users will${cfg.welcomePing ? '' : ' **not**'} be pinged in the welcome message.`,
-                                ),
-                            ],
-                        });
-                    } else if (customId === `greet_cfg_ping_goodbye_${guildId}`) {
-                        cfg.goodbyePing = !cfg.goodbyePing;
-                        await saveWelcomeConfig(client, guildId, cfg);
-                        await sendEphemeralFollowUp(btnInteraction, {
-                            embeds: [
-                                successEmbed(
-                                    '✅ Goodbye Ping Updated',
-                                    `Leaving users will${cfg.goodbyePing ? '' : ' **not**'} be pinged in the goodbye message.`,
-                                ),
-                            ],
-                        });
-                    }
-
-                    await refreshDashboard(interaction, cfg, guildId);
-                } catch (error) {
-                    logger.error('Greet dashboard button error:', error);
-                }
-            });
-
-            collector.on('end', () => {
-                btnCollector.stop();
-                InteractionHelper.safeEditReply(interaction, {
-                    components: [
-                        ...buildButtonRow(cfg, guildId, true),
-                        new ActionRowBuilder().addComponents(buildSelectMenu(guildId).setDisabled(true)),
-                    ],
-                }).catch(() => {});
-            });
-        } catch (error) {
-            if (error instanceof TitanBotError) {
-                throw error;
-            }
-            logger.error('Failed to execute greet dashboard:', error);
-            throw new TitanBotError(
-                'Greet dashboard execution failed',
-                ErrorTypes.UNKNOWN,
-                'Could not open the greet dashboard.',
-            );
-        }
-    },
-};
+                .setCustomId(`greet_cfg_ping
