@@ -39,7 +39,7 @@ export function buildBoosterRolePanel() {
         .setColor(getColor('primary'))
         .setTitle('🌙 MANAY — BOOSTER CUSTOM ROLE')
         .setDescription([
-            'Buat dan kelola role personal khusus Server Booster.',
+            '🌙 Buat dan kelola role personal khusus Server Booster.',
             '',
             '🚀 **Create Role** — Buat role dengan nama dan warna pilihanmu.',
             '🎨 **Edit Role** — Ubah nama, warna, dan emoji.',
@@ -47,9 +47,10 @@ export function buildBoosterRolePanel() {
             '🗑️ **Delete Role** — Hapus custom role sendiri.',
             'ℹ️ **Info Role** — Lihat informasi custom role milikmu.',
             '',
-            'Server tanpa Enhanced Role Styles memakai satu warna HEX solid. Jika tersedia, dua warna HEX diterapkan sebagai Gradient asli.',
-            'Role Icon memerlukan dukungan **Discord Role Icons**.',
-            'Role baru ditempatkan setinggi mungkin, tepat di bawah role tertinggi bot.',
+            '🌈 Server tanpa Enhanced Role Styles memakai satu warna HEX solid. Jika tersedia, dua warna HEX diterapkan sebagai Gradient asli.',
+            '😀 Emoji pada role memerlukan dukungan **Discord Role Icons**.',
+            '🖼️ Ikon gambar memerlukan dukungan **Discord Role Icons**.',
+            '⬆️ Role baru ditempatkan setinggi mungkin, tepat di bawah role tertinggi bot.',
         ].join('\n'))
         .setFooter({ text: 'Manay • Booster Custom Role System' })
         .setTimestamp();
@@ -60,29 +61,29 @@ export function buildBoosterRoleTutorialEmbed() {
         .setColor(getColor('primary'))
         .setTitle('📖 TUTORIAL — CUSTOM ROLE')
         .setDescription([
-            '**1. Membuat custom role**',
-            'Tekan **Create Role**, lalu isi nama role dan warna HEX.',
-            'Tanpa Enhanced Role Styles, isi satu warna untuk role solid. Jika server mendukungnya, isi dua warna untuk gradient, contoh `F47FFF` dan `8B5CF6`.',
-            'Isi emoji Unicode jika server mendukung Discord Role Icons.',
-            'Role baru ditempatkan tepat di bawah role tertinggi bot agar berada di bagian atas daftar role.',
+            '🚀 **1. Membuat custom role**',
+            '➡️ Tekan **Create Role**, lalu isi nama role dan warna HEX.',
+            '🎨 Tanpa Enhanced Role Styles, isi satu warna untuk role solid. Jika server mendukungnya, isi dua warna untuk gradient, contoh `F47FFF` dan `8B5CF6`.',
+            '😀 Emoji Unicode pada role memerlukan dukungan Discord Role Icons.',
+            '⬆️ Role baru ditempatkan tepat di bawah role tertinggi bot agar berada di bagian atas daftar role.',
             '',
-            '**2. Mengatur warna**',
-            'Enhanced Role Styles aktif: bot menerapkan dua warna sebagai Gradient asli. Tanpa fitur tersebut: bot memakai satu warna solid.',
+            '🎨 **2. Mengatur warna**',
+            '🌈 Enhanced Role Styles aktif: bot menerapkan dua warna sebagai Gradient asli. Tanpa fitur tersebut: bot memakai satu warna solid.',
             '',
-            '**3. Mengubah custom role**',
-            'Tekan **Edit Role** untuk mengganti nama, warna, atau emoji Unicode.',
+            '🖌️ **3. Mengubah custom role**',
+            '➡️ Tekan **Edit Role** untuk mengganti nama, warna, atau emoji Unicode.',
             '',
-            '**4. Memasang gambar role**',
-            'Tekan **Upload Icon**, pilih gambar pada formulir, lalu tekan **Kirim**. Fitur ini memerlukan dukungan Role Icons dari Discord.',
+            '🖼️ **4. Memasang gambar role**',
+            '➡️ Tekan **Upload Icon**, pilih gambar pada formulir, lalu tekan **Kirim**. Fitur ini memerlukan dukungan Role Icons dari Discord.',
             '',
-            '**5. Menghapus custom role**',
-            'Tekan **Delete Role** dan konfirmasi untuk menghapus role milikmu.',
+            '🗑️ **5. Menghapus custom role**',
+            '➡️ Tekan **Delete Role** dan konfirmasi untuk menghapus role milikmu.',
             '',
-            '**Ketentuan**',
-            '• Hanya Server Booster aktif yang dapat menggunakan fitur ini.',
-            '• Setiap booster hanya dapat memiliki satu custom role.',
-            '• Saat status boost berakhir atau kamu keluar dari server, custom role otomatis dihapus.',
-            '• Gunakan nama, emoji, dan gambar yang sesuai dengan peraturan server.',
+            '📌 **Ketentuan**',
+            '✅ Hanya Server Booster aktif yang dapat menggunakan fitur ini.',
+            '👤 Setiap booster hanya dapat memiliki satu custom role.',
+            '🚀 Saat status boost berakhir atau kamu keluar dari server, custom role otomatis dihapus.',
+            '🛡️ Gunakan nama, emoji, dan gambar yang sesuai dengan peraturan server.',
         ].join('\n'))
         .setFooter({ text: 'MANAY • Booster Custom Role' });
 }

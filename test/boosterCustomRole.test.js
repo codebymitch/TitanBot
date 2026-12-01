@@ -75,9 +75,20 @@ test('panel and interaction handlers expose the complete booster role interface'
     assert.match(description, /dua warna HEX/i);
     assert.match(description, /Enhanced Role Styles/);
     assert.match(description, /Role Icons/);
+    assert.match(description, /🌙 Buat dan kelola/);
 
     const tutorial = buildBoosterRoleTutorialEmbed().toJSON();
     assert.equal(tutorial.title, '📖 TUTORIAL — CUSTOM ROLE');
+    for (const section of [
+        '🚀 **1. Membuat custom role**',
+        '🎨 **2. Mengatur warna**',
+        '🖌️ **3. Mengubah custom role**',
+        '🖼️ **4. Memasang gambar role**',
+        '🗑️ **5. Menghapus custom role**',
+        '📌 **Ketentuan**',
+    ]) {
+        assert.ok(tutorial.description.includes(section), `missing emoji section: ${section}`);
+    }
     assert.match(tutorial.description, /F47FFF/);
     assert.match(tutorial.description, /Gradient asli/);
     assert.match(tutorial.description, /Hanya Server Booster aktif/);
