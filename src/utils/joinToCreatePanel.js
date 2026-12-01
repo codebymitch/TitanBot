@@ -46,7 +46,7 @@ export function createJoinToCreatePanel(imageUrl = null, file = null) {
     const resolvedImage = customImage.length > 0 ? customImage : DEFAULT_PANEL_IMAGE_URL;
 
     const embed = createEmbed({
-        title: '**TempVoice Interface**',
+        title: '**Manay Interface**',
         description: '**Manage your temporary voice channel with ease. Create, customize, and control your own room**',
         color: '#87CEEB',
         image: file ? `attachment://${file.name}` : resolvedImage,
