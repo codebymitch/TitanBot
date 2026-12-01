@@ -66,7 +66,7 @@ test('booster actions require an active boost, persistent database and Manage Ro
 test('panel and interaction handlers expose the complete booster role interface', () => {
     const panel = buildBoosterRolePanel().toJSON();
     const description = panel.description;
-    assert.equal(panel.title, '🌙 MOONVEIL — BOOSTER CUSTOM ROLE');
+    assert.equal(panel.title, '🌙 MANAY — BOOSTER CUSTOM ROLE');
     for (const feature of ['Create Role', 'Edit Role', 'Upload Icon', 'Delete Role', 'Info Role']) {
         assert.match(description, new RegExp(feature));
     }

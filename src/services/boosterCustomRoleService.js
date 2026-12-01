@@ -31,7 +31,7 @@ export function isUnicodeEmoji(value) {
 export function buildBoosterRolePanel() {
     return new EmbedBuilder()
         .setColor(getColor('primary'))
-        .setTitle('🌙 MOONVEIL — BOOSTER CUSTOM ROLE')
+        .setTitle('🌙 MANAY — BOOSTER CUSTOM ROLE')
         .setDescription([
             'Buat dan kelola role personal khusus Server Booster.',
             '',
@@ -75,7 +75,7 @@ export function buildBoosterRoleTutorialEmbed() {
             '• Saat status boost berakhir atau kamu keluar dari server, custom role otomatis dihapus.',
             '• Gunakan nama, emoji, dan gambar yang sesuai dengan peraturan server.',
         ].join('\n'))
-        .setFooter({ text: 'MOONVEIL • Booster Custom Role' });
+        .setFooter({ text: 'MANAY • Booster Custom Role' });
 }
 
 export function buildBoosterRoleInfoEmbed(role, record, owner) {

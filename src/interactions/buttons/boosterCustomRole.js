@@ -60,7 +60,7 @@ const handlers = [
                 .setCustomId('booster_role_create_modal')
                 .setTitle('Create Your Custom Role')
                 .addComponents(
-                    textInput('role_name', 'Role Name', 'My Moonveil Role', { minLength: 1 }),
+                    textInput('role_name', 'Role Name', 'My Manay Role', { minLength: 1 }),
                     textInput('first_color', 'First Color (HEX)', 'F47FFF or #F47FFF', { maxLength: 7, minLength: 6 }),
                     textInput('second_color', 'Second Color (HEX)', '8B5CF6 or #8B5CF6', { maxLength: 7, minLength: 6 }),
                 );
