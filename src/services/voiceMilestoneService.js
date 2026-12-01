@@ -632,7 +632,7 @@ async function buildVoiceLeaderboardPayload(client, guild) {
   });
   const listEmbed = new EmbedBuilder()
     .setColor(0xA753D2)
-    .setTitle('**🎙️ TOP ALL TIME VOICE**')
+    .setTitle('**TOP ALL TIME VOICE**')
     .setDescription([
       '',
       rankingLines.length ? rankingLines.join('\n') : 'Belum ada waktu voice yang tercatat.',
