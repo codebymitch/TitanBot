@@ -48,7 +48,7 @@ export function createJoinToCreatePanel(imageUrl = null, file = null) {
     const embed = createEmbed({
         title: '**TempVoice Interface**',
         description: '**Manage your temporary voice channel with ease. Create, customize, and control your own room**',
-        color: '#2B2D31',
+        color: '#87CEEB',
         image: file ? `attachment://${file.name}` : resolvedImage,
         footer: 'Klaim, transfer, dan reset hanya tersedia untuk temporary room.',
     });
