@@ -60,7 +60,7 @@ export function buildBoosterRoleTutorialEmbed() {
             'Tekan **Create Role**, lalu isi nama role',
             '',
             '**2. Mengatur warna**',
-            'Kedua warna wajib diisi',
+            'Warna **wajib diisi** kalo di kosongkan enggak bisa',
             '',
             '**3. Mengubah custom role**',
             'Tekan **Edit Role** untuk mengganti nama, warna',
@@ -88,10 +88,10 @@ export function buildBoosterRoleInfoEmbed(role, record, owner) {
     const roleIcon = role.iconURL({ size: 256 });
     const colorFields = Number.isInteger(secondColor)
         ? [
-            { name: '🎨 Warna Gradient 1', value: `\`${firstHex}\``, inline: true },
-            { name: '🌈 Warna Gradient 2', value: `\`${secondHex}\``, inline: true },
+            { name: 'Warna Gradient 1', value: `\`${firstHex}\``, inline: true },
+            { name: 'Warna Gradient 2', value: `\`${secondHex}\``, inline: true },
         ]
-        : [{ name: '🔵 Warna Role', value: `\`${firstHex}\``, inline: true }];
+        : [{ name: 'Warna Role', value: `\`${firstHex}\``, inline: true }];
 
     const embed = new EmbedBuilder()
         .setColor(Number.isInteger(firstColor) ? firstColor : getColor('primary'))
@@ -193,8 +193,8 @@ export async function createBoosterRole(interaction, { name, firstColor, secondC
     const second = usesGradient ? parseHexColor(secondColor) : null;
     if (!first || (usesGradient && !second)) {
         throw new Error(usesGradient
-            ? '🎨 Masukkan dua warna HEX yang valid (6 digit), contoh `F47FFF` dan `8B5CF6`.'
-            : '🎨 Masukkan satu warna HEX yang valid (6 digit), contoh `3498DB`.');
+            ? 'Masukkan dua warna HEX (6 digit), contoh `F47FFF` dan `8B5CF6`.'
+            : 'Masukkan satu warna HEX (6 digit), contoh `3498DB`.');
     }
 
     const cleanName = String(name ?? '').trim();
