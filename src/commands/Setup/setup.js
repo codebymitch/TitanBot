@@ -48,7 +48,7 @@ const PROGRESS_THROTTLE_MS = 1200;
 // Warna embed mengikuti tema bot (primary). Hanya halaman error yang menyimpang.
 const SETUP_COLOR = 'primary';
 
-const BOT_NAME = botConfig.embeds?.footer?.text || 'MannNayla';
+const BOT_NAME = botConfig.embeds?.footer?.text || 'Manay';
 const BOT_VERSION = pkg?.version || '1.0.0';
 const SETUP_FOOTER = `${BOT_NAME} v${BOT_VERSION} • Expires after 10 minutes of inactivity`;
 
@@ -90,7 +90,7 @@ function buildSelectionEmbed() {
 function formatChannelLabel(channel, index, total) {
   const name = channelDisplayName(channel, index, total);
   if (channel.type === 'voice') return `🔊 ${name}`;
-  if (channel.type === 'announcement') return `📢 ${name}`;
+  if (channel.type === 'announcement') return `#${name}`;
   if (channel.type === 'forum') return `💬 ${name}`;
   return `#${name}`;
 }

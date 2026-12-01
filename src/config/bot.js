@@ -157,7 +157,7 @@ export const botConfig = {
     },
     footer: {
       // Default footer text used in bot embeds.
-      text: "MannNayla",
+      text: "Manay",
       // Footer icon URL (null = no icon).
       icon: null,
     },

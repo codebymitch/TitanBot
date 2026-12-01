@@ -44,7 +44,7 @@ const CLEAR_COLOR = 'error';
 /** Nama channel teks yang dibuat kalau server sama sekali tidak punya channel. */
 const FALLBACK_CHANNEL_NAME = 'general';
 
-const BOT_NAME = botConfig.embeds?.footer?.text || 'MannNayla';
+const BOT_NAME = botConfig.embeds?.footer?.text || 'Manay';
 const BOT_VERSION = pkg?.version || '1.0.0';
 const CLEAR_FOOTER = `${BOT_NAME} v${BOT_VERSION} • Keeps 1 channel • Irreversible`;
 

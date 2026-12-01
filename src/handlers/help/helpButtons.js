@@ -4,6 +4,7 @@ import { logger } from '../../utils/logger.js';
 import { HELP_CLOSE_BUTTON_ID } from './helpComponents.js';
 
 const BACK_BUTTON_ID = "help-back-to-main";
+const ALL_COMMANDS_BUTTON_ID = "help-all-commands";
 const PAGINATION_PREFIX = "help-page";
 
 export const helpCloseButton = {
@@ -22,6 +23,32 @@ export const helpCloseButton = {
                 });
                 return;
             }
+            throw error;
+        }
+    },
+};
+
+export const helpAllCommandsButton = {
+    name: ALL_COMMANDS_BUTTON_ID,
+    async execute(interaction, client) {
+        try {
+            if (!interaction.deferred && !interaction.replied) {
+                await interaction.deferUpdate();
+            }
+
+            const { embeds, components } = await createAllCommandsMenu(1, client, interaction.user.id);
+            await interaction.editReply({ embeds, components });
+        } catch (error) {
+            if (error?.code === 40060 || error?.code === 10062) {
+                logger.warn('Help all-commands interaction already acknowledged or expired.', {
+                    event: 'interaction.help.button.unavailable',
+                    errorCode: String(error.code),
+                    customId: interaction.customId,
+                    interactionId: interaction.id,
+                });
+                return;
+            }
+
             throw error;
         }
     },

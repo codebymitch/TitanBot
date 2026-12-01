@@ -28,22 +28,15 @@ export async function createInitialHelpMenu(client, viewerId = null) {
         includeOwner: isBotOwner(viewerId),
     });
 
-    const options = [
-        {
-            label: "📋 All Commands",
-            description: "Browse all registered commands and their descriptions",
-            value: ALL_COMMANDS_ID,
-        },
-        ...categories.map((category) => {
-            const categoryName = formatCategoryName(category);
-            const icon = getCategoryIcon(category);
-            return {
-                label: `${icon} ${categoryName}`,
-                description: `Browse ${categoryName} commands`,
-                value: category,
-            };
-        }),
-    ];
+    const options = categories.map((category) => {
+        const categoryName = formatCategoryName(category);
+        const icon = getCategoryIcon(category);
+        return {
+            label: `${icon} ${categoryName}`,
+            description: `Browse ${categoryName} commands`,
+            value: category,
+        };
+    });
 
     const botName = client?.user?.username || "Bot";
     const embed = createEmbed({
@@ -103,15 +96,22 @@ export async function createInitialHelpMenu(client, viewerId = null) {
         .setURL("https://discord.gg/wmxB2qgUBQ")
         .setStyle(ButtonStyle.Link);
 
+    const allCommandsButton = new ButtonBuilder()
+        .setCustomId(ALL_COMMANDS_ID)
+        .setLabel("All Commands")
+        .setEmoji("📋")
+        .setStyle(ButtonStyle.Primary);
+
     const selectRow = createSelectMenu(
         CATEGORY_SELECT_ID,
-        "Select to view the commands",
+        "Select a category to view commands",
         options,
     );
 
     const buttonRow = new ActionRowBuilder().addComponents([
         bugReportButton,
         supportButton,
+        allCommandsButton,
         createHelpCloseButton(),
     ]);
 
