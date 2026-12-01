@@ -37,38 +37,38 @@ export function isUnicodeEmoji(value) {
 export function buildBoosterRolePanel() {
     return new EmbedBuilder()
         .setColor(getColor('primary'))
-        .setTitle('🌙 MANAY — BOOSTER CUSTOM ROLE')
+        .setTitle('<a:BoostBagde:1569996159844483103> **MANAY BOOSTER CUSTOM ROLE**')
         .setDescription([
             'Buat dan kelola role personal khusus Server Booster.',
             '',
-            '**Create Role** — Buat role dengan nama dan warna pilihanmu.',
-            '**Edit Role** - Ubah nama, warna, dan emoji',
-            '**Upload Icon** - Pasang gambar role langsung melalui tombol',
-            '**Delete Role** - Hapus custom role sendiri',
-            '**Info Role** - Lihat informasi custom role milikmu',
+            '🚀 **Create Role** — Buat role dengan nama dan warna pilihanmu.',
+            '🎨 **Edit Role** - Ubah nama, warna, dan emoji',
+            '🖼️ **Upload Icon** - Pasang gambar role langsung melalui tombol',
+            '🗑️ **Delete Role** - Hapus custom role sendiri',
+            'ℹ️ **Info Role** - Lihat informasi custom role milikmu',
         ].join('\n'))
-        .setFooter({ text: 'Manay • Booster Custom Role System' })
+        .setFooter({ text: 'Manay Booster Custom Role System' })
         .setTimestamp();
 }
 
 export function buildBoosterRoleTutorialEmbed() {
     return new EmbedBuilder()
         .setColor(getColor('primary'))
-        .setTitle('📖 TUTORIAL — CUSTOM ROLE')
+        .setTitle('📖 **TUTORIAL CUSTOM ROLE**')
         .setDescription([
-            '**1. Membuat custom role**',
+            '**1 Membuat custom role**',
             'Tekan **Create Role**, lalu isi nama role',
             '',
-            '**2. Mengatur warna**',
+            '**2 Mengatur warna**',
             'Warna **wajib diisi** kalo di kosongkan enggak bisa',
             '',
-            '**3. Mengubah custom role**',
+            '**3 Mengubah custom role**',
             'Tekan **Edit Role** untuk mengganti nama, warna',
             '',
-            '**4. Memasang gambar role**',
+            '**4 Memasang gambar role**',
             'Tekan tombol **Upload Icon**, pilih gambar pada formulir, lalu tekan Submit. Fitur ini memerlukan dukungan Role Icons dari Discord.',
             '',
-            '**5. Menghapus custom role**',
+            '**5 Menghapus custom role**',
             'Tekan **Delete Role** jika ingin menghapus role milikmu sendiri.',
             '',
             '**Ketentuan**',
