@@ -44,7 +44,7 @@ export function buildBoosterRolePanel() {
             '**Requirements**',
             'Gradient colors require Discord **Enhanced Role Styles**. Role icons require Discord **Role Icons** support. Only active Server Boosters can use these controls.',
         ].join('\n'))
-        .setFooter({ text: 'MOONVEIL • Booster Custom Role System' })
+        .setFooter({ text: 'Manay • Booster Custom Role System' })
         .setTimestamp();
 }
 
