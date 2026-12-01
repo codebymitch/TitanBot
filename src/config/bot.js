@@ -25,7 +25,7 @@ export const botConfig = {
       {
         name: "Fucking listening Patric", // required by Discord API, not shown in the client
         state: "Fucking listening Patric",     // this is what people actually see
-        type: 2,               // Custom
+        type: 4,               // Custom
       },
     ],
   },
