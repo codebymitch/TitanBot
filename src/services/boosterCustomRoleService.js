@@ -60,7 +60,7 @@ export function buildBoosterRoleTutorialEmbed() {
             'Tekan **Create Role**, lalu isi nama role',
             '',
             '**2 Mengatur warna**',
-            'Warna **wajib diisi** kalo di kosongkan enggak bisa',
+            'Warna **wajib diisi** pake warna hex contoh 00ff33',
             '',
             '**3 Mengubah custom role**',
             'Tekan **Edit Role** untuk mengganti nama, warna',
@@ -77,7 +77,7 @@ export function buildBoosterRoleTutorialEmbed() {
             '• Saat status boost berakhir, custom role akan otomatis dihapus.',
             '• Jangan gunakan nama, emoji, atau gambar yang melanggar peraturan **Manay Society**',
         ].join('\n'))
-        .setFooter({ text: 'MANAY • Booster Custom Role' });
+        .setFooter({ text: 'Manay - Booster Custom Role' });
 }
 
 export function buildBoosterRoleInfoEmbed(role, record, owner) {
