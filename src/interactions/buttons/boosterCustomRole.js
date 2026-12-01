@@ -12,6 +12,7 @@ import {
 } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import {
+    areRoleIconsSupported,
     deleteBoosterRole,
     getBoosterRequirementError,
     isGradientStyleSupported,
@@ -65,12 +66,16 @@ const handlers = [
                 : [
                     textInput('role_color', '🔵 Warna Role (HEX)', 'Contoh: 3498DB atau #3498DB', { maxLength: 7, minLength: 6 }),
                 ];
+            const emojiInput = areRoleIconsSupported(interaction.guild)
+                ? [textInput('role_emoji', '😀 Emoji Role (opsional)', 'Contoh: 🌙', { required: false, maxLength: 32 })]
+                : [];
             const modal = new ModalBuilder()
                 .setCustomId('booster_role_create_modal')
                 .setTitle('🚀 Buat Custom Role')
                 .addComponents(
                     textInput('role_name', '🏷️ Nama Role', 'Contoh: Role Manay', { minLength: 1 }),
                     ...colorInputs,
+                    ...emojiInput,
                 );
             await interaction.showModal(modal).catch(error => replyError(interaction, error));
         },
@@ -87,13 +92,16 @@ const handlers = [
                 : [
                     textInput('role_color', '🔵 Warna Role (HEX)', 'Kosongkan agar tetap • contoh: 3498DB', { required: false, maxLength: 7, minLength: 6 }),
                 ];
+            const emojiInput = areRoleIconsSupported(interaction.guild)
+                ? [textInput('role_emoji', '😀 Emoji Unicode (opsional)', 'Kosongkan agar tetap • ketik HAPUS untuk menghapus', { required: false, maxLength: 32 })]
+                : [];
             const modal = new ModalBuilder()
                 .setCustomId('booster_role_edit_modal')
                 .setTitle('🎨 Edit Custom Role')
                 .addComponents(
                     textInput('role_name', '🏷️ Nama Role (opsional)', 'Kosongkan untuk mempertahankan nama saat ini', { required: false }),
                     ...colorInputs,
-                    textInput('role_emoji', '😀 Emoji Unicode (opsional)', 'Kosongkan agar tetap • ketik HAPUS untuk menghapus', { required: false, maxLength: 32 }),
+                    ...emojiInput,
                 );
             await interaction.showModal(modal).catch(error => replyError(interaction, error));
         },

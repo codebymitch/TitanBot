@@ -1,6 +1,7 @@
 import { MessageFlags } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import {
+    areRoleIconsSupported,
     createBoosterRole,
     editBoosterRole,
     isGradientStyleSupported,
@@ -34,6 +35,9 @@ const handlers = [
                 const role = await createBoosterRole(interaction, {
                     name: interaction.fields.getTextInputValue('role_name'),
                     ...colorOptions,
+                    emoji: areRoleIconsSupported(interaction.guild)
+                        ? interaction.fields.getTextInputValue('role_emoji')
+                        : '',
                 });
                 await interaction.editReply({
                     content: `✅ Custom role ${role} berhasil dibuat dengan warna ${isGradientStyleSupported(interaction.guild) ? 'gradient' : 'solid'} dan diberikan kepadamu.`,
@@ -58,7 +62,9 @@ const handlers = [
                 await editBoosterRole(interaction, {
                     name: interaction.fields.getTextInputValue('role_name'),
                     ...colorOptions,
-                    emoji: interaction.fields.getTextInputValue('role_emoji'),
+                    emoji: areRoleIconsSupported(interaction.guild)
+                        ? interaction.fields.getTextInputValue('role_emoji')
+                        : '',
                 });
                 await interaction.editReply({ content: '✅ Custom role berhasil diperbarui.' });
             } catch (error) {

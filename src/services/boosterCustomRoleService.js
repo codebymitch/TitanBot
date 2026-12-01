@@ -49,6 +49,7 @@ export function buildBoosterRolePanel() {
             '',
             'Server tanpa Enhanced Role Styles memakai satu warna HEX solid. Jika tersedia, dua warna HEX diterapkan sebagai Gradient asli.',
             'Role Icon memerlukan dukungan **Discord Role Icons**.',
+            'Role baru ditempatkan setinggi mungkin, tepat di bawah role tertinggi bot.',
         ].join('\n'))
         .setFooter({ text: 'Manay • Booster Custom Role System' })
         .setTimestamp();
@@ -62,6 +63,8 @@ export function buildBoosterRoleTutorialEmbed() {
             '**1. Membuat custom role**',
             'Tekan **Create Role**, lalu isi nama role dan warna HEX.',
             'Tanpa Enhanced Role Styles, isi satu warna untuk role solid. Jika server mendukungnya, isi dua warna untuk gradient, contoh `F47FFF` dan `8B5CF6`.',
+            'Isi emoji Unicode jika server mendukung Discord Role Icons.',
+            'Role baru ditempatkan tepat di bawah role tertinggi bot agar berada di bagian atas daftar role.',
             '',
             '**2. Mengatur warna**',
             'Enhanced Role Styles aktif: bot menerapkan dua warna sebagai Gradient asli. Tanpa fitur tersebut: bot memakai satu warna solid.',
@@ -187,7 +190,7 @@ function requireEditableOwnedRole(role, guild) {
     }
 }
 
-export async function createBoosterRole(interaction, { name, firstColor, secondColor, color }) {
+export async function createBoosterRole(interaction, { name, firstColor, secondColor, color, emoji }) {
     const { guild, user, client } = interaction;
     const requirementError = getBoosterRequirementError(interaction);
     if (requirementError) throw new Error(requirementError);
@@ -203,6 +206,18 @@ export async function createBoosterRole(interaction, { name, firstColor, secondC
 
     const cleanName = String(name ?? '').trim();
     if (!cleanName || cleanName.length > 100) throw new Error('🏷️ Nama role harus berisi 1 sampai 100 karakter.');
+
+    const cleanEmoji = String(emoji ?? '').trim();
+    if (cleanEmoji && !isUnicodeEmoji(cleanEmoji)) {
+        throw new Error('😀 Masukkan satu emoji Unicode yang valid.');
+    }
+    if (cleanEmoji) requireRoleIconSupport(guild);
+
+    const botHighestPosition = guild.members?.me?.roles?.highest?.position;
+    const targetRolePosition = botHighestPosition - 1;
+    if (!Number.isInteger(targetRolePosition) || targetRolePosition < 1) {
+        throw new Error('⚠️ Pindahkan role tertinggi bot lebih tinggi agar custom role bisa ditempatkan di bagian atas.');
+    }
 
     return Mutex.runExclusive(getBoosterRoleKey(guild.id, user.id), async () => {
         const existing = await getBoosterRoleRecord(client, guild.id, user.id);
@@ -226,7 +241,11 @@ export async function createBoosterRole(interaction, { name, firstColor, secondC
             } else {
                 roleOptions.color = first.value;
             }
+            if (cleanEmoji) roleOptions.unicodeEmoji = cleanEmoji;
             role = await guild.roles.create(roleOptions);
+            role = await role.setPosition(targetRolePosition, {
+                reason: `Place booster custom role below bot hierarchy for ${user.id}`,
+            });
 
             requireEditableOwnedRole(role, guild);
             const member = await guild.members.fetch({ user: user.id, force: true });
@@ -242,7 +261,7 @@ export async function createBoosterRole(interaction, { name, firstColor, secondC
                 roleName: role.name,
                 roleColor: usesGradient ? null : first.hex,
                 gradientColors: usesGradient ? { first: first.hex, second: second.hex } : null,
-                unicodeEmoji: null,
+                unicodeEmoji: role.unicodeEmoji || null,
                 roleIcon: null,
                 createdAt: Date.now(),
             };

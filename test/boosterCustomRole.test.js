@@ -110,7 +110,7 @@ test('panel and interaction handlers expose the complete booster role interface'
 test('button prompts use Indonesian copy with emoji', async () => {
     const interactionBase = {
         guild: {
-            features: ['ENHANCED_ROLE_COLORS'],
+            features: ['ENHANCED_ROLE_COLORS', 'ROLE_ICONS'],
             members: {
                 me: { permissions: { has: () => true } },
             },
@@ -132,6 +132,7 @@ test('button prompts use Indonesian copy with emoji', async () => {
     assert.match(JSON.stringify(createModalPayload), /Nama Role/);
     assert.match(JSON.stringify(createModalPayload), /Warna Pertama \(HEX\)/);
     assert.match(JSON.stringify(createModalPayload), /Warna Kedua \(HEX\)/);
+    assert.match(JSON.stringify(createModalPayload), /Emoji Role/);
 
     let modalPayload;
     const editHandler = boosterRoleButtons.find(handler => handler.name === 'booster_role_edit');
@@ -160,6 +161,7 @@ test('button prompts use Indonesian copy with emoji', async () => {
     });
     assert.match(JSON.stringify(solidModalPayload), /Warna Role \(HEX\)/);
     assert.doesNotMatch(JSON.stringify(solidModalPayload), /Warna Pertama|Warna Kedua/);
+    assert.doesNotMatch(JSON.stringify(solidModalPayload), /Emoji Role/);
 
     let solidEditPayload;
     await editHandler.execute({
@@ -377,6 +379,11 @@ test('role creation rolls back if the booster loses boost before final assignmen
         async delete() {
             roleDeleted = true;
         },
+        async setPosition(position) {
+            assert.equal(position, 9);
+            this.position = position;
+            return this;
+        },
     };
     const client = {
         db: {
@@ -427,6 +434,12 @@ test('role creation uses one solid HEX color when Enhanced Role Styles are unava
         color: 0x3498db,
         position: 1,
         managed: false,
+        unicodeEmoji: '🌙',
+        async setPosition(position) {
+            assert.equal(position, 9);
+            this.position = position;
+            return this;
+        },
     };
     let storedRecord;
     const client = {
@@ -442,7 +455,7 @@ test('role creation uses one solid HEX color when Enhanced Role Styles are unava
     };
     const guild = {
         id: '222222222222222222',
-        features: [],
+        features: ['ROLE_ICONS'],
         members: {
             me: {
                 permissions: { has: () => true },
@@ -457,6 +470,7 @@ test('role creation uses one solid HEX color when Enhanced Role Styles are unava
             create: async options => {
                 assert.equal(options.color, 0x3498db);
                 assert.equal(options.colors, undefined);
+                assert.equal(options.unicodeEmoji, '🌙');
                 return role;
             },
         },
@@ -470,8 +484,10 @@ test('role creation uses one solid HEX color when Enhanced Role Styles are unava
     }, {
         name: 'My role',
         color: '3498DB',
+        emoji: '🌙',
     });
 
     assert.equal(storedRecord.roleColor, '#3498DB');
     assert.equal(storedRecord.gradientColors, null);
+    assert.equal(storedRecord.unicodeEmoji, '🌙');
 });
