@@ -5,7 +5,6 @@ import boosterRoleCommand from '../src/commands/Tools/boosterrole.js';
 import boosterRoleButtons from '../src/interactions/buttons/boosterCustomRole.js';
 import boosterRoleModals from '../src/interactions/modals/boosterCustomRole.js';
 import {
-    BOOSTER_ROLE_BLUE,
     areRoleIconsSupported,
     buildBoosterRolePanel,
     buildBoosterRoleInfoEmbed,
@@ -14,9 +13,19 @@ import {
     deleteBoosterRole,
     editBoosterRole,
     getBoosterRequirementError,
+    isGradientStyleSupported,
     isUnicodeEmoji,
+    parseHexColor,
     readAndValidateRoleIcon,
 } from '../src/services/boosterCustomRoleService.js';
+
+test('HEX colors accept optional hash and reject malformed values', () => {
+    assert.deepEqual(parseHexColor('F47FFF'), { hex: '#F47FFF', value: 0xf47fff });
+    assert.deepEqual(parseHexColor('#8b5cf6'), { hex: '#8B5CF6', value: 0x8b5cf6 });
+    for (const value of ['#FFF', 'GGGGGG', 'F47FFF00', '']) {
+        assert.equal(parseHexColor(value), null);
+    }
+});
 
 test('role emoji accepts one Unicode emoji and rejects custom emoji or plain text', () => {
     assert.equal(isUnicodeEmoji('🌙'), true);
@@ -27,8 +36,9 @@ test('role emoji accepts one Unicode emoji and rejects custom emoji or plain tex
     assert.equal(isUnicodeEmoji('🌙✨'), false);
 });
 
-test('solid custom roles use the configured blue without gradient support', () => {
-    assert.equal(BOOSTER_ROLE_BLUE, 0x3498db);
+test('Discord gradient support is checked against guild feature flags', () => {
+    assert.equal(isGradientStyleSupported({ features: ['ENHANCED_ROLE_COLORS'] }), true);
+    assert.equal(isGradientStyleSupported({ features: [] }), false);
     assert.equal(areRoleIconsSupported({ features: ['ROLE_ICONS'] }), true);
     assert.equal(areRoleIconsSupported({ features: [] }), false);
 });
@@ -61,14 +71,13 @@ test('panel and interaction handlers expose the complete booster role interface'
     for (const feature of ['Create Role', 'Edit Role', 'Upload Icon', 'Delete Role', 'Info Role']) {
         assert.match(description, new RegExp(feature));
     }
-    assert.match(description, /warna biru/i);
-    assert.doesNotMatch(description, /HEX|Enhanced Role Styles/);
+    assert.match(description, /Enhanced Role Styles/);
     assert.match(description, /Role Icons/);
 
     const tutorial = buildBoosterRoleTutorialEmbed().toJSON();
     assert.equal(tutorial.title, '📖 TUTORIAL — CUSTOM ROLE');
-    assert.match(tutorial.description, /warna biru/i);
-    assert.doesNotMatch(tutorial.description, /F47FFF|8B5CF6/);
+    assert.match(tutorial.description, /F47FFF/);
+    assert.match(tutorial.description, /Gradient asli/);
     assert.match(tutorial.description, /Hanya Server Booster aktif/);
 
     assert.equal(boosterRoleCommand.data.name, 'boosterrole');
@@ -99,6 +108,7 @@ test('panel and interaction handlers expose the complete booster role interface'
 test('button prompts use Indonesian copy with emoji', async () => {
     const interactionBase = {
         guild: {
+            features: ['ENHANCED_ROLE_COLORS'],
             members: {
                 me: { permissions: { has: () => true } },
             },
@@ -118,7 +128,8 @@ test('button prompts use Indonesian copy with emoji', async () => {
     });
     assert.equal(createModalPayload.title, '🚀 Buat Custom Role');
     assert.match(JSON.stringify(createModalPayload), /Nama Role/);
-    assert.doesNotMatch(JSON.stringify(createModalPayload), /HEX|Gradient/);
+    assert.match(JSON.stringify(createModalPayload), /Warna Pertama \(HEX\)/);
+    assert.match(JSON.stringify(createModalPayload), /Warna Kedua \(HEX\)/);
 
     let modalPayload;
     const editHandler = boosterRoleButtons.find(handler => handler.name === 'booster_role_edit');
@@ -131,9 +142,22 @@ test('button prompts use Indonesian copy with emoji', async () => {
     });
     assert.equal(modalPayload.title, '🎨 Edit Custom Role');
     assert.match(JSON.stringify(modalPayload), /Nama Role/);
+    assert.match(JSON.stringify(modalPayload), /Warna Gradient Pertama/);
+    assert.match(JSON.stringify(modalPayload), /Warna Gradient Kedua/);
     assert.match(JSON.stringify(modalPayload), /Emoji Unicode/);
-    assert.doesNotMatch(JSON.stringify(modalPayload), /HEX|Gradient/);
     assert.match(JSON.stringify(modalPayload), /HAPUS/);
+
+    let unsupportedReply;
+    await createHandler.execute({
+        ...interactionBase,
+        guild: { ...interactionBase.guild, features: [] },
+        customId: 'booster_role_create',
+        reply: async payload => {
+            unsupportedReply = payload;
+        },
+        showModal: async () => assert.fail('must not show form without gradient support'),
+    });
+    assert.match(unsupportedReply.content, /Enhanced Role Styles/);
 
     let deletePayload;
     const deleteHandler = boosterRoleButtons.find(handler => handler.name === 'booster_role_delete');
@@ -151,12 +175,11 @@ test('button prompts use Indonesian copy with emoji', async () => {
     );
 });
 
-test('solid role info displays one blue color instead of gradient fields', () => {
+test('role info displays both actual gradient colors', () => {
     const embed = buildBoosterRoleInfoEmbed({
         id: '333333333333333333',
         name: 'Role Manay',
-        color: BOOSTER_ROLE_BLUE,
-        colors: { primaryColor: BOOSTER_ROLE_BLUE },
+        colors: { primaryColor: 0xf47fff, secondaryColor: 0x8b5cf6 },
         unicodeEmoji: null,
         createdTimestamp: Date.now(),
         iconURL: () => null,
@@ -165,8 +188,8 @@ test('solid role info displays one blue color instead of gradient fields', () =>
         createdAt: Date.now(),
     }, '<@111111111111111111>').toJSON();
 
-    assert.equal(embed.fields.find(field => field.name === '🔵 Warna Role')?.value, 'Biru solid');
-    assert.equal(embed.fields.some(field => field.name.includes('Gradient')), false);
+    assert.equal(embed.fields.find(field => field.name === '🎨 Warna Gradient 1')?.value, '`#F47FFF`');
+    assert.equal(embed.fields.find(field => field.name === '🌈 Warna Gradient 2')?.value, '`#8B5CF6`');
 });
 
 test('role icon upload rejects invalid format and oversize attachments before fetching', async () => {
@@ -187,11 +210,11 @@ test('role edits persist the values returned by Discord instead of stale role da
         name: 'Old name',
         position: 1,
         managed: false,
-        color: BOOSTER_ROLE_BLUE,
+        colors: { primaryColor: 0xf47fff, secondaryColor: 0x8b5cf6 },
         unicodeEmoji: '🌙',
         icon: null,
         async edit(options) {
-            assert.equal(options.colors, undefined);
+            assert.deepEqual(options.colors, { primaryColor: 0xf47fff, secondaryColor: 0x8b5cf6 });
             assert.equal(options.unicodeEmoji, '✨');
             return { ...this, name: options.name, unicodeEmoji: options.unicodeEmoji };
         },
@@ -212,7 +235,7 @@ test('role edits persist the values returned by Discord instead of stale role da
     };
     const guild = {
         id: record.guildId,
-        features: ['ROLE_ICONS'],
+        features: ['ENHANCED_ROLE_COLORS', 'ROLE_ICONS'],
         members: {
             me: {
                 permissions: { has: () => true },
@@ -232,12 +255,14 @@ test('role edits persist the values returned by Discord instead of stale role da
         client,
     }, {
         name: 'New name',
+        firstColor: 'F47FFF',
+        secondColor: '8B5CF6',
         emoji: '✨',
     });
 
     assert.equal(stored[0].roleName, 'New name');
     assert.equal(stored[0].unicodeEmoji, '✨');
-    assert.equal(stored[0].roleColor, '#3498DB');
+    assert.deepEqual(stored[0].gradientColors, { first: '#F47FFF', second: '#8B5CF6' });
 });
 
 test('role deletion refuses a database record owned by someone else', async () => {
@@ -307,7 +332,7 @@ test('role creation rolls back if the booster loses boost before final assignmen
     };
     const guild = {
         id: '222222222222222222',
-        features: [],
+        features: ['ENHANCED_ROLE_COLORS'],
         members: {
             me: {
                 permissions: { has: () => true },
@@ -317,8 +342,7 @@ test('role creation rolls back if the booster loses boost before final assignmen
         },
         roles: {
             create: async options => {
-                assert.equal(options.color, BOOSTER_ROLE_BLUE);
-                assert.equal(options.colors, undefined);
+                assert.deepEqual(options.colors, { primaryColor: 0xf47fff, secondaryColor: 0x8b5cf6 });
                 return role;
             },
         },
@@ -332,6 +356,8 @@ test('role creation rolls back if the booster loses boost before final assignmen
             client,
         }, {
             name: 'My role',
+            firstColor: 'F47FFF',
+            secondColor: '8B5CF6',
         }),
         /boost-mu berakhir/i,
     );

@@ -8,16 +8,17 @@ import { getColor } from '../config/bot.js';
 import { getBoosterCustomRoleKey } from '../utils/database/keys.js';
 
 export const BOOSTER_ROLE_ICON_MAX_BYTES = 256 * 1024;
-export const BOOSTER_ROLE_BLUE = 0x3498db;
 
 export function getBoosterRoleKey(guildId, userId) {
     return getBoosterCustomRoleKey(guildId, userId);
 }
 
-function formatRoleColor(value) {
-    return Number.isInteger(value) && value > 0
-        ? `#${value.toString(16).padStart(6, '0').toUpperCase()}`
-        : null;
+export function parseHexColor(value) {
+    const match = String(value ?? '').trim().match(/^#?([0-9a-f]{6})$/i);
+    if (!match) return null;
+
+    const hex = `#${match[1].toUpperCase()}`;
+    return { hex, value: Number.parseInt(match[1], 16) };
 }
 
 export function isUnicodeEmoji(value) {
@@ -34,14 +35,14 @@ export function buildBoosterRolePanel() {
         .setDescription([
             'Buat dan kelola role personal khusus Server Booster.',
             '',
-            '🚀 **Create Role** — Buat role dengan nama dan warna biru.',
-            '🎨 **Edit Role** — Ubah nama dan emoji role.',
+            '🚀 **Create Role** — Buat role dengan nama dan dua warna.',
+            '🎨 **Edit Role** — Ubah nama, warna, dan emoji.',
             '🖼️ **Upload Icon** — Pasang gambar role langsung melalui tombol.',
             '🗑️ **Delete Role** — Hapus custom role sendiri.',
             'ℹ️ **Info Role** — Lihat informasi custom role milikmu.',
             '',
-            'Warna biru solid diterapkan otomatis tanpa pengaturan tambahan.',
-            'Role Icon tetap memerlukan dukungan **Discord Role Icons**.',
+            'Dua warna wajib diisi dan diterapkan sebagai Gradient asli.',
+            'Pastikan server sudah mengaktifkan **Enhanced Role Styles**. Role Icon memerlukan dukungan **Discord Role Icons**.',
         ].join('\n'))
         .setFooter({ text: 'Manay • Booster Custom Role System' })
         .setTimestamp();
@@ -53,13 +54,14 @@ export function buildBoosterRoleTutorialEmbed() {
         .setTitle('📖 TUTORIAL — CUSTOM ROLE')
         .setDescription([
             '**1. Membuat custom role**',
-            'Tekan **Create Role** dan masukkan nama role. Bot akan otomatis memberi warna biru.',
+            'Tekan **Create Role**, lalu isi nama role dan dua kode warna HEX.',
+            'Contoh: `F47FFF` dan `8B5CF6`.',
             '',
-            '**2. Warna role**',
-            'Role baru menggunakan warna biru solid. Kamu tidak perlu memilih atau mengatur warna.',
+            '**2. Mengatur warna**',
+            'Kedua warna wajib diisi. Bot menerapkan keduanya sebagai Gradient asli pada role Discord. Fitur ini memerlukan Enhanced Role Styles yang aktif di server.',
             '',
             '**3. Mengubah custom role**',
-            'Tekan **Edit Role** untuk mengganti nama atau emoji Unicode.',
+            'Tekan **Edit Role** untuk mengganti nama, warna, atau emoji Unicode.',
             '',
             '**4. Memasang gambar role**',
             'Tekan **Upload Icon**, pilih gambar pada formulir, lalu tekan **Kirim**. Fitur ini memerlukan dukungan Role Icons dari Discord.',
@@ -77,31 +79,26 @@ export function buildBoosterRoleTutorialEmbed() {
 }
 
 export function buildBoosterRoleInfoEmbed(role, record, owner) {
-    const firstColor = role.colors?.primaryColor ?? role.color;
+    const firstColor = role.colors?.primaryColor;
     const secondColor = role.colors?.secondaryColor;
-    const firstHex = formatRoleColor(firstColor) || 'Tidak diatur';
-    const secondHex = formatRoleColor(secondColor) || 'Tidak diatur';
+    const firstHex = Number.isInteger(firstColor)
+        ? `#${firstColor.toString(16).padStart(6, '0').toUpperCase()}`
+        : 'Tidak diatur';
+    const secondHex = Number.isInteger(secondColor)
+        ? `#${secondColor.toString(16).padStart(6, '0').toUpperCase()}`
+        : 'Tidak diatur';
     const roleIcon = role.iconURL({ size: 256 });
-    const colorFields = Number.isInteger(secondColor)
-        ? [
-            { name: '🎨 Warna Gradient 1', value: `\`${firstHex}\``, inline: true },
-            { name: '🌈 Warna Gradient 2', value: `\`${secondHex}\``, inline: true },
-        ]
-        : [{
-            name: '🔵 Warna Role',
-            value: firstColor === BOOSTER_ROLE_BLUE ? 'Biru solid' : `\`${firstHex}\``,
-            inline: true,
-        }];
 
     const embed = new EmbedBuilder()
-        .setColor(Number.isInteger(firstColor) && firstColor > 0 ? firstColor : getColor('primary'))
+        .setColor(Number.isInteger(firstColor) ? firstColor : getColor('primary'))
         .setTitle('ℹ️ Informasi Custom Role')
         .setDescription(`Role personal milik ${owner}.`)
         .addFields(
             { name: '🏷️ Nama Role', value: `\`${role.name}\``, inline: true },
             { name: '🆔 ID Role', value: `\`${role.id}\``, inline: true },
             { name: '👤 Pemilik Role', value: `<@${record.userId}>`, inline: true },
-            ...colorFields,
+            { name: '🎨 Warna Gradient 1', value: `\`${firstHex}\``, inline: true },
+            { name: '🌈 Warna Gradient 2', value: `\`${secondHex}\``, inline: true },
             { name: '😀 Emoji Role', value: role.unicodeEmoji || 'Tidak diatur', inline: true },
             { name: '🖼️ Ikon Role', value: roleIcon ? `[Lihat ikon](${roleIcon})` : 'Tidak diatur', inline: true },
             { name: '📅 Tanggal Dibuat', value: `<t:${Math.floor(role.createdTimestamp / 1000)}:F>`, inline: true },
@@ -118,6 +115,10 @@ export function isPersistentDatabaseReady(client) {
 
 export function isActiveBooster(member) {
     return Boolean(member?.premiumSince);
+}
+
+export function isGradientStyleSupported(guild) {
+    return guild?.features?.includes('ENHANCED_ROLE_COLORS') ?? false;
 }
 
 export function areRoleIconsSupported(guild) {
@@ -172,6 +173,12 @@ function requireRoleIconSupport(guild) {
     }
 }
 
+function requireGradientSupport(guild) {
+    if (!isGradientStyleSupported(guild)) {
+        throw new Error('🎨 Server ini belum mendukung Discord Enhanced Role Styles. Aktifkan fitur tersebut untuk menggunakan warna gradient.');
+    }
+}
+
 function requireEditableOwnedRole(role, guild) {
     if (!role) throw new Error('⚠️ Custom role milikmu tidak ditemukan. Buat role baru melalui panel.');
     if (!canBotManageRoles(guild, role)) {
@@ -179,10 +186,15 @@ function requireEditableOwnedRole(role, guild) {
     }
 }
 
-export async function createBoosterRole(interaction, { name }) {
+export async function createBoosterRole(interaction, { name, firstColor, secondColor }) {
     const { guild, user, client } = interaction;
     const requirementError = getBoosterRequirementError(interaction);
     if (requirementError) throw new Error(requirementError);
+    requireGradientSupport(guild);
+
+    const first = parseHexColor(firstColor);
+    const second = parseHexColor(secondColor);
+    if (!first || !second) throw new Error('🎨 Masukkan dua warna HEX yang valid (6 digit), contoh `F47FFF` dan `8B5CF6`.');
 
     const cleanName = String(name ?? '').trim();
     if (!cleanName || cleanName.length > 100) throw new Error('🏷️ Nama role harus berisi 1 sampai 100 karakter.');
@@ -199,7 +211,7 @@ export async function createBoosterRole(interaction, { name }) {
         try {
             role = await guild.roles.create({
                 name: cleanName,
-                color: BOOSTER_ROLE_BLUE,
+                colors: { primaryColor: first.value, secondaryColor: second.value },
                 permissions: [],
                 hoist: false,
                 mentionable: false,
@@ -218,8 +230,7 @@ export async function createBoosterRole(interaction, { name }) {
                 guildId: guild.id,
                 roleId: role.id,
                 roleName: role.name,
-                roleColor: formatRoleColor(role.color) || '#3498DB',
-                gradientColors: null,
+                gradientColors: { first: first.hex, second: second.hex },
                 unicodeEmoji: null,
                 roleIcon: null,
                 createdAt: Date.now(),
@@ -235,12 +246,15 @@ export async function createBoosterRole(interaction, { name }) {
     });
 }
 
-export async function editBoosterRole(interaction, { name, emoji }) {
+export async function editBoosterRole(interaction, { name, firstColor, secondColor, emoji }) {
     const { guild, user, client } = interaction;
     const requirementError = getBoosterRequirementError(interaction);
     if (requirementError) throw new Error(requirementError);
+    requireGradientSupport(guild);
 
     const requestedName = String(name ?? '').trim();
+    const requestedFirstColor = String(firstColor ?? '').trim();
+    const requestedSecondColor = String(secondColor ?? '').trim();
     const cleanEmoji = String(emoji ?? '').trim();
     const clearsEmoji = ['none', 'hapus'].includes(cleanEmoji.toLowerCase());
     if (cleanEmoji && !clearsEmoji && !isUnicodeEmoji(cleanEmoji)) {
@@ -252,11 +266,24 @@ export async function editBoosterRole(interaction, { name, emoji }) {
         const role = await fetchOwnedRole(guild, record, user.id);
         requireEditableOwnedRole(role, guild);
 
+        const currentFirstColor = Number.isInteger(role.colors?.primaryColor)
+            ? parseHexColor(role.colors.primaryColor.toString(16).padStart(6, '0'))
+            : parseHexColor(record.gradientColors?.first);
+        const currentSecondColor = Number.isInteger(role.colors?.secondaryColor)
+            ? parseHexColor(role.colors.secondaryColor.toString(16).padStart(6, '0'))
+            : parseHexColor(record.gradientColors?.second);
+        const first = requestedFirstColor ? parseHexColor(requestedFirstColor) : currentFirstColor;
+        const second = requestedSecondColor ? parseHexColor(requestedSecondColor) : currentSecondColor;
+        if (!first || !second) {
+            throw new Error('🎨 Masukkan dua warna HEX yang valid (6 digit), contoh `F47FFF` dan `8B5CF6`.');
+        }
+
         const cleanName = requestedName || role.name;
         if (!cleanName || cleanName.length > 100) throw new Error('🏷️ Nama role harus berisi 1 sampai 100 karakter.');
 
         const editOptions = {
             name: cleanName,
+            colors: { primaryColor: first.value, secondaryColor: second.value },
             reason: `Booster custom role edited by owner ${user.id}`,
         };
         if (cleanEmoji) {
@@ -268,7 +295,7 @@ export async function editBoosterRole(interaction, { name, emoji }) {
         await saveBoosterRoleRecord(client, {
             ...record,
             roleName: updatedRole.name,
-            roleColor: formatRoleColor(updatedRole.colors?.primaryColor ?? updatedRole.color) || record.roleColor || null,
+            gradientColors: { first: first.hex, second: second.hex },
             unicodeEmoji: updatedRole.unicodeEmoji || null,
             roleIcon: updatedRole.icon || null,
             updatedAt: Date.now(),
