@@ -17,8 +17,8 @@ import { guardNotify, defer, replySuccess, replyWarning, boolBadge } from '../..
 import { logger } from '../../utils/logger.js';
 
 export default {
-  // Discord top-level name is prefixed to avoid clashing with the standalone
-  // /setup command (advanced server setup). Inside /notify it still shows as
+  // Discord top-level name is prefixed to avoid clashing with other standalone
+  // commands (e.g. /setupserver, advanced server setup). Inside /notify it still shows as
   // "setup" thanks to __groupSubcommandName (honored by commandGroupLoader).
   data: new SlashCommandBuilder()
     .setName('notifysetup')

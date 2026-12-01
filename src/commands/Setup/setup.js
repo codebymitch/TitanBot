@@ -1,6 +1,6 @@
-// /setup — Advanced Server Setup (V2)
+// /setupserver — Advanced Server Setup (V2)
 //
-// Alur: /setup -> pilih template (String Select Menu) -> preview struktur ->
+// Alur: /setupserver -> pilih template (String Select Menu) -> preview struktur ->
 // tombol Confirm Setup -> bot membuat roles/categories/channels + permission
 // sesuai template, sambil menampilkan progress per tahap.
 //
@@ -11,7 +11,6 @@ import {
   SlashCommandBuilder,
   PermissionFlagsBits,
   MessageFlags,
-  EmbedBuilder,
   ActionRowBuilder,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
@@ -21,9 +20,9 @@ import {
 
 import pkg from '../../../package.json' with { type: 'json' };
 
-import { botConfig, getColor } from '../../config/bot.js';
+import { botConfig } from '../../config/bot.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
-import { buildUserErrorEmbed, formatProgressBar } from '../../utils/embeds.js';
+import { buildUserErrorEmbed, formatProgressBar, createRichEmbed } from '../../utils/embeds.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 import { logger } from '../../utils/logger.js';
 
@@ -59,46 +58,10 @@ function truncate(value, max = 1024) {
   return `${text.slice(0, max - 3)}...`;
 }
 
-/**
- * Embed khusus alur setup.
- *
- * utils/embeds.js sengaja membuang emoji dari title/field untuk konten buatan
- * user. Semua teks di sini dibuat oleh bot (statis), jadi kita menyusun data
- * embed langsung agar emoji tetap tampil — sesuai desain premium /setup.
- */
-function setupEmbed({ title, description, fields = [], color = SETUP_COLOR, footer = SETUP_FOOTER } = {}) {
-  const embed = new EmbedBuilder();
-  embed.data.color = getColor(color) ?? getColor('primary');
-
-  if (title) embed.data.title = String(title).slice(0, 256);
-  if (description) embed.data.description = String(description).slice(0, 4096);
-
-  if (Array.isArray(fields) && fields.length > 0) {
-    embed.data.fields = fields
-      .filter((field) => field && field.name && field.value)
-      .slice(0, 25)
-      .map((field) => ({
-        name: String(field.name).slice(0, 256),
-        value: String(field.value).slice(0, 1024),
-        inline: Boolean(field.inline),
-      }));
-  }
-
-  if (footer) embed.data.footer = { text: String(footer).slice(0, 2048) };
-
-  const author = botConfig.embeds?.author;
-  if (author?.name) {
-    embed.data.author = {
-      name: author.name,
-      ...(author.icon ? { icon_url: author.icon } : {}),
-    };
-  }
-
-  if (botConfig.embeds?.thumbnail) {
-    embed.data.thumbnail = { url: botConfig.embeds.thumbnail };
-  }
-
-  return embed;
+// Konten /setupserver sepenuhnya dibuat bot (statis), jadi emoji dipertahankan lewat
+// createRichEmbed — berbeda dari createEmbed yang membuang emoji.
+function setupEmbed(options = {}) {
+  return createRichEmbed({ color: SETUP_COLOR, footer: SETUP_FOOTER, ...options });
 }
 
 function buildSelectionEmbed() {
@@ -350,7 +313,7 @@ function buildPreviewRows(guildId, templateId) {
 function buildCancelledEmbed() {
   return setupEmbed({
     title: '🔴 Setup Cancelled',
-    description: 'Nothing was created — your server is unchanged. Run `/setup` again whenever you are ready. ✅',
+    description: 'Nothing was created — your server is unchanged. Run `/setupserver` again whenever you are ready. ✅',
     footer: SETUP_FOOTER,
   });
 }
@@ -358,7 +321,7 @@ function buildCancelledEmbed() {
 function buildExpiredEmbed() {
   return setupEmbed({
     title: '⌛ Setup Expired',
-    description: 'This setup session timed out. Run `/setup` again to start a new one.',
+    description: 'This setup session timed out. Run `/setupserver` again to start a new one.',
     footer: SETUP_FOOTER,
   });
 }
@@ -434,7 +397,7 @@ async function runProvisioning(interaction, template) {
 export default {
   slashOnly: true,
   data: new SlashCommandBuilder()
-    .setName('setup')
+    .setName('setupserver')
     .setDescription('Build a complete server structure from a premium template')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .setDMPermission(false),
@@ -457,7 +420,7 @@ export default {
       if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
         return replyUserError(interaction, {
           type: ErrorTypes.PERMISSION,
-          message: 'You need the **Administrator** permission to use `/setup`.',
+          message: 'You need the **Administrator** permission to use `/setupserver`.',
         });
       }
 
@@ -499,7 +462,7 @@ export default {
             const template = getTemplate(componentInteraction.values[0]);
             if (!template) {
               await InteractionHelper.safeEditReply(interaction, {
-                embeds: [buildUserErrorEmbed(ErrorTypes.CONFIGURATION, 'That template is no longer available. Please run `/setup` again.')],
+                embeds: [buildUserErrorEmbed(ErrorTypes.CONFIGURATION, 'That template is no longer available. Please run `/setupserver` again.')],
                 components: [],
               });
               return;
@@ -540,7 +503,7 @@ export default {
 
             if (!template) {
               await InteractionHelper.safeEditReply(interaction, {
-                embeds: [buildUserErrorEmbed(ErrorTypes.CONFIGURATION, 'That template is no longer available. Please run `/setup` again.')],
+                embeds: [buildUserErrorEmbed(ErrorTypes.CONFIGURATION, 'That template is no longer available. Please run `/setupserver` again.')],
                 components: [],
               });
               componentCollector.stop('invalid');

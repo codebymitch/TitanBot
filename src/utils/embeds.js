@@ -226,6 +226,72 @@ export function createEmbed({
   return embed;
 }
 
+/**
+ * Build an emoji-preserving embed for fully bot-authored content.
+ *
+ * createEmbed() deliberately strips pictographic emoji from user-facing text.
+ * Some interfaces (e.g. /setupserver, /clearserver) are authored entirely by the bot
+ * and are meant to be emoji-rich, so this builder assembles the raw embed data
+ * directly while reusing the same color/author/thumbnail defaults.
+ */
+export function createRichEmbed({
+  title = '',
+  description = '',
+  color = 'primary',
+  fields = [],
+  author = null,
+  footer = null,
+  thumbnail = null,
+} = {}) {
+  const embed = new EmbedBuilder();
+  embed.setColor(getColor(color) ?? getColor('primary'));
+
+  if (title) {
+    embed.data.title = String(title).slice(0, 256);
+  }
+
+  if (description) {
+    embed.data.description = String(description).slice(0, 4096);
+  }
+
+  if (Array.isArray(fields) && fields.length > 0) {
+    embed.data.fields = fields
+      .filter((field) => field && field.name && field.value)
+      .slice(0, 25)
+      .map((field) => ({
+        name: String(field.name).slice(0, 256),
+        value: String(field.value).slice(0, 1024),
+        inline: Boolean(field.inline),
+      }));
+  }
+
+  const resolvedAuthor = author ?? botConfig.embeds?.author ?? null;
+  if (resolvedAuthor?.name) {
+    embed.data.author = {
+      name: String(resolvedAuthor.name).slice(0, 256),
+      ...(resolvedAuthor.icon ? { icon_url: resolvedAuthor.icon } : {}),
+    };
+  }
+
+  const resolvedFooter = footer ?? botConfig.embeds?.footer?.text ?? null;
+  if (resolvedFooter) {
+    const footerText = typeof resolvedFooter === 'string' ? resolvedFooter : resolvedFooter.text;
+    if (footerText) {
+      embed.data.footer = { text: String(footerText).slice(0, 2048) };
+    }
+  }
+
+  const resolvedThumbnail = thumbnail ?? botConfig.embeds?.thumbnail ?? null;
+  if (resolvedThumbnail) {
+    const thumbUrl = typeof resolvedThumbnail === 'string' ? resolvedThumbnail : resolvedThumbnail.url;
+    if (thumbUrl) {
+      embed.data.thumbnail = { url: String(thumbUrl) };
+    }
+  }
+
+  return embed;
+}
+
 const NOTIFICATION_DEFAULT_TITLES = {
   success: 'Success',
   error: 'Error',

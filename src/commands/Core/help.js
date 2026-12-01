@@ -79,6 +79,15 @@ export async function createInitialHelpMenu(client, viewerId = null) {
                 ].join('\n'),
                 inline: false,
             },
+            {
+                name: '🧩 Server Setup',
+                value: [
+                    '`/setupserver` — Build a complete server structure from 7 premium templates.',
+                    '`/clearserver` — Delete every channel and category to start fresh.',
+                    'Requires **Administrator**; both confirm before changing anything.',
+                ].join('\n'),
+                inline: false,
+            },
         ],
     });
 

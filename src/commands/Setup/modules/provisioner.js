@@ -24,7 +24,7 @@ import {
 } from './templates.js';
 
 const P = PermissionFlagsBits;
-const AUDIT_REASON = 'Advanced Server Setup (/setup)';
+const AUDIT_REASON = 'Advanced Server Setup (/setupserver)';
 
 /** Nama channel yang selalu mengizinkan slash command dari semua member. */
 const BOT_COMMAND_CHANNEL = 'bot-commands';

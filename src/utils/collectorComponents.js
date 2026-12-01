@@ -8,6 +8,8 @@ const COLLECTOR_MANAGED_PREFIXES = [
   'setup_confirm',
   'setup_cancel',
   'setup_back',
+  'clearserver_confirm',
+  'clearserver_cancel',
 ];
 
 export function isCollectorManagedComponent(customId = '') {
