@@ -59,7 +59,7 @@ roleId: null,
         effect: {
             type: 'role_perk',
             luckMultiplier: 1.3,
-            incomeMultiplier: 99999999,
+            incomeMultiplier: 1.6,
             rarityUpChance: 0.2
         }
     },
