@@ -59,7 +59,7 @@ roleId: null,
         effect: {
             type: 'role_perk',
             luckMultiplier: 1.3,
-            incomeMultiplier: 1.5,
+            incomeMultiplier: 99999999,
             rarityUpChance: 0.2
         }
     },
@@ -153,7 +153,7 @@ roleId: null,
         maxQuantity: 10,
         effect: {
             type: 'fishing_luck',
-            multiplier: 999999999,
+            multiplier: 1.1,
             duration: 300000
         }
     },
