@@ -268,6 +268,7 @@ TitanBot requires the following Discord intents:
 - **Guild Messages**
 - **Message Content**
 - **Guild Members**
+- **Guild Presences** (privileged intent; enable in the Discord Developer Portal for `/musicstatus` offline detection)
 - **Guild Message Reactions**
 - **Guild Voice States**
 - **Direct Messages**

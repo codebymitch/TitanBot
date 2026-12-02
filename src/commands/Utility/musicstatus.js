@@ -18,6 +18,7 @@ import {
 
 const EMOJI_AVAILABLE = '<a:open:1573216908667523182>';
 const EMOJI_IN_USE = '<a:close:1573216813238591518>';
+const EMOJI_OFFLINE = '<a:loading1:1577755301631889540>';
 const EMOJI_TITLE = '<a:cd1:1573219932575899738>';
 
 function hasManageGuildPermission(member) {
@@ -35,11 +36,12 @@ function truncate(str, max) {
 }
 
 function buildStatusEmbed(snapshot, guildName) {
-    const { groups, availableCount, inUseCount } = snapshot;
-    const total = availableCount + inUseCount;
+    const { groups, availableCount, inUseCount, offlineCount = 0 } = snapshot;
+    const total = availableCount + inUseCount + offlineCount;
 
     const lines = [];
     lines.push(`${EMOJI_AVAILABLE} **Tersedia** · ${availableCount}`);
+    lines.push(`${EMOJI_OFFLINE} **Offline** · ${offlineCount}`);
     lines.push(`${EMOJI_IN_USE} **Sedang digunakan** · ${inUseCount}`);
     lines.push('');
 
@@ -60,11 +62,21 @@ function buildStatusEmbed(snapshot, guildName) {
         }
 
         for (const bot of group.bots) {
-            const statusEmoji = bot.inVoice ? EMOJI_IN_USE : EMOJI_AVAILABLE;
-            const statusLabel = bot.inVoice ? 'digunakan' : 'Tersedia';
+            const statusEmoji = !bot.online
+                ? EMOJI_OFFLINE
+                : bot.inVoice
+                    ? EMOJI_IN_USE
+                    : EMOJI_AVAILABLE;
+            const statusLabel = !bot.online
+                ? 'Offline'
+                : bot.inVoice
+                    ? 'digunakan'
+                    : 'Tersedia';
             lines.push(`${statusEmoji} **${truncate(bot.displayName, 40)}** · ${statusLabel}`);
 
-            if (bot.inVoice) {
+            if (!bot.online) {
+                lines.push('└ Bot sedang tertidur');
+            } else if (bot.inVoice) {
                 const channel = bot.voiceChannelId
                     ? `<#${bot.voiceChannelId}>`
                     : '—';

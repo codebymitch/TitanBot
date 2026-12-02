@@ -200,6 +200,7 @@ export async function buildStatusSnapshot(guild, config) {
     const result = [];
     let availableCount = 0;
     let inUseCount = 0;
+    let offlineCount = 0;
 
     for (const group of groups) {
         const bots = [];
@@ -215,11 +216,15 @@ export async function buildStatusSnapshot(guild, config) {
             }
 
             const displayName = member?.displayName || member?.user?.username || `Unknown Bot (${botEntry.id})`;
-            const inVoice = !!member?.voice?.channel;
+            const presenceStatus = member?.presence?.status;
+            const online = ['online', 'idle', 'dnd'].includes(presenceStatus);
+            const inVoice = online && !!member?.voice?.channel;
             const voiceChannel = member?.voice?.channel || null;
             const activity = extractNowPlaying(member);
 
-            if (inVoice) {
+            if (!online) {
+                offlineCount += 1;
+            } else if (inVoice) {
                 inUseCount += 1;
             } else {
                 availableCount += 1;
@@ -228,6 +233,7 @@ export async function buildStatusSnapshot(guild, config) {
             bots.push({
                 id: botEntry.id,
                 displayName,
+                online,
                 inVoice,
                 voiceChannelName: voiceChannel?.name || null,
                 voiceChannelId: voiceChannel?.id || null,
@@ -243,7 +249,7 @@ export async function buildStatusSnapshot(guild, config) {
         });
     }
 
-    return { groups: result, availableCount, inUseCount };
+    return { groups: result, availableCount, inUseCount, offlineCount };
 }
 
 /**
@@ -279,6 +285,7 @@ const LIVE_REFRESH_INTERVAL_MS = 30 * 1000; // 30 detik
 
 const EMOJI_AVAILABLE = '<a:open:1573216908667523182>';
 const EMOJI_IN_USE = '<a:close:1573216813238591518>';
+const EMOJI_OFFLINE = '<a:loading1:1577755301631889540>';
 const EMOJI_TITLE = '<a:cd1:1573219932575899738>';
 
 /**
@@ -359,11 +366,12 @@ function truncateStr(str, max) {
 }
 
 export function buildLiveStatusEmbed(snapshot, guildName) {
-    const { groups, availableCount, inUseCount } = snapshot;
-    const total = availableCount + inUseCount;
+    const { groups, availableCount, inUseCount, offlineCount = 0 } = snapshot;
+    const total = availableCount + inUseCount + offlineCount;
 
     const lines = [];
     lines.push(`${EMOJI_AVAILABLE} **Tersedia** · ${availableCount}`);
+    lines.push(`${EMOJI_OFFLINE} **Offline** · ${offlineCount}`);
     lines.push(`${EMOJI_IN_USE} **Sedang digunakan** · ${inUseCount}`);
     lines.push('');
 
@@ -384,11 +392,21 @@ export function buildLiveStatusEmbed(snapshot, guildName) {
         }
 
         for (const bot of group.bots) {
-            const statusEmoji = bot.inVoice ? EMOJI_IN_USE : EMOJI_AVAILABLE;
-            const statusLabel = bot.inVoice ? 'digunakan' : 'Tersedia';
+            const statusEmoji = !bot.online
+                ? EMOJI_OFFLINE
+                : bot.inVoice
+                    ? EMOJI_IN_USE
+                    : EMOJI_AVAILABLE;
+            const statusLabel = !bot.online
+                ? 'Offline'
+                : bot.inVoice
+                    ? 'digunakan'
+                    : 'Tersedia';
             lines.push(`${statusEmoji} **${truncateStr(bot.displayName, 40)}** · ${statusLabel}`);
 
-            if (bot.inVoice) {
+            if (!bot.online) {
+                lines.push('└ Bot sedang tertidur');
+            } else if (bot.inVoice) {
                 const channel = bot.voiceChannelId
                     ? `<#${bot.voiceChannelId}>`
                     : '—';
