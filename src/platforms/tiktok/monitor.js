@@ -102,14 +102,26 @@ export async function checkTikTokSource(client, source, state) {
   } else if (liveResult.isLive && liveResult.data) {
     if (!prev.isLive) {
       events.push({ eventKey: 'tiktokLive', platform: 'tiktok', data: liveResult.data });
+      // A new stream posts a fresh message; any old live message ref is stale.
+      next.liveMessageId = null;
+      next.liveChannelId = null;
     }
     Object.assign(next, liveStateFrom(liveResult.data, prev));
     next.pendingOffline = false;
   } else if (!liveResult.isLive && prev.isLive && prev.pendingOffline) {
-    // Confirmed offline — the stream really ended.
+    // Confirmed offline — the stream really ended. When we still know the live
+    // message, hand its reference to the handler so it edits that message's
+    // embed into the "ended" card instead of posting a second message.
     const ended = buildEndedData(username, prev);
     if (ended) {
-      events.push({ eventKey: 'tiktokEnded', platform: 'tiktok', data: ended });
+      events.push({
+        eventKey: 'tiktokEnded',
+        platform: 'tiktok',
+        data: ended,
+        editRef: prev.liveMessageId
+          ? { messageId: prev.liveMessageId, channelId: prev.liveChannelId || null }
+          : null,
+      });
     }
     next.isLive = false;
     next.liveStartedAt = null;
@@ -117,6 +129,8 @@ export async function checkTikTokSource(client, source, state) {
     next.viewers = null;
     next.peakViewers = null;
     next.totalViewers = null;
+    next.liveMessageId = null;
+    next.liveChannelId = null;
     next.pendingOffline = false;
   } else if (!liveResult.isLive && prev.isLive) {
     // First offline reading — hold the live state and re-verify next pass.

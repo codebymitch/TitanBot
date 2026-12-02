@@ -115,22 +115,33 @@ function buildMessagePayload(config, eventKey) {
 }
 
 /**
+ * Edit the message a live alert was originally posted as — used to turn that
+ * message into the "stream ended" card instead of posting a second message.
+ * Returns the edited message, or null when the original can no longer be edited
+ * (deleted message, missing permissions, channel gone).
+ */
+async function editExistingMessage(client, ref, embed) {
+  try {
+    const channel = await resolveNotifyChannel(client, ref.channelId);
+    if (!channel || typeof channel.messages?.fetch !== 'function') return null;
+    const message = await channel.messages.fetch(ref.messageId).catch(() => null);
+    if (!message) return null;
+    return await message.edit({ embeds: [embed], components: [] });
+  } catch (error) {
+    logger.warn(`[notify] Failed to edit message ${ref.messageId}: ${error.message}`);
+    return null;
+  }
+}
+
+/**
  * Deliver a single event to a guild's notification channel.
  * @param {object} options
  * @param {object} options.emojiStatus  result of areEmojisAvailable(client)
  * @param {boolean} [options.force]     ignore the per-event enabled toggle (used by /notify test)
- * @returns {Promise<boolean>}
+ * @returns {Promise<object|false>}  the sent/edited Discord message, or false on failure
  */
 export async function deliverEvent(client, guildId, config, event, { emojiStatus, force = false } = {}) {
   if (!force && !isEventEnabled(config, event.eventKey)) {
-    return false;
-  }
-
-  const channel = await resolveNotifyChannel(client, config.channelId);
-  if (!channel) {
-    logger.warn(
-      `[notify] Guild ${guildId}: notification channel ${config.channelId || '(unset)'} is missing; skipping ${event.eventKey}.`,
-    );
     return false;
   }
 
@@ -147,18 +158,39 @@ export async function deliverEvent(client, guildId, config, event, { emojiStatus
     );
   }
 
+  // When this event closes out a live stream we still have the original live
+  // message: edit its embed in place instead of posting a second message.
+  if (event.editRef?.messageId) {
+    const edited = await editExistingMessage(client, event.editRef, content.embed);
+    if (edited) {
+      logger.info(`[notify] Edited ${event.eventKey} message for guild ${guildId}.`);
+      return edited;
+    }
+    logger.warn(
+      `[notify] Guild ${guildId}: could not edit the original live message for ${event.eventKey}; sending a new one.`,
+    );
+  }
+
+  const channel = await resolveNotifyChannel(client, config.channelId);
+  if (!channel) {
+    logger.warn(
+      `[notify] Guild ${guildId}: notification channel ${config.channelId || '(unset)'} is missing; skipping ${event.eventKey}.`,
+    );
+    return false;
+  }
+
   const payload = buildMessagePayload(config, event.eventKey);
   const components = content.button ? [content.button] : [];
 
   try {
-    await channel.send({
+    const message = await channel.send({
       content: payload.content,
       embeds: [content.embed],
       components,
       allowedMentions: payload.allowedMentions,
     });
     logger.info(`[notify] Sent ${event.eventKey} for guild ${guildId}.`);
-    return true;
+    return message;
   } catch (error) {
     handleTaskError('notify_deliver', error, { guildId, eventKey: event.eventKey });
     return false;
@@ -175,11 +207,14 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
 
   const sources = await getNotifySources(client, guildId);
   const state = await getNotifyState(client, guildId);
-  const events = [];
 
   const nextState = {
     tiktok: { ...state.tiktok },
   };
+
+  // Keep the originating username with each event so a delivered live alert can
+  // be linked back to its source — its message is edited when the stream ends.
+  const pending = [];
 
   if (config.platforms.tiktok && sources.tiktok.length > 0) {
     for (const source of sources.tiktok) {
@@ -188,7 +223,9 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
         if (result?.nextState) {
           nextState.tiktok[source.username] = result.nextState;
         }
-        if (Array.isArray(result?.events)) events.push(...result.events);
+        if (Array.isArray(result?.events)) {
+          for (const event of result.events) pending.push({ sourceUsername: source.username, event });
+        }
       } catch (error) {
         logger.warn(`[notify] TikTok check failed for ${source.username}: ${error.message}`);
       }
@@ -199,12 +236,27 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
   await saveNotifyState(client, guildId, nextState);
 
   let delivered = 0;
-  for (const event of events) {
+  let refsChanged = false;
+
+  for (const { sourceUsername, event } of pending) {
     // eslint-disable-next-line no-await-in-loop
     const sent = await deliverEvent(client, guildId, config, event, { emojiStatus });
-    if (sent) delivered += 1;
-    if (events.length > 1) await sleep(DISPATCH_GAP_MS);
+    if (sent) {
+      delivered += 1;
+      // Remember where the live alert landed so the "ended" alert can edit it.
+      if (event.eventKey === 'tiktokLive' && sent.id) {
+        const entry = nextState.tiktok[sourceUsername];
+        if (entry) {
+          entry.liveMessageId = sent.id;
+          entry.liveChannelId = sent.channelId || sent.channel?.id || config.channelId;
+          refsChanged = true;
+        }
+      }
+    }
+    if (pending.length > 1) await sleep(DISPATCH_GAP_MS);
   }
+
+  if (refsChanged) await saveNotifyState(client, guildId, nextState);
 
   return { checked: sources.tiktok.length, delivered };
 }
