@@ -153,7 +153,7 @@ roleId: null,
         maxQuantity: 10,
         effect: {
             type: 'fishing_luck',
-            multiplier: 1.15,
+            multiplier: 999999999,
             duration: 300000
         }
     },
