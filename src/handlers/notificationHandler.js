@@ -95,6 +95,38 @@ function buildEventContent(client, event) {
   return { embed, button, platform };
 }
 
+/** Matches the mention tokens we may send, so we can whitelist exactly those. */
+const ROLE_MENTION_RE = /<@&(\d{17,20})>/g;
+const USER_MENTION_RE = /<@!?(\d{17,20})>/g;
+const EVERYONE_MENTION_RE = /(?<![\w@])@(everyone|here)\b/;
+
+/**
+ * Whitelist every mention token actually present in the outgoing content.
+ *
+ * Discord suppresses any mention that is not listed in `allowedMentions`. The
+ * previous code only derived that list from the `/notify mention` preset, so a
+ * tag typed straight into the custom `/notify message` text (e.g. the documented
+ * "@here OWNER LIVE NIH!") rendered as plain text and never pinged. Building the
+ * whitelist from the final content keeps every tag that is really sent active —
+ * this also covers the preset, since its mention is part of the content too.
+ */
+function buildAllowedMentions(content) {
+  const text = String(content || '');
+  const allowedMentions = { parse: [] };
+
+  if (EVERYONE_MENTION_RE.test(text)) {
+    allowedMentions.parse.push('everyone');
+  }
+
+  const roles = [...text.matchAll(ROLE_MENTION_RE)].map((match) => match[1]);
+  if (roles.length > 0) allowedMentions.roles = [...new Set(roles)];
+
+  const users = [...text.matchAll(USER_MENTION_RE)].map((match) => match[1]);
+  if (users.length > 0) allowedMentions.users = [...new Set(users)];
+
+  return allowedMentions;
+}
+
 /** Compute the mention prefix + custom message + allowedMentions for an event. */
 function buildMessagePayload(config, eventKey) {
   const mentionType = config.mention?.[eventKey] || 'none';
@@ -104,14 +136,7 @@ function buildMessagePayload(config, eventKey) {
 
   const content = [mention, message].filter(Boolean).join(' ').trim();
 
-  const allowedMentions = { parse: [] };
-  if (mentionType === 'everyone' || mentionType === 'here') {
-    allowedMentions.parse = ['everyone'];
-  } else if (mentionType === 'role' && mentionRoleId) {
-    allowedMentions.roles = [mentionRoleId];
-  }
-
-  return { content: content || undefined, allowedMentions };
+  return { content: content || undefined, allowedMentions: buildAllowedMentions(content) };
 }
 
 /**
