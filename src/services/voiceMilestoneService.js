@@ -380,7 +380,7 @@ async function postMilestoneAnnouncement(
     }
 
     const payload = {
-      content: isTest ? '🧪 Ini preview pengumuman: role dan progres tidak diubah.' : `<@${userId}>`,
+      content: isTest ? '🧪 Ini preview pengumuman pesan voice milestone' : `<@${userId}>`,
       embeds: [embed],
       allowedMentions: { users: isTest ? [userId] : [userId] },
     };
