@@ -197,10 +197,10 @@ export async function fetchUserProfile(username) {
   return { supported: false };
 }
 
-/** Fetch the current live status for a creator. */
-export async function fetchLiveStatus(username) {
+/** Fetch the current live status for a creator. Pass `{ force }` to bypass the built-in cache. */
+export async function fetchLiveStatus(username, options = {}) {
   if (getProviderMode() === 'external') return externalFetchLiveStatus(username);
-  return builtin.fetchLiveStatus(username);
+  return builtin.fetchLiveStatus(username, options);
 }
 
 /** Fetch recent videos for a creator (requires the external provider). */

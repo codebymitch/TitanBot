@@ -318,15 +318,19 @@ async function probe(username) {
  * @param {string} username
  * @returns {Promise<{ supported: boolean, live?: object, error?: string }>}
  */
-export async function fetchLiveStatus(username) {
+export async function fetchLiveStatus(username, { force = false } = {}) {
   const handle = sanitizeUsername(username);
   if (!handle) return { supported: true, live: { isLive: false } };
 
   const key = handle.toLowerCase();
   const ttlMs = getTikTokPollIntervalSec() * 1000;
 
-  const cached = readCache(key);
-  if (cached) return cached;
+  // `force` skips the cache so a verification pass gets a genuinely fresh
+  // reading instead of the stale value another tick already saw.
+  if (!force) {
+    const cached = readCache(key);
+    if (cached) return cached;
+  }
 
   if (inflight.has(key)) return inflight.get(key);
 

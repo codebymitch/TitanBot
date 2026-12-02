@@ -5,7 +5,6 @@
 import { SlashCommandBuilder } from 'discord.js';
 
 import { getNotifySources, saveNotifySources, getNotifyState, saveNotifyState } from '../../database/database.js';
-import { tiktokStateKey } from '../../config/notify.js';
 import { guardNotify, defer, replySuccess, replyWarning, PLATFORM_CHOICES } from '../../utils/notifyCommands.js';
 import { logger } from '../../utils/logger.js';
 
@@ -66,7 +65,7 @@ export default {
     await saveNotifySources(client, interaction.guildId, sources);
 
     const state = await getNotifyState(client, interaction.guildId);
-    delete state.tiktok[tiktokStateKey(account)];
+    delete state.tiktok[removed.username];
     await saveNotifyState(client, interaction.guildId, state);
 
     logger.info('Notify source removed (tiktok)', {

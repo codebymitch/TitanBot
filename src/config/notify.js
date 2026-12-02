@@ -210,11 +210,6 @@ export function normalizeState(raw) {
   };
 }
 
-/** Key used inside the state object for a TikTok source. */
-export function tiktokStateKey(username) {
-  return String(username || '').replace(/^@/, '').trim().toLowerCase();
-}
-
 /** Whether a specific event is enabled in a normalised config. */
 export function isEventEnabled(config, eventKey) {
   const meta = EVENT_META[eventKey];
@@ -307,7 +302,6 @@ export default {
   normalizeNotifyConfig,
   normalizeSources,
   normalizeState,
-  tiktokStateKey,
   isEventEnabled,
   getTikTokProvider,
   isTikTokProviderConfigured,

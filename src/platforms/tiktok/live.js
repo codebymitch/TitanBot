@@ -7,10 +7,11 @@ import { fetchLiveStatus } from './api.js';
 /**
  * @param {string} username
  * @param {{ displayName?: string|null, avatar?: string|null }} [meta]
+ * @param {{ force?: boolean }} [options]  forward `force` to bypass the provider cache
  * @returns {Promise<{ supported: boolean, isLive: boolean, data?: object }>}
  */
-export async function detectLive(username, meta = {}) {
-  const result = await fetchLiveStatus(username);
+export async function detectLive(username, meta = {}, options = {}) {
+  const result = await fetchLiveStatus(username, options);
 
   // A provider error is NOT "offline": signal it so callers keep prior state.
   if (!result.supported) return { supported: false, isLive: false };

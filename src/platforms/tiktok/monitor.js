@@ -53,9 +53,14 @@ export async function checkTikTokSource(client, source, state) {
 
   const meta = { displayName: next.displayName, avatar: next.avatar };
 
+  // When the previous pass saw the creator go offline we told ourselves to
+  // re-check once more before declaring the stream over, so force a truly
+  // fresh reading here instead of re-reading a cached (possibly flaky) value.
+  const force = Boolean(prev?.pendingOffline);
+
   let liveResult = { supported: true, isLive: false };
   try {
-    liveResult = await detectLive(username, meta);
+    liveResult = await detectLive(username, meta, { force });
   } catch (error) {
     logger.warn(`[notify:tiktok] Failed to check live status for ${username}: ${error.message}`);
     liveResult = { supported: false, isLive: false };
@@ -80,18 +85,28 @@ export async function checkTikTokSource(client, source, state) {
     }
     next.seenVideoIds = uploads.map((video) => video.videoId);
     next.initialized = true;
+    next.pendingOffline = false;
     next.checkedAt = Date.now();
     return { events, nextState: next, supported: true };
   }
 
   // Live transitions. When the provider errored (supported === false) we keep
   // the previous live state so a transient outage never fires a false "ended".
+  //
+  // Ending is debounced: the first offline reading only *arms* the transition
+  // (`pendingOffline`) and the stream is declared over only when a second,
+  // freshly re-checked reading confirms it. This stops a single flaky reading
+  // from posting a false "stream ended" (and the "live started" that follows).
   if (liveResult.supported === false) {
     logger.debug?.(`[notify:tiktok] Live status unavailable for ${username}; keeping previous state.`);
-  } else if (liveResult.isLive && !prev.isLive && liveResult.data) {
-    events.push({ eventKey: 'tiktokLive', platform: 'tiktok', data: liveResult.data });
+  } else if (liveResult.isLive && liveResult.data) {
+    if (!prev.isLive) {
+      events.push({ eventKey: 'tiktokLive', platform: 'tiktok', data: liveResult.data });
+    }
     Object.assign(next, liveStateFrom(liveResult.data, prev));
-  } else if (!liveResult.isLive && prev.isLive) {
+    next.pendingOffline = false;
+  } else if (!liveResult.isLive && prev.isLive && prev.pendingOffline) {
+    // Confirmed offline — the stream really ended.
     const ended = buildEndedData(username, prev);
     if (ended) {
       events.push({ eventKey: 'tiktokEnded', platform: 'tiktok', data: ended });
@@ -102,8 +117,12 @@ export async function checkTikTokSource(client, source, state) {
     next.viewers = null;
     next.peakViewers = null;
     next.totalViewers = null;
-  } else if (liveResult.isLive && prev.isLive && liveResult.data) {
-    Object.assign(next, liveStateFrom(liveResult.data, prev));
+    next.pendingOffline = false;
+  } else if (!liveResult.isLive && prev.isLive) {
+    // First offline reading — hold the live state and re-verify next pass.
+    next.pendingOffline = true;
+  } else {
+    next.pendingOffline = false;
   }
 
   // New videos.
