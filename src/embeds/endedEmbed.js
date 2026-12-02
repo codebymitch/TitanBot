@@ -43,7 +43,7 @@ export function buildEndedEmbed(client, platform, data = {}) {
 
   return buildEmbed({
     color: EMBED_COLORS.liveEnd,
-    title: `${platformEmoji(platform)} STREAM ENDED ${name} Stream Ended`,
+    title: `${platformEmoji(platform)} ${name} Stream Ended`,
     description: '**Stream has ended.**',
     url: data.url,
     thumbnail: data.thumbnail || data.avatar,

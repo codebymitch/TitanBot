@@ -59,7 +59,7 @@ test('stream-ended embed contains totals, end time, title, and peak viewers', ()
   const fields = fieldsByName(embed);
 
   assert.equal(embed.color, EMBED_COLORS.liveEnd);
-  assert.equal(embed.title, `${platformEmoji('tiktok')} STREAM ENDED Baba_donk Stream Ended`);
+  assert.equal(embed.title, `${platformEmoji('tiktok')} Baba_donk Stream Ended`);
   assert.equal(embed.description, '**Stream has ended.**');
   assert.deepEqual(embed.fields.map(({ name }) => name), [
     'Status',
