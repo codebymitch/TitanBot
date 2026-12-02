@@ -29,17 +29,17 @@ export const botConfig = {
     // 5 = Competing
     activities: [
       {
-        name: "/help | Show All Commands", // required by Discord API, not shown in the client
+        name: "/help | Show All Commands💝", // required by Discord API, not shown in the client
         state: "",     // this is what people actually see
         type: 4,               // Custom
       },
       {
-        name: "/help | Show All Commands",
+        name: "/help | Show All Commands🫰🏼",
         state: "",
         type: 4,
       },
       {
-        name: "/help | Show All Commands",
+        name: "/help | Show All Commands🫶🏼",
         state: "",
         type: 4,
       },
