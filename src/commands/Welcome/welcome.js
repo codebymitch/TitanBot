@@ -5,7 +5,7 @@ import { formatWelcomeMessage, truncateForEmbedField } from '../../utils/welcome
 import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
-import greetDashboard from './modules/greet_dashboard.js';
+import greetDashboard from './modules/greet_system_dashboard.js';
 import { executeGoodbyeSetup } from './modules/goodbye_setup.js';
 
 export default {
@@ -69,7 +69,7 @@ export default {
 
         switch (subcommand) {
             case 'dashboard':
-                return await greetDashboard.execute(interaction, config, client);
+                return await greetDashboard.execute(interaction, client);
             case 'goodbye':
                 return await executeGoodbyeSetup(interaction, client);
             case 'setup':

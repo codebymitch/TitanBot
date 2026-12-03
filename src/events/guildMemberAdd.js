@@ -6,6 +6,7 @@ import { formatWelcomeMessage } from '../utils/welcome.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { setBirthday as dbSetBirthday } from '../utils/database.js';
 import { logger } from '../utils/logger.js';
+import { getGreetFeature, getGreetMessagePayload } from '../services/greetFeatureService.js';
 
 export default {
   name: Events.GuildMemberAdd,
@@ -19,31 +20,39 @@ export default {
         
         const welcomeConfig = await getWelcomeConfig(member.client, guild.id);
         
-        const welcomeChannelId = welcomeConfig?.channelId;
+        const advancedWelcome = welcomeConfig?.greetSystems?.welcome;
+        const welcomeFeature = advancedWelcome || getGreetFeature(welcomeConfig, 'welcome');
+        const welcomeChannelId = advancedWelcome ? welcomeFeature.channelId : welcomeConfig?.channelId;
 
-        if (welcomeConfig?.enabled && welcomeChannelId) {
+        if ((advancedWelcome ? welcomeFeature.enabled : welcomeConfig?.enabled) && welcomeChannelId) {
             const channel = guild.channels.cache.get(welcomeChannelId);
             const me = guild.members.me;
             const permissions = channel?.isTextBased?.() && me ? channel.permissionsFor(me) : null;
             // Skip only the welcome message if permissions are missing; the rest of the
             // join pipeline (auto-role, verification, logging, counters) must still run.
             if (permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
-                const formatData = { user, guild, member };
-                const welcomeMessage = formatWelcomeMessage(
-                    welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!',
-                    formatData
-                );
+                if (advancedWelcome) {
+                    if (welcomeFeature.type !== 'embed' || permissions.has(PermissionFlagsBits.EmbedLinks)) {
+                        const payload = getGreetMessagePayload(welcomeFeature, { user, guild, member });
+                        if (welcomeFeature.ping && welcomeFeature.type === 'text' && !payload.content.includes(user.toString())) {
+                            payload.content = `${user} ${payload.content}`.slice(0, 2000);
+                        }
+                        await channel.send(payload);
+                    }
+                } else {
+                    const formatData = { user, guild, member };
+                    const welcomeMessage = formatWelcomeMessage(
+                        welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!',
+                        formatData
+                    );
 
-                // Send as a plain text message only (e.g. "@User welcome yaa").
-                // If the welcome message does not already mention the user and
-                // pinging is enabled, prepend the user mention so they get notified.
-                const userMention = user.toString();
-                let content = welcomeMessage;
-                if (welcomeConfig.welcomePing && !welcomeMessage.includes(userMention)) {
-                    content = `${userMention} ${welcomeMessage}`;
+                    const userMention = user.toString();
+                    let content = welcomeMessage;
+                    if (welcomeConfig.welcomePing && !welcomeMessage.includes(userMention)) {
+                        content = `${userMention} ${welcomeMessage}`;
+                    }
+                    await channel.send({ content });
                 }
-
-                await channel.send({ content });
             }
         }
         
