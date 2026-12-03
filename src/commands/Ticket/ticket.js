@@ -1,7 +1,8 @@
 import { getColor } from '../../config/bot.js';
-import { SlashCommandBuilder, PermissionFlagsBits, PermissionsBitField, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from 'discord.js';
+import { SlashCommandBuilder, PermissionFlagsBits, PermissionsBitField, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, AttachmentBuilder } from 'discord.js';
 import { createEmbed, successEmbed, infoEmbed, warningEmbed } from '../../utils/embeds.js';
 import { getGuildConfig, setGuildConfig } from '../../services/config/guildConfig.js';
+import { fetchAttachmentImage } from '../../utils/attachmentImage.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { logger } from '../../utils/logger.js';
 import { handleInteractionError, replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
@@ -71,18 +72,23 @@ export default {
                         )
                         .setRequired(false),
                 )
-                .addIntegerOption((option) =>
-                    option
-                        .setName("max_tickets_per_user")
-                        .setDescription("Maximum number of tickets a user can create (default: 3)")
-                        .setMinValue(1)
-                        .setMaxValue(10)
-                        .setRequired(false),
-                )
                 .addBooleanOption((option) =>
                     option
                         .setName("dm_on_close")
                         .setDescription("Send DM to user when their ticket is closed (default: true)")
+                        .setRequired(false),
+                )
+                .addStringOption((option) =>
+                    option
+                        .setName("image")
+                        .setDescription("Image URL (https) to display on the ticket panel (optional).")
+                        .setMaxLength(500)
+                        .setRequired(false),
+                )
+                .addAttachmentOption((option) =>
+                    option
+                        .setName("image_file")
+                        .setDescription("Upload an image file for the ticket panel (optional).")
                         .setRequired(false),
                 ),
         )
@@ -133,14 +139,40 @@ const panelMessage = interaction.options.getString("panel_message") || "Click th
             const buttonLabel =
                 interaction.options.getString("button_label") ||
 "Create Ticket";
-            const maxTicketsPerUser = interaction.options.getInteger("max_tickets_per_user") || 3;
 const dmOnClose = interaction.options.getBoolean("dm_on_close") !== false;
+
+            // Optional panel image: either an https URL or an uploaded image file.
+            const rawImage = interaction.options.getString("image");
+            const uploadedImage = interaction.options.getAttachment("image_file");
+            const imageUrl = rawImage ? rawImage.trim() : null;
+
+            if (imageUrl && uploadedImage) {
+                return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'Pick only one: `image` (https link) or `image_file` (upload).' });
+            }
+
+            if (imageUrl && !/^https?:\/\//i.test(imageUrl)) {
+                return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'The panel image must be a valid URL starting with `http://` or `https://`.' });
+            }
+
+            let panelImageFile = null;
+            if (uploadedImage) {
+                panelImageFile = await fetchAttachmentImage(uploadedImage);
+                if (!panelImageFile) {
+                    return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'The uploaded file must be an image (PNG/JPG/GIF/WEBP) up to 8 MB.' });
+                }
+            }
 
             const setupEmbed = createEmbed({ 
                 title: "Support Tickets", 
 description: panelMessage,
                 color: getColor('info')
             });
+
+            if (panelImageFile) {
+                setupEmbed.setImage(`attachment://${panelImageFile.name}`);
+            } else if (imageUrl) {
+                setupEmbed.setImage(imageUrl);
+            }
 
             const ticketButton = new ActionRowBuilder().addComponents(
                 new ButtonBuilder()
@@ -151,10 +183,16 @@ description: panelMessage,
             );
 
             try {
-                const sentPanel = await panelChannel.send({
+                const panelPayload = {
                     embeds: [setupEmbed],
                     components: [ticketButton],
-                });
+                };
+
+                if (panelImageFile) {
+                    panelPayload.files = [new AttachmentBuilder(panelImageFile.buffer, { name: panelImageFile.name })];
+                }
+
+                const sentPanel = await panelChannel.send(panelPayload);
 
                 if (client.db && interaction.guildId) {
                     const currentConfig = existingConfig;
@@ -165,7 +203,9 @@ description: panelMessage,
                     currentConfig.ticketPanelMessageId = sentPanel?.id || null;
                     currentConfig.ticketPanelMessage = panelMessage;
                     currentConfig.ticketButtonLabel = buttonLabel;
-                    currentConfig.maxTicketsPerUser = maxTicketsPerUser;
+                    currentConfig.ticketPanelImage = panelImageFile
+                        ? (sentPanel.attachments.first()?.url || null)
+                        : imageUrl;
                     currentConfig.dmOnClose = dmOnClose;
 
                     await setGuildConfig(client, interaction.guildId, currentConfig);
@@ -174,7 +214,6 @@ description: panelMessage,
                         categoryId: categoryChannel?.id,
                         closedCategoryId: closedCategoryChannel?.id,
                         staffRoleId: staffRole?.id,
-                        maxTickets: maxTicketsPerUser,
                         dmOnClose: dmOnClose,
                     });
                 } else {
@@ -199,7 +238,8 @@ description: panelMessage,
                     successMessage += `**${staffRole.name}** role will have access to tickets.`;
                 }
                 
-                successMessage += `\n\n**Max Tickets Per User:** ${maxTicketsPerUser}\n**DM on Close:** ${dmOnClose ? 'Enabled' : 'Disabled'}`;
+                successMessage += `\n\n**Open Ticket Limit:** Unlimited\n**DM on Close:** ${dmOnClose ? 'Enabled' : 'Disabled'}`;
+                successMessage += `\n**Panel Image:** ${(panelImageFile || imageUrl) ? 'Set' : 'None'}`;
 
                 await InteractionHelper.safeEditReply(interaction, {
                     embeds: [
@@ -218,7 +258,6 @@ description: panelMessage,
                     categoryId: categoryChannel?.id,
                     closedCategoryId: closedCategoryChannel?.id,
                     staffRoleId: staffRole?.id,
-                    maxTickets: maxTicketsPerUser,
                     dmOnClose: dmOnClose,
                     commandName: 'ticket_setup'
                 });
@@ -253,11 +292,6 @@ description: panelMessage,
                             value: staffRole
                                 ? staffRole.toString()
                                 : "None specified.",
-                            inline: true,
-                        },
-                        {
-                            name: "Max Tickets Per User",
-                            value: maxTicketsPerUser.toString(),
                             inline: true,
                         },
                         {

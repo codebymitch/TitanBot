@@ -11,9 +11,15 @@ export const botConfig = {
   // - "invisible" = appears offline
   presence: {
     // Current online state shown on Discord.
-    status: "online",
+    status: "idle",
 
-    // Activity lines shown under the bot name.
+    // How long each activity is shown before switching to the next one (ms).
+    // Set to 0 to disable rotation (only the first activity is used).
+    // Keep this >= 15000 to stay well clear of Discord's presence rate limits.
+    rotateIntervalMs: 30000,
+
+    // Activity lines shown under the bot name. When `rotateIntervalMs` > 0 and
+    // there is more than one entry, the bot cycles through them in order.
     // `type` number mapping from Discord:
     // 0 = Playing
     // 1 = Streaming
@@ -23,9 +29,19 @@ export const botConfig = {
     // 5 = Competing
     activities: [
       {
-        name: "Custom Status", // required by Discord API, not shown in the client
-        state: "stalking",     // this is what people actually see
+        name: "/help | Show All Commands💝", // required by Discord API, not shown in the client
+        state: "",     // this is what people actually see
         type: 4,               // Custom
+      },
+      {
+        name: "/help | Show All Commands🫰🏼",
+        state: "",
+        type: 4,
+      },
+      {
+        name: "/help | Show All Commands🫶🏼",
+        state: "",
+        type: 4,
       },
     ],
   },
@@ -93,11 +109,11 @@ export const botConfig = {
   embeds: {
     colors: {
       // Main brand colors.
-      primary: "#336699",
+      primary: "#ff88d7",
       secondary: "#2F3136",
 
       // Standard status colors for success/error/warning/info messages.
-      success: "#57F287",
+      success: "#ff88d7",
       error: "#ED4245",
       warning: "#FEE75C",
       info: "#3498DB",
@@ -141,7 +157,7 @@ export const botConfig = {
     },
     footer: {
       // Default footer text used in bot embeds.
-      text: "Titan Bot",
+      text: "Manay",
       // Footer icon URL (null = no icon).
       icon: null,
     },
@@ -161,21 +177,22 @@ export const botConfig = {
   economy: {
     currency: {
       // Currency display name.
-      name: "coins",
+      name: "Rupiah",
       // Plural display name.
-      namePlural: "coins",
+      namePlural: "Rupiah",
       // Currency symbol shown in balances.
-      symbol: "$",
+      symbol: "IDR",
     },
 
     // Starting balance for new users.
     startingBalance: 0,
 
     // Maximum bank amount before upgrades (if upgrades are used).
-    baseBankCapacity: 100000,
+    // 1 Billion (1B).
+    baseBankCapacity: 1_000_000_000,
 
     // Daily reward amount.
-    dailyAmount: 100,
+    dailyAmount: 10_000,
 
     // Work command random payout range.
     workMin: 10,
@@ -384,53 +401,6 @@ export const botConfig = {
   },
 
   // =========================
-  // COUNTER CHANNELS
-  // =========================
-  counters: {
-    defaults: {
-      // Default naming/description templates for counter entries.
-      name: "{name} Counter",
-      description: "Server {name} counter",
-      // Channel type used for counters (typically "voice").
-      type: "voice",
-      // Channel name format. `{count}` is replaced automatically.
-      channelName: "{name}-{count}",
-    },
-    permissions: {
-      // Default denied permissions for the counter channel.
-      deny: ["VIEW_CHANNEL"],
-      // Default allowed permissions for the counter channel.
-      allow: ["VIEW_CHANNEL", "CONNECT", "SPEAK"],
-    },
-    messages: {
-      // Default response messages for counter actions.
-      created: "✅ Created counter **{name}**",
-      deleted: "🗑️ Deleted counter **{name}**",
-      updated: "🔄 Updated counter **{name}**",
-    },
-    types: {
-      // Built-in counter types and how each count is calculated.
-      members: {
-        name: "👥 Members",
-        description: "Total members in the server",
-        getCount: (guild) => guild.memberCount.toString(),
-      },
-      bots: {
-        name: "🤖 Bots",
-        description: "Total bot accounts in the server",
-        getCount: (guild) =>
-          guild.members.cache.filter((m) => m.user.bot).size.toString(),
-      },
-      members_only: {
-        name: "👤 Humans",
-        description: "Total human members (non-bots)",
-        getCount: (guild) =>
-          guild.members.cache.filter((m) => !m.user.bot).size.toString(),
-      },
-    },
-  },
-
-  // =========================
   // GENERIC BOT MESSAGES
   // =========================
   messages: {
@@ -450,7 +420,6 @@ export const botConfig = {
   features: {
     // Core systems.
     economy: true,
-    leveling: true,
     moderation: true,
     logging: true,
     welcome: true,
@@ -459,21 +428,24 @@ export const botConfig = {
     tickets: true,
     giveaways: true,
     birthday: true,
-    counter: true,
 
     // Security and self-service systems.
     verification: true,
     reactionRoles: true,
+    autoReactions: true,
     joinToCreate: true,
 
     // Utility/quality-of-life modules.
     voice: true,
     search: true,
+    sticky: true,
     tools: true,
     utility: true,
     community: true,
     fun: true,
-    music: true,
+
+    // Notifications (TikTok).
+    notify: true,
   },
 };
 
@@ -536,17 +508,18 @@ const COMMAND_CATEGORY_FEATURE_MAP = {
   fun: "fun",
   giveaway: "giveaways",
   jointocreate: "joinToCreate",
-  leveling: "leveling",
   logging: "logging",
   moderation: "moderation",
-  music: "music",
+  notify: "notify",
   reaction_roles: "reactionRoles",
+  autoreactions: "autoReactions",
   search: "search",
-  serverstats: "counter",
+  sticky: "sticky",
   ticket: "tickets",
   tools: "tools",
   utility: "utility",
   verification: "verification",
+  voicemilestone: "voice",
   welcome: "welcome",
 };
 

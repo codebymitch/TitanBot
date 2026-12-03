@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createInitialHelpMenu } from '../src/commands/Core/help.js';
+import helpButtonInteractions from '../src/interactions/buttons/help/help.js';
+
+test('help menu keeps 25 categories within the select limit and exposes All Commands separately', async () => {
+  const commands = new Map(
+    Array.from({ length: 25 }, (_, index) => [
+      `command-${index}`,
+      { category: `Category ${index}` },
+    ]),
+  );
+  const help = await createInitialHelpMenu({
+    user: { username: 'Manay' },
+    commands,
+  });
+
+  const selectRow = help.components.find((row) =>
+    row.components.some((component) => component.data.custom_id === 'help-category-select'),
+  );
+  const selectMenu = selectRow.components[0].toJSON();
+
+  assert.equal(selectMenu.options.length, 25);
+  assert.ok(helpButtonInteractions.some((button) => button.name === 'help-all-commands'));
+  assert.ok(help.components[0].components.some(
+    (component) => component.data.custom_id === 'help-all-commands',
+  ));
+});

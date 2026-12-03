@@ -1,12 +1,58 @@
-import { createEmbed } from '../../utils/embeds.js';
 import { createAllCommandsMenu } from './helpSelectMenus.js';
 import { createInitialHelpMenu } from '../../commands/Core/help.js';
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from 'discord.js';
 import { logger } from '../../utils/logger.js';
+import { HELP_CLOSE_BUTTON_ID } from './helpComponents.js';
 
 const BACK_BUTTON_ID = "help-back-to-main";
+const ALL_COMMANDS_BUTTON_ID = "help-all-commands";
 const PAGINATION_PREFIX = "help-page";
-const BUG_REPORT_BUTTON_ID = "help-bug-report";
+
+export const helpCloseButton = {
+    name: HELP_CLOSE_BUTTON_ID,
+    async execute(interaction) {
+        try {
+            if (!interaction.deferred && !interaction.replied) {
+                await interaction.deferUpdate();
+            }
+            await interaction.deleteReply();
+        } catch (error) {
+            if ([10008, 10062, 40060].includes(error?.code)) {
+                logger.debug('Help menu was already closed or expired.', {
+                    customId: interaction.customId,
+                    errorCode: String(error.code),
+                });
+                return;
+            }
+            throw error;
+        }
+    },
+};
+
+export const helpAllCommandsButton = {
+    name: ALL_COMMANDS_BUTTON_ID,
+    async execute(interaction, client) {
+        try {
+            if (!interaction.deferred && !interaction.replied) {
+                await interaction.deferUpdate();
+            }
+
+            const { embeds, components } = await createAllCommandsMenu(1, client, interaction.user.id);
+            await interaction.editReply({ embeds, components });
+        } catch (error) {
+            if (error?.code === 40060 || error?.code === 10062) {
+                logger.warn('Help all-commands interaction already acknowledged or expired.', {
+                    event: 'interaction.help.button.unavailable',
+                    errorCode: String(error.code),
+                    customId: interaction.customId,
+                    interactionId: interaction.id,
+                });
+                return;
+            }
+
+            throw error;
+        }
+    },
+};
 
 export const helpBackButton = {
     name: BACK_BUTTON_ID,
@@ -16,7 +62,7 @@ export const helpBackButton = {
                 await interaction.deferUpdate();
             }
 
-            const { embeds, components } = await createInitialHelpMenu(client);
+            const { embeds, components } = await createInitialHelpMenu(client, interaction.user.id);
             await interaction.editReply({
                 embeds,
                 components,
@@ -34,41 +80,6 @@ export const helpBackButton = {
 
             throw error;
         }
-    },
-};
-
-export const helpBugReportButton = {
-    name: BUG_REPORT_BUTTON_ID,
-    async execute(interaction, client) {
-        const githubButton = new ButtonBuilder()
-            .setLabel('🐛 Report Bug on GitHub')
-            .setStyle(ButtonStyle.Link)
-            .setURL('https://github.com/codebymitch/TitanBot/issues');
-
-        const bugRow = new ActionRowBuilder().addComponents(githubButton);
-
-        const bugReportEmbed = createEmbed({
-            title: '🐛 Bug Report',
-            description: 'Found a bug? Please report it on our GitHub Issues page!\n\n' +
-                '**When reporting a bug, please include:**\n' +
-                '• 📝 Detailed description of the issue\n' +
-                '• 📋 Steps to reproduce the problem\n' +
-                '• 📸 Screenshots if applicable\n' +
-                '• 💻 Your bot version and environment\n\n' +
-                'This helps us fix issues faster and more effectively!',
-            color: 'error'
-        });
-        bugReportEmbed.setFooter({
-            text: 'TitanBot Bug Reporting System',
-            iconURL: client.user.displayAvatarURL()
-        });
-        bugReportEmbed.setTimestamp();
-
-        await interaction.reply({
-            embeds: [bugReportEmbed],
-            components: [bugRow],
-            flags: MessageFlags.Ephemeral
-        });
     },
 };
 
@@ -120,7 +131,7 @@ export const helpPaginationButton = {
                     break;
             }
 
-            const { embeds, components } = await createAllCommandsMenu(nextPage, client);
+            const { embeds, components } = await createAllCommandsMenu(nextPage, client, interaction.user.id);
             await interaction.editReply({ embeds, components });
         } catch (error) {
             if (error?.code === 40060 || error?.code === 10062) {

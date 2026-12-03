@@ -14,6 +14,7 @@ import { getTicketData, saveTicketData, deleteTicketData, getOpenTicketCountForU
 import { logger } from '../utils/logger.js';
 import { createEmbed, errorEmbed } from '../utils/embeds.js';
 import { logTicketEvent } from '../utils/ticket/ticketLogging.js';
+import { formatTicketReason } from '../utils/ticket/ticketReason.js';
 import { createError, ErrorTypes } from '../utils/errorHandler.js';
 import { ensureTypedServiceError, wrapServiceBoundary } from '../utils/serviceErrorBoundary.js';
 import { PRIORITY_MAP } from '../utils/helpers.js';
@@ -83,18 +84,6 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
   try {
     const config = await getGuildConfig(guild.client, guild.id);
     const ticketConfig = config.tickets || {};
-    
-    const maxTicketsPerUser = config.maxTicketsPerUser ?? 3;
-    const currentTicketCount = await getUserTicketCount(guild.id, member.id);
-    
-    if (currentTicketCount >= maxTicketsPerUser) {
-      ticketUserError(
-        `Max open tickets reached for ${member.id}`,
-        `You have reached the maximum number of open tickets (${maxTicketsPerUser}). Please close your existing tickets before creating a new one.`,
-        ErrorTypes.VALIDATION,
-        { guildId: guild.id, userId: member.id, operation: 'createTicket' }
-      );
-    }
     
     let category = categoryId ? 
       guild.channels.cache.get(categoryId) :
@@ -171,16 +160,22 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     await saveTicketData(guild.id, channel.id, ticketData);
     
     const priorityInfo = PRIORITY_MAP[priority] || PRIORITY_MAP.none;
+    const reasonDisplay = formatTicketReason(reason);
     
     const embed = createEmbed({
       title: `Ticket #${ticketNumber}`,
-      description: `${member.toString()}, thanks for creating a ticket!\n\n**Reason:** ${reason}\n**Priority:** ${priorityInfo.emoji} ${priorityInfo.label}`,
+      description: `${member.toString()}, thanks for creating a ticket!\n\n**Priority:** ${priorityInfo.emoji} ${priorityInfo.label}`,
       color: priorityInfo.color,
       fields: [
         { name: 'Status', value: '🟢 Open', inline: true },
         { name: 'Claimed By', value: 'Not claimed', inline: true },
         { name: 'Created', value: `<t:${Math.floor(Date.now() / 1000)}:R>`, inline: true },
       ],
+    });
+    const reasonEmbed = createEmbed({
+      title: 'Reason',
+      description: reasonDisplay,
+      color: priorityInfo.color,
     });
     
     const row = buildTicketControlRow();
@@ -205,7 +200,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     
     const ticketMessage = await channel.send({ 
       content: messageContent,
-      embeds: [embed],
+      embeds: [embed, reasonEmbed],
       components: [row] 
     });
 
@@ -366,7 +361,7 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
       });
       
       await ticketMessage.edit({ 
-        embeds: [updatedEmbed],
+        embeds: [updatedEmbed, ...ticketMessage.embeds.slice(1)],
 components: []
       });
     }
@@ -453,7 +448,7 @@ export async function claimTicket(channel, claimer) {
       const row = buildTicketControlRow({ claimedBy: claimer.id });
       
       await ticketMessage.edit({ 
-        embeds: [embed],
+        embeds: [embed, ...ticketMessage.embeds.slice(1)],
         components: [row] 
       });
     }
@@ -579,7 +574,7 @@ export async function reopenTicket(channel, reopener) {
       const row = buildTicketControlRow({ claimedBy: ticketData.claimedBy });
       
       await ticketMessage.edit({ 
-        embeds: [embed],
+        embeds: [embed, ...ticketMessage.embeds.slice(1)],
         components: [row] 
       });
     }
@@ -901,7 +896,7 @@ export async function unclaimTicket(channel, unclaimer) {
       const row = buildTicketControlRow();
       
       await ticketMessage.edit({ 
-        embeds: [embed],
+        embeds: [embed, ...ticketMessage.embeds.slice(1)],
         components: [row] 
       });
     }
@@ -1011,7 +1006,9 @@ export async function updateTicketPriority(channel, priority, updater) {
         footer: embed.footer
       });
       
-      await ticketMessage.edit({ embeds: [updatedEmbed] });
+      await ticketMessage.edit({
+        embeds: [updatedEmbed, ...ticketMessage.embeds.slice(1)],
+      });
     }
     
     const updateEmbed = createEmbed({

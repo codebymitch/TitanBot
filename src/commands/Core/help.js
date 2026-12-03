@@ -9,71 +9,34 @@ import { createEmbed } from "../../utils/embeds.js";
 import {
     createSelectMenu,
 } from "../../utils/components.js";
-import fs from "fs/promises";
-import path from "path";
-import { fileURLToPath } from "url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { isBotOwner } from "../../config/bot.js";
+import {
+    formatCategoryName,
+    getCategoryIcon,
+    getCommandCategories,
+} from "../../config/commands/commandCategories.js";
+import {
+    createHelpCloseButton,
+    HELP_MENU_TIMEOUT_MS,
+} from "../../handlers/help/helpComponents.js";
 
 const CATEGORY_SELECT_ID = "help-category-select";
 const ALL_COMMANDS_ID = "help-all-commands";
-const BUG_REPORT_BUTTON_ID = "help-bug-report";
-const HELP_MENU_TIMEOUT_MS = 5 * 60 * 1000;
 
-const CATEGORY_ICONS = {
-    Core: "ℹ️",
-    Moderation: "🛡️",
-    Economy: "💰",
-    Music: "🎵",
-    Fun: "🎮",
-    Leveling: "📊",
-    Utility: "🔧",
-    Ticket: "🎫",
-    Welcome: "👋",
-    Giveaway: "🎉",
-    Counter: "🔢",
-    Tools: "🛠️",
-    Search: "🔍",
-    "Reaction Roles": "🎭",
-    Community: "👥",
-    Birthday: "🎂",
-    "Join To Create": "🔌",
-    Verification: "✅",
-};
+export async function createInitialHelpMenu(client, viewerId = null) {
+    const categories = getCommandCategories(client, {
+        includeOwner: isBotOwner(viewerId),
+    });
 
-function formatCategoryName(rawCategory) {
-    return rawCategory
-        .replace(/_/g, '')
-        .replace(/([a-z])([A-Z])/g, '$1 $2')
-        .replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
-export async function createInitialHelpMenu(client) {
-    const commandsPath = path.join(__dirname, "../../commands");
-    const categoryDirs = (
-        await fs.readdir(commandsPath, { withFileTypes: true })
-    )
-        .filter((dirent) => dirent.isDirectory())
-        .map((dirent) => dirent.name)
-        .sort();
-
-    const options = [
-        {
-            label: "📋 All Commands",
-            description: "Browse every available command in a single list",
-            value: ALL_COMMANDS_ID,
-        },
-        ...categoryDirs.map((category) => {
-            const categoryName = formatCategoryName(category);
-            const icon = CATEGORY_ICONS[categoryName] || "🔍";
-            return {
-                label: `${icon} ${categoryName}`,
-                description: `View commands in the ${categoryName} category`,
-                value: category,
-            };
-        }),
-    ];
+    const options = categories.map((category) => {
+        const categoryName = formatCategoryName(category);
+        const icon = getCategoryIcon(category);
+        return {
+            label: `${icon} ${categoryName}`,
+            description: `Browse ${categoryName} commands`,
+            value: category,
+        };
+    });
 
     const botName = client?.user?.username || "Bot";
     const embed = createEmbed({
@@ -85,52 +48,71 @@ export async function createInitialHelpMenu(client) {
             {
                 name: '🚀 Getting Started',
                 value: [
-                    '**1. Launch setup** — Run `/configwizard` to configure prefix, mod role, and logs.',
-                    '**2. Enable systems** — Use `/commands dashboard` to turn categories on or off.',                    '**3. Browse commands** — Use the menu below to view categories and commands.',
+                    '**1. Configure** — Run `/configwizard` to set up this server.',
+                    '**2. Choose features** — Use `/commands dashboard` to enable or disable commands.',
+                    '**3. Browse** — Select a category or “All Commands” below.',
                 ].join('\n'),
                 inline: false,
             },
             {
                 name: 'ℹ️ How It Works',
                 value: [
-                    '• Dashboard commands manage each feature visually',
-                    '• Settings are saved per server',
-                    '• Slash commands and prefixes both work once enabled',
+                    '• Commands are grouped by feature and include usage descriptions.',
+                    '• Server settings and command access are managed per server.',
+                    '• Some commands require permissions or additional setup.',
                 ].join('\n'),
                 inline: false,
             },
             {
-                name: '\u200B',
-                value: `-# ${botName} is [open source](https://youtu.be/1jCZX8s3bJE?si=NPOYx-vxVE1I5vJK)`,
+                name: '🔊 24/7 Voice',
+                value: [
+                    '`/join247` — Keep the bot connected to your current voice channel.',
+                    '`/leave247` — Disconnect and disable automatic rejoining.',
+                    'Requires **Manage Server**; the bot needs **View Channel** and **Connect**.',
+                ].join('\n'),
+                inline: false,
+            },
+            {
+                name: '🧩 Server Setup',
+                value: [
+                    '`/setupserver` — Build a complete server structure from 7 premium templates.',
+                    '`/clearserver` — Delete every channel and category but keep one channel behind.',
+                    'Requires **Administrator**; both confirm before changing anything.',
+                ].join('\n'),
                 inline: false,
             },
         ],
     });
 
-    embed.setFooter({ 
-        text: "Made with ❤️" 
-    });
-    embed.setTimestamp();
+    embed.setFooter({ text: "Page 1 · Made with ❤️" });
 
     const bugReportButton = new ButtonBuilder()
-        .setCustomId(BUG_REPORT_BUTTON_ID)
         .setLabel("Report Bug")
-        .setStyle(ButtonStyle.Danger);
+        .setURL("https://discord.gg/wmxB2qgUBQ")
+        .setStyle(ButtonStyle.Link);
 
     const supportButton = new ButtonBuilder()
         .setLabel("Support Server")
-        .setURL("https://discord.gg/QnWNz2dKCE")
+        .setURL("https://discord.gg/wmxB2qgUBQ")
         .setStyle(ButtonStyle.Link);
+
+    const allCommandsButton = new ButtonBuilder()
+        .setCustomId(ALL_COMMANDS_ID)
+        .setLabel("All Commands")
+        .setEmoji("📋")
+        .setStyle(ButtonStyle.Primary);
 
     const selectRow = createSelectMenu(
         CATEGORY_SELECT_ID,
-        "Select to view the commands",
+        "Select a category to view commands",
         options,
     );
 
     const buttonRow = new ActionRowBuilder().addComponents([
         bugReportButton,
         supportButton,
+        allCommandsButton,
+        createHelpCloseButton(),
     ]);
 
     return {
@@ -146,36 +128,20 @@ export default {
         .setDescription("Displays the help menu with all available commands"),
 
     async execute(interaction, guildConfig, client) {
-        
-        const { MessageFlags } = await import('discord.js');
         await InteractionHelper.safeDefer(interaction);
         
-        const { embeds, components } = await createInitialHelpMenu(client);
+        const { embeds, components } = await createInitialHelpMenu(client, interaction.user.id);
 
-        await InteractionHelper.safeEditReply(interaction, {
+        const sent = await InteractionHelper.safeEditReply(interaction, {
             embeds,
             components,
         });
 
-        setTimeout(async () => {
-            try {
-                if (!InteractionHelper.isInteractionValid(interaction)) {
-                    return;
-                }
-
-                const closedEmbed = createEmbed({
-                    title: "Help menu closed",
-                    description: "Help menu has been closed, use /help again.",
-                    color: "secondary",
-                });
-
-                await InteractionHelper.safeEditReply(interaction, {
-                    embeds: [closedEmbed],
-                    components: [],
-                });
-            } catch (error) {
-                logger.debug('Help menu close edit failed (interaction may have expired):', error?.message);
-            }
-        }, HELP_MENU_TIMEOUT_MS);
+        if (sent) {
+            const timeout = setTimeout(() => {
+                interaction.deleteReply().catch(() => {});
+            }, HELP_MENU_TIMEOUT_MS);
+            timeout.unref?.();
+        }
     },
 };
