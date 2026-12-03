@@ -9,6 +9,25 @@ const BACKGROUND_PATH = fileURLToPath(new URL('../assets/voice-milestone-backgro
 const FONT_REGULAR_PATH = fileURLToPath(new URL('../assets/fonts/DejaVuSans.ttf', import.meta.url));
 const FONT_BOLD_PATH = fileURLToPath(new URL('../assets/fonts/DejaVuSans-Bold.ttf', import.meta.url));
 
+const BADGE_DIR = fileURLToPath(new URL('../assets/badges/', import.meta.url));
+
+// Badge per tier. Picked by the highest threshold <= the milestone's hours,
+// so custom ladders (different hours/labels) still get a sensible badge.
+const BADGE_TIERS = Object.freeze([
+  { hours: 5, file: 'tier-01.png' },    // New Face
+  { hours: 10, file: 'tier-02.png' },   // Familiar Face
+  { hours: 25, file: 'tier-03.png' },   // Lounge Regular
+  { hours: 50, file: 'tier-04.png' },   // Society Socialite
+  { hours: 100, file: 'tier-05.png' },  // Manay Insider
+  { hours: 200, file: 'tier-06.png' },  // Inner Circle
+  { hours: 350, file: 'tier-07.png' },  // Society Pillar
+  { hours: 500, file: 'tier-08.png' },  // Manay Icon
+  { hours: 750, file: 'tier-09.png' },  // Society Legend
+  { hours: 1000, file: 'tier-10.png' }, // Hall of Fame
+]);
+
+const badgeCache = new Map();
+
 const FONT_FAMILY = 'Manay Sans';
 const FONT_BOLD_FAMILY = 'Manay Sans Bold';
 
@@ -89,6 +108,27 @@ function drawShield(context, x, y, size, color) {
   context.lineWidth = 3;
   context.strokeStyle = 'rgba(255, 255, 255, 0.6)';
   context.stroke();
+}
+
+function pickBadgeFile(hours) {
+  const value = Number(hours) || 0;
+  let chosen = BADGE_TIERS[0];
+  for (const tier of BADGE_TIERS) {
+    if (value >= tier.hours) chosen = tier;
+  }
+  return chosen.file;
+}
+
+async function getBadge(hours) {
+  try {
+    const file = pickBadgeFile(hours);
+    if (!badgeCache.has(file)) {
+      badgeCache.set(file, readFile(BADGE_DIR + file).then(loadImage));
+    }
+    return await badgeCache.get(file);
+  } catch {
+    return null;
+  }
 }
 
 async function getBackground() {
@@ -199,7 +239,13 @@ export async function renderVoiceMilestoneCard({
   context.restore();
 
   // ---- Shield badge (right) ----
-  drawShield(context, 990, 70, 170, accent);
+  const badge = await getBadge(milestone.hours);
+  if (badge) {
+    const badgeSize = 180;
+    context.drawImage(badge, 1052 - badgeSize / 2, 158 - badgeSize / 2, badgeSize, badgeSize);
+  } else {
+    drawShield(context, 990, 70, 170, accent);
+  }
 
   // ---- Top label + username + tier (center area) ----
   const contentX = 310;
