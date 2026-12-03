@@ -157,7 +157,7 @@ async function buildChatLeaderboardPayload(client, guild) {
   };
   const rankingLines = entries.flatMap((entry) => [
     `${rankIcons[entry.rank]} <@${entry.userId}>`,
-    `${entry.rank <= 3 ? '<a:arrowsilver:1578143162356994151>' : '<a:arrowgold:1578143339520467007>'} **total ${formatCount(entry.totalMessages)} pesan**`,
+    `${entry.rank <= 3 ? '<a:arrowgold:1578143339520467007>' : '<a:arrowsilver:1578143162356994151>'} **total ${formatCount(entry.totalMessages)} pesan**`,
   ]);
   const listEmbed = new EmbedBuilder()
     .setColor(0xA753D2)
