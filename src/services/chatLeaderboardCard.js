@@ -124,14 +124,21 @@ function drawPodiumEntry(context, entry, avatar, slot) {
   context.fillText(String(rank), x, badgeY + 12);
 
   const name = String(entry.displayName || 'Unknown').toUpperCase();
-  let nameSize = rank === 1 ? 39 : 34;
-  context.font = `bold ${nameSize}px "${FONT_BOLD}"`;
-  while (context.measureText(name).width > (rank === 1 ? 470 : 350) && nameSize > 20) {
-    nameSize -= 2;
-    context.font = `bold ${nameSize}px "${FONT_BOLD}"`;
+  const nameSize = rank === 1 ? 48 : 42;
+  const nameMaxWidth = rank === 1 ? 470 : 350;
+  context.font = `${nameSize}px "${FONT_DISPLAY}"`;
+  let visibleName = name;
+  if (context.measureText(visibleName).width > nameMaxWidth) {
+    while (
+      visibleName
+      && context.measureText(`${visibleName.trimEnd()}...`).width > nameMaxWidth
+    ) {
+      visibleName = visibleName.slice(0, -1);
+    }
+    visibleName = `${visibleName.trimEnd()}...`;
   }
   context.fillStyle = '#FFFFFF';
-  context.fillText(name, x, nameY);
+  context.fillText(visibleName, x, nameY);
 
   const messageCount = Number(entry.totalMessages || 0).toLocaleString('id-ID');
   let countSize = rank === 1 ? 62 : 56;
