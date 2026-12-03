@@ -1,4 +1,15 @@
-import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder } from 'discord.js';
+import {
+    SlashCommandBuilder,
+    PermissionFlagsBits,
+    ChannelType,
+    EmbedBuilder,
+    ActionRowBuilder,
+    StringSelectMenuBuilder,
+    StringSelectMenuOptionBuilder,
+    RoleSelectMenuBuilder,
+    MessageFlags,
+    ComponentType,
+} from 'discord.js';
 import { getColor } from '../../config/bot.js';
 import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
@@ -77,6 +88,157 @@ function baseEmbed(title, config) {
 
 async function replyEmbed(interaction, embed) {
     await InteractionHelper.safeEditReply(interaction, { embeds: [embed] });
+}
+
+const ROLE_PANEL_TIMEOUT_MS = 10 * 60 * 1000;
+
+function truncateText(value, maxLength) {
+    const text = String(value ?? '');
+    return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
+}
+
+function buildTierSelect(guild, guildId, config, selectedHours) {
+    const options = config.milestones.map((milestone) => {
+        const role = milestone.roleId ? guild.roles.cache.get(milestone.roleId) : null;
+        const option = new StringSelectMenuOptionBuilder()
+            .setLabel(truncateText(`Tier ${milestone.hours}h — ${milestone.label}`, 100))
+            .setValue(String(milestone.hours))
+            .setEmoji(MILESTONE_ROLE_STYLES[milestone.hours]?.emoji || '🏅')
+            .setDescription(truncateText(role ? `Current: ${role.name}` : 'No role assigned yet', 100));
+
+        if (selectedHours === milestone.hours) option.setDefault(true);
+        return option;
+    });
+
+    return new StringSelectMenuBuilder()
+        .setCustomId(`vm_tier_${guildId}`)
+        .setPlaceholder('Choose a milestone tier...')
+        .addOptions(options);
+}
+
+function buildRolePanelComponents(guild, guildId, config, selectedHours) {
+    return [
+        new ActionRowBuilder().addComponents(buildTierSelect(guild, guildId, config, selectedHours)),
+        new ActionRowBuilder().addComponents(
+            new RoleSelectMenuBuilder()
+                .setCustomId(`vm_role_${guildId}`)
+                .setPlaceholder(selectedHours != null ? `Pick the role for ${selectedHours}h` : 'Pick a tier first')
+                .setMaxValues(1)
+                .setDisabled(selectedHours == null),
+        ),
+    ];
+}
+
+function buildRolePanelEmbed(guild, config, { selectedHours = null, statusLine = null } = {}) {
+    const lines = [
+        'Pick a tier, then choose the role it should grant. Changes save instantly — no need to type the hours each time.',
+    ];
+    if (selectedHours != null) lines.push(`**Selected tier:** ${selectedHours}h`);
+    if (statusLine) lines.push(statusLine);
+
+    return baseEmbed('Assign Milestone Roles', config)
+        .setDescription(lines.join('\n\n'))
+        .addFields({ name: 'Ladder', value: milestoneListLines(guild, config.milestones) });
+}
+
+async function renderRolePanel(rootInteraction, client, guildId, state) {
+    const config = await getVoiceMilestoneConfig(client, guildId);
+    await InteractionHelper.safeEditReply(rootInteraction, {
+        embeds: [buildRolePanelEmbed(rootInteraction.guild, config, state)],
+        components: buildRolePanelComponents(rootInteraction.guild, guildId, config, state.selectedHours),
+    });
+    return config;
+}
+
+async function handleSetRolePanel(interaction, client) {
+    const guildId = interaction.guild.id;
+    const config = await getVoiceMilestoneConfig(client, guildId);
+
+    if (config.milestones.length === 0) {
+        await replyEmbed(
+            interaction,
+            baseEmbed('Voice Milestones', config).setDescription(
+                'No tiers configured yet. Run `/voicemilestone setup` first, then come back here to assign roles.',
+            ),
+        );
+        return;
+    }
+
+    const state = { selectedHours: null, statusLine: null };
+    await renderRolePanel(interaction, client, guildId, state);
+
+    const tierCollector = interaction.channel.createMessageComponentCollector({
+        componentType: ComponentType.StringSelect,
+        filter: (i) => i.user.id === interaction.user.id && i.customId === `vm_tier_${guildId}`,
+        time: ROLE_PANEL_TIMEOUT_MS,
+    });
+
+    tierCollector.on('collect', async (selectInteraction) => {
+        try {
+            await selectInteraction.deferUpdate();
+            const hours = Number(selectInteraction.values[0]);
+            state.selectedHours = Number.isFinite(hours) ? hours : null;
+            state.statusLine = state.selectedHours != null
+                ? `Now choose the role for the **${state.selectedHours}h** tier below.`
+                : null;
+            await renderRolePanel(interaction, client, guildId, state);
+        } catch (error) {
+            logger.error('Voice milestone role panel tier selection failed:', error);
+        }
+    });
+
+    const roleCollector = interaction.channel.createMessageComponentCollector({
+        componentType: ComponentType.RoleSelect,
+        filter: (i) => i.user.id === interaction.user.id && i.customId === `vm_role_${guildId}`,
+        time: ROLE_PANEL_TIMEOUT_MS,
+    });
+
+    roleCollector.on('collect', async (roleInteraction) => {
+        try {
+            await roleInteraction.deferUpdate();
+            if (state.selectedHours == null) return;
+
+            const role = roleInteraction.roles.first();
+            if (!role || role.id === interaction.guild.id) {
+                state.statusLine = '⚠️ The `@everyone` role cannot be used — pick a different role.';
+                await renderRolePanel(interaction, client, guildId, state);
+                return;
+            }
+
+            const current = await getVoiceMilestoneConfig(client, guildId);
+            const index = current.milestones.findIndex((m) => m.hours === state.selectedHours);
+            if (index < 0) {
+                state.selectedHours = null;
+                state.statusLine = 'That tier no longer exists — pick another tier.';
+                await renderRolePanel(interaction, client, guildId, state);
+                return;
+            }
+
+            current.milestones[index].roleId = role.id;
+            await saveVoiceMilestoneConfig(client, guildId, current);
+
+            state.statusLine = roleIsAssignable(interaction.guild, role)
+                ? `Saved ${role} for the **${state.selectedHours}h** tier. Pick another tier anytime.`
+                : `⚠️ Saved ${role} for the **${state.selectedHours}h** tier, but it sits above my highest role so I cannot assign it yet.`;
+            await renderRolePanel(interaction, client, guildId, state);
+        } catch (error) {
+            logger.error('Voice milestone role panel role selection failed:', error);
+        }
+    });
+
+    tierCollector.on('end', async (_collected, reason) => {
+        roleCollector.stop();
+        if (reason !== 'time') return;
+
+        await InteractionHelper.safeEditReply(interaction, {
+            embeds: [
+                baseEmbed('Role Panel Closed', { enabled: false }).setDescription(
+                    'This role panel was closed due to inactivity. Run `/voicemilestone setrole` again to keep assigning roles.',
+                ),
+            ],
+            components: [],
+        }).catch(() => {});
+    });
 }
 
 async function handleSetup(interaction, client) {
@@ -219,13 +381,26 @@ async function handleCreateRoles(interaction, client) {
 
 async function handleSetRole(interaction, client) {
     const guild = interaction.guild;
-    const hours = interaction.options.getInteger('hours', true);
-    const role = interaction.options.getRole('role', true);
+    const hours = interaction.options.getInteger('hours');
+    const role = interaction.options.getRole('role');
     const label = interaction.options.getString('label');
+
+    if (hours == null && !role) {
+        await handleSetRolePanel(interaction, client);
+        return;
+    }
+
+    if (hours == null || !role) {
+        await replyUserError(interaction, {
+            type: ErrorTypes.VALIDATION,
+            message: 'Provide both **hours** and **role**, or leave both empty to open the role panel.',
+        });
+        return;
+    }
 
     const config = await getVoiceMilestoneConfig(client, guild.id);
 
-    if (!role || role.id === guild.id) {
+    if (role.id === guild.id) {
         await replyUserError(interaction, {
             type: ErrorTypes.VALIDATION,
             message: 'Please choose a specific role — the `@everyone` role cannot be used.',
@@ -456,19 +631,19 @@ export default {
         .addSubcommand((subcommand) =>
             subcommand
                 .setName('setrole')
-                .setDescription('Assign a role to a voice milestone tier')
+                .setDescription('Assign roles to milestone tiers — run with no options to open the role panel')
                 .addIntegerOption((option) =>
                     option
                         .setName('hours')
-                        .setDescription('The milestone threshold in hours')
-                        .setRequired(true)
+                        .setDescription('The milestone threshold in hours (omit with role to open the role panel)')
+                        .setRequired(false)
                         .setMinValue(1)
                         .setMaxValue(100000))
                 .addRoleOption((option) =>
                     option
                         .setName('role')
                         .setDescription('The role granted at this tier')
-                        .setRequired(true))
+                        .setRequired(false))
                 .addStringOption((option) =>
                     option
                         .setName('label')
@@ -575,7 +750,11 @@ export default {
             return;
         }
 
-        await InteractionHelper.safeDefer(interaction);
+        const opensRolePanel = subcommand === 'setrole'
+            && interaction.options.getInteger('hours') == null
+            && !interaction.options.getRole('role');
+
+        await InteractionHelper.safeDefer(interaction, opensRolePanel ? { flags: MessageFlags.Ephemeral } : {});
 
         try {
             switch (subcommand) {
