@@ -43,32 +43,32 @@ export async function createInitialHelpMenu(client, viewerId = null) {
     const botName = client?.user?.username || "Bot";
     const embed = createEmbed({
         title: `📖 ${botName} Help`,
-        description: 'Set up your server, pick what to enable, then browse commands below.',
+        description: 'Atur server kamu, pilih fitur yang ingin diaktifkan, lalu lihat daftar perintah di bawah ini',
         color: 'primary',
         thumbnail: client?.user?.displayAvatarURL?.({ size: 1024 }),
         fields: [
             {
                 name: '🚀 Getting Started',
                 value: [
-                    '**1. Configure** — Run `/configwizard` to set up this server.',
-                    '**2. Choose features** — Use `/commands dashboard` to enable or disable commands.',
-                    '**3. Browse** — Select a category or “All Commands” below.',
+                    '**1. Konfigurasi — Jalankan `/configwizard` untuk mengatur server ini',
+                    '**2. Pilih Fitur — Gunakan `/commands dashboard` untuk mengaktifkan atau menonaktifkan perintah',
+                    '**3. Jelajahi — Pilih kategori atau “📋 All Commands” di bawah ini',
                 ].join('\n'),
                 inline: false,
             },
             {
                 name: 'ℹ️ How It Works',
                 value: [
-                    '• Commands are grouped by feature and include usage descriptions.',
-                    '• Server settings and command access are managed per server.',
-                    '• Some commands require permissions or additional setup.',
+                    '• Perintah dikelompokkan berdasarkan fitur dan dilengkapi dengan penjelasan cara penggunaannya',
+                    '• Pengaturan server dan akses perintah dikelola secara terpisah di setiap server',
+                    '• Beberapa perintah memerlukan izin khusus atau pengaturan tambahan',
                 ].join('\n'),
                 inline: false,
             },
         ],
     });
 
-    embed.setFooter({ text: "Page 1 · Made with ❤️" });
+    embed.setFooter({ text: "Page 1 · Made with cinta" });
 
     const supportButton = new ButtonBuilder()
         .setLabel("✍🏼 Support Server")
