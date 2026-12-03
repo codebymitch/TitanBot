@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import { Collection } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import botConfig from '../../config/bot.js';
+import { buildCommandGroups } from './commandGroupLoader.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,12 +16,12 @@ function getSubcommandInfo(commandData) {
     
     if (commandData.options) {
         for (const option of commandData.options) {
-if (option.type === 1) {
+            if (option.type === 1) {
                 subcommands.push(option.name);
-} else if (option.type === 2) {
+            } else if (option.type === 2) {
                 if (option.options) {
                     for (const subOption of option.options) {
-if (subOption.type === 1) {
+                        if (subOption.type === 1) {
                             subcommands.push(`${option.name}/${subOption.name}`);
                         }
                     }
@@ -100,15 +101,6 @@ export async function loadCommands(client) {
         }
     }
     
-    const commandsWithSubcommands = Array.from(client.commands.values()).filter(cmd => {
-        const subcommands = getSubcommandInfo(cmd.data.toJSON());
-        return subcommands.length > 0;
-    });
-    
-    const totalSubcommands = commandsWithSubcommands.reduce((total, cmd) => {
-        return total + getSubcommandInfo(cmd.data.toJSON()).length;
-    }, 0);
-    
     const uniqueCommands = new Set();
     for (const [name, command] of client.commands.entries()) {
         if (command.data && command.data.name) {
@@ -117,6 +109,16 @@ export async function loadCommands(client) {
     }
     
     logger.info(`Loaded ${uniqueCommands.size} commands`);
+
+    // Gabungkan fitur sejenis jadi satu command + subcommand (lihat commandGroups.js).
+    // Child yang diserap ditandai __groupParent supaya tidak diregistrasi top-level.
+    buildCommandGroups(client);
+
+    const registrableCount = Array.from(client.commands.values())
+        .filter((cmd) => cmd.data?.name && !cmd.__groupParent)
+        .length;
+    logger.info(`Registrable top-level commands after grouping: ${registrableCount}`);
+
     return client.commands;
 }
 
@@ -128,6 +130,11 @@ function collectCommandPayloads(client) {
     for (const command of client.commands.values()) {
         if (!command.data || typeof command.data.toJSON !== 'function') {
             logger.warn(`Command missing data or toJSON method: ${command}`);
+            continue;
+        }
+
+        // Command yang sudah diserap jadi subcommand tidak diregistrasi top-level.
+        if (command.__groupParent) {
             continue;
         }
 
@@ -263,11 +270,54 @@ async function registerGlobalCommands(client, clientId, commands, totalSubcomman
     logger.info('Global commands may take up to an hour to appear in all servers on first deploy');
 }
 
+/**
+ * Remove every guild-scoped command from each guild the bot is in.
+ *
+ * Commands are registered globally (see registerCommands), so any guild-scoped
+ * commands are leftovers from older deploys that registered per-guild (e.g. via
+ * GUILD_ID or TEST_GUILD_ID). If left in place they show up in Discord as
+ * duplicate entries next to the global copies, so we clear them on startup.
+ */
+async function clearGuildScopedCommands(client, clientId) {
+    const guilds = Array.from(client.guilds?.cache?.keys?.() || []);
+
+    for (const guildId of guilds) {
+        const route = `/applications/${clientId}/guilds/${guildId}/commands`;
+
+        try {
+            const existingCommands = await client.rest.get(route);
+            if (!Array.isArray(existingCommands) || existingCommands.length === 0) {
+                continue;
+            }
+
+            await client.rest.put(route, { body: [] });
+            logger.info(`Cleared ${existingCommands.length} stale guild-scoped command(s) from guild ${guildId}`);
+        } catch (error) {
+            logger.warn(`Failed to clear guild-scoped commands for guild ${guildId}: ${error.message}`);
+        }
+    }
+}
+
 export async function registerCommands(client, options = {}) {
     const { clientId = null } = options;
 
     try {
         const { commands, totalSubcommands } = collectCommandPayloads(client);
+
+        if (!clientId) {
+            throw new Error('CLIENT_ID is required for slash command registration');
+        }
+        if (!client.rest) {
+            throw new Error('Discord REST client is not available for slash command registration');
+        }
+
+        validateCommands(commands);
+
+        // Always register globally so the bot works in every server it is invited to.
+        // GUILD_ID / TEST_GUILD_ID are intentionally NOT used: guild-scoped
+        // registration would duplicate the global commands in that one guild and
+        // hide them from every other server.
+        await clearGuildScopedCommands(client, clientId);
         await registerGlobalCommands(client, clientId, commands, totalSubcommands);
     } catch (error) {
         logger.error('Error registering commands:', error);

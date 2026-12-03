@@ -1,12 +1,12 @@
-import { Events, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
-import { getColor, botConfig } from '../config/bot.js';
+import { Events, PermissionFlagsBits } from 'discord.js';
+import { botConfig } from '../config/bot.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
 import { getWelcomeConfig } from '../utils/database.js';
 import { formatWelcomeMessage } from '../utils/welcome.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
-import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
 import { setBirthday as dbSetBirthday } from '../utils/database.js';
 import { logger } from '../utils/logger.js';
+import { getGreetFeature, getGreetMessagePayload } from '../services/greetFeatureService.js';
 
 export default {
   name: Events.GuildMemberAdd,
@@ -20,60 +20,38 @@ export default {
         
         const welcomeConfig = await getWelcomeConfig(member.client, guild.id);
         
-        const welcomeChannelId = welcomeConfig?.channelId;
+        const advancedWelcome = welcomeConfig?.greetSystems?.welcome;
+        const welcomeFeature = advancedWelcome || getGreetFeature(welcomeConfig, 'welcome');
+        const welcomeChannelId = advancedWelcome ? welcomeFeature.channelId : welcomeConfig?.channelId;
 
-        if (welcomeConfig?.enabled && welcomeChannelId) {
+        if ((advancedWelcome ? welcomeFeature.enabled : welcomeConfig?.enabled) && welcomeChannelId) {
             const channel = guild.channels.cache.get(welcomeChannelId);
             const me = guild.members.me;
             const permissions = channel?.isTextBased?.() && me ? channel.permissionsFor(me) : null;
             // Skip only the welcome message if permissions are missing; the rest of the
             // join pipeline (auto-role, verification, logging, counters) must still run.
             if (permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
-                const formatData = { user, guild, member };
-                const welcomeMessage = formatWelcomeMessage(
-                    welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!',
-                    formatData
-                );
-
-                const messageContent = welcomeConfig.welcomePing ? user.toString() : null;
-
-                const embedTitle = formatWelcomeMessage(
-                    welcomeConfig.welcomeEmbed?.title || '🎉 Welcome!',
-                    formatData
-                );
-                const embedFooter = welcomeConfig.welcomeEmbed?.footer
-                    ? formatWelcomeMessage(welcomeConfig.welcomeEmbed.footer, formatData)
-                    : `Welcome to ${guild.name}!`;
-
-                const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
-
-                if (!canEmbed) {
-                    await channel.send({
-                        content: messageContent || welcomeMessage
-                    });
-                } else {
-                    const embed = new EmbedBuilder()
-                        .setColor(welcomeConfig.welcomeEmbed?.color || getColor('success'))
-                        .setTitle(embedTitle)
-                        .setDescription(welcomeMessage)
-                        .setThumbnail(user.displayAvatarURL())
-                        .addFields(
-                            { name: 'User', value: `${user.tag} (${user.id})`, inline: true },
-                            { name: 'Member Count', value: guild.memberCount.toString(), inline: true }
-                        )
-                        .setTimestamp()
-                        .setFooter({ text: embedFooter });
-                    
-                    if (welcomeConfig.welcomeImage) {
-                        embed.setImage(welcomeConfig.welcomeImage);
-                    } else if (welcomeConfig.welcomeEmbed?.image?.url) {
-                        embed.setImage(welcomeConfig.welcomeEmbed.image.url);
+                if (advancedWelcome) {
+                    if (welcomeFeature.type !== 'embed' || permissions.has(PermissionFlagsBits.EmbedLinks)) {
+                        const payload = getGreetMessagePayload(welcomeFeature, { user, guild, member });
+                        if (welcomeFeature.ping && welcomeFeature.type === 'text' && !payload.content.includes(user.toString())) {
+                            payload.content = `${user} ${payload.content}`.slice(0, 2000);
+                        }
+                        await channel.send(payload);
                     }
-                    
-                    await channel.send({ 
-                        content: messageContent,
-                        embeds: [embed] 
-                    });
+                } else {
+                    const formatData = { user, guild, member };
+                    const welcomeMessage = formatWelcomeMessage(
+                        welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!',
+                        formatData
+                    );
+
+                    const userMention = user.toString();
+                    let content = welcomeMessage;
+                    if (welcomeConfig.welcomePing && !welcomeMessage.includes(userMention)) {
+                        content = `${userMention} ${welcomeMessage}`;
+                    }
+                    await channel.send({ content });
                 }
             }
         }
@@ -124,17 +102,6 @@ export default {
             });
         } catch (error) {
             logger.debug('Error logging member join:', error);
-        }
-
-        try {
-            const counters = await getServerCounters(member.client, guild.id);
-            for (const counter of counters) {
-                if (counter && counter.type && counter.channelId && counter.enabled !== false) {
-                    await updateCounter(member.client, guild, counter);
-                }
-            }
-        } catch (error) {
-            logger.debug('Error updating counters on member join:', error);
         }
 
         try {

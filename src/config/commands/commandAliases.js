@@ -17,7 +17,6 @@ export const commandAliases = {
     'rob': 'rob',
     'crime': 'crime',
     'pay': 'pay',
-    'give': 'pay',
     'send': 'pay',
 
     'ping': 'ping',
@@ -29,17 +28,16 @@ export const commandAliases = {
     'kick': 'kick',
     'mute': 'timeout',
     'warn': 'warn',
+    'am': 'automod',
+    'automoderation': 'automod',
     'clear': 'purge',
     'purge': 'purge',
     'untimeout': 'untimeout',
     'unmute': 'untimeout',
 
-    'rank': 'rank',
-    'lvl': 'rank',
-    'xp': 'rank',
-    'leaderboard': 'leaderboard',
-    'lb': 'leaderboard',
-    'top': 'leaderboard',
+    'leaderboard': 'eleaderboard',
+    'lb': 'eleaderboard',
+    'top': 'eleaderboard',
 
     'shop': 'shop',
     'buy': 'buy',
@@ -48,19 +46,10 @@ export const commandAliases = {
     'items': 'inventory',
 
     'user': 'userinfo',
-    'avatar': 'avatar',
-    'pfp': 'avatar',
-    'icon': 'avatar',
 
     'bd': 'birthday',
     'bday': 'birthday',
     'b': 'birthday',
-
-    'flip': 'flip',
-    'coin': 'flip',
-    'roll': 'roll',
-    'dice': 'roll',
-    'fight': 'fight',
 
     'gcreate': 'gcreate',
     'gstart': 'gcreate',
@@ -79,31 +68,21 @@ export const commandAliases = {
     'av': 'autoverify',
 
     'welcome': 'welcome',
-    'greet': 'greet',
-    'goodbye': 'goodbye',
     'autorole': 'autorole',
 
     'calc': 'calculate',
     'math': 'calculate',
     'weather': 'weather',
-    'todo': 'todo',
     'report': 'report',
     'userinfo': 'userinfo',
     'whois': 'userinfo',
     'ui': 'userinfo',
-
-    'serverstats': 'serverstats',
-    'ss': 'serverstats',
-    'sstats': 'serverstats',
 
     'rr': 'reactroles',
     'reactionroles': 'reactroles',
 
     'jtc': 'jointocreate',
     'jointocreate': 'jointocreate',
-
-    'np': 'nowplaying',
-    'now': 'nowplaying',
 };
 
 export const subcommandAliases = {
@@ -121,6 +100,9 @@ export const subcommandAliases = {
     'c': 'complete',
     'done': 'complete',
     'd': 'complete',
+
+    'pfp': 'avatar',
+    'icon': 'avatar',
 
     'start': 'create',
     'stop': 'end',

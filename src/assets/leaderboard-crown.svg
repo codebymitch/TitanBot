@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="332" height="202" viewBox="0 0 332 202">
+  <defs>
+    <clipPath id="crown-shape">
+      <path d="M25 77 C48 98 75 111 98 113 C103 104 102 88 99 75 C109 91 117 104 131 109 C148 116 162 80 167 37 C173 79 187 116 205 109 C220 104 231 90 243 75 C239 89 238 104 244 113 C265 111 289 97 309 77 L279 185 C243 169 207 158 167 158 C127 158 89 169 54 185 Z"/>
+      <circle cx="25" cy="77" r="16"/>
+      <circle cx="99" cy="75" r="13"/>
+      <circle cx="167" cy="37" r="16"/>
+      <circle cx="243" cy="75" r="13"/>
+      <circle cx="309" cy="77" r="16"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#crown-shape)">
+    <rect width="332" height="202" fill="#FFD900"/>
+    <rect width="167" height="202" fill="#FFE52C" opacity=".62"/>
+    <rect x="167" width="165" height="202" fill="#EFC600" opacity=".34"/>
+  </g>
+  <g fill="#FFD900">
+    <circle cx="25" cy="77" r="16"/>
+    <circle cx="99" cy="75" r="13"/>
+    <circle cx="167" cy="37" r="16"/>
+    <circle cx="243" cy="75" r="13"/>
+    <circle cx="309" cy="77" r="16"/>
+  </g>
+</svg>
