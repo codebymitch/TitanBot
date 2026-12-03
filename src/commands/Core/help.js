@@ -63,42 +63,10 @@ export async function createInitialHelpMenu(client, viewerId = null) {
                 ].join('\n'),
                 inline: false,
             },
-            {
-                name: '🔊 24/7 Voice',
-                value: [
-                    '`/join247` — Keep the bot connected to your current voice channel.',
-                    '`/leave247` — Disconnect and disable automatic rejoining.',
-                    'Requires **Manage Server**; the bot needs **View Channel** and **Connect**.',
-                ].join('\n'),
-                inline: false,
-            },
-            {
-                name: '🧩 Server Setup',
-                value: [
-                    '`/setupserver` — Build a complete server structure from 7 premium templates.',
-                    '`/clearserver` — Delete every channel and category but keep one channel behind.',
-                    'Requires **Administrator**; both confirm before changing anything.',
-                ].join('\n'),
-                inline: false,
-            },
-            {
-                name: '😀 Emoji Manager',
-                value: [
-                    '`/emojimanager` — Open the dashboard to copy, upload, list, delete, or rename emojis.',
-                    'Use **Upload ZIP** to upload several emoji files from one archive.',
-                    'Requires **Manage Expressions**.',
-                ].join('\n'),
-                inline: false,
-            },
         ],
     });
 
     embed.setFooter({ text: "Page 1 · Made with ❤️" });
-
-    const bugReportButton = new ButtonBuilder()
-        .setLabel("Report Bug")
-        .setURL("https://discord.gg/wmxB2qgUBQ")
-        .setStyle(ButtonStyle.Link);
 
     const supportButton = new ButtonBuilder()
         .setLabel("Support Server")
