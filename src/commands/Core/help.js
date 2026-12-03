@@ -50,9 +50,9 @@ export async function createInitialHelpMenu(client, viewerId = null) {
             {
                 name: '🚀 Getting Started',
                 value: [
-                    '**1** Konfigurasi — Jalankan `/configwizard` untuk mengatur server ini',
-                    '**2** Pilih Fitur — Gunakan `/commands dashboard` untuk mengaktifkan atau menonaktifkan perintah',
-                    '**3** Jelajahi — Pilih kategori atau “📋 All Commands” di bawah ini',
+                    '**1** Konfigurasi - Jalankan `/configwizard` untuk mengatur server ini',
+                    '**2** Pilih Fitur - Gunakan `/commands dashboard` untuk mengaktifkan atau menonaktifkan perintah',
+                    '**3** Jelajahi - Pilih kategori atau **📋 All Commands** di bawah ini',
                 ].join('\n'),
                 inline: false,
             },
@@ -60,7 +60,9 @@ export async function createInitialHelpMenu(client, viewerId = null) {
                 name: 'ℹ️ How It Works',
                 value: [
                     '• Perintah dikelompokkan berdasarkan fitur dan dilengkapi dengan penjelasan cara penggunaannya',
+                    
                     '• Pengaturan server dan akses perintah dikelola secara terpisah di setiap server',
+                    
                     '• Beberapa perintah memerlukan izin khusus atau pengaturan tambahan',
                 ].join('\n'),
                 inline: false,
