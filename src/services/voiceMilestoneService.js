@@ -22,6 +22,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const MAX_MILESTONES = 25;
 const MAX_LABEL_LENGTH = 100;
 const MAX_LEADERBOARD_ENTRIES = 10;
+const VOICE_MILESTONE_EMBED_COLOR = 0x8FCFB0;
 
 /**
  * Ready-made milestone ladder. Role IDs start empty and are assigned through
@@ -337,16 +338,12 @@ async function postMilestoneAnnouncement(
     const role = milestone.roleId ? guild.roles.cache.get(milestone.roleId) : null;
     const next = config.milestones.find((entry) => entry.hours > milestone.hours);
     const rank = await getVoiceMilestoneRank(client, guild.id, userId, totalMs).catch(() => null);
-    const milestoneText = formatMilestoneReference(
-      milestone,
-      'hours',
-      role?.name || milestone.label,
-    );
+    const milestoneText = formatMilestoneName(milestone.label, milestone.hours, 'hours');
     const nextMilestoneText = next
-      ? formatMilestoneReference(next, 'jam')
+      ? formatMilestoneName(next.label, next.hours, 'hours')
       : '🏆 Tier tertinggi tercapai!';
     const embed = new EmbedBuilder()
-      .setColor(role?.color || 0xD6B15E)
+      .setColor(VOICE_MILESTONE_EMBED_COLOR)
       .setDescription(
         `## <a:itemcyantada:1573389100730552321> MILESTONE ACHIEVED\n\n` +
         `selamat buat <@${userId}> yang berhasil mencapai **${milestoneText}** di **${guild.name}**\n\n` +
