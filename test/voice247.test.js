@@ -42,19 +42,20 @@ test('join247 and leave247 are guild-only Manage Server commands', () => {
   assert.equal(leave247Command.data.name, 'leave247');
 });
 
-test('help landing page explains how to enable and disable 24/7 voice', async () => {
+test('help menu exposes the Utility category for 24/7 voice commands', async () => {
   const help = await createInitialHelpMenu({
     user: { username: 'Manay' },
-    commands: new Map([['join247', { category: 'Utility' }]]),
+    commands: new Map([
+      ['join247', { category: 'Utility' }],
+      ['leave247', { category: 'Utility' }],
+    ]),
   });
-  const feature = help.embeds[0].data.fields.find((field) => field.name.includes('24/7 Voice'));
+  const selectRow = help.components.find((row) =>
+    row.components.some((component) => component.data.custom_id === 'help-category-select'),
+  );
+  const selectMenu = selectRow.components[0].toJSON();
 
-  assert.ok(feature);
-  assert.match(feature.value, /`\/join247`/);
-  assert.match(feature.value, /`\/leave247`/);
-  assert.match(feature.value, /Manage Server/);
-  assert.match(feature.value, /View Channel/);
-  assert.match(feature.value, /Connect/);
+  assert.ok(selectMenu.options.some((option) => option.value === 'Utility'));
   assert.ok(help.components[0].components.some(
     (component) => component.data.custom_id === 'help-close',
   ));

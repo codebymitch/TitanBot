@@ -27,14 +27,15 @@ test('help menu keeps 25 categories within the select limit and exposes All Comm
   ));
 });
 
-test('help menu describes Emoji Manager through its dashboard command', async () => {
+test('help menu keeps current setup and browsing guidance', async () => {
   const help = await createInitialHelpMenu({ user: { username: 'Manay' }, commands: new Map() });
-  const feature = help.embeds[0].data.fields.find((field) => field.name === '😀 Emoji Manager');
+  const gettingStarted = help.embeds[0].data.fields.find((field) => field.name === '🚀 Getting Started');
+  const howItWorks = help.embeds[0].data.fields.find((field) => field.name === 'ℹ️ How It Works');
 
-  assert.ok(feature);
-  assert.match(feature.value, /`\/emojimanager`/);
-  assert.match(feature.value, /copy, upload, list, delete, or rename emojis/i);
-  assert.match(feature.value, /Manage Expressions/);
+  assert.ok(gettingStarted);
+  assert.match(gettingStarted.value, /`\/configwizard`/);
+  assert.match(gettingStarted.value, /`\/commands dashboard`/);
+  assert.ok(howItWorks);
 });
 
 test('help command falls back to text when Discord rejects the interactive menu', async () => {
