@@ -17,6 +17,8 @@ test('category labels and icons are consistent across case and separators', () =
   assert.equal(formatCategoryName('ChatLeaderboard'), 'Chat Leaderboard');
   assert.equal(getCategoryIcon('notify'), '🔔');
   assert.equal(getCategoryIcon('ChatLeaderboard'), '🏆');
+  assert.equal(formatCategoryName('EmojiManager'), 'Emoji Manager');
+  assert.equal(getCategoryIcon('EmojiManager'), '😀');
 });
 
 test('help categories come from loaded commands and hide owner category when requested', () => {
@@ -24,6 +26,7 @@ test('help categories come from loaded commands and hide owner category when req
     commands: new Map([
       ['weather', { category: 'Utility' }],
       ['chat', { category: 'ChatLeaderboard' }],
+      ['emoji', { category: 'EmojiManager' }],
       ['owner', { category: 'Owner' }],
       ['broken', {}],
     ]),
@@ -31,10 +34,12 @@ test('help categories come from loaded commands and hide owner category when req
 
   assert.deepEqual(getCommandCategories(client, { includeOwner: false }), [
     'ChatLeaderboard',
+    'EmojiManager',
     'Utility',
   ]);
   assert.deepEqual(getCommandCategories(client, { includeOwner: true }), [
     'ChatLeaderboard',
+    'EmojiManager',
     'Owner',
     'Utility',
   ]);

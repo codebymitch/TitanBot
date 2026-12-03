@@ -9,6 +9,7 @@ export const CATEGORY_ICONS = {
   Community: '👥',
   Core: 'ℹ️',
   Economy: '💰',
+  EmojiManager: '😀',
   Fun: '🎮',
   Giveaway: '🎉',
   JoinToCreate: '🔌',
