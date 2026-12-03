@@ -50,9 +50,9 @@ export async function createInitialHelpMenu(client, viewerId = null) {
             {
                 name: '🚀 Getting Started',
                 value: [
-                    '**1. Konfigurasi — Jalankan `/configwizard` untuk mengatur server ini',
-                    '**2. Pilih Fitur — Gunakan `/commands dashboard` untuk mengaktifkan atau menonaktifkan perintah',
-                    '**3. Jelajahi — Pilih kategori atau “📋 All Commands” di bawah ini',
+                    '**1** Konfigurasi — Jalankan `/configwizard` untuk mengatur server ini',
+                    '**2** Pilih Fitur — Gunakan `/commands dashboard` untuk mengaktifkan atau menonaktifkan perintah',
+                    '**3** Jelajahi — Pilih kategori atau “📋 All Commands” di bawah ini',
                 ].join('\n'),
                 inline: false,
             },
