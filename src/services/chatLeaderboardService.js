@@ -157,7 +157,7 @@ async function buildChatLeaderboardPayload(client, guild) {
   };
   const rankingLines = entries.flatMap((entry) => [
     `${rankIcons[entry.rank]} <@${entry.userId}>`,
-    `${entry.rank <= 3 ? '<a:arrowgold:1578143339520467007>' : '<a:arrowsilver:1578143162356994151>'} **total ${formatCount(entry.totalMessages)} pesan**`,
+    `${entry.rank <= 3 ? '<a:arrowgold:1578143339520467007>' : '<a:arrowsilver:1578143162356994151>'} **${formatCount(entry.totalMessages)} pesan**`,
   ]);
   const listEmbed = new EmbedBuilder()
     .setColor(0xA753D2)
@@ -166,7 +166,7 @@ async function buildChatLeaderboardPayload(client, guild) {
       '',
       rankingLines.length ? rankingLines.join('\n') : 'Belum ada pesan yang tercatat.',
       '═════════════════════',
-      `<:users:1571422486841528463> **${participantCount} peserta** · <a:typing:1571436147610095646> **${formatCount(totalMessages)} total pesan**`,
+      `<:users:1571422486841528463> **${participantCount} peserta** · <a:typing:1571436147610095646> **${formatCount(totalMessages)} pesan**`,
       '<a:Repeat1:1577623334470946876> **Refresh tiap 5 menit**',
     ].join('\n'))
     .setTimestamp();

@@ -657,7 +657,7 @@ async function buildVoiceLeaderboardPayload(client, guild) {
       : '<a:arrowsilver:1578143162356994151>';
     return [
       `${rankIcon} <@${entry.userId}>`,
-      `${arrowIcon} **total voice** **${formatLeaderboardDuration(entry.totalMs)}**`,
+      `${arrowIcon} **${formatLeaderboardDuration(entry.totalMs)}**`,
     ];
   });
   const listEmbed = new EmbedBuilder()
@@ -667,7 +667,7 @@ async function buildVoiceLeaderboardPayload(client, guild) {
       '',
       rankingLines.length ? rankingLines.join('\n') : 'Belum ada waktu voice yang tercatat.',
       '═════════════════════',
-      `<:users:1571422486841528463> **${participantCount} peserta** · <a:clock:1571422433427324938> **${formatLeaderboardDuration(totalVoiceMs)} total voice**`,
+      `<:users:1571422486841528463> **${participantCount} peserta** · <a:clock:1571422433427324938> **${formatLeaderboardDuration(totalVoiceMs)} voice**`,
       '<a:Repeat1:1577623334470946876> **Refresh tiap 5 menit**',
     ].join('\n'))
     .setTimestamp();
