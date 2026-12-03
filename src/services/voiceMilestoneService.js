@@ -47,6 +47,18 @@ function sessionKey(guildId, userId) {
   return `${guildId}:${userId}`;
 }
 
+function isVoiceTrackingEnabled(config) {
+  return config.enabled || Boolean(config.leaderboard?.channelId);
+}
+
+function trackConnectedVoiceMembers(guild) {
+  for (const voiceState of guild.voiceStates.cache.values()) {
+    if (voiceState.member?.user?.bot || !voiceState.channelId) continue;
+    const key = sessionKey(guild.id, voiceState.id);
+    if (!activeSessions.has(key)) activeSessions.set(key, Date.now());
+  }
+}
+
 function hoursToMs(hours) {
   return Math.max(0, Number(hours) || 0) * HOUR_MS;
 }
@@ -426,7 +438,7 @@ async function commitSession(client, guildId, userId, { resume = false } = {}) {
   if (startedAt == null) return null;
 
   const config = await getVoiceMilestoneConfig(client, guildId);
-  if (!config.enabled) {
+  if (!isVoiceTrackingEnabled(config)) {
     activeSessions.delete(key);
     return null;
   }
@@ -445,7 +457,7 @@ async function commitSession(client, guildId, userId, { resume = false } = {}) {
   const data = await addVoiceTime(client, guildId, userId, deltaMs);
 
   const guild = client.guilds?.cache?.get(guildId);
-  const roles = guild
+  const roles = guild && config.enabled
     ? await syncMemberMilestones(client, guild, userId, data.totalMs, config)
     : { granted: null, removed: [] };
 
@@ -463,7 +475,7 @@ export async function trackVoiceJoin(client, guildId, userId) {
   const config = await getVoiceMilestoneConfig(client, guildId);
   const key = sessionKey(guildId, userId);
 
-  if (!config.enabled) {
+  if (!isVoiceTrackingEnabled(config)) {
     activeSessions.delete(key);
     return;
   }
@@ -481,7 +493,7 @@ export async function trackVoiceMove(client, guildId, userId) {
   const config = await getVoiceMilestoneConfig(client, guildId);
   const key = sessionKey(guildId, userId);
 
-  if (!config.enabled) {
+  if (!isVoiceTrackingEnabled(config)) {
     activeSessions.delete(key);
     return null;
   }
@@ -563,7 +575,7 @@ function formatLeaderboardDuration(ms) {
   return `${minutes}m`;
 }
 
-async function getVoiceLeaderboard(client, guild) {
+export async function getVoiceLeaderboard(client, guild) {
   const prefix = getVoiceMilestoneUsersPrefix(guild.id);
   const keys = await client.db.list(prefix);
   const totals = new Map();
@@ -605,12 +617,10 @@ async function getVoiceLeaderboard(client, guild) {
     .slice(0, MAX_LEADERBOARD_ENTRIES)
     .map((entry, index) => ({ ...entry, rank: index + 1 }));
 
-  const totalVoiceMs = entries.reduce((sum, entry) => sum + entry.totalMs, 0);
-
   return {
     entries,
-    participantCount: entries.length,
-    totalVoiceMs,
+    participantCount: valid.length,
+    totalVoiceMs: valid.reduce((sum, entry) => sum + entry.totalMs, 0),
   };
 }
 
@@ -718,6 +728,7 @@ export async function configureVoiceLeaderboard(client, guild, channel = null) {
     ...config,
     leaderboard: { channelId: channel.id, messageId: message.id, listMessageId: listMessage.id },
   });
+  trackConnectedVoiceMembers(guild);
   return { enabled: true, channelId: channel.id, messageId: message.id, listMessageId: listMessage.id };
 }
 
@@ -765,14 +776,7 @@ export async function updateVoiceMilestoneLeaderboards(client) {
 export async function initializeVoiceMilestoneSessions(client) {
   for (const guild of client.guilds.cache.values()) {
     const config = await getVoiceMilestoneConfig(client, guild.id);
-    if (!config.enabled) continue;
-
-    for (const voiceState of guild.voiceStates.cache.values()) {
-      if (!voiceState.member?.user?.bot && voiceState.channelId) {
-        const key = sessionKey(guild.id, voiceState.id);
-        if (!activeSessions.has(key)) activeSessions.set(key, Date.now());
-      }
-    }
+    if (isVoiceTrackingEnabled(config)) trackConnectedVoiceMembers(guild);
   }
 }
 

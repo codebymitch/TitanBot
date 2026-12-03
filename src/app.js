@@ -308,6 +308,7 @@ class TitanBot extends Client {
         this.voiceMilestoneLeaderboardTimer = null;
       }
       await stopChatLeaderboardUpdater(this);
+      await flushVoiceSessions(this);
       stopNotifyMonitor(this);
       destroyAllVoice247Connections();
       logger.info('✅ Cron jobs stopped');

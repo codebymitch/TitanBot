@@ -85,7 +85,7 @@ function formatCount(value) {
   return Math.max(0, Math.floor(Number(value) || 0)).toLocaleString('id-ID');
 }
 
-async function getChatLeaderboard(client, guild) {
+export async function getChatLeaderboard(client, guild) {
   const prefix = getChatLeaderboardUsersPrefix(guild.id);
   const keys = await client.db.list(prefix);
   const totals = new Map();
@@ -126,8 +126,8 @@ async function getChatLeaderboard(client, guild) {
 
   return {
     entries: topTen.map((entry, index) => ({ ...entry, rank: index + 1 })),
-    participantCount: topTen.length,
-    totalMessages: topTen.reduce((sum, entry) => sum + entry.totalMessages, 0),
+    participantCount: valid.length,
+    totalMessages: valid.reduce((sum, entry) => sum + entry.totalMessages, 0),
   };
 }
 
