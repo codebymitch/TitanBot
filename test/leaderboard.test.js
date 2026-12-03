@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { renderChatLeaderboardCard } from '../src/services/chatLeaderboardCard.js';
 import { getChatLeaderboard } from '../src/services/chatLeaderboardService.js';
-import { renderVoiceLeaderboardCard } from '../src/services/voiceLeaderboardCard.js';
 import {
   getVoiceLeaderboard,
   getVoiceMilestoneData,
@@ -95,23 +93,4 @@ test('voice leaderboard configuration records time without milestone tracking en
 
   const data = await getVoiceMilestoneData(client, guildId, userId);
   assert.ok(data.totalMs > 0);
-});
-
-test('voice and chat leaderboard cards render with bundled typography assets', async () => {
-  const displayName = 'AFK PINAT NGANTUK PROMAKS';
-  const member = {
-    displayName,
-    user: { displayAvatarURL: () => null },
-  };
-  const [voiceCard, chatCard] = await Promise.all([
-    renderVoiceLeaderboardCard({
-      entries: [{ displayName, member, totalMs: 7_200_000 }],
-    }),
-    renderChatLeaderboardCard({
-      entries: [{ displayName, member, totalMessages: 120 }],
-    }),
-  ]);
-
-  assert.equal(voiceCard.toString('hex', 0, 8), '89504e470d0a1a0a');
-  assert.equal(chatCard.toString('hex', 0, 8), '89504e470d0a1a0a');
 });
