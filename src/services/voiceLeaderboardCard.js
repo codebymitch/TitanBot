@@ -68,6 +68,8 @@ function fitCenteredText(context, text, x, y, maxWidth, size, fontFactory = font
     while (visible && context.measureText(`${visible.trimEnd()}...`).width > maxWidth) {
       visible = visible.slice(0, -1);
     }
+    const lastSpace = visible.lastIndexOf(' ');
+    if (lastSpace > 0) visible = visible.slice(0, lastSpace);
     visible = `${visible.trimEnd()}...`;
   }
   context.fillText(visible, x, y);
@@ -171,7 +173,7 @@ function drawPodiumEntry(context, entry, avatar, config) {
     x,
     nameY,
     rank === 1 ? 470 : 350,
-    rank === 1 ? 48 : 42,
+    rank === 1 ? 52 : 46,
     displayFontString,
   );
   context.fillStyle = '#D487FF';
@@ -209,9 +211,9 @@ export async function renderVoiceLeaderboardCard({ entries }) {
   context.textAlign = 'start';
 
   const podium = [
-    { rank: 2, x: 210, y: 320, radius: 78, accent: '#E5E8F2', nameY: 464, durationY: 522, minutesY: 566 },
-    { rank: 1, x: 600, y: 300, radius: 96, accent: '#FFC928', nameY: 462, durationY: 528, minutesY: 576 },
-    { rank: 3, x: 990, y: 320, radius: 78, accent: '#F1A113', nameY: 464, durationY: 522, minutesY: 566 },
+    { rank: 2, x: 210, y: 320, radius: 78, accent: '#E5E8F2', nameY: 470, durationY: 522, minutesY: 566 },
+    { rank: 1, x: 600, y: 300, radius: 96, accent: '#FFC928', nameY: 468, durationY: 528, minutesY: 576 },
+    { rank: 3, x: 990, y: 320, radius: 78, accent: '#F1A113', nameY: 470, durationY: 522, minutesY: 566 },
   ];
   const avatarPromises = entries.slice(0, 3).map((entry) => loadAvatar(entry.member));
   const avatars = await Promise.all(avatarPromises);
