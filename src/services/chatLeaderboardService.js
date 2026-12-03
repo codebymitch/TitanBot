@@ -144,15 +144,20 @@ async function buildChatLeaderboardPayload(client, guild) {
   }
 
   const rankIcons = {
-    1: '<a:575980goldmedal:1571420250849677422>',
-    2: '<a:670322silvermedal:1571420294550393002>',
-    3: '<a:720507bronzemedal:1571420330529132605>',
-    4: '<a:goldenarrow:1571414745313976451>',
-    5: '<a:brownarrow:1571414861869613076>',
+    1: '<a:m1:1578142829472120872>',
+    2: '<a:m2:1578142823176208384>',
+    3: '<a:m3:1578142816398352567>',
+    4: '<:m4:1578142809305649406>',
+    5: '<:m5:1578142803630882856>',
+    6: '<:m6:1578142797628710942>',
+    7: '<:m7:1578142791421403278>',
+    8: '<:m8:1578142785566023831>',
+    9: '<:m9:1578142779245338664>',
+    10: '<:m10:1578143167851667577>',
   };
   const rankingLines = entries.flatMap((entry) => [
-    `**${entry.rank}.** <@${entry.userId}>`,
-    `${rankIcons[entry.rank] || '<a:whitearrow:1571414768722518027>'} **total ${formatCount(entry.totalMessages)} pesan**`,
+    `${rankIcons[entry.rank]} <@${entry.userId}>`,
+    `${entry.rank <= 3 ? '<a:arrowsilver:1578143162356994151>' : '<a:arrowgold:1578143339520467007>'} **total ${formatCount(entry.totalMessages)} pesan**`,
   ]);
   const listEmbed = new EmbedBuilder()
     .setColor(0xA753D2)
