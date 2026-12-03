@@ -60,14 +60,17 @@ function roundRect(context, x, y, width, height, radius) {
   context.roundRect(x, y, width, height, radius);
 }
 
-function fitCenteredText(context, text, x, y, maxWidth, size, minSize = 16) {
-  let fontSize = size;
-  context.font = fontString(fontSize);
-  while (context.measureText(text).width > maxWidth && fontSize > minSize) {
-    fontSize -= 2;
-    context.font = fontString(fontSize);
+function fitCenteredText(context, text, x, y, maxWidth, size, fontFactory = fontString) {
+  const original = String(text);
+  let visible = original;
+  context.font = fontFactory(size);
+  if (context.measureText(visible).width > maxWidth) {
+    while (visible && context.measureText(`${visible.trimEnd()}...`).width > maxWidth) {
+      visible = visible.slice(0, -1);
+    }
+    visible = `${visible.trimEnd()}...`;
   }
-  context.fillText(text, x, y);
+  context.fillText(visible, x, y);
 }
 
 function drawAvatar(context, avatar, member, x, y, radius, accent) {
@@ -162,7 +165,15 @@ function drawPodiumEntry(context, entry, avatar, config) {
 
   const displayName = String(entry.displayName || 'Unknown').toUpperCase();
   context.fillStyle = '#FFFFFF';
-  fitCenteredText(context, displayName, x, nameY, rank === 1 ? 470 : 350, rank === 1 ? 39 : 34, 20);
+  fitCenteredText(
+    context,
+    displayName,
+    x,
+    nameY,
+    rank === 1 ? 470 : 350,
+    rank === 1 ? 48 : 42,
+    displayFontString,
+  );
   context.fillStyle = '#D487FF';
   context.font = displayFontString(rank === 1 ? 53 : 47);
   context.fillText(formatDuration(entry.totalMs), x, durationY);
