@@ -81,6 +81,15 @@ export async function createInitialHelpMenu(client, viewerId = null) {
                 ].join('\n'),
                 inline: false,
             },
+            {
+                name: '😀 Emoji Manager',
+                value: [
+                    '`/emojimanager` — Open the dashboard to copy, upload, list, delete, or rename emojis.',
+                    'Use **Upload ZIP** to upload several emoji files from one archive.',
+                    'Requires **Manage Expressions**.',
+                ].join('\n'),
+                inline: false,
+            },
         ],
     });
 

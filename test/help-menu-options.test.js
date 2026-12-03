@@ -26,3 +26,13 @@ test('help menu keeps 25 categories within the select limit and exposes All Comm
     (component) => component.data.custom_id === 'help-all-commands',
   ));
 });
+
+test('help menu describes Emoji Manager through its dashboard command', async () => {
+  const help = await createInitialHelpMenu({ user: { username: 'Manay' }, commands: new Map() });
+  const feature = help.embeds[0].data.fields.find((field) => field.name === '😀 Emoji Manager');
+
+  assert.ok(feature);
+  assert.match(feature.value, /`\/emojimanager`/);
+  assert.match(feature.value, /copy, upload, list, delete, or rename emojis/i);
+  assert.match(feature.value, /Manage Expressions/);
+});
