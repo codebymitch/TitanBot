@@ -6,10 +6,16 @@ const HEIGHT = 700;
 const FONT_REGULAR_PATH = fileURLToPath(new URL('../assets/fonts/DejaVuSans.ttf', import.meta.url));
 const FONT_BOLD_PATH = fileURLToPath(new URL('../assets/fonts/DejaVuSans-Bold.ttf', import.meta.url));
 const DISPLAY_FONT_PATH = fileURLToPath(new URL('../assets/fonts/BebasNeue-Regular.ttf', import.meta.url));
+const OSWALD_BOLD_PATH = fileURLToPath(new URL('../assets/fonts/leaderboard/Oswald-Bold.ttf', import.meta.url));
+const ANTON_PATH = fileURLToPath(new URL('../assets/fonts/leaderboard/Anton-Regular.ttf', import.meta.url));
+const MONTSERRAT_EXTRA_BOLD_PATH = fileURLToPath(new URL('../assets/fonts/leaderboard/Montserrat-ExtraBold.ttf', import.meta.url));
 const CROWN_PATH = fileURLToPath(new URL('../assets/leaderboard-crown.svg', import.meta.url));
 const FONT = 'Chat Board Sans';
 const FONT_BOLD = 'Chat Board Sans Bold';
 const FONT_DISPLAY = 'Chat Board Display';
+const FONT_OSWALD = 'Chat Leaderboard Oswald';
+const FONT_ANTON = 'Chat Leaderboard Anton';
+const FONT_MONTSERRAT = 'Chat Leaderboard Montserrat';
 let fontsRegistered = false;
 let crownImagePromise;
 
@@ -18,7 +24,22 @@ function registerFonts() {
   GlobalFonts.registerFromPath(FONT_REGULAR_PATH, FONT);
   GlobalFonts.registerFromPath(FONT_BOLD_PATH, FONT_BOLD);
   GlobalFonts.registerFromPath(DISPLAY_FONT_PATH, FONT_DISPLAY);
+  GlobalFonts.registerFromPath(OSWALD_BOLD_PATH, FONT_OSWALD);
+  GlobalFonts.registerFromPath(ANTON_PATH, FONT_ANTON);
+  GlobalFonts.registerFromPath(MONTSERRAT_EXTRA_BOLD_PATH, FONT_MONTSERRAT);
   fontsRegistered = true;
+}
+
+function oswaldFontString(size) {
+  return `${size}px "${FONT_OSWALD}"`;
+}
+
+function antonFontString(size) {
+  return `${size}px "${FONT_ANTON}"`;
+}
+
+function montserratFontString(size) {
+  return `${size}px "${FONT_MONTSERRAT}"`;
 }
 
 function roundedRect(context, x, y, width, height, radius) {
@@ -90,6 +111,28 @@ async function drawCrown(context, x, y) {
   context.drawImage(crown, x - 80, y - 22, 160, 97);
 }
 
+function drawMessageIcon(context, x, y, size = 26) {
+  const half = size / 2;
+  context.save();
+  context.strokeStyle = '#FFC928';
+  context.lineWidth = 2.5;
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  context.beginPath();
+  context.roundRect(x - half, y - size * 0.36, size, size * 0.68, 5);
+  context.moveTo(x - size * 0.2, y + size * 0.32);
+  context.lineTo(x - size * 0.34, y + size * 0.52);
+  context.lineTo(x + size * 0.02, y + size * 0.32);
+  context.stroke();
+  for (const dotX of [-size * 0.2, 0, size * 0.2]) {
+    context.beginPath();
+    context.arc(x + dotX, y, 1.25, 0, Math.PI * 2);
+    context.fillStyle = '#FFC928';
+    context.fill();
+  }
+  context.restore();
+}
+
 function drawPodiumEntry(context, entry, avatar, slot) {
   const { x, y, radius, rank, accent, nameY, valueY, detailY } = slot;
 
@@ -124,9 +167,9 @@ function drawPodiumEntry(context, entry, avatar, slot) {
   context.fillText(String(rank), x, badgeY + 12);
 
   const name = String(entry.displayName || 'Unknown').toUpperCase();
-  const nameSize = rank === 1 ? 52 : 46;
-  const nameMaxWidth = rank === 1 ? 470 : 350;
-  context.font = `${nameSize}px "${FONT_DISPLAY}"`;
+  const nameSize = rank === 1 ? 46 : 42;
+  const nameMaxWidth = 380;
+  context.font = oswaldFontString(nameSize);
   let visibleName = name;
   if (context.measureText(visibleName).width > nameMaxWidth) {
     while (
@@ -149,12 +192,12 @@ function drawPodiumEntry(context, entry, avatar, slot) {
   context.restore();
 
   const messageCount = Number(entry.totalMessages || 0).toLocaleString('id-ID');
-  let countSize = rank === 1 ? 62 : 56;
+  let countSize = rank === 1 ? 58 : 52;
   const countMaxWidth = rank === 1 ? 420 : 330;
-  context.font = `bold ${countSize}px "${FONT_DISPLAY}"`;
+  context.font = antonFontString(countSize);
   while (context.measureText(messageCount).width > countMaxWidth && countSize > 42) {
     countSize -= 2;
-    context.font = `bold ${countSize}px "${FONT_DISPLAY}"`;
+    context.font = antonFontString(countSize);
   }
   context.save();
   context.shadowColor = 'rgba(186, 91, 255, 0.5)';
@@ -164,12 +207,12 @@ function drawPodiumEntry(context, entry, avatar, slot) {
   countGradient.addColorStop(0.5, '#C875FF');
   countGradient.addColorStop(1, '#F06ACB');
   context.fillStyle = countGradient;
-  context.font = `bold ${countSize}px "${FONT_DISPLAY}"`;
+  context.font = antonFontString(countSize);
   context.textAlign = 'center';
   context.fillText(messageCount, x, valueY);
   context.restore();
   context.fillStyle = '#E9DDF1';
-  context.font = `bold 27px "${FONT_BOLD}"`;
+  context.font = montserratFontString(22);
   context.fillText('PESAN', x, detailY);
   context.textAlign = 'start';
 }
@@ -189,13 +232,15 @@ export async function renderChatLeaderboardCard({ entries }) {
   title.addColorStop(0, '#C77DFF');
   title.addColorStop(1, '#E64BB5');
   context.fillStyle = title;
+  context.textAlign = 'left';
+  context.textBaseline = 'alphabetic';
   context.font = `91px "${FONT_DISPLAY}"`;
-  context.letterSpacing = '2px';
   context.fillText('TOP CHAT', 48, 102);
   context.letterSpacing = '0px';
+  drawMessageIcon(context, 48 + context.measureText('TOP CHAT').width + 28, 66);
   context.textAlign = 'right';
   context.fillStyle = '#C7B4D8';
-  context.font = `19px "${FONT}"`;
+  context.font = montserratFontString(17);
   context.fillText('UPDATE OTOMATIS TIAP 5 MENIT', WIDTH - 48, 52);
   context.textAlign = 'start';
 

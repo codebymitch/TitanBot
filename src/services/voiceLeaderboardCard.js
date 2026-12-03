@@ -6,10 +6,16 @@ const HEIGHT = 700;
 const FONT_REGULAR_PATH = fileURLToPath(new URL('../assets/fonts/DejaVuSans.ttf', import.meta.url));
 const FONT_BOLD_PATH = fileURLToPath(new URL('../assets/fonts/DejaVuSans-Bold.ttf', import.meta.url));
 const DISPLAY_FONT_PATH = fileURLToPath(new URL('../assets/fonts/BebasNeue-Regular.ttf', import.meta.url));
+const OSWALD_BOLD_PATH = fileURLToPath(new URL('../assets/fonts/leaderboard/Oswald-Bold.ttf', import.meta.url));
+const ANTON_PATH = fileURLToPath(new URL('../assets/fonts/leaderboard/Anton-Regular.ttf', import.meta.url));
+const MONTSERRAT_EXTRA_BOLD_PATH = fileURLToPath(new URL('../assets/fonts/leaderboard/Montserrat-ExtraBold.ttf', import.meta.url));
 const CROWN_PATH = fileURLToPath(new URL('../assets/leaderboard-crown.svg', import.meta.url));
 const FONT_FAMILY = 'Manay Sans';
 const FONT_BOLD_FAMILY = 'Manay Sans Bold';
 const DISPLAY_FONT_FAMILY = 'Manay Display';
+const OSWALD_FAMILY = 'Manay Leaderboard Oswald';
+const ANTON_FAMILY = 'Manay Leaderboard Anton';
+const MONTSERRAT_FAMILY = 'Manay Leaderboard Montserrat';
 let fontsRegistered = false;
 let crownImagePromise;
 
@@ -18,6 +24,9 @@ function ensureFonts() {
   GlobalFonts.registerFromPath(FONT_REGULAR_PATH, FONT_FAMILY);
   GlobalFonts.registerFromPath(FONT_BOLD_PATH, FONT_BOLD_FAMILY);
   GlobalFonts.registerFromPath(DISPLAY_FONT_PATH, DISPLAY_FONT_FAMILY);
+  GlobalFonts.registerFromPath(OSWALD_BOLD_PATH, OSWALD_FAMILY);
+  GlobalFonts.registerFromPath(ANTON_PATH, ANTON_FAMILY);
+  GlobalFonts.registerFromPath(MONTSERRAT_EXTRA_BOLD_PATH, MONTSERRAT_FAMILY);
   fontsRegistered = true;
 }
 
@@ -27,6 +36,18 @@ function fontString(size, bold = true) {
 
 function displayFontString(size) {
   return `${size}px "${DISPLAY_FONT_FAMILY}"`;
+}
+
+function oswaldFontString(size) {
+  return `${size}px "${OSWALD_FAMILY}"`;
+}
+
+function antonFontString(size) {
+  return `${size}px "${ANTON_FAMILY}"`;
+}
+
+function montserratFontString(size) {
+  return `${size}px "${MONTSERRAT_FAMILY}"`;
 }
 
 async function loadAvatar(member) {
@@ -111,6 +132,32 @@ async function drawCrown(context, x, y) {
   context.drawImage(crown, x - 80, y - 22, 160, 97);
 }
 
+function drawMicrophoneIcon(context, x, y, size = 26) {
+  const half = size / 2;
+  context.save();
+  context.strokeStyle = '#FFC928';
+  context.lineWidth = 2.5;
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  context.beginPath();
+  context.roundRect(x - size * 0.16, y - half, size * 0.32, size * 0.58, size * 0.16);
+  context.stroke();
+  context.beginPath();
+  context.moveTo(x - size * 0.38, y - size * 0.04);
+  context.lineTo(x - size * 0.38, y + size * 0.12);
+  context.quadraticCurveTo(x - size * 0.38, y + size * 0.42, x, y + size * 0.42);
+  context.quadraticCurveTo(x + size * 0.38, y + size * 0.42, x + size * 0.38, y + size * 0.12);
+  context.lineTo(x + size * 0.38, y - size * 0.04);
+  context.stroke();
+  context.beginPath();
+  context.moveTo(x, y + size * 0.42);
+  context.lineTo(x, y + size * 0.62);
+  context.moveTo(x - size * 0.2, y + size * 0.62);
+  context.lineTo(x + size * 0.2, y + size * 0.62);
+  context.stroke();
+  context.restore();
+}
+
 function drawBackground(context) {
   const gradient = context.createLinearGradient(0, 0, WIDTH, HEIGHT);
   gradient.addColorStop(0, '#10091F');
@@ -178,15 +225,15 @@ function drawPodiumEntry(context, entry, avatar, config) {
     displayName,
     x,
     nameY,
-    rank === 1 ? 470 : 350,
-    rank === 1 ? 52 : 46,
-    displayFontString,
+    380,
+    rank === 1 ? 46 : 42,
+    oswaldFontString,
   );
   context.fillStyle = '#D487FF';
-  context.font = displayFontString(rank === 1 ? 53 : 47);
+  context.font = antonFontString(rank === 1 ? 58 : 52);
   context.fillText(formatDuration(entry.totalMs), x, durationY);
   context.fillStyle = '#E9DDF1';
-  context.font = fontString(20);
+  context.font = montserratFontString(22);
   context.fillText(`${formatTotalMinutes(entry.totalMs)} MENIT`, x, minutesY);
   context.textAlign = 'start';
 }
@@ -206,13 +253,16 @@ export async function renderVoiceLeaderboardCard({ entries }) {
   titleGradient.addColorStop(0, '#C77DFF');
   titleGradient.addColorStop(1, '#E64BB5');
   context.fillStyle = titleGradient;
+  context.textAlign = 'left';
+  context.textBaseline = 'alphabetic';
   context.font = displayFontString(91);
   context.letterSpacing = '2px';
   context.fillText('TOP VOICE', 48, 102);
   context.letterSpacing = '0px';
+  drawMicrophoneIcon(context, 48 + context.measureText('TOP VOICE').width + 28, 66);
   context.textAlign = 'right';
   context.fillStyle = '#C7B4D8';
-  context.font = fontString(19, false);
+  context.font = montserratFontString(17);
   context.fillText('UPDATE OTOMATIS TIAP 5 MENIT', WIDTH - 48, 52);
   context.textAlign = 'start';
 
