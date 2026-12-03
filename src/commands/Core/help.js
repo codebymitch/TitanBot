@@ -71,7 +71,7 @@ export async function createInitialHelpMenu(client, viewerId = null) {
     embed.setFooter({ text: "Page 1 · Made with ❤️" });
 
     const supportButton = new ButtonBuilder()
-        .setLabel("🙏🏼 Support Server")
+        .setLabel("✍🏼 Support Server")
         .setURL("https://discord.gg/wmxB2qgUBQ")
         .setStyle(ButtonStyle.Link);
 
