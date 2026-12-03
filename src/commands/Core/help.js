@@ -19,9 +19,11 @@ import {
     createHelpCloseButton,
     HELP_MENU_TIMEOUT_MS,
 } from "../../handlers/help/helpComponents.js";
+import { logger } from "../../utils/logger.js";
 
 const CATEGORY_SELECT_ID = "help-category-select";
 const ALL_COMMANDS_ID = "help-all-commands";
+const HELP_FALLBACK_MESSAGE = "Menu bantuan sedang bermasalah. Silakan coba lagi sebentar.";
 
 export async function createInitialHelpMenu(client, viewerId = null) {
     const categories = getCommandCategories(client, {
@@ -43,7 +45,7 @@ export async function createInitialHelpMenu(client, viewerId = null) {
         title: `📖 ${botName} Help`,
         description: 'Set up your server, pick what to enable, then browse commands below.',
         color: 'primary',
-        thumbnail: client.user?.displayAvatarURL?.({ size: 1024 }),
+        thumbnail: client?.user?.displayAvatarURL?.({ size: 1024 }),
         fields: [
             {
                 name: '🚀 Getting Started',
@@ -137,14 +139,39 @@ export default {
         .setDescription("Displays the help menu with all available commands"),
 
     async execute(interaction, guildConfig, client) {
-        await InteractionHelper.safeDefer(interaction);
-        
-        const { embeds, components } = await createInitialHelpMenu(client, interaction.user.id);
+        const deferred = await InteractionHelper.safeDefer(interaction);
+        if (!deferred) return;
 
-        const sent = await InteractionHelper.safeEditReply(interaction, {
-            embeds,
-            components,
-        });
+        let payload;
+        try {
+            payload = await createInitialHelpMenu(client, interaction.user.id);
+        } catch (error) {
+            logger.error("Failed to build /help menu", {
+                event: "command.help.render_failed",
+                traceId: interaction.traceContext?.traceId || interaction.traceId,
+                guildId: interaction.guildId,
+                userId: interaction.user.id,
+                error,
+            });
+        }
+
+        let sent = payload
+            ? await InteractionHelper.safeEditReply(interaction, payload)
+            : false;
+
+        if (!sent) {
+            logger.warn("Interactive /help menu failed; sending text fallback", {
+                event: "command.help.fallback",
+                traceId: interaction.traceContext?.traceId || interaction.traceId,
+                guildId: interaction.guildId,
+                userId: interaction.user.id,
+            });
+            sent = await InteractionHelper.safeEditReply(interaction, {
+                content: HELP_FALLBACK_MESSAGE,
+                embeds: [],
+                components: [],
+            });
+        }
 
         if (sent) {
             const timeout = setTimeout(() => {

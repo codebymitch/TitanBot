@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createInitialHelpMenu } from '../src/commands/Core/help.js';
+import helpCommand, { createInitialHelpMenu } from '../src/commands/Core/help.js';
 import helpButtonInteractions from '../src/interactions/buttons/help/help.js';
 
 test('help menu keeps 25 categories within the select limit and exposes All Commands separately', async () => {
@@ -35,4 +35,37 @@ test('help menu describes Emoji Manager through its dashboard command', async ()
   assert.match(feature.value, /`\/emojimanager`/);
   assert.match(feature.value, /copy, upload, list, delete, or rename emojis/i);
   assert.match(feature.value, /Manage Expressions/);
+});
+
+test('help command falls back to text when Discord rejects the interactive menu', async () => {
+  let editAttempts = 0;
+  let fallbackPayload;
+  const interaction = {
+    id: 'help-fallback-test',
+    user: { id: 'help-test-user' },
+    createdTimestamp: Date.now(),
+    deferred: false,
+    replied: false,
+    async deferReply() {
+      this.deferred = true;
+    },
+    async editReply(payload) {
+      editAttempts += 1;
+      if (editAttempts === 1) {
+        throw new Error('Discord rejected the interactive payload');
+      }
+      fallbackPayload = payload;
+      this.replied = true;
+      return payload;
+    },
+  };
+
+  await helpCommand.execute(interaction, null, {
+    user: { username: 'Manay' },
+    commands: new Map(),
+  });
+
+  assert.equal(editAttempts, 2);
+  assert.match(fallbackPayload.content, /Menu bantuan sedang bermasalah/);
+  assert.deepEqual(fallbackPayload.components, []);
 });
