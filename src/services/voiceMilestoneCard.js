@@ -164,6 +164,7 @@ export async function renderVoiceMilestoneCard({
   guildName = 'Manay Society',
   member,
   milestone,
+  displayTierLabel,
   next,
   totalMs,
   roleColor,
@@ -276,7 +277,7 @@ export async function renderVoiceMilestoneCard({
   context.letterSpacing = '0px';
 
   context.fillStyle = accent;
-  fitText(context, milestone.label.toUpperCase(), contentX, 232, 620, 68, 36);
+  fitText(context, String(displayTierLabel || milestone.label).toUpperCase(), contentX, 232, 620, 68, 36);
 
   // ---- Progress bar ----
   const currentHours = milestone.hours * HOUR_MS;
@@ -328,6 +329,7 @@ export function renderVoiceMilestoneFallbackCard({
   guildName = 'Manay Society',
   member,
   milestone,
+  displayTierLabel,
   totalMs,
   roleColor,
   rank = null,
@@ -361,7 +363,7 @@ export function renderVoiceMilestoneFallbackCard({
   context.fillText(displayName, 72, 158);
   context.fillStyle = accent;
   context.font = 'bold 58px sans-serif';
-  context.fillText(String(milestone?.label || 'MILESTONE').toUpperCase(), 72, 242);
+  context.fillText(String(displayTierLabel || milestone?.label || 'MILESTONE').toUpperCase(), 72, 242);
   context.fillStyle = '#D8DEDF';
   context.font = 'bold 22px sans-serif';
   context.fillText(`TOTAL VOICE  ${formatHours(totalMs)}    GLOBAL RANK  #${rank ?? '—'}`, 72, 326);

@@ -335,9 +335,11 @@ async function postMilestoneAnnouncement(
       || guild.members.cache.get(userId)
       || await guild.members.fetch(userId).catch(() => null);
     if (!member) return { ok: false, reason: 'member_unavailable' };
-    const role = milestone.roleId ? guild.roles.cache.get(milestone.roleId) : null;
     const next = config.milestones.find((entry) => entry.hours > milestone.hours);
     const rank = await getVoiceMilestoneRank(client, guild.id, userId, totalMs).catch(() => null);
+    const milestoneIndex = config.milestones.findIndex((entry) => entry.hours === milestone.hours);
+    const displayTierLabel = VOICE_MILESTONE_PRESET[milestoneIndex]?.label
+      || `Tier ${milestoneIndex + 1}`;
     const milestoneText = formatMilestoneName(milestone.label, milestone.hours, 'hours');
     const nextMilestoneText = next
       ? formatMilestoneName(next.label, next.hours, 'hours')
@@ -366,7 +368,8 @@ async function postMilestoneAnnouncement(
         milestone,
         next,
         totalMs,
-        roleColor: role?.color,
+        roleColor: VOICE_MILESTONE_EMBED_COLOR,
+        displayTierLabel,
         isTest,
         rank,
       });
@@ -379,7 +382,8 @@ async function postMilestoneAnnouncement(
           member,
           milestone,
           totalMs,
-          roleColor: role?.color,
+          roleColor: VOICE_MILESTONE_EMBED_COLOR,
+          displayTierLabel,
           rank,
         });
         embed.setImage('attachment://voice-milestone.png');
