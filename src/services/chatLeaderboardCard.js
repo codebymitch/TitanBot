@@ -124,7 +124,7 @@ function drawPodiumEntry(context, entry, avatar, slot) {
   context.fillText(String(rank), x, badgeY + 12);
 
   const name = String(entry.displayName || 'Unknown').toUpperCase();
-  const nameSize = rank === 1 ? 48 : 42;
+  const nameSize = rank === 1 ? 52 : 46;
   const nameMaxWidth = rank === 1 ? 470 : 350;
   context.font = `${nameSize}px "${FONT_DISPLAY}"`;
   let visibleName = name;
@@ -135,6 +135,8 @@ function drawPodiumEntry(context, entry, avatar, slot) {
     ) {
       visibleName = visibleName.slice(0, -1);
     }
+    const lastSpace = visibleName.lastIndexOf(' ');
+    if (lastSpace > 0) visibleName = visibleName.slice(0, lastSpace);
     visibleName = `${visibleName.trimEnd()}...`;
   }
   context.fillStyle = '#FFFFFF';
@@ -192,9 +194,9 @@ export async function renderChatLeaderboardCard({ entries }) {
   context.textAlign = 'start';
 
   const podium = [
-    { rank: 2, x: 210, y: 320, radius: 78, accent: '#E5E8F2', nameY: 464, valueY: 522, detailY: 566 },
-    { rank: 1, x: 600, y: 300, radius: 96, accent: '#FFC928', nameY: 462, valueY: 528, detailY: 576 },
-    { rank: 3, x: 990, y: 320, radius: 78, accent: '#F1A113', nameY: 464, valueY: 522, detailY: 566 },
+    { rank: 2, x: 210, y: 320, radius: 78, accent: '#E5E8F2', nameY: 470, valueY: 522, detailY: 566 },
+    { rank: 1, x: 600, y: 300, radius: 96, accent: '#FFC928', nameY: 468, valueY: 528, detailY: 576 },
+    { rank: 3, x: 990, y: 320, radius: 78, accent: '#F1A113', nameY: 470, valueY: 522, detailY: 566 },
   ];
   const avatars = await Promise.all(entries.slice(0, 3).map((entry) => loadAvatar(entry.member)));
   if (entries[0]) await drawCrown(context, 600, 137);
