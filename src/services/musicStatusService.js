@@ -370,8 +370,8 @@ export function buildLiveStatusEmbed(snapshot, guildName) {
     const total = availableCount + inUseCount + offlineCount;
 
     const lines = [];
-    lines.push(`${EMOJI_AVAILABLE} **Tersedia** · ${availableCount}`);
     lines.push(`${EMOJI_OFFLINE} **Offline** · ${offlineCount}`);
+    lines.push(`${EMOJI_AVAILABLE} **Tersedia** · ${availableCount}`);
     lines.push(`${EMOJI_IN_USE} **Sedang digunakan** · ${inUseCount}`);
     lines.push('');
 
