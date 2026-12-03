@@ -140,7 +140,13 @@ function drawPodiumEntry(context, entry, avatar, slot) {
     visibleName = `${visibleName.trimEnd()}...`;
   }
   context.fillStyle = '#FFFFFF';
+  context.save();
+  context.strokeStyle = 'rgba(23, 9, 34, 0.9)';
+  context.lineWidth = 3;
+  context.lineJoin = 'round';
+  context.strokeText(visibleName, x, nameY);
   context.fillText(visibleName, x, nameY);
+  context.restore();
 
   const messageCount = Number(entry.totalMessages || 0).toLocaleString('id-ID');
   let countSize = rank === 1 ? 62 : 56;

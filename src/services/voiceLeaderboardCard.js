@@ -72,7 +72,13 @@ function fitCenteredText(context, text, x, y, maxWidth, size, fontFactory = font
     if (lastSpace > 0) visible = visible.slice(0, lastSpace);
     visible = `${visible.trimEnd()}...`;
   }
+  context.save();
+  context.strokeStyle = 'rgba(23, 9, 34, 0.9)';
+  context.lineWidth = 3;
+  context.lineJoin = 'round';
+  context.strokeText(visible, x, y);
   context.fillText(visible, x, y);
+  context.restore();
 }
 
 function drawAvatar(context, avatar, member, x, y, radius, accent) {
