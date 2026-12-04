@@ -69,12 +69,6 @@ function makeDashboardEmbed(config, kind, feature, guild) {
         .setDescription(description)
         .setColor(getColor('info'))
         .addFields({
-            name: 'Draft preview',
-            value:
-                feature.type === 'embed'
-                    ? `Embed description: ${(feature.embed?.description || 'Not set').slice(0, 700)}`
-                    : (feature.message || 'Not set').slice(0, 900),
-        }, {
             name: 'Template variables',
             value: '{user}, {user.mention}, {user.id}, {user.avatar}, {server.name}, {server.memberCount}, {server.icon}\nBan also supports {moderator} and {reason}.',
         })
