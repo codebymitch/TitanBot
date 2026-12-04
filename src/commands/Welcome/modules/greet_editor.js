@@ -176,6 +176,16 @@ export function buildGreetEditorComponents(kind, feature, guildId) {
     return components;
 }
 
+export function createGreetDraft(config) {
+    return {
+        welcome: getGreetFeature(config, 'welcome'),
+        goodbye: getGreetFeature(config, 'goodbye'),
+        ban: getGreetFeature(config, 'ban'),
+        booster: getGreetFeature(config, 'booster'),
+        selectedFieldIndex: -1,
+    };
+}
+
 function makeTextInput(id, label, value, style = TextInputStyle.Short, maxLength = 1000) {
     const input = new TextInputBuilder()
         .setCustomId(id)
@@ -356,12 +366,7 @@ export default {
 
         const guildId = interaction.guildId;
         const persisted = await getWelcomeConfig(client, guildId);
-        const draft = {
-            welcome: getGreetFeature(persisted, 'welcome'),
-            goodbye: getGreetFeature(persisted, 'goodbye'),
-            ban: getGreetFeature(persisted, 'ban'),
-            selectedFieldIndex: -1,
-        };
+        const draft = createGreetDraft(persisted);
         let currentKind = 'welcome';
 
         const previewPayload = () => {

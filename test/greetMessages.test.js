@@ -6,7 +6,10 @@ import {
     getGreetFeature,
     renderGreetPayload,
 } from '../src/utils/greetMessages.js';
-import { buildGreetEditorComponents } from '../src/commands/Welcome/modules/greet_editor.js';
+import {
+    buildGreetEditorComponents,
+    createGreetDraft,
+} from '../src/commands/Welcome/modules/greet_editor.js';
 
 const user = {
     id: '123456789012345678',
@@ -146,6 +149,13 @@ test('exposes a booster greet feature and lists it on the dashboard', () => {
         eventMenu.options.map(option => option.value),
         ['welcome', 'goodbye', 'ban', 'booster'],
     );
+});
+
+test('initializes a booster draft so selecting Booster can refresh the dashboard', () => {
+    const draft = createGreetDraft({});
+    assert.ok(draft.booster);
+    assert.equal(draft.booster.enabled, false);
+    assert.equal(draft.booster.type, 'text');
 });
 
 test('builds Discord-valid dashboard component rows for text and embed editors', () => {
