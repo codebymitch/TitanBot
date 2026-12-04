@@ -26,6 +26,14 @@ const DEFAULTS = {
     },
 };
 
+// Old auto-added fields ("User" and "Member Count") are stripped from saved configs.
+const LEGACY_AUTO_FIELDS = new Set(['user', 'member count']);
+function stripLegacyFields(fields) {
+    return (Array.isArray(fields) ? fields : []).filter(
+        field => !LEGACY_AUTO_FIELDS.has(String(field?.name || '').trim().toLowerCase()),
+    );
+}
+
 export function createDefaultGreetFeature(kind) {
     const fallback = DEFAULTS[kind];
     return fallback ? structuredClone(fallback) : structuredClone(DEFAULTS.welcome);
@@ -41,7 +49,7 @@ export function getGreetFeature(config, kind) {
             embed: {
                 ...createDefaultGreetFeature(kind).embed,
                 ...(stored.embed || {}),
-                fields: Array.isArray(stored.embed?.fields) ? stored.embed.fields : [],
+                fields: kind === 'ban' ? (Array.isArray(stored.embed?.fields) ? stored.embed.fields : []) : stripLegacyFields(stored.embed?.fields),
             },
         };
     }
@@ -101,12 +109,7 @@ export function getGreetFeature(config, kind) {
                     typeof legacyEmbed.image === 'string'
                         ? legacyEmbed.image
                         : legacyEmbed.image?.url || null,
-                fields: Array.isArray(legacyEmbed.fields)
-                    ? legacyEmbed.fields
-                    : [
-                          { name: 'User', value: '{user.tag} ({user.id})', inline: true },
-                          { name: 'Member Count', value: '{server.memberCount}', inline: true },
-                      ],
+                fields: stripLegacyFields(legacyEmbed.fields),
                 timestamp: true,
             },
         };
