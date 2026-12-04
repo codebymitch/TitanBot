@@ -124,16 +124,19 @@ export function buildGreetEditorComponents(kind, feature, guildId, selectedField
         new ButtonBuilder()
             .setCustomId(`greet_editor_toggle_${guildId}`)
             .setLabel(feature.enabled ? 'Disable' : 'Enable')
+            .setEmoji(feature.enabled ? '⛔' : '✅')
             .setStyle(feature.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
         new ButtonBuilder()
             .setCustomId(`greet_editor_mode_${guildId}`)
             .setLabel(feature.type === 'embed' ? 'Use text' : 'Use embed')
+            .setEmoji(feature.type === 'embed' ? '📝' : '🖼️')
             .setStyle(ButtonStyle.Secondary),
         ...(kind !== 'ban'
             ? [
                   new ButtonBuilder()
                       .setCustomId(`greet_editor_ping_${guildId}`)
                       .setLabel(feature.ping ? 'Ping: on' : 'Ping: off')
+                      .setEmoji(feature.ping ? '🔔' : '🔕')
                       .setStyle(feature.ping ? ButtonStyle.Primary : ButtonStyle.Secondary),
               ]
             : []),
@@ -142,26 +145,31 @@ export function buildGreetEditorComponents(kind, feature, guildId, selectedField
                   new ButtonBuilder()
                       .setCustomId(`greet_editor_text_${guildId}`)
                       .setLabel('Edit message')
+                      .setEmoji('✏️')
                       .setStyle(ButtonStyle.Secondary),
               ]
             : [
                   new ButtonBuilder()
                       .setCustomId(`greet_editor_delete_field_${guildId}`)
                       .setLabel('Delete selected field')
+                      .setEmoji('🗑️')
                       .setStyle(ButtonStyle.Secondary)
                       .setDisabled(selectedFieldIndex < 0),
               ]),
         new ButtonBuilder()
             .setCustomId(`greet_editor_preview_${guildId}`)
             .setLabel('Preview')
+            .setEmoji('👁️')
             .setStyle(ButtonStyle.Primary),
         new ButtonBuilder()
             .setCustomId(`greet_editor_save_${guildId}`)
             .setLabel('Save')
+            .setEmoji('💾')
             .setStyle(ButtonStyle.Success),
         new ButtonBuilder()
             .setCustomId(`greet_editor_reset_${guildId}`)
             .setLabel('Reset')
+            .setEmoji('🔄')
             .setStyle(ButtonStyle.Secondary),
     ];
     components.push(
