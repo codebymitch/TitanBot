@@ -70,12 +70,12 @@ function makeDashboardEmbed(config, kind, feature, guild) {
     ].join('\n');
 
     return new EmbedBuilder()
-        .setTitle('MODERATION MESSAGE ANNOUNCEMENT')
+        .setTitle('**MODERATION MESSAGE ANNOUNCEMENT**')
         .setDescription(description)
         .setColor(getColor('info'))
         .addFields({
-            name: 'Template variables',
-            value: '{user} {user.mention} {user.id} {user.avatar} {server.name} {server.memberCount} {server.icon}\nVariabel booster {server.boostCount} {server.boostTier}\nVariabel Ban {moderator} and {reason}',
+            name: '**Template variables**',
+            value: '{user} {user.mention} {user.id} {user.avatar} {server.name} {server.memberCount} {server.icon}\n**Booster variables**\n{server.boostCount} {server.boostTier}\nBan variables\n{moderator} and {reason}',
         })
         .setFooter({
             text: `Draft only | Selected field: ${config.selectedFieldIndex >= 0 ? `#${config.selectedFieldIndex + 1}` : 'none'}`,
