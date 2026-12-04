@@ -330,6 +330,8 @@ async function openPartModal(interaction, kind, feature, part, draft, refresh) {
 export default {
     prefixOnly: false,
     async execute(interaction, config, client) {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
         const guildId = interaction.guildId;
         const persisted = await getWelcomeConfig(client, guildId);
         const draft = {
@@ -339,8 +341,6 @@ export default {
             selectedFieldIndex: -1,
         };
         let currentKind = 'welcome';
-
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const previewPayload = () => {
             const feature = draft[currentKind];
