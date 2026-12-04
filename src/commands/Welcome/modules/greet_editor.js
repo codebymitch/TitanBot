@@ -205,10 +205,15 @@ function addTextInput(modal, id, label, value, style, maxLength) {
 }
 
 function addUpload(modal, id, label) {
+    const upload = new FileUploadBuilder()
+        .setCustomId(id)
+        .setMinValues(0)
+        .setMaxValues(1)
+        .setRequired(false);
     modal.addLabelComponents(
         new LabelBuilder()
             .setLabel(label.slice(0, 45))
-            .setFileUploadComponent(new FileUploadBuilder().setCustomId(id).setRequired(false)),
+            .setFileUploadComponent(upload),
     );
 }
 
@@ -220,9 +225,14 @@ function addImageInputs(modal, feature, property, urlLabel) {
     addUpload(modal, 'upload', 'Or upload an image');
 }
 
-function getUploadUrl(submitted, id, fallback) {
-    const files = submitted.fields.getUploadedFiles(id);
-    return files?.at(0)?.url || fallback || null;
+export function getUploadUrl(submitted, id, fallback) {
+    const files = submitted.fields.fields.get(id)?.attachments;
+    const file = files?.first?.() ?? files?.at?.(0);
+    return file?.url || fallback || null;
+}
+
+export function readModalText(fields, id) {
+    return fields.fields.get(id)?.value?.trim?.() || '';
 }
 
 async function openPartModal(interaction, kind, feature, part, draft, refresh) {
@@ -286,77 +296,82 @@ async function openPartModal(interaction, kind, feature, part, draft, refresh) {
         .catch(() => null);
     if (!submitted) return;
 
-    const fields = submitted.fields;
-    const input = id => fields.getTextInputValue(id).trim();
-    if (part === 'author') {
-        const uploaded = getUploadUrl(submitted, 'upload', input('icon'));
-        feature.embed.author = {
-            name: input('name'),
-            url: input('url'),
-            iconUrl: uploaded,
-        };
-    } else if (part === 'author_icon') {
-        feature.embed.author = feature.embed.author || { name: '' };
-        feature.embed.author.iconUrl = getUploadUrl(submitted, 'upload', input('url'));
-    } else if (part === 'title') {
-        feature.embed.title = input('title');
-        feature.embed.titleUrl = input('url');
-    } else if (part === 'description') {
-        feature.embed.description = input('description');
-    } else if (part === 'thumbnail' || part === 'image') {
-        const property = part === 'thumbnail' ? 'thumbnailUrl' : 'imageUrl';
-        feature.embed[property] = getUploadUrl(submitted, 'upload', input('url'));
-    } else if (part === 'footer') {
-        feature.embed.footer = {
-            text: input('text'),
-            iconUrl: getUploadUrl(submitted, 'upload', input('icon')),
-        };
-    } else if (part === 'color') {
-        const color = input('color');
-        if (!/^#[0-9a-fA-F]{6}$/.test(color)) {
-            await submitted.reply({
-                content: 'Use a six-digit hex color such as `#5865F2`. The draft was not changed.',
-                flags: MessageFlags.Ephemeral,
-            });
-            return;
+    await submitted.deferReply({ flags: MessageFlags.Ephemeral });
+    try {
+        const fields = submitted.fields;
+        const input = id => readModalText(fields, id);
+        if (part === 'author') {
+            const uploaded = getUploadUrl(submitted, 'upload', input('icon'));
+            feature.embed.author = {
+                name: input('name'),
+                url: input('url'),
+                iconUrl: uploaded,
+            };
+        } else if (part === 'author_icon') {
+            feature.embed.author = feature.embed.author || { name: '' };
+            feature.embed.author.iconUrl = getUploadUrl(submitted, 'upload', input('url'));
+        } else if (part === 'title') {
+            feature.embed.title = input('title');
+            feature.embed.titleUrl = input('url');
+        } else if (part === 'description') {
+            feature.embed.description = input('description');
+        } else if (part === 'thumbnail' || part === 'image') {
+            const property = part === 'thumbnail' ? 'thumbnailUrl' : 'imageUrl';
+            feature.embed[property] = getUploadUrl(submitted, 'upload', input('url'));
+        } else if (part === 'footer') {
+            feature.embed.footer = {
+                text: input('text'),
+                iconUrl: getUploadUrl(submitted, 'upload', input('icon')),
+            };
+        } else if (part === 'color') {
+            const color = input('color');
+            if (!/^#[0-9a-fA-F]{6}$/.test(color)) {
+                await submitted.editReply({
+                    content: 'Use a six-digit hex color such as `#5865F2`. The draft was not changed.',
+                });
+                return;
+            }
+            feature.embed.color = color.toUpperCase();
+        } else if (part === 'timestamp') {
+            feature.embed.timestamp = !feature.embed.timestamp;
+        } else if (part === 'field_new' || part.startsWith('field_edit_')) {
+            const index = part === 'field_new' ? -1 : Number(part.slice('field_edit_'.length));
+            const field = {
+                name: input('name'),
+                value: input('value'),
+                inline: input('inline').toLowerCase() === 'true',
+            };
+            if (index >= 0 && !field.name && !field.value) {
+                feature.embed.fields.splice(index, 1);
+                draft.selectedFieldIndex = -1;
+                await submitted.editReply({
+                    embeds: [makeNoticeEmbed('Field deleted', 'The field was removed from the draft. Press Save to apply it.')],
+                });
+                await refresh(true);
+                return;
+            }
+            if (!field.name || !field.value) {
+                await submitted.editReply({
+                    content: 'A field needs both a name and a value. The draft was not changed.',
+                });
+                return;
+            }
+            if (index >= 0) feature.embed.fields[index] = field;
+            else if (feature.embed.fields.length < 25) feature.embed.fields.push(field);
+            draft.selectedFieldIndex = index >= 0 ? index : feature.embed.fields.length - 1;
         }
-        feature.embed.color = color.toUpperCase();
-    } else if (part === 'timestamp') {
-        feature.embed.timestamp = !feature.embed.timestamp;
-    } else if (part === 'field_new' || part.startsWith('field_edit_')) {
-        const index = part === 'field_new' ? -1 : Number(part.slice('field_edit_'.length));
-        const field = {
-            name: input('name'),
-            value: input('value'),
-            inline: input('inline').toLowerCase() === 'true',
-        };
-        if (index >= 0 && !field.name && !field.value) {
-            feature.embed.fields.splice(index, 1);
-            draft.selectedFieldIndex = -1;
-            await submitted.reply({
-                embeds: [makeNoticeEmbed('Field deleted', 'The field was removed from the draft. Press Save to apply it.')],
-                flags: MessageFlags.Ephemeral,
-            });
-            await refresh(true);
-            return;
-        }
-        if (!field.name || !field.value) {
-            await submitted.reply({
-                content: 'A field needs both a name and a value. The draft was not changed.',
-                flags: MessageFlags.Ephemeral,
-            });
-            return;
-        }
-        if (index >= 0) feature.embed.fields[index] = field;
-        else if (feature.embed.fields.length < 25) feature.embed.fields.push(field);
-        draft.selectedFieldIndex = index >= 0 ? index : feature.embed.fields.length - 1;
-    }
 
-    await submitted.reply({
-        embeds: [makeNoticeEmbed('Draft updated', 'The preview now reflects this unsaved change.')],
-        flags: MessageFlags.Ephemeral,
-    });
-    await refresh(true);
+        await submitted.editReply({
+            embeds: [makeNoticeEmbed('Draft updated', 'The preview now reflects this unsaved change.')],
+        });
+        await refresh(true);
+    } catch (error) {
+        logger.error(`Could not process greet embed modal (${part}):`, error);
+        await submitted.editReply({
+            content: 'Could not apply this change. Check the uploaded image or field values, then try again.',
+            embeds: [],
+        }).catch(() => {});
+    }
 }
 
 export default {

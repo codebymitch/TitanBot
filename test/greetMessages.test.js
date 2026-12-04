@@ -9,6 +9,8 @@ import {
 import {
     buildGreetEditorComponents,
     createGreetDraft,
+    getUploadUrl,
+    readModalText,
 } from '../src/commands/Welcome/modules/greet_editor.js';
 
 const user = {
@@ -156,6 +158,28 @@ test('initializes a booster draft so selecting Booster can refresh the dashboard
     assert.ok(draft.booster);
     assert.equal(draft.booster.enabled, false);
     assert.equal(draft.booster.type, 'text');
+});
+
+test('reads an uploaded greet image when the optional URL field is empty', () => {
+    const fields = {
+        fields: new Map([
+            ['url', { value: '' }],
+            [
+                'upload',
+                {
+                    attachments: [{ url: 'https://cdn.example.test/booster.png' }],
+                },
+            ],
+        ]),
+    };
+    const submitted = { fields };
+
+    assert.equal(readModalText(fields, 'url'), '');
+    assert.equal(
+        getUploadUrl(submitted, 'upload', readModalText(fields, 'url')),
+        'https://cdn.example.test/booster.png',
+    );
+    assert.equal(getUploadUrl({ fields: { fields: new Map() } }, 'upload', ''), null);
 });
 
 test('builds Discord-valid dashboard component rows for text and embed editors', () => {
