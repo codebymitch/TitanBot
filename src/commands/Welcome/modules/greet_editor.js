@@ -70,12 +70,12 @@ function makeDashboardEmbed(config, kind, feature, guild) {
     ].join('\n');
 
     return new EmbedBuilder()
-        .setTitle('Welcome, Goodbye, Ban & Booster Editor')
+        .setTitle('send announcement welcome goodbye booster and ban')
         .setDescription(description)
         .setColor(getColor('info'))
         .addFields({
             name: 'Template variables',
-            value: '{user}, {user.mention}, {user.id}, {user.avatar}, {server.name}, {server.memberCount}, {server.icon}, {server.boostCount}, {server.boostTier}\nBan also supports {moderator} and {reason}.',
+            value: '{user}, {user.mention}, {user.id}, {user.avatar}, {server.name}, {server.memberCount}, {server.icon},{server.boostCount}, {server.boostTier}\nBan also supports {moderator} and {reason}.',
         })
         .setFooter({
             text: `Draft only | Selected field: ${config.selectedFieldIndex >= 0 ? `#${config.selectedFieldIndex + 1}` : 'none'}`,
