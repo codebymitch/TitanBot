@@ -479,4 +479,198 @@ export default {
                         fields.slice(0, 25).map((field, index) => ({
                             label: `Field ${index + 1}: ${(field.name || 'Untitled').slice(0, 70)}`,
                             value: `field_edit_${index}`,
-                     
+                        })),
+                    );
+                const prompt = await item.followUp({
+                    content: 'Select a field to edit. The dashboard also lets you delete the selected field.',
+                    components: [new ActionRowBuilder().addComponents(fieldMenu)],
+                    flags: MessageFlags.Ephemeral,
+                    fetchReply: true,
+                });
+                const selected = await prompt
+                    .awaitMessageComponent({
+                        filter: result =>
+                            result.user.id === item.user.id &&
+                            result.customId === `greet_editor_fields_${guildId}`,
+                        time: 60_000,
+                    })
+                    .catch(() => null);
+                if (!selected) return;
+                const selectedPart = selected.values[0];
+                draft.selectedFieldIndex = Number(selectedPart.slice('field_edit_'.length));
+                await openPartModal(
+                    selected,
+                    currentKind,
+                    draft[currentKind],
+                    selectedPart,
+                    draft,
+                    refresh,
+                );
+                return;
+            }
+            if (value.startsWith('field_edit_')) {
+                draft.selectedFieldIndex = Number(value.slice('field_edit_'.length));
+            }
+            await openPartModal(item, currentKind, draft[currentKind], value, draft, refresh);
+        };
+
+        const handleButton = async item => {
+            const action = item.customId.slice('greet_editor_'.length, -`_${guildId}`.length);
+            if (action === 'text') {
+                const modal = new ModalBuilder()
+                    .setCustomId(`greet_editor_modal_${guildId}_${currentKind}_message`)
+                    .setTitle(`Edit ${currentKind} message`);
+                addTextInput(
+                    modal,
+                    'message',
+                    'Message template',
+                    draft[currentKind].message,
+                    TextInputStyle.Paragraph,
+                    2000,
+                );
+                try {
+                    await item.showModal(modal);
+                } catch (error) {
+                    logger.error('Could not open greet message modal:', error);
+                    if (!item.replied && !item.deferred) {
+                        await item
+                            .reply({
+                                content: 'Could not open this editor form. Please try again.',
+                                flags: MessageFlags.Ephemeral,
+                            })
+                            .catch(() => {});
+                    }
+                    return;
+                }
+                const submitted = await item
+                    .awaitModalSubmit({
+                        filter: result =>
+                            result.customId === modal.data.custom_id &&
+                            result.user.id === item.user.id,
+                        time: 120_000,
+                    })
+                    .catch(() => null);
+                if (submitted) {
+                    draft[currentKind].message = submitted.fields.getTextInputValue('message').trim();
+                    await submitted.reply({
+                        content: 'Message draft updated.',
+                        flags: MessageFlags.Ephemeral,
+                    });
+                    await refresh(true);
+                }
+                return;
+            }
+
+            await item.deferUpdate();
+            if (action === 'toggle') {
+                draft[currentKind].enabled = !draft[currentKind].enabled;
+                await refresh();
+            } else if (action === 'mode') {
+                const nextType = draft[currentKind].type === 'embed' ? 'text' : 'embed';
+                if (nextType === 'embed' && draft[currentKind].channelId) {
+                    const targetChannel = interaction.guild.channels.cache.get(
+                        draft[currentKind].channelId,
+                    );
+                    if (
+                        targetChannel &&
+                        !botHasPermission(targetChannel, ['ViewChannel', 'SendMessages', 'EmbedLinks'])
+                    ) {
+                        await item.followUp({
+                            content: 'The bot needs View Channel, Send Messages, and Embed Links to use embeds in the selected channel.',
+                            flags: MessageFlags.Ephemeral,
+                        });
+                        return;
+                    }
+                }
+                draft[currentKind].type = nextType;
+                await refresh(true);
+            } else if (action === 'ping') {
+                draft[currentKind].ping = !draft[currentKind].ping;
+                await refresh();
+            } else if (action === 'preview') {
+                await refresh(true);
+            } else if (action === 'save') {
+                try {
+                    await persist();
+                    await item.followUp({
+                        embeds: [makeNoticeEmbed('Configuration saved', `${currentKind} settings are saved for this server.`)],
+                        flags: MessageFlags.Ephemeral,
+                    });
+                    await refresh();
+                } catch (error) {
+                    logger.error(`Could not save ${currentKind} greet settings for ${guildId}:`, error);
+                    await item.followUp({
+                        content: 'Could not save this configuration. The draft is still open; please retry.',
+                        flags: MessageFlags.Ephemeral,
+                    });
+                }
+            } else if (action === 'reset') {
+                draft[currentKind] = createDefaultGreetFeature(currentKind);
+                draft.selectedFieldIndex = -1;
+                await refresh(true);
+            } else if (action === 'delete_field') {
+                const index = draft.selectedFieldIndex;
+                if (index >= 0) {
+                    draft[currentKind].embed.fields.splice(index, 1);
+                    draft.selectedFieldIndex = -1;
+                }
+                await refresh(true);
+            }
+        };
+
+        // One collector bound to the dashboard message itself (works even when
+        // interaction.channel is not cached), expiring just before the 15-minute
+        // interaction-token limit so editReply keeps working.
+        const collector = message.createMessageComponentCollector({
+            filter: item =>
+                item.user.id === interaction.user.id &&
+                item.customId.startsWith('greet_editor_') &&
+                item.customId.endsWith(`_${guildId}`),
+            time: 14 * 60_000,
+        });
+
+        collector.on('collect', async item => {
+            try {
+                if (item.isStringSelectMenu() && item.customId === `greet_editor_event_${guildId}`) {
+                    await handleEvent(item);
+                } else if (item.isChannelSelectMenu() && item.customId === `greet_editor_channel_${guildId}`) {
+                    await handleChannel(item);
+                } else if (item.isStringSelectMenu() && item.customId === `greet_editor_part_${guildId}`) {
+                    await handlePart(item);
+                } else if (item.isButton()) {
+                    await handleButton(item);
+                } else if (!item.replied && !item.deferred) {
+                    await item.deferUpdate();
+                }
+            } catch (error) {
+                logger.error(`Welcome dashboard component failed (${item.customId}):`, error);
+                const payload = {
+                    content: 'Something went wrong with that action. Please try again.',
+                    flags: MessageFlags.Ephemeral,
+                };
+                if (item.replied || item.deferred) await item.followUp(payload).catch(() => {});
+                else await item.reply(payload).catch(() => {});
+            }
+        });
+
+        collector.on('ignore', item => {
+            if (item.isRepliable?.() && !item.replied && !item.deferred) {
+                item
+                    .reply({
+                        content: 'Only the person who opened this dashboard can use it.',
+                        flags: MessageFlags.Ephemeral,
+                    })
+                    .catch(() => {});
+            }
+        });
+
+        collector.on('end', async () => {
+            await interaction
+                .editReply({
+                    content: 'This dashboard has expired. Run `/welcome dashboard` again to keep editing.',
+                    components: [],
+                })
+                .catch(() => {});
+        });
+    },
+};
