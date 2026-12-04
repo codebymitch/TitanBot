@@ -75,7 +75,7 @@ function makeDashboardEmbed(config, kind, feature, guild) {
         .setColor(getColor('info'))
         .addFields({
             name: '**Template variables**',
-            value: '{user} {user.mention} {user.id} {user.avatar} {server.name} {server.memberCount} {server.icon}\n**Booster variables**\n{server.boostCount} {server.boostTier}\nBan variables\n{moderator} and {reason}',
+            value: '{user} {user.mention} {user.id} {user.avatar} {server.name} {server.memberCount} {server.icon}\n**Booster variables**\n{server.boostCount} {server.boostTier}\n**Ban variables**\n{moderator} and {reason}',
         })
         .setFooter({
             text: `Draft only | Selected field: ${config.selectedFieldIndex >= 0 ? `#${config.selectedFieldIndex + 1}` : 'none'}`,
@@ -256,7 +256,7 @@ async function openPartModal(interaction, kind, feature, part, draft, refresh) {
     } else if (part === 'thumbnail') {
         addImageInputs(modal, feature, 'thumbnailUrl', 'Thumbnail URL');
     } else if (part === 'image') {
-        addImageInputs(modal, feature, 'imageUrl', 'Main image URL');
+        addImageInputs(modal, feature, 'imageUrl', 'Upload image');
     } else if (part === 'footer') {
         addTextInput(modal, 'text', 'Footer text', embed.footer?.text || '');
         addTextInput(modal, 'icon', 'Footer icon URL', embed.footer?.iconUrl || '');
