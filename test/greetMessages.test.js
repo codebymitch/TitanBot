@@ -44,6 +44,23 @@ test('formats welcome, server, avatar, moderator, and reason variables', () => {
     });
 });
 
+test('formats server boost count and tier variables', () => {
+    const boostGuild = { ...guild, premiumSubscriptionCount: 7, premiumTier: 2 };
+    const payload = renderGreetPayload(
+        { type: 'text', message: 'Boosts: {server.boostCount} | Tier: {server.boostTier}' },
+        { user, guild: boostGuild },
+        user.id,
+    );
+    assert.equal(payload.content, 'Boosts: 7 | Tier: 2');
+
+    const fallback = renderGreetPayload(
+        { type: 'text', message: '{server.boostCount}/{server.boostTier}' },
+        { user, guild },
+        user.id,
+    );
+    assert.equal(fallback.content, '0/0');
+});
+
 test('builds an embed from independently configurable sections', () => {
     const feature = {
         type: 'embed',
@@ -105,12 +122,37 @@ test('loads feature settings independently and keeps legacy values available', (
     assert.equal(getGreetFeature(config, 'ban').enabled, true);
 });
 
+test('exposes a booster greet feature and lists it on the dashboard', () => {
+    const defaults = getGreetFeature({}, 'booster');
+    assert.equal(defaults.enabled, false);
+    assert.equal(defaults.type, 'text');
+    assert.match(defaults.message, /boosting/);
+
+    const stored = getGreetFeature(
+        {
+            greetMessages: {
+                booster: { enabled: true, channelId: 'boost-channel', type: 'text', message: 'Boost!' },
+            },
+        },
+        'booster',
+    );
+    assert.equal(stored.enabled, true);
+    assert.equal(stored.channelId, 'boost-channel');
+    assert.equal(stored.message, 'Boost!');
+
+    const rows = buildGreetEditorComponents('booster', stored, '323456789012345678');
+    const eventMenu = rows[0].toJSON().components[0];
+    assert.deepEqual(
+        eventMenu.options.map(option => option.value),
+        ['welcome', 'goodbye', 'ban', 'booster'],
+    );
+});
+
 test('builds Discord-valid dashboard component rows for text and embed editors', () => {
     const textRows = buildGreetEditorComponents(
         'welcome',
         { type: 'text', enabled: true, ping: false, message: 'Welcome' },
         '323456789012345678',
-        -1,
     );
     const embedRows = buildGreetEditorComponents(
         'ban',
@@ -125,11 +167,14 @@ test('builds Discord-valid dashboard component rows for text and embed editors',
             },
         },
         '323456789012345678',
-        -1,
     );
 
     assert.ok(textRows.length <= 5);
     assert.ok(embedRows.length <= 5);
+    const embedButtons = embedRows
+        .flatMap(row => row.toJSON().components)
+        .filter(component => component.type === 2);
+    assert.ok(embedButtons.every(button => button.custom_id !== 'greet_editor_delete_field_323456789012345678'));
     for (const rows of [textRows, embedRows]) {
         const payload = rows.map(row => row.toJSON());
         assert.ok(payload.every(row => row.components.length <= 5));

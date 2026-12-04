@@ -55,6 +55,10 @@ export function formatWelcomeMessage(message, data) {
         '{guild.memberCount}': guild?.memberCount?.toString?.() || '0',
         '{memberCount}': guild?.memberCount?.toString?.() || '0',
         '{membercount}': guild?.memberCount?.toString?.() || '0',
+        '{server.boostCount}': guild?.premiumSubscriptionCount?.toString?.() || '0',
+        '{guild.boostCount}': guild?.premiumSubscriptionCount?.toString?.() || '0',
+        '{server.boostTier}': guild?.premiumTier?.toString?.() || '0',
+        '{guild.boostTier}': guild?.premiumTier?.toString?.() || '0',
         '{server.icon}': guild?.iconURL?.({ extension: 'png', size: 256 }) || '',
         '{moderator}': data?.moderator?.toString?.() || data?.moderator || 'Unknown moderator',
         '{reason}': data?.reason || 'No reason provided'

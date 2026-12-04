@@ -76,7 +76,7 @@ export const commandGroups = [
   },
   {
     name: 'welcome',
-    description: 'Welcome, goodbye and ban messages plus auto-role',
+    description: 'Welcome, goodbye, ban and booster messages plus auto-role',
     base: 'welcome', // sudah punya subcommand "dashboard"
     members: ['autorole'],
   },

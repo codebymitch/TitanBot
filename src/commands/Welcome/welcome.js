@@ -5,12 +5,12 @@ import greetEditor from './modules/greet_editor.js';
 export default {
     data: new SlashCommandBuilder()
         .setName('welcome')
-        .setDescription('Configure the Welcome, Goodbye, and Ban system')
+        .setDescription('Configure the Welcome, Goodbye, Ban, and Booster system')
         .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
         .addSubcommand(subcommand =>
             subcommand
                 .setName('dashboard')
-                .setDescription('Open the Welcome, Goodbye, and Ban configuration dashboard')),
+                .setDescription('Open the Welcome, Goodbye, Ban, and Booster configuration dashboard')),
 
     async execute(interaction, config, client) {
         if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {

@@ -27,6 +27,7 @@ const EVENTS = [
     { label: 'Welcome', value: 'welcome', description: 'When a member joins' },
     { label: 'Goodbye', value: 'goodbye', description: 'When a member leaves' },
     { label: 'Ban', value: 'ban', description: 'When a member is banned' },
+    { label: 'Booster', value: 'booster', description: 'When a member boosts the server' },
 ];
 const COLORS = [
     ['Blurple', '#5865F2'],
@@ -55,22 +56,26 @@ const PARTS = [
 function makeDashboardEmbed(config, kind, feature, guild) {
     const channelId = feature.channelId || 'Not set';
     const featureName = EVENTS.find(event => event.value === kind)?.label || kind;
+    const hint =
+        kind === 'ban'
+            ? 'Ban messages use {moderator} and {reason} variables.'
+            : kind === 'booster'
+              ? 'Booster messages are sent when a member starts boosting the server.'
+              : 'Select a channel, format, and message/embed section. Save commits this draft to this server.';
     const description = [
         `Configure **${featureName}** for **${guild.name}**.`,
         `Status: **${feature.enabled ? 'Enabled' : 'Disabled'}** | Format: **${feature.type === 'embed' ? 'Embed' : 'Text'}**`,
         `Channel: ${feature.channelId ? `<#${feature.channelId}>` : `\`${channelId}\``}`,
-        kind === 'welcome' || kind === 'goodbye'
-            ? 'Select a channel, format, and message/embed section. Save commits this draft to this server.'
-            : 'Ban messages use {moderator} and {reason} variables.',
+        hint,
     ].join('\n');
 
     return new EmbedBuilder()
-        .setTitle('Welcome, Goodbye & Ban Editor')
+        .setTitle('Welcome, Goodbye, Ban & Booster Editor')
         .setDescription(description)
         .setColor(getColor('info'))
         .addFields({
             name: 'Template variables',
-            value: '{user}, {user.mention}, {user.id}, {user.avatar}, {server.name}, {server.memberCount}, {server.icon}\nBan also supports {moderator} and {reason}.',
+            value: '{user}, {user.mention}, {user.id}, {user.avatar}, {server.name}, {server.memberCount}, {server.icon}, {server.boostCount}, {server.boostTier}\nBan also supports {moderator} and {reason}.',
         })
         .setFooter({
             text: `Draft only | Selected field: ${config.selectedFieldIndex >= 0 ? `#${config.selectedFieldIndex + 1}` : 'none'}`,
@@ -85,10 +90,10 @@ function makeNoticeEmbed(title, description) {
     });
 }
 
-export function buildGreetEditorComponents(kind, feature, guildId, selectedFieldIndex) {
+export function buildGreetEditorComponents(kind, feature, guildId) {
     const eventSelect = new StringSelectMenuBuilder()
         .setCustomId(`greet_editor_event_${guildId}`)
-        .setPlaceholder('Choose Welcome, Goodbye, or Ban')
+        .setPlaceholder('Choose Welcome, Goodbye, Ban, or Booster')
         .addOptions(EVENTS.map(event => ({ ...event, default: event.value === kind })));
 
     const channelSelect = new ChannelSelectMenuBuilder()
@@ -142,14 +147,7 @@ export function buildGreetEditorComponents(kind, feature, guildId, selectedField
                       .setEmoji('✏️')
                       .setStyle(ButtonStyle.Secondary),
               ]
-            : [
-                  new ButtonBuilder()
-                      .setCustomId(`greet_editor_delete_field_${guildId}`)
-                      .setLabel('Delete selected field')
-                      .setEmoji('🗑️')
-                      .setStyle(ButtonStyle.Secondary)
-                      .setDisabled(selectedFieldIndex < 0),
-              ]),
+            : []),
         new ButtonBuilder()
             .setCustomId(`greet_editor_preview_${guildId}`)
             .setLabel('Preview')
@@ -398,7 +396,6 @@ export default {
                     currentKind,
                     feature,
                     guildId,
-                    draft.selectedFieldIndex,
                 ),
             });
         };
@@ -426,6 +423,12 @@ export default {
                 next.goodbyeChannelId = feature.channelId || null;
                 next.leaveMessage = feature.message;
                 next.leaveEmbed = feature.embed;
+            } else if (currentKind === 'booster') {
+                next.boosterEnabled = feature.enabled;
+                next.boosterPing = feature.ping;
+                next.boosterChannelId = feature.channelId || null;
+                next.boosterMessage = feature.message;
+                next.boosterEmbed = feature.embed;
             } else {
                 next.banLogChannelId = feature.channelId || null;
                 next.banMessagesEnabled = feature.enabled;
@@ -494,7 +497,7 @@ export default {
                         })),
                     );
                 const prompt = await item.followUp({
-                    content: 'Select a field to edit. The dashboard also lets you delete the selected field.',
+                    content: 'Select a field to edit.',
                     components: [new ActionRowBuilder().addComponents(fieldMenu)],
                     flags: MessageFlags.Ephemeral,
                     fetchReply: true,
@@ -621,13 +624,6 @@ export default {
             } else if (action === 'reset') {
                 draft[currentKind] = createDefaultGreetFeature(currentKind);
                 draft.selectedFieldIndex = -1;
-                await refresh(true);
-            } else if (action === 'delete_field') {
-                const index = draft.selectedFieldIndex;
-                if (index >= 0) {
-                    draft[currentKind].embed.fields.splice(index, 1);
-                    draft.selectedFieldIndex = -1;
-                }
                 await refresh(true);
             }
         };

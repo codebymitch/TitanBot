@@ -24,6 +24,15 @@ const DEFAULTS = {
             fields: [{ name: 'Reason', value: '{reason}', inline: false }],
         },
     },
+    booster: {
+        enabled: false,
+        type: 'text',
+        message: 'Thank you {user.mention} for boosting {server.name}!',
+        embed: {
+            color: '#EB459E',
+            description: 'Thank you {user.mention} for boosting {server.name}!',
+        },
+    },
 };
 
 // Old auto-added fields ("User" and "Member Count") are stripped from saved configs.
