@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import '../src/utils/embeds.js';
+import {
+    buildGreetEmbed,
+    getGreetFeature,
+    renderGreetPayload,
+} from '../src/utils/greetMessages.js';
+import { buildGreetEditorComponents } from '../src/commands/Welcome/modules/greet_editor.js';
+
+const user = {
+    id: '123456789012345678',
+    username: 'Ari',
+    tag: 'Ari#0001',
+    toString: () => '<@123456789012345678>',
+    displayAvatarURL: () => 'https://cdn.example.test/avatar.png',
+};
+const guild = {
+    id: '223456789012345678',
+    name: 'Example Server',
+    memberCount: 42,
+    iconURL: () => 'https://cdn.example.test/server.png',
+};
+
+test('formats welcome, server, avatar, moderator, and reason variables', () => {
+    const feature = {
+        type: 'text',
+        message:
+            '{user.mention}|{user.id}|{server.name}|{server.memberCount}|{server.icon}|{user.avatar}|{moderator}|{reason}',
+    };
+    const payload = renderGreetPayload(
+        feature,
+        { user, guild, moderator: 'Mod', reason: 'Spam' },
+        user.id,
+    );
+
+    assert.equal(
+        payload.content,
+        '<@123456789012345678>|123456789012345678|Example Server|42|https://cdn.example.test/server.png|https://cdn.example.test/avatar.png|Mod|Spam',
+    );
+    assert.deepEqual(payload.allowedMentions, {
+        users: [user.id],
+        parse: [],
+    });
+});
+
+test('builds an embed from independently configurable sections', () => {
+    const feature = {
+        type: 'embed',
+        embed: {
+            color: '#57F287',
+            author: { name: '{server.name}', iconUrl: '{server.icon}' },
+            title: 'Welcome {user.username}',
+            titleUrl: 'https://example.test/welcome',
+            description: 'Hello {user.mention}, {server.memberCount} members!',
+            thumbnailUrl: '{user.avatar}',
+            imageUrl: 'https://cdn.example.test/banner.png',
+            footer: { text: 'Reason: {reason}', iconUrl: '{user.avatar}' },
+            timestamp: true,
+            fields: [{ name: 'Moderator', value: '{moderator}', inline: true }],
+        },
+    };
+    const embed = buildGreetEmbed(feature, {
+        user,
+        guild,
+        moderator: 'Mod',
+        reason: 'Spam',
+    }).toJSON();
+
+    assert.equal(embed.color, 0x57f287);
+    assert.equal(embed.author.name, 'Example Server');
+    assert.equal(embed.author.icon_url, 'https://cdn.example.test/server.png');
+    assert.equal(embed.title, 'Welcome Ari');
+    assert.equal(embed.url, 'https://example.test/welcome');
+    assert.equal(embed.description, 'Hello <@123456789012345678>, 42 members!');
+    assert.equal(embed.thumbnail.url, 'https://cdn.example.test/avatar.png');
+    assert.equal(embed.image.url, 'https://cdn.example.test/banner.png');
+    assert.equal(embed.footer.text, 'Reason: Spam');
+    assert.equal(embed.fields[0].value, 'Mod');
+    assert.ok(embed.timestamp);
+});
+
+test('loads feature settings independently and keeps legacy values available', () => {
+    const config = {
+        enabled: true,
+        channelId: 'welcome-channel',
+        welcomeMessage: 'Old welcome',
+        goodbyeEnabled: true,
+        goodbyeChannelId: 'goodbye-channel',
+        leaveMessage: 'Old goodbye',
+        greetMessages: {
+            ban: {
+                enabled: true,
+                channelId: 'ban-channel',
+                type: 'text',
+                message: 'Banned: {reason}',
+            },
+        },
+    };
+
+    assert.equal(getGreetFeature(config, 'welcome').channelId, 'welcome-channel');
+    assert.equal(getGreetFeature(config, 'welcome').message, 'Old welcome');
+    assert.equal(getGreetFeature(config, 'goodbye').channelId, 'goodbye-channel');
+    assert.equal(getGreetFeature(config, 'ban').channelId, 'ban-channel');
+    assert.equal(getGreetFeature(config, 'ban').enabled, true);
+});
+
+test('builds Discord-valid dashboard component rows for text and embed editors', () => {
+    const textRows = buildGreetEditorComponents(
+        'welcome',
+        { type: 'text', enabled: true, ping: false, message: 'Welcome' },
+        '323456789012345678',
+        -1,
+    );
+    const embedRows = buildGreetEditorComponents(
+        'ban',
+        {
+            type: 'embed',
+            enabled: false,
+            embed: {
+                fields: Array.from({ length: 25 }, (_, index) => ({
+                    name: `Field ${index + 1}`,
+                    value: 'Value',
+                })),
+            },
+        },
+        '323456789012345678',
+        -1,
+    );
+
+    assert.ok(textRows.length <= 5);
+    assert.ok(embedRows.length <= 5);
+    for (const rows of [textRows, embedRows]) {
+        const payload = rows.map(row => row.toJSON());
+        assert.ok(payload.every(row => row.components.length <= 5));
+        const selects = payload.flatMap(row =>
+            row.components.filter(component => component.type === 3),
+        );
+        assert.ok(selects.every(select => select.options.length <= 25));
+    }
+});

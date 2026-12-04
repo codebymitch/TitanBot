@@ -5,6 +5,7 @@ import { formatWelcomeMessage, truncateForEmbedField } from '../../../utils/welc
 import { logger } from '../../../utils/logger.js';
 import { InteractionHelper } from '../../../utils/interactionHelper.js';
 import { ErrorTypes, replyUserError } from '../../../utils/errorHandler.js';
+import { getGreetFeature } from '../../../utils/greetMessages.js';
 
 export async function executeGoodbyeSetup(interaction, client) {
     const deferSuccess = await InteractionHelper.safeDefer(interaction);
@@ -45,6 +46,7 @@ export async function executeGoodbyeSetup(interaction, client) {
     }
 
     try {
+        const existingFeature = getGreetFeature(existingConfig, 'goodbye');
         await updateWelcomeConfig(client, guild.id, {
             goodbyeEnabled: true,
             goodbyeChannelId: channel.id,
@@ -56,7 +58,27 @@ export async function executeGoodbyeSetup(interaction, client) {
                 color: getColor('error'),
                 footer: `Goodbye from ${guild.name}!`,
                 ...(image && { image: { url: image } })
-            }
+            },
+            greetMessages: {
+                ...(existingConfig.greetMessages || {}),
+                goodbye: {
+                    ...existingFeature,
+                    enabled: true,
+                    channelId: channel.id,
+                    message,
+                    ping,
+                    type: 'embed',
+                    embed: {
+                        ...existingFeature.embed,
+                        title: 'Goodbye {user.tag}',
+                        description: message,
+                        color: getColor('error'),
+                        footer: { text: `Goodbye from ${guild.name}!` },
+                        imageUrl: image || null,
+                        timestamp: true,
+                    },
+                },
+            },
         });
 
         logger.info(`[Goodbye] Setup configured by ${interaction.user.tag} for guild ${guild.name} (${guild.id})`);

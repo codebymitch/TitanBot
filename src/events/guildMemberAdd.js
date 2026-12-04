@@ -6,6 +6,7 @@ import { formatWelcomeMessage } from '../utils/welcome.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { setBirthday as dbSetBirthday } from '../utils/database.js';
 import { logger } from '../utils/logger.js';
+import { getGreetFeature, renderGreetPayload } from '../utils/greetMessages.js';
 
 export default {
   name: Events.GuildMemberAdd,
@@ -19,31 +20,50 @@ export default {
         
         const welcomeConfig = await getWelcomeConfig(member.client, guild.id);
         
-        const welcomeChannelId = welcomeConfig?.channelId;
+        const welcomeFeature = getGreetFeature(welcomeConfig, 'welcome');
+        const welcomeChannelId = welcomeFeature.channelId || welcomeConfig?.channelId;
 
-        if (welcomeConfig?.enabled && welcomeChannelId) {
+        if (welcomeFeature.enabled && welcomeChannelId) {
             const channel = guild.channels.cache.get(welcomeChannelId);
             const me = guild.members.me;
             const permissions = channel?.isTextBased?.() && me ? channel.permissionsFor(me) : null;
             // Skip only the welcome message if permissions are missing; the rest of the
             // join pipeline (auto-role, verification, logging, counters) must still run.
             if (permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
-                const formatData = { user, guild, member };
-                const welcomeMessage = formatWelcomeMessage(
-                    welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!',
-                    formatData
-                );
+                if (welcomeConfig.greetMessages?.welcome) {
+                    const payload = renderGreetPayload(
+                        welcomeFeature,
+                        { user, guild, member },
+                        user.id,
+                    );
+                    const mention = user.toString();
+                    if (
+                        welcomeFeature.ping &&
+                        (!payload.content || !payload.content.includes(mention))
+                    ) {
+                        payload.content = `${mention}${payload.content ? ` ${payload.content}` : ''}`;
+                    }
+                    if (
+                        welcomeFeature.type !== 'embed' ||
+                        permissions.has(PermissionFlagsBits.EmbedLinks)
+                    ) {
+                        await channel.send(payload);
+                    }
+                } else {
+                    const formatData = { user, guild, member };
+                    const welcomeMessage = formatWelcomeMessage(
+                        welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!',
+                        formatData
+                    );
 
-                // Send as a plain text message only (e.g. "@User welcome yaa").
-                // If the welcome message does not already mention the user and
-                // pinging is enabled, prepend the user mention so they get notified.
-                const userMention = user.toString();
-                let content = welcomeMessage;
-                if (welcomeConfig.welcomePing && !welcomeMessage.includes(userMention)) {
-                    content = `${userMention} ${welcomeMessage}`;
+                    // Legacy welcome messages remain plain text and ping only the joining member.
+                    const userMention = user.toString();
+                    let content = welcomeMessage;
+                    if (welcomeConfig.welcomePing && !welcomeMessage.includes(userMention)) {
+                        content = `${userMention} ${welcomeMessage}`;
+                    }
+                    await channel.send({ content, allowedMentions: { users: [user.id], parse: [] } });
                 }
-
-                await channel.send({ content });
             }
         }
         

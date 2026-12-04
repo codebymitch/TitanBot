@@ -5,7 +5,8 @@ import { formatWelcomeMessage, truncateForEmbedField } from '../../utils/welcome
 import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
-import greetDashboard from './modules/greet_dashboard.js';
+import { getGreetFeature } from '../../utils/greetMessages.js';
+import greetEditor from './modules/greet_editor.js';
 import { executeGoodbyeSetup } from './modules/goodbye_setup.js';
 
 export default {
@@ -37,7 +38,7 @@ export default {
         .addSubcommand(subcommand =>
             subcommand
                 .setName('dashboard')
-                .setDescription('Open the welcome & goodbye configuration dashboard'))
+                .setDescription('Open the Welcome, Goodbye, and Ban configuration dashboard'))
         .addSubcommand(subcommand =>
             subcommand
                 .setName('goodbye')
@@ -58,7 +59,11 @@ export default {
                 .addBooleanOption(option =>
                     option.setName('ping')
                         .setDescription('Whether to ping the user in the goodbye message')
-                        .setRequired(false))),
+                        .setRequired(false)))
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName('editor')
+                .setDescription('Open the Welcome, Goodbye, and Ban message editor')),
 
     async execute(interaction, config, client) {
         if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
@@ -69,7 +74,8 @@ export default {
 
         switch (subcommand) {
             case 'dashboard':
-                return await greetDashboard.execute(interaction, config, client);
+            case 'editor':
+                return await greetEditor.execute(interaction, config, client);
             case 'goodbye':
                 return await executeGoodbyeSetup(interaction, client);
             case 'setup':
@@ -123,12 +129,25 @@ async function handleWelcomeSetup(interaction, client) {
     }
 
     try {
+        const existingFeature = getGreetFeature(existingConfig, 'welcome');
         await updateWelcomeConfig(client, guild.id, {
             enabled: true,
             channelId: channel.id,
             welcomeMessage: message,
             welcomeImage: image || undefined,
-            welcomePing: ping
+            welcomePing: ping,
+            greetMessages: {
+                ...(existingConfig.greetMessages || {}),
+                welcome: {
+                    ...existingFeature,
+                    enabled: true,
+                    channelId: channel.id,
+                    message,
+                    ping,
+                    type: 'text',
+                    embed: { ...existingFeature.embed, imageUrl: image || null },
+                },
+            },
         });
 
         logger.info(`[Welcome] Setup configured by ${interaction.user.tag} for guild ${guild.name} (${guild.id})`);

@@ -75,8 +75,12 @@ TitanBot offers a complete suite of tools for Discord server management and comm
 
 ### Welcome System
 - **Welcome Messages** - Greet new members
+- **Goodbye and Ban Messages** - Send separate messages and channels for member departures and bans
+- **Message Editor** - Use `/welcome dashboard` (or `/welcome editor`) to configure per-server channels, text/embed formats, embed sections, previews, and image uploads
 - **Auto Roles** - Assign roles on join
 - **Custom Embeds** - Personalized messages
+
+The editor supports `{user}`, `{user.mention}`, `{user.id}`, `{user.avatar}`, `{server.name}`, `{server.memberCount}`, and `{server.icon}`. Ban messages also support `{moderator}` and `{reason}`. Embed edits are previewed after each section is submitted; press **Save** to persist the selected event's configuration.
 
 ### TikTok Notifications
 - **Live Alerts** - Notify when a creator goes live
