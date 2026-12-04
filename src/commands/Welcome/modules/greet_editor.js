@@ -174,7 +174,6 @@ export function buildGreetEditorComponents(kind, feature, guildId, selectedField
 function makeTextInput(id, label, value, style = TextInputStyle.Short, maxLength = 1000) {
     const input = new TextInputBuilder()
         .setCustomId(id)
-        .setLabel(label.slice(0, 45))
         .setStyle(style)
         .setMaxLength(maxLength)
         .setRequired(false);
@@ -251,7 +250,15 @@ async function openPartModal(interaction, kind, feature, part, draft, refresh) {
     try {
         await interaction.showModal(modal);
     } catch (error) {
-        logger.debug('Could not open greet embed editor modal:', error.message);
+        logger.error(`Could not open greet embed editor modal (${part}):`, error);
+        if (!interaction.replied && !interaction.deferred) {
+            await interaction
+                .reply({
+                    content: 'Could not open this editor form. Please try again.',
+                    flags: MessageFlags.Ephemeral,
+                })
+                .catch(() => {});
+        }
         return;
     }
 
@@ -417,221 +424,59 @@ export default {
 
         await refresh();
         const message = await interaction.fetchReply();
-        const filter = item => item.user.id === interaction.user.id && item.message.id === message.id;
 
-        interaction.channel
-            .createMessageComponentCollector({
-                componentType: 3,
-                filter: item => filter(item) && item.customId === `greet_editor_event_${guildId}`,
-                time: 600_000,
-            })
-            .on('collect', async item => {
-                await item.deferUpdate();
-                currentKind = item.values[0];
-                draft.selectedFieldIndex = -1;
-                await refresh();
-            });
+        const handleEvent = async item => {
+            await item.deferUpdate();
+            currentKind = item.values[0];
+            draft.selectedFieldIndex = -1;
+            await refresh();
+        };
 
-        interaction.channel
-            .createMessageComponentCollector({
-                componentType: 8,
-                filter: item => filter(item) && item.customId === `greet_editor_channel_${guildId}`,
-                time: 600_000,
-            })
-            .on('collect', async item => {
+        const handleChannel = async item => {
+            await item.deferUpdate();
+            const channel = item.channels.first();
+            const requiredPermissions = ['ViewChannel', 'SendMessages'];
+            if (draft[currentKind].type === 'embed') requiredPermissions.push('EmbedLinks');
+            if (!botHasPermission(channel, requiredPermissions)) {
+                await item.followUp({
+                    content: `The bot needs ${requiredPermissions.join(', ')} in ${channel}.`,
+                    flags: MessageFlags.Ephemeral,
+                });
+                return;
+            }
+            draft[currentKind].channelId = channel.id;
+            await refresh();
+        };
+
+        const handlePart = async item => {
+            const value = item.values[0];
+            if (value.startsWith('preset_')) {
                 await item.deferUpdate();
-                const channel = item.channels.first();
-                const requiredPermissions = ['ViewChannel', 'SendMessages'];
-                if (draft[currentKind].type === 'embed') requiredPermissions.push('EmbedLinks');
-                if (!botHasPermission(channel, requiredPermissions)) {
+                draft[currentKind].embed.color = `#${value.slice('preset_'.length)}`;
+                await refresh(true);
+                return;
+            }
+            if (value === 'timestamp') {
+                await item.deferUpdate();
+                draft[currentKind].embed.timestamp = !draft[currentKind].embed.timestamp;
+                await refresh(true);
+                return;
+            }
+            if (value === 'field_manager') {
+                await item.deferUpdate();
+                const fields = draft[currentKind].embed.fields || [];
+                if (!fields.length) {
                     await item.followUp({
-                        content: `The bot needs ${requiredPermissions.join(', ')} in ${channel}.`,
+                        content: 'There are no fields yet. Choose "Add embed field" first.',
                         flags: MessageFlags.Ephemeral,
                     });
                     return;
                 }
-                draft[currentKind].channelId = channel.id;
-                await refresh();
-            });
-
-        interaction.channel
-            .createMessageComponentCollector({
-                componentType: 3,
-                filter: item => filter(item) && item.customId === `greet_editor_part_${guildId}`,
-                time: 600_000,
-            })
-            .on('collect', async item => {
-                const value = item.values[0];
-                if (value.startsWith('preset_')) {
-                    await item.deferUpdate();
-                    draft[currentKind].embed.color = `#${value.slice('preset_'.length)}`;
-                    await refresh(true);
-                    return;
-                }
-                if (value === 'timestamp') {
-                    await item.deferUpdate();
-                    draft[currentKind].embed.timestamp = !draft[currentKind].embed.timestamp;
-                    await refresh(true);
-                    return;
-                }
-                if (value === 'field_manager') {
-                    await item.deferUpdate();
-                    const fields = draft[currentKind].embed.fields || [];
-                    if (!fields.length) {
-                        await item.followUp({
-                            content: 'There are no fields yet. Choose "Add embed field" first.',
-                            flags: MessageFlags.Ephemeral,
-                        });
-                        return;
-                    }
-                    const fieldMenu = new StringSelectMenuBuilder()
-                        .setCustomId(`greet_editor_fields_${guildId}`)
-                        .setPlaceholder('Choose an embed field to edit')
-                        .addOptions(
-                            fields.slice(0, 25).map((field, index) => ({
-                                label: `Field ${index + 1}: ${(field.name || 'Untitled').slice(0, 70)}`,
-                                value: `field_edit_${index}`,
-                            })),
-                        );
-                    const prompt = await item.followUp({
-                        content: 'Select a field to edit. The dashboard also lets you delete the selected field.',
-                        components: [new ActionRowBuilder().addComponents(fieldMenu)],
-                        flags: MessageFlags.Ephemeral,
-                        fetchReply: true,
-                    });
-                    const selected = await prompt
-                        .awaitMessageComponent({
-                            filter: result =>
-                                result.user.id === item.user.id &&
-                                result.customId === `greet_editor_fields_${guildId}`,
-                            time: 60_000,
-                        })
-                        .catch(() => null);
-                    if (!selected) return;
-                    const selectedPart = selected.values[0];
-                    draft.selectedFieldIndex = Number(selectedPart.slice('field_edit_'.length));
-                    await openPartModal(
-                        selected,
-                        currentKind,
-                        draft[currentKind],
-                        selectedPart,
-                        draft,
-                        refresh,
-                    );
-                    return;
-                }
-                if (value.startsWith('field_edit_')) {
-                    draft.selectedFieldIndex = Number(value.slice('field_edit_'.length));
-                }
-                await openPartModal(item, currentKind, draft[currentKind], value, draft, refresh);
-            });
-
-        interaction.channel
-            .createMessageComponentCollector({
-                componentType: 2,
-                filter: item =>
-                    filter(item) &&
-                    item.customId.startsWith(`greet_editor_`) &&
-                    item.customId.endsWith(`_${guildId}`),
-                time: 600_000,
-            })
-            .on('collect', async item => {
-                const action = item.customId.slice('greet_editor_'.length, -(`_${guildId}`).length);
-                if (action === 'text') {
-                    const modal = new ModalBuilder()
-                        .setCustomId(`greet_editor_modal_${guildId}_${currentKind}_message`)
-                        .setTitle(`Edit ${currentKind} message`);
-                    addTextInput(
-                        modal,
-                        'message',
-                        'Message template',
-                        draft[currentKind].message,
-                        TextInputStyle.Paragraph,
-                        2000,
-                    );
-                    try {
-                        await item.showModal(modal);
-                        const submitted = await item
-                            .awaitModalSubmit({
-                                filter: result =>
-                                    result.customId === modal.data.custom_id &&
-                                    result.user.id === item.user.id,
-                                time: 120_000,
-                            })
-                            .catch(() => null);
-                        if (submitted) {
-                            draft[currentKind].message = submitted.fields.getTextInputValue('message').trim();
-                            await submitted.reply({
-                                content: 'Message draft updated.',
-                                flags: MessageFlags.Ephemeral,
-                            });
-                            await refresh(true);
-                        }
-                    } catch (error) {
-                        logger.debug('Could not edit greet message:', error.message);
-                    }
-                    return;
-                }
-
-                await item.deferUpdate();
-                if (action === 'toggle') {
-                    draft[currentKind].enabled = !draft[currentKind].enabled;
-                    await refresh();
-                } else if (action === 'mode') {
-                    const nextType = draft[currentKind].type === 'embed' ? 'text' : 'embed';
-                    if (nextType === 'embed' && draft[currentKind].channelId) {
-                        const targetChannel = interaction.guild.channels.cache.get(
-                            draft[currentKind].channelId,
-                        );
-                        if (
-                            targetChannel &&
-                            !botHasPermission(targetChannel, [
-                                'ViewChannel',
-                                'SendMessages',
-                                'EmbedLinks',
-                            ])
-                        ) {
-                            await item.followUp({
-                                content: 'The bot needs View Channel, Send Messages, and Embed Links to use embeds in the selected channel.',
-                                flags: MessageFlags.Ephemeral,
-                            });
-                            return;
-                        }
-                    }
-                    draft[currentKind].type = nextType;
-                    await refresh(true);
-                } else if (action === 'ping') {
-                    draft[currentKind].ping = !draft[currentKind].ping;
-                    await refresh();
-                } else if (action === 'preview') {
-                    await refresh(true);
-                } else if (action === 'save') {
-                    try {
-                        await persist();
-                        await item.followUp({
-                            embeds: [makeNoticeEmbed('Configuration saved', `${currentKind} settings are saved for this server.`)],
-                            flags: MessageFlags.Ephemeral,
-                        });
-                        await refresh();
-                    } catch (error) {
-                        logger.error(`Could not save ${currentKind} greet settings for ${guildId}:`, error);
-                        await item.followUp({
-                            content: 'Could not save this configuration. The draft is still open; please retry.',
-                            flags: MessageFlags.Ephemeral,
-                        });
-                    }
-                } else if (action === 'reset') {
-                    draft[currentKind] = createDefaultGreetFeature(currentKind);
-                    draft.selectedFieldIndex = -1;
-                    await refresh(true);
-                } else if (action === 'delete_field') {
-                    const index = draft.selectedFieldIndex;
-                    if (index >= 0) {
-                        draft[currentKind].embed.fields.splice(index, 1);
-                        draft.selectedFieldIndex = -1;
-                    }
-                    await refresh(true);
-                }
-            });
-    },
-};
+                const fieldMenu = new StringSelectMenuBuilder()
+                    .setCustomId(`greet_editor_fields_${guildId}`)
+                    .setPlaceholder('Choose an embed field to edit')
+                    .addOptions(
+                        fields.slice(0, 25).map((field, index) => ({
+                            label: `Field ${index + 1}: ${(field.name || 'Untitled').slice(0, 70)}`,
+                            value: `field_edit_${index}`,
+                     
