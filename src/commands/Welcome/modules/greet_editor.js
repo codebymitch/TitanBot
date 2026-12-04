@@ -317,6 +317,16 @@ async function openPartModal(interaction, kind, feature, part, draft, refresh) {
             value: input('value'),
             inline: input('inline').toLowerCase() === 'true',
         };
+        if (index >= 0 && !field.name && !field.value) {
+            feature.embed.fields.splice(index, 1);
+            draft.selectedFieldIndex = -1;
+            await submitted.reply({
+                embeds: [makeNoticeEmbed('Field deleted', 'The field was removed from the draft. Press Save to apply it.')],
+                flags: MessageFlags.Ephemeral,
+            });
+            await refresh(true);
+            return;
+        }
         if (!field.name || !field.value) {
             await submitted.reply({
                 content: 'A field needs both a name and a value. The draft was not changed.',
@@ -500,6 +510,7 @@ export default {
                 if (!selected) return;
                 const selectedPart = selected.values[0];
                 draft.selectedFieldIndex = Number(selectedPart.slice('field_edit_'.length));
+                refresh(true).catch(() => {});
                 await openPartModal(
                     selected,
                     currentKind,
@@ -512,6 +523,7 @@ export default {
             }
             if (value.startsWith('field_edit_')) {
                 draft.selectedFieldIndex = Number(value.slice('field_edit_'.length));
+                refresh(true).catch(() => {});
             }
             await openPartModal(item, currentKind, draft[currentKind], value, draft, refresh);
         };
