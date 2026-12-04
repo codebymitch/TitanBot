@@ -178,6 +178,10 @@ test('builds Discord-valid dashboard component rows for text and embed editors',
     for (const rows of [textRows, embedRows]) {
         const payload = rows.map(row => row.toJSON());
         assert.ok(payload.every(row => row.components.length <= 5));
+        const buttonRows = payload.filter(row =>
+            row.components.every(component => component.type === 2),
+        );
+        assert.ok(buttonRows.every(row => row.components.length >= 2));
         const selects = payload.flatMap(row =>
             row.components.filter(component => component.type === 3),
         );

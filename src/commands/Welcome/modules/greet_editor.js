@@ -164,10 +164,15 @@ export function buildGreetEditorComponents(kind, feature, guildId) {
             .setEmoji('🔄')
             .setStyle(ButtonStyle.Secondary),
     ];
-    components.push(
-        new ActionRowBuilder().addComponents(controls.slice(0, 5)),
-        new ActionRowBuilder().addComponents(controls.slice(5)),
-    );
+    // Split the controls into balanced rows (max 5 per row) so no single button
+    // is ever stranded alone on its own row.
+    const controlRowCount = Math.ceil(controls.length / 5);
+    const perRow = Math.ceil(controls.length / controlRowCount);
+    for (let index = 0; index < controls.length; index += perRow) {
+        components.push(
+            new ActionRowBuilder().addComponents(controls.slice(index, index + perRow)),
+        );
+    }
     return components;
 }
 
