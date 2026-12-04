@@ -29,7 +29,7 @@ export const botConfig = {
     // 5 = Competing
     activities: [
       {
-        name: "/help | Semua pasti di usahakan", // required by Discord API, not shown in the client
+        name: "/help | Selalu ada di hatimu", // required by Discord API, not shown in the client
         state: "",     // this is what people actually see
         type: 4,               // Custom
       },
@@ -39,7 +39,7 @@ export const botConfig = {
         type: 4,
       },
       {
-        name: "/help | Selalu ada buat kamu",
+        name: "/help | Menjadi yang terbaik",
         state: "",
         type: 4,
       },
