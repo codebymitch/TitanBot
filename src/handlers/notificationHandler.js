@@ -127,15 +127,23 @@ function buildAllowedMentions(content) {
   return allowedMentions;
 }
 
-/** Compute the mention prefix + custom message + allowedMentions for an event. */
-function buildMessagePayload(config, eventKey) {
+/**
+ * Compute the mention prefix + custom message + allowedMentions for an event.
+ * @param {object} config
+ * @param {string} eventKey
+ * @param {string|null} [messageOverride]  per-streamer message; falls back to the
+ *   guild-wide `config.messages[eventKey]` when null/undefined.
+ */
+function buildMessagePayload(config, eventKey, messageOverride = null) {
   const mentionType = config.mention?.[eventKey] || 'none';
   const mentionRoleId = config.mentionRoles?.[eventKey] || null;
   const mentionUserId = config.mentionUsers?.[eventKey] || null;
   const mention = buildMentionString(mentionType, mentionRoleId, mentionUserId);
-  const message = String(config.messages?.[eventKey] || '').trim();
+  const custom = messageOverride != null && String(messageOverride).trim()
+    ? String(messageOverride).trim()
+    : String(config.messages?.[eventKey] || '').trim();
 
-  const content = [mention, message].filter(Boolean).join(' ').trim();
+  const content = [mention, custom].filter(Boolean).join(' ').trim();
 
   return { content: content || undefined, allowedMentions: buildAllowedMentions(content) };
 }
@@ -165,9 +173,10 @@ async function editExistingMessage(client, ref, embed) {
  * @param {object} options.emojiStatus  result of areEmojisAvailable(client)
  * @param {boolean} [options.force]     ignore the per-event enabled toggle (used by /notify test)
  * @param {string} [options.channelId]  per-source target channel; falls back to config.channelId
+ * @param {string} [options.message]    per-source custom message; falls back to config.messages
  * @returns {Promise<object|false>}  the sent/edited Discord message, or false on failure
  */
-export async function deliverEvent(client, guildId, config, event, { emojiStatus, force = false, channelId = null } = {}) {
+export async function deliverEvent(client, guildId, config, event, { emojiStatus, force = false, channelId = null, message = null } = {}) {
   if (!force && !isEventEnabled(config, event.eventKey)) {
     return false;
   }
@@ -207,18 +216,18 @@ export async function deliverEvent(client, guildId, config, event, { emojiStatus
     return false;
   }
 
-  const payload = buildMessagePayload(config, event.eventKey);
+  const payload = buildMessagePayload(config, event.eventKey, message);
   const components = content.button ? [content.button] : [];
 
   try {
-    const message = await channel.send({
+    const sent = await channel.send({
       content: payload.content,
       embeds: [content.embed],
       components,
       allowedMentions: payload.allowedMentions,
     });
     logger.info(`[notify] Sent ${event.eventKey} for guild ${guildId}.`);
-    return message;
+    return sent;
   } catch (error) {
     handleTaskError('notify_deliver', error, { guildId, eventKey: event.eventKey });
     return false;
@@ -261,7 +270,7 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
         }
         if (Array.isArray(result?.events)) {
           for (const event of result.events) {
-            pending.push({ sourceUsername: source.username, targetChannelId, event });
+            pending.push({ sourceUsername: source.username, targetChannelId, sourceMessage: source.message ?? null, event });
           }
         }
       } catch (error) {
@@ -276,9 +285,9 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
   let delivered = 0;
   let refsChanged = false;
 
-  for (const { sourceUsername, targetChannelId, event } of pending) {
+  for (const { sourceUsername, targetChannelId, sourceMessage, event } of pending) {
     // eslint-disable-next-line no-await-in-loop
-    const sent = await deliverEvent(client, guildId, config, event, { emojiStatus, channelId: targetChannelId });
+    const sent = await deliverEvent(client, guildId, config, event, { emojiStatus, channelId: targetChannelId, message: sourceMessage });
     if (sent) {
       delivered += 1;
       // Remember where the live alert landed so the "ended" alert can edit it.

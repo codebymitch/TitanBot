@@ -203,6 +203,7 @@ export function normalizeSources(raw) {
             username: entry.username.replace(/^@/, '').trim(),
             displayName: entry.displayName || entry.username,
             channelId: typeof entry.channelId === 'string' && entry.channelId ? entry.channelId : null,
+            message: typeof entry.message === 'string' && entry.message.trim() ? entry.message.trim() : null,
             addedBy: entry.addedBy || null,
             addedAt: entry.addedAt || null,
           };

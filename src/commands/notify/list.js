@@ -17,7 +17,8 @@ function formatTikTok(entries, defaultChannelId) {
         : defaultChannelId
           ? `<#${defaultChannelId}> (default)`
           : '`no channel`';
-      return `> \`@${entry.username}\` → ${target}`;
+      const msg = entry.message ? `\n> ↳ "${entry.message}"` : '';
+      return `> \`@${entry.username}\` → ${target}${msg}`;
     })
     .join('\n');
 }

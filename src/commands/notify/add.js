@@ -41,6 +41,13 @@ export default {
         .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
         .setRequired(false),
     )
+    .addStringOption((option) =>
+      option
+        .setName('message')
+        .setDescription('Pesan custom untuk streamer ini (muncul di atas embed). Kosongkan = pakai pesan default.')
+        .setMaxLength(500)
+        .setRequired(false),
+    )
     .setDMPermission(false),
 
   async execute(interaction, guildConfig, client) {
@@ -50,6 +57,7 @@ export default {
     const platform = interaction.options.getString('platform');
     const account = interaction.options.getString('account');
     const channel = interaction.options.getChannel('channel');
+    const message = (interaction.options.getString('message') || '').trim();
     const sources = await getNotifySources(client, interaction.guildId);
 
     const username = normalizeTikTokUsername(resolveUsername(account) || account);
@@ -67,6 +75,7 @@ export default {
       username,
       displayName: username,
       channelId: channel?.id || null,
+      message: message || null,
       addedBy: interaction.user.id,
       addedAt: Date.now(),
     });
@@ -76,6 +85,7 @@ export default {
       guildId: interaction.guildId,
       username,
       channelId: channel?.id || null,
+      hasMessage: Boolean(message),
       userId: interaction.user.id,
     });
 
@@ -84,11 +94,12 @@ export default {
       : '\n\nℹ️ Live alerts work out of the box. New-video alerts need an external provider — set `TIKTOK_PROVIDER_URL` in `.env` (see README).';
 
     const target = channel ? `Channel: <#${channel.id}>` : 'Channel: default (`/notify setup`)';
+    const messageLine = message ? `\nMessage: > ${message}` : '\nMessage: default (`/notify message`)';
 
     await replySuccess(
       interaction,
       'TikTok creator added',
-      `**@${username}** is now monitored.\nPlatform: ${platformLabel(platform)}\n${target}${note}`,
+      `**@${username}** is now monitored.\nPlatform: ${platformLabel(platform)}\n${target}${messageLine}${note}`,
     );
   },
 };
