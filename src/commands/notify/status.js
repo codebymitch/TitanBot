@@ -14,6 +14,7 @@ import {
   isTikTokProviderConfigured,
 } from '../../config/notify.js';
 import { createEmbed } from '../../utils/embeds.js';
+import { getProviderHealth } from '../../platforms/tiktok/api.js';
 import { guardNotify, defer, replyEmbed, boolBadge } from '../../utils/notifyCommands.js';
 
 export default {
@@ -40,12 +41,20 @@ export default {
       .map((key) => `${EVENT_META[key].label}: ${boolBadge(config.events[key])}`)
       .join('\n');
 
+    const health = getProviderHealth();
+    const healthLine = health?.at
+      ? `${boolBadge(health.ok)} ${health.ok
+          ? (health.isLive ? 'Live detected' : 'Reachable, no live')
+          : `Failed — ${String(health.error || 'unknown').slice(0, 80)}`} (<t:${Math.floor(health.at / 1000)}:R>)`
+      : 'No check has run yet';
+
     const providerSummary = [
       `Mode: ${external ? 'External provider' : 'Built-in connector'}`,
       `External URL: ${boolBadge(external)}`,
       `Signing key: ${boolBadge(hasTikTokSignApiKey())}`,
       `Poll interval: ${getTikTokPollIntervalSec()}s`,
       `New-video alerts: ${boolBadge(external)}`,
+      `Last check: ${healthLine}`,
     ].join('\n');
 
     const embed = createEmbed({

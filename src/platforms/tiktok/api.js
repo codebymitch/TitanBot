@@ -25,6 +25,7 @@ import { getTikTokProvider } from '../../config/notify.js';
 import * as builtin from './builtinProvider.js';
 
 let providerClient = null;
+let externalHealth = null;
 
 /**
  * Which provider currently serves TikTok data.
@@ -42,6 +43,18 @@ export function isConfigured() {
 /** Upload detection needs the external provider — the built-in connector cannot list videos. */
 export function supportsUploads() {
   return getProviderMode() === 'external';
+}
+
+/**
+ * Last provider call outcome, for /notify status. Null fields until a check has
+ * run. Lets silent provider failures (proxy/network/signing) show up in Discord
+ * instead of only in the server logs.
+ * @returns {{ mode: 'external'|'builtin', at?: number, ok?: boolean, isLive?: boolean|null, error?: string|null }}
+ */
+export function getProviderHealth() {
+  const mode = getProviderMode();
+  if (mode === 'external') return { mode, ...(externalHealth || {}) };
+  return { mode, ...(builtin.getProviderHealth?.() || {}) };
 }
 
 function getClient() {
@@ -164,9 +177,11 @@ async function externalFetchLiveStatus(username) {
       { label: 'tiktok:live' },
     );
     const live = normalizeLive(response.data?.live || response.data || {});
+    externalHealth = { at: Date.now(), ok: true, supported: true, isLive: live.isLive, error: null };
     return { supported: true, live };
   } catch (error) {
     logger.warn(`[notify:tiktok] Failed to fetch live status for ${handle}: ${error.message}`);
+    externalHealth = { at: Date.now(), ok: false, supported: false, isLive: null, error: error.message };
     return { supported: false, error: error.message };
   }
 }
@@ -213,6 +228,7 @@ export default {
   getProviderMode,
   isConfigured,
   supportsUploads,
+  getProviderHealth,
   resolveUsername,
   fetchUserProfile,
   fetchLiveStatus,

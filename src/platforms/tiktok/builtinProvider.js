@@ -58,6 +58,62 @@ function loadLibrary() {
   return libraryPromise;
 }
 
+let proxyAgentPromise = null;
+
+/** Proxy URL from the environment, if any (HTTPS_PROXY / HTTP_PROXY / ALL_PROXY). */
+function resolveProxyUrl() {
+  const raw = process.env.HTTPS_PROXY || process.env.https_proxy
+    || process.env.HTTP_PROXY || process.env.http_proxy
+    || process.env.ALL_PROXY || process.env.all_proxy
+    || '';
+  return raw.trim() || null;
+}
+
+/**
+ * Lazily build a proxy agent for the connector's HTTP client.
+ *
+ * `tiktok-live-connector` talks to TikTok through `got`, which — unlike global
+ * `fetch` — does NOT honour the HTTP(S)_PROXY environment variables. In a
+ * proxy-only environment every request therefore fails/times out, the provider
+ * reports `{ supported: false }` and live notifications never arrive. Returning
+ * an agent and handing it to the connector via `webClientOptions.agent` fixes
+ * that. Resolves to null when no proxy is configured (the common case) or when
+ * the agent package is unavailable, so non-proxied deployments are unaffected.
+ */
+function loadProxyAgent() {
+  if (!proxyAgentPromise) {
+    const proxyUrl = resolveProxyUrl();
+    if (!proxyUrl) {
+      proxyAgentPromise = Promise.resolve(null);
+    } else {
+      proxyAgentPromise = import('https-proxy-agent')
+        .then((mod) => {
+          const Agent = mod?.HttpsProxyAgent || mod?.default?.HttpsProxyAgent;
+          if (!Agent) return null;
+          logger.info('[notify:tiktok] Routing the built-in connector through the configured proxy.');
+          return new Agent(proxyUrl);
+        })
+        .catch((error) => {
+          logger.warn(`[notify:tiktok] A proxy is configured but https-proxy-agent is unavailable: ${error.message}`);
+          return null;
+        });
+    }
+  }
+  return proxyAgentPromise;
+}
+
+/** Last observed built-in provider outcome, surfaced by /notify status. */
+let lastHealth = null;
+
+function recordHealth(entry) {
+  lastHealth = { at: Date.now(), ...entry };
+}
+
+/** Snapshot of the most recent built-in provider call (null until one runs). */
+export function getProviderHealth() {
+  return lastHealth;
+}
+
 /** Cache + in-flight de-duplication keyed by lower-cased username. */
 const cache = new Map();
 const inflight = new Map();
@@ -260,7 +316,7 @@ function logError(handle, kind, error) {
 
 // --- probing ---------------------------------------------------------------
 
-function buildConnection(Connection, username) {
+function buildConnection(Connection, username, proxyAgent = null) {
   const options = {
     fetchRoomInfoOnConnect: false,
     processInitialData: false,
@@ -268,6 +324,7 @@ function buildConnection(Connection, username) {
   };
   const signApiKey = getTikTokSignApiKey();
   if (signApiKey) options.signApiKey = signApiKey;
+  if (proxyAgent) options.webClientOptions = { agent: { http: proxyAgent, https: proxyAgent } };
   return new Connection(username, options);
 }
 
@@ -294,7 +351,8 @@ async function probe(username) {
   const Connection = await loadLibrary();
   if (!Connection) return { supported: false, error: 'library_unavailable' };
 
-  const connection = buildConnection(Connection, username);
+  const proxyAgent = await loadProxyAgent();
+  const connection = buildConnection(Connection, username, proxyAgent);
 
   const isLive = await withRetryOnce(() => withTimeout(connection.fetchIsLive(), REQUEST_TIMEOUT_MS, 'fetchIsLive'));
   if (!isLive) return { supported: true, live: { isLive: false } };
@@ -338,6 +396,7 @@ export async function fetchLiveStatus(username, { force = false } = {}) {
     try {
       const result = await probe(handle);
       writeCache(key, result, ttlMs);
+      recordHealth({ ok: true, supported: true, isLive: result.live?.isLive ?? null, error: null });
       return result;
     } catch (error) {
       const kind = classifyError(error);
@@ -346,6 +405,7 @@ export async function fetchLiveStatus(username, { force = false } = {}) {
       if (kind === 'not_found' || kind === 'offline') {
         const result = { supported: true, live: { isLive: false } };
         writeCache(key, result, ttlMs);
+        recordHealth({ ok: true, supported: true, isLive: false, error: null });
         return result;
       }
 
@@ -355,6 +415,7 @@ export async function fetchLiveStatus(username, { force = false } = {}) {
         : ttlMs;
       const result = { supported: false, error: kind };
       writeCache(key, result, cooldown);
+      recordHealth({ ok: false, supported: false, isLive: null, error: kind });
       return result;
     } finally {
       inflight.delete(key);

@@ -163,9 +163,10 @@ async function editExistingMessage(client, ref, embed) {
  * @param {object} options
  * @param {object} options.emojiStatus  result of areEmojisAvailable(client)
  * @param {boolean} [options.force]     ignore the per-event enabled toggle (used by /notify test)
+ * @param {string} [options.channelId]  per-source target channel; falls back to config.channelId
  * @returns {Promise<object|false>}  the sent/edited Discord message, or false on failure
  */
-export async function deliverEvent(client, guildId, config, event, { emojiStatus, force = false } = {}) {
+export async function deliverEvent(client, guildId, config, event, { emojiStatus, force = false, channelId = null } = {}) {
   if (!force && !isEventEnabled(config, event.eventKey)) {
     return false;
   }
@@ -196,10 +197,11 @@ export async function deliverEvent(client, guildId, config, event, { emojiStatus
     );
   }
 
-  const channel = await resolveNotifyChannel(client, config.channelId);
+  const targetChannelId = channelId || config.channelId;
+  const channel = await resolveNotifyChannel(client, targetChannelId);
   if (!channel) {
     logger.warn(
-      `[notify] Guild ${guildId}: notification channel ${config.channelId || '(unset)'} is missing; skipping ${event.eventKey}.`,
+      `[notify] Guild ${guildId}: notification channel ${targetChannelId || '(unset)'} is missing; skipping ${event.eventKey}.`,
     );
     return false;
   }
@@ -228,7 +230,7 @@ export async function deliverEvent(client, guildId, config, event, { emojiStatus
  */
 export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
   const config = await getNotifyConfig(client, guildId);
-  if (!config.enabled || !config.channelId) return { checked: 0, delivered: 0 };
+  if (!config.enabled) return { checked: 0, delivered: 0 };
 
   const sources = await getNotifySources(client, guildId);
   const state = await getNotifyState(client, guildId);
@@ -240,16 +242,26 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
   // Keep the originating username with each event so a delivered live alert can
   // be linked back to its source — its message is edited when the stream ends.
   const pending = [];
+  let checked = 0;
 
   if (config.platforms.tiktok && sources.tiktok.length > 0) {
     for (const source of sources.tiktok) {
+      // Every streamer can target its own channel; fall back to the guild-wide
+      // one. A source with nowhere to post is skipped entirely and its state is
+      // left untouched, so assigning a channel later still fires its first
+      // "live" alert instead of being swallowed as already-seen.
+      const targetChannelId = source.channelId || config.channelId;
+      if (!targetChannelId) continue;
+      checked += 1;
       try {
         const result = await checkTikTokSource(client, source, nextState);
         if (result?.nextState) {
           nextState.tiktok[source.username] = result.nextState;
         }
         if (Array.isArray(result?.events)) {
-          for (const event of result.events) pending.push({ sourceUsername: source.username, event });
+          for (const event of result.events) {
+            pending.push({ sourceUsername: source.username, targetChannelId, event });
+          }
         }
       } catch (error) {
         logger.warn(`[notify] TikTok check failed for ${source.username}: ${error.message}`);
@@ -263,9 +275,9 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
   let delivered = 0;
   let refsChanged = false;
 
-  for (const { sourceUsername, event } of pending) {
+  for (const { sourceUsername, targetChannelId, event } of pending) {
     // eslint-disable-next-line no-await-in-loop
-    const sent = await deliverEvent(client, guildId, config, event, { emojiStatus });
+    const sent = await deliverEvent(client, guildId, config, event, { emojiStatus, channelId: targetChannelId });
     if (sent) {
       delivered += 1;
       // Remember where the live alert landed so the "ended" alert can edit it.
@@ -273,7 +285,7 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
         const entry = nextState.tiktok[sourceUsername];
         if (entry) {
           entry.liveMessageId = sent.id;
-          entry.liveChannelId = sent.channelId || sent.channel?.id || config.channelId;
+          entry.liveChannelId = sent.channelId || sent.channel?.id || targetChannelId;
           refsChanged = true;
         }
       }
@@ -283,7 +295,7 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
 
   if (refsChanged) await saveNotifyState(client, guildId, nextState);
 
-  return { checked: sources.tiktok.length, delivered };
+  return { checked, delivered };
 }
 
 /** One scheduler tick: poll every guild that is currently due. */
@@ -308,7 +320,7 @@ export async function runNotifyTick(client) {
     for (const guildId of client.guilds.cache.keys()) {
       // eslint-disable-next-line no-await-in-loop
       const config = await getNotifyConfig(client, guildId);
-      if (!config.enabled || !config.channelId) continue;
+      if (!config.enabled) continue;
 
       const intervalMs = Math.max(60, Number(config.intervalSec) || 60) * 1000;
       const last = lastCheck.get(guildId) || 0;

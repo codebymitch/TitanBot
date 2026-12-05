@@ -8,9 +8,18 @@ import { getNotifyConfig, getNotifySources } from '../../database/database.js';
 import { createEmbed } from '../../utils/embeds.js';
 import { guardNotify, defer, replyEmbed, boolBadge } from '../../utils/notifyCommands.js';
 
-function formatTikTok(entries) {
+function formatTikTok(entries, defaultChannelId) {
   if (entries.length === 0) return 'None';
-  return entries.map((entry) => `> \`@${entry.username}\``).join('\n');
+  return entries
+    .map((entry) => {
+      const target = entry.channelId
+        ? `<#${entry.channelId}>`
+        : defaultChannelId
+          ? `<#${defaultChannelId}> (default)`
+          : '`no channel`';
+      return `> \`@${entry.username}\` → ${target}`;
+    })
+    .join('\n');
 }
 
 export default {
@@ -37,7 +46,7 @@ export default {
           value: config.channelId ? `<#${config.channelId}>` : 'Not set — run `/notify setup`',
           inline: false,
         },
-        { name: `TikTok (${sources.tiktok.length})`, value: formatTikTok(sources.tiktok), inline: false },
+        { name: `TikTok (${sources.tiktok.length})`, value: formatTikTok(sources.tiktok, config.channelId), inline: false },
         {
           name: 'Monitoring',
           value: `System ${boolBadge(config.enabled)} · TikTok ${boolBadge(config.platforms.tiktok)} · every ${config.intervalSec}s`,

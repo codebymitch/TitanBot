@@ -192,6 +192,7 @@ export function normalizeSources(raw) {
           return {
             username: entry.username.replace(/^@/, '').trim(),
             displayName: entry.displayName || entry.username,
+            channelId: typeof entry.channelId === 'string' && entry.channelId ? entry.channelId : null,
             addedBy: entry.addedBy || null,
             addedAt: entry.addedAt || null,
           };
