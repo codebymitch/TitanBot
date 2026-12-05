@@ -222,3 +222,33 @@ test('builds Discord-valid dashboard component rows for text and embed editors',
         assert.ok(selects.every(select => select.options.length <= 25));
     }
 });
+
+test('defaults every greet type to an avatar thumbnail, Manay footer, and timestamp', () => {
+    for (const kind of ['welcome', 'goodbye', 'ban', 'booster']) {
+        const feature = getGreetFeature({}, kind);
+        assert.equal(feature.embed.thumbnailUrl, '{user.avatar}', `${kind} thumbnail`);
+        assert.equal(feature.embed.footer.text, 'Powered by Manay', `${kind} footer`);
+        assert.equal(feature.embed.timestamp, true, `${kind} timestamp`);
+    }
+});
+
+test('renders the default thumbnail, footer, and timestamp in the embed', () => {
+    const feature = getGreetFeature({}, 'welcome');
+    feature.type = 'embed';
+    const embed = buildGreetEmbed(feature, { user, guild }).toJSON();
+
+    assert.equal(embed.thumbnail.url, 'https://cdn.example.test/avatar.png');
+    assert.equal(embed.footer.text, 'Powered by Manay');
+    assert.ok(embed.timestamp);
+});
+
+test('lets the timestamp default be turned off while keeping other defaults', () => {
+    const feature = getGreetFeature({}, 'booster');
+    feature.type = 'embed';
+    feature.embed.timestamp = false;
+    const embed = buildGreetEmbed(feature, { user, guild }).toJSON();
+
+    assert.equal(embed.timestamp, undefined);
+    assert.equal(embed.footer.text, 'Powered by Manay');
+    assert.equal(embed.thumbnail.url, 'https://cdn.example.test/avatar.png');
+});

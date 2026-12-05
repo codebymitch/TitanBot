@@ -1,18 +1,36 @@
 import { EmbedBuilder } from 'discord.js';
 import { formatWelcomeMessage } from './welcome.js';
 
+// Shared embed defaults: every greet type shows the member avatar as thumbnail,
+// a "Powered by Manay" footer, and a timestamp that the user can turn off.
+const DEFAULT_EMBED_FOOTER = { text: 'Powered by Manay' };
+const DEFAULT_EMBED_THUMBNAIL = '{user.avatar}';
+const DEFAULT_EMBED_TIMESTAMP = true;
+
 const DEFAULTS = {
     welcome: {
         enabled: false,
         type: 'text',
         message: 'Welcome {user.mention} to {server.name}!',
-        embed: { color: '#5865F2', description: 'Welcome {user.mention} to {server.name}!' },
+        embed: {
+            color: '#5865F2',
+            description: 'Welcome {user.mention} to {server.name}!',
+            thumbnailUrl: DEFAULT_EMBED_THUMBNAIL,
+            footer: { ...DEFAULT_EMBED_FOOTER },
+            timestamp: DEFAULT_EMBED_TIMESTAMP,
+        },
     },
     goodbye: {
         enabled: false,
         type: 'text',
         message: '{user} has left {server.name}.',
-        embed: { color: '#5865F2', description: '{user} has left {server.name}.' },
+        embed: {
+            color: '#5865F2',
+            description: '{user} has left {server.name}.',
+            thumbnailUrl: DEFAULT_EMBED_THUMBNAIL,
+            footer: { ...DEFAULT_EMBED_FOOTER },
+            timestamp: DEFAULT_EMBED_TIMESTAMP,
+        },
     },
     ban: {
         enabled: false,
@@ -22,6 +40,9 @@ const DEFAULTS = {
             color: '#ED4245',
             description: '{user.mention} was banned by {moderator}.',
             fields: [{ name: 'Reason', value: '{reason}', inline: false }],
+            thumbnailUrl: DEFAULT_EMBED_THUMBNAIL,
+            footer: { ...DEFAULT_EMBED_FOOTER },
+            timestamp: DEFAULT_EMBED_TIMESTAMP,
         },
     },
     booster: {
@@ -31,6 +52,9 @@ const DEFAULTS = {
         embed: {
             color: '#EB459E',
             description: 'Thank you {user.mention} for boosting {server.name}!',
+            thumbnailUrl: DEFAULT_EMBED_THUMBNAIL,
+            footer: { ...DEFAULT_EMBED_FOOTER },
+            timestamp: DEFAULT_EMBED_TIMESTAMP,
         },
     },
 };
@@ -78,19 +102,20 @@ export function getGreetFeature(config, kind) {
                 footer:
                     typeof legacyEmbed.footer === 'string'
                         ? { text: legacyEmbed.footer }
-                        : legacyEmbed.footer || {},
+                        : legacyEmbed.footer?.text
+                          ? legacyEmbed.footer
+                          : { ...DEFAULT_EMBED_FOOTER },
                 thumbnailUrl:
                     typeof legacyEmbed.thumbnail === 'string'
                         ? legacyEmbed.thumbnail
-                        : legacyEmbed.thumbnail?.url ||
-                          (legacyEmbed.thumbnail === true ? '{user.avatar}' : null),
+                        : legacyEmbed.thumbnail?.url || DEFAULT_EMBED_THUMBNAIL,
                 imageUrl:
                     config?.welcomeImage ||
                     (typeof legacyEmbed.image === 'string'
                         ? legacyEmbed.image
                         : legacyEmbed.image?.url) ||
                     null,
-                timestamp: Boolean(legacyEmbed.timestamp),
+                timestamp: legacyEmbed.timestamp === undefined ? DEFAULT_EMBED_TIMESTAMP : Boolean(legacyEmbed.timestamp),
             },
         };
     }
@@ -109,17 +134,19 @@ export function getGreetFeature(config, kind) {
                 footer:
                     typeof legacyEmbed.footer === 'string'
                         ? { text: legacyEmbed.footer }
-                        : legacyEmbed.footer || {},
+                        : legacyEmbed.footer?.text
+                          ? legacyEmbed.footer
+                          : { ...DEFAULT_EMBED_FOOTER },
                 thumbnailUrl:
                     typeof legacyEmbed.thumbnail === 'string'
                         ? legacyEmbed.thumbnail
-                        : legacyEmbed.thumbnail?.url || '{user.avatar}',
+                        : legacyEmbed.thumbnail?.url || DEFAULT_EMBED_THUMBNAIL,
                 imageUrl:
                     typeof legacyEmbed.image === 'string'
                         ? legacyEmbed.image
                         : legacyEmbed.image?.url || null,
                 fields: stripLegacyFields(legacyEmbed.fields),
-                timestamp: true,
+                timestamp: legacyEmbed.timestamp === undefined ? DEFAULT_EMBED_TIMESTAMP : Boolean(legacyEmbed.timestamp),
             },
         };
     }

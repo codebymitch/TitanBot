@@ -61,7 +61,7 @@ function makeDashboardEmbed(config, kind, feature, guild) {
             ? 'Ban messages use {moderator} and {reason} variables.'
             : kind === 'booster'
               ? 'Booster messages are sent when a member starts boosting the server.'
-              : 'Select a channel, format, and message/embed section. Save commits this draft to this server.';
+              : 'Select a channel, format, and message/embed section. Changes save automatically.';
     const description = [
         `Configure **${featureName}** for **${guild.name}**.`,
         `Status: **${feature.enabled ? 'Enabled' : 'Disabled'}** | Format: **${feature.type === 'embed' ? 'Embed' : 'Text'}**`,
@@ -78,7 +78,7 @@ function makeDashboardEmbed(config, kind, feature, guild) {
             value: '{user} {user.mention} {user.id} {user.avatar} {server.name} {server.memberCount} {server.icon}\n**Booster variables**\n{server.boostCount} {server.boostTier}\n**Ban variables**\n{moderator} and {reason}',
         })
         .setFooter({
-            text: `Draft only | Selected field: ${config.selectedFieldIndex >= 0 ? `#${config.selectedFieldIndex + 1}` : 'none'}`,
+            text: `Auto-saved on change | Selected field: ${config.selectedFieldIndex >= 0 ? `#${config.selectedFieldIndex + 1}` : 'none'}`,
         });
 }
 
@@ -235,7 +235,7 @@ export function readModalText(fields, id) {
     return fields.fields.get(id)?.value?.trim?.() || '';
 }
 
-async function openPartModal(interaction, kind, feature, part, draft, refresh) {
+async function openPartModal(interaction, kind, feature, part, draft, refresh, autoSave) {
     const modal = new ModalBuilder()
         .setCustomId(`greet_editor_modal_${interaction.guildId}_${kind}_${part}`)
         .setTitle('Edit Embed');
@@ -344,8 +344,9 @@ async function openPartModal(interaction, kind, feature, part, draft, refresh) {
             if (index >= 0 && !field.name && !field.value) {
                 feature.embed.fields.splice(index, 1);
                 draft.selectedFieldIndex = -1;
+                await autoSave();
                 await submitted.editReply({
-                    embeds: [makeNoticeEmbed('Field deleted', 'The field was removed from the draft. Press Save to apply it.')],
+                    embeds: [makeNoticeEmbed('Field deleted', 'The field was removed and saved.')],
                 });
                 await refresh(true);
                 return;
@@ -361,8 +362,9 @@ async function openPartModal(interaction, kind, feature, part, draft, refresh) {
             draft.selectedFieldIndex = index >= 0 ? index : feature.embed.fields.length - 1;
         }
 
+        await autoSave();
         await submitted.editReply({
-            embeds: [makeNoticeEmbed('Draft updated', 'The preview now reflects this unsaved change.')],
+            embeds: [makeNoticeEmbed('Saved', 'Your change has been saved automatically.')],
         });
         await refresh(true);
     } catch (error) {
@@ -462,6 +464,18 @@ export default {
             if (!saved) throw new Error('Database did not confirm the configuration save.');
         };
 
+        // Every edit is saved immediately so nothing is lost if the dashboard is
+        // closed without pressing Save.
+        const autoSave = async () => {
+            try {
+                await persist();
+                return true;
+            } catch (error) {
+                logger.error(`Could not auto-save ${currentKind} greet settings for ${guildId}:`, error);
+                return false;
+            }
+        };
+
         await refresh();
         const message = await interaction.fetchReply();
 
@@ -485,6 +499,7 @@ export default {
                 return;
             }
             draft[currentKind].channelId = channel.id;
+            await autoSave();
             await refresh();
         };
 
@@ -493,12 +508,14 @@ export default {
             if (value.startsWith('preset_')) {
                 await item.deferUpdate();
                 draft[currentKind].embed.color = `#${value.slice('preset_'.length)}`;
+                await autoSave();
                 await refresh(true);
                 return;
             }
             if (value === 'timestamp') {
                 await item.deferUpdate();
                 draft[currentKind].embed.timestamp = !draft[currentKind].embed.timestamp;
+                await autoSave();
                 await refresh(true);
                 return;
             }
@@ -546,6 +563,7 @@ export default {
                     selectedPart,
                     draft,
                     refresh,
+                    autoSave,
                 );
                 return;
             }
@@ -553,7 +571,7 @@ export default {
                 draft.selectedFieldIndex = Number(value.slice('field_edit_'.length));
                 refresh(true).catch(() => {});
             }
-            await openPartModal(item, currentKind, draft[currentKind], value, draft, refresh);
+            await openPartModal(item, currentKind, draft[currentKind], value, draft, refresh, autoSave);
         };
 
         const handleButton = async item => {
@@ -594,8 +612,9 @@ export default {
                     .catch(() => null);
                 if (submitted) {
                     draft[currentKind].message = submitted.fields.getTextInputValue('message').trim();
+                    await autoSave();
                     await submitted.reply({
-                        content: 'Message draft updated.',
+                        content: 'Message saved automatically.',
                         flags: MessageFlags.Ephemeral,
                     });
                     await refresh(true);
@@ -606,6 +625,7 @@ export default {
             await item.deferUpdate();
             if (action === 'toggle') {
                 draft[currentKind].enabled = !draft[currentKind].enabled;
+                await autoSave();
                 await refresh();
             } else if (action === 'mode') {
                 const nextType = draft[currentKind].type === 'embed' ? 'text' : 'embed';
@@ -625,9 +645,11 @@ export default {
                     }
                 }
                 draft[currentKind].type = nextType;
+                await autoSave();
                 await refresh(true);
             } else if (action === 'ping') {
                 draft[currentKind].ping = !draft[currentKind].ping;
+                await autoSave();
                 await refresh();
             } else if (action === 'preview') {
                 await refresh(true);
@@ -649,6 +671,7 @@ export default {
             } else if (action === 'reset') {
                 draft[currentKind] = createDefaultGreetFeature(currentKind);
                 draft.selectedFieldIndex = -1;
+                await autoSave();
                 await refresh(true);
             }
         };
