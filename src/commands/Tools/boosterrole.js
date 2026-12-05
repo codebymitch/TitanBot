@@ -14,6 +14,9 @@ import {
 
 export default {
     slashOnly: true,
+    // Ditampilkan sebagai "/boosterrole message" setelah digabung ke group
+    // "boosterrole" (lihat config/commands/commandGroups.js).
+    __groupSubcommandName: 'message',
     data: new SlashCommandBuilder()
         .setName('boosterrole')
         .setDescription('Kirim panel custom role Server Booster')

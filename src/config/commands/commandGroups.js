@@ -81,6 +81,13 @@ export const commandGroups = [
     members: ['autorole'],
   },
   {
+    name: 'boosterrole',
+    description: 'Custom role untuk Server Booster',
+    // Command "boosterrole" diserap jadi subcommand "message"
+    // (lihat __groupSubcommandName pada file-nya) → "/boosterrole message".
+    members: ['boosterrole'],
+  },
+  {
     name: 'notify',
     description: 'TikTok live/video notifications',
     // Tiap member adalah command mandiri yang diserap jadi subcommand /notify.
