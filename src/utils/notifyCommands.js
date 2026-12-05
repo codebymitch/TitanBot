@@ -70,6 +70,7 @@ export const MENTION_CHOICES = [
   { name: '@everyone', value: 'everyone' },
   { name: '@here', value: 'here' },
   { name: 'Custom role', value: 'role' },
+  { name: 'Custom user', value: 'user' },
 ];
 
 export { PLATFORMS, EVENT_KEYS, EVENT_META, MENTION_TYPES, platformLabel };

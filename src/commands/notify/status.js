@@ -2,13 +2,14 @@
 //
 // /notify status — health + configuration overview for the notification system.
 
-import { SlashCommandBuilder } from 'discord.js';
+import { SlashCommandBuilder, PermissionFlagsBits } from 'discord.js';
 
 import { getNotifyConfig, getNotifySources } from '../../database/database.js';
 import { areEmojisAvailable } from '../../config/emojis.js';
 import {
   EVENT_KEYS,
   EVENT_META,
+  buildMentionString,
   getTikTokPollIntervalSec,
   hasTikTokSignApiKey,
   isTikTokProviderConfigured,
@@ -40,6 +41,27 @@ export default {
     const eventsSummary = EVENT_KEYS
       .map((key) => `${EVENT_META[key].label}: ${boolBadge(config.events[key])}`)
       .join('\n');
+
+    const mentionSummary = EVENT_KEYS
+      .map((key) => {
+        const label = buildMentionString(
+          config.mention[key],
+          config.mentionRoles[key],
+          config.mentionUsers[key],
+        );
+        return `${EVENT_META[key].label}: ${label || 'None'}`;
+      })
+      .join('\n');
+
+    // @everyone/@here only ping when the bot itself has the permission.
+    const usesEveryone = EVENT_KEYS.some((key) => config.mention[key] === 'everyone' || config.mention[key] === 'here');
+    const botCanMentionEveryone = interaction.guild?.members?.me?.permissions?.has(
+      PermissionFlagsBits.MentionEveryone,
+    );
+    const mentionPermissionNote =
+      usesEveryone && botCanMentionEveryone === false
+        ? '\n⚠️ Bot lacks **Mention @everyone/@here** — those pings will not reach anyone.'
+        : '';
 
     const health = getProviderHealth();
     const healthLine = health?.at
@@ -77,6 +99,7 @@ export default {
           inline: true,
         },
         { name: 'Events', value: eventsSummary, inline: false },
+        { name: 'Mentions', value: mentionSummary + mentionPermissionNote, inline: false },
         { name: 'Provider', value: providerSummary, inline: false },
         {
           name: 'Custom emoji',

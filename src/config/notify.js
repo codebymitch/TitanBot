@@ -31,7 +31,7 @@ export const EMBED_COLORS = Object.freeze({
 });
 
 /** Allowed mention strategies. */
-export const MENTION_TYPES = Object.freeze(['none', 'everyone', 'here', 'role']);
+export const MENTION_TYPES = Object.freeze(['none', 'everyone', 'here', 'role', 'user']);
 
 export const DEFAULT_INTERVAL_SEC = 120;
 export const MIN_INTERVAL_SEC = 60;
@@ -81,7 +81,7 @@ export function parseIntervalInput(input) {
 }
 
 /** Build the mention prefix for a notification. */
-export function buildMentionString(type, roleId = null) {
+export function buildMentionString(type, roleId = null, userId = null) {
   switch (type) {
     case 'everyone':
       return '@everyone';
@@ -89,6 +89,8 @@ export function buildMentionString(type, roleId = null) {
       return '@here';
     case 'role':
       return roleId ? `<@&${roleId}>` : '';
+    case 'user':
+      return userId ? `<@${userId}>` : '';
     default:
       return '';
   }
@@ -99,11 +101,13 @@ export function defaultNotifyConfig() {
   const events = {};
   const mention = {};
   const mentionRoles = {};
+  const mentionUsers = {};
   const messages = {};
   for (const key of EVENT_KEYS) {
     events[key] = true;
     mention[key] = 'none';
     mentionRoles[key] = null;
+    mentionUsers[key] = null;
     messages[key] = '';
   }
 
@@ -115,6 +119,7 @@ export function defaultNotifyConfig() {
     events,
     mention,
     mentionRoles,
+    mentionUsers,
     messages,
     managerRoleIds: [],
   };
@@ -145,6 +150,7 @@ export function normalizeNotifyConfig(raw) {
   const events = { ...base.events };
   const mention = { ...base.mention };
   const mentionRoles = { ...base.mentionRoles };
+  const mentionUsers = { ...base.mentionUsers };
   const messages = { ...base.messages };
 
   for (const key of EVENT_KEYS) {
@@ -157,6 +163,9 @@ export function normalizeNotifyConfig(raw) {
     }
     if (source.mentionRoles && typeof source.mentionRoles === 'object') {
       mentionRoles[key] = typeof source.mentionRoles[key] === 'string' ? source.mentionRoles[key] : null;
+    }
+    if (source.mentionUsers && typeof source.mentionUsers === 'object') {
+      mentionUsers[key] = typeof source.mentionUsers[key] === 'string' ? source.mentionUsers[key] : null;
     }
     if (source.messages && typeof source.messages === 'object') {
       messages[key] = typeof source.messages[key] === 'string' ? source.messages[key] : '';
@@ -173,6 +182,7 @@ export function normalizeNotifyConfig(raw) {
     events,
     mention,
     mentionRoles,
+    mentionUsers,
     messages,
     managerRoleIds: Array.isArray(source.managerRoleIds)
       ? source.managerRoleIds.filter((id) => typeof id === 'string' && id)

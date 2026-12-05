@@ -131,7 +131,8 @@ function buildAllowedMentions(content) {
 function buildMessagePayload(config, eventKey) {
   const mentionType = config.mention?.[eventKey] || 'none';
   const mentionRoleId = config.mentionRoles?.[eventKey] || null;
-  const mention = buildMentionString(mentionType, mentionRoleId);
+  const mentionUserId = config.mentionUsers?.[eventKey] || null;
+  const mention = buildMentionString(mentionType, mentionRoleId, mentionUserId);
   const message = String(config.messages?.[eventKey] || '').trim();
 
   const content = [mention, message].filter(Boolean).join(' ').trim();
