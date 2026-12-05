@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/app.js",
+    "test": "node --test test/*.test.js",
     "migrate": "node scripts/migrate.js apply",
     "migrate:check": "node scripts/migrate.js check",
     "migrate:status": "node scripts/migrate.js status",
@@ -17,16 +18,19 @@
   },
   "dependencies": {
     "@discordjs/rest": "^2.6.1",
+    "@discordjs/voice": "^0.19.2",
+    "@napi-rs/canvas": "^1.1.1",
     "axios": "^1.15.2",
     "discord.js": "^14.26.4",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
+    "https-proxy-agent": "^5.0.1",
     "node-cron": "^4.2.1",
     "pg": "^8.11.3",
+    "tiktok-live-connector": "^2.5.0",
     "winston": "^3.19.0",
     "winston-daily-rotate-file": "^5.0.0",
-    "zod": "^3.25.76",
-    "riffy": "1.0.12"
+    "zod": "^3.25.76"
   },
   "engines": {
     "node": ">=20.10.0"

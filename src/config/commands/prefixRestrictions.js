@@ -24,17 +24,9 @@ export const GLOBAL_BLOCKED_SUBCOMMAND_GROUPS = new Set([
 
 /** Per-command subcommands that stay slash-only (beyond the global block list). */
 export const COMMAND_BLOCKED_SUBCOMMANDS = {
-  music: new Set([
-    'shuffle',
-    'loop',
-    'seek',
-    'remove',
-    'move',
-    'clear',
-    '247',
-  ]),
   birthday: new Set(['setchannel']),
   report: new Set(['setchannel']),
+  welcome: new Set(['goodbye']),
 };
 
 function collectSubcommandNames(commandJson) {
@@ -56,7 +48,7 @@ function isSubcommandBlocked(commandName, subcommandName) {
     return false;
   }
 
-  if (GLOBAL_BLOCKED_SUBCOMMANDS.has(subcommandName)) {
+  if (GLOBAL_BLOCKED_SUBCOMMANDS.has(subcommandName) && !(commandName === 'reactroles' && subcommandName === 'setup')) {
     return true;
   }
 

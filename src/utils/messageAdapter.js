@@ -70,6 +70,7 @@ export function createMockInteraction(message, commandData, args) {
     commandName: commandData?.name || null,
     commandId: message.id,
     id: message.id,
+    sourceMessage: message,
 
     options: {
       get: (name) => options.get(name),

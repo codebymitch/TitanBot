@@ -35,9 +35,9 @@ TitanBot offers a complete suite of tools for Discord server management and comm
 - **Pay System** - Transfer money between users
 
 ### Fun & Entertainment
-- **Random Facts** - Learn something new
-- **Wanted Poster** - Create fun wanted images
-- **Text Reversal** - Reverse any text
+- **Counting Game** - Collaborative counting challenge
+- **Truth or Dare** - Interactive truth or dare prompts
+- **Guess the Image** - Tebak gambar guessing game
 
 ### Advanced Ticket System
 - **Claim & Priority** - Staff ticket management
@@ -46,7 +46,7 @@ TitanBot offers a complete suite of tools for Discord server management and comm
 
 ### Server Stats
 - **Member Counter** - Live member count channels
-- **Voice Counters** - Track voice stats
+- **Bot Counter** - Live bot count channels
 - **Dynamic Updates** - Real-time channel updates
 
 ### Reaction Roles
@@ -56,11 +56,6 @@ TitanBot offers a complete suite of tools for Discord server management and comm
 
 </td>
 <td width="50%" valign="top">
-
-### Leveling & XP System
-- **XP Tracking** - Automatic message-based XP
-- **Level Roles** - Auto-assign roles by level
-- **Custom Configuration** - Personalize leveling
 
 ### Giveaways & Events
 - **Multiple Winners** - Support multi-winner giveaways
@@ -74,19 +69,25 @@ TitanBot offers a complete suite of tools for Discord server management and comm
 
 ### Utility Tools
 - **Report System** - Report issues to staff
-- **Todo Lists** - Personal task management
+- **Sticky Messages** - Keep a message pinned to the bottom of a channel
+- **Auto Reactions** - Automatically react to messages by channel or keyword
 - **First Message** - Jump to channel's first message
 
 ### Welcome System
 - **Welcome Messages** - Greet new members
+- **Goodbye and Ban Messages** - Send separate messages and channels for member departures and bans
+- **Message Editor** - Use `/welcome dashboard` (or `/welcome editor`) to configure per-server channels, text/embed formats, embed sections, previews, and image uploads
 - **Auto Roles** - Assign roles on join
 - **Custom Embeds** - Personalized messages
-  
-### Music
-- **24/7 Mode** - Play music 24/7
-- **Interative Button System** - Manage music through buttons
-- **Supports EVERY platform** - Supports spotify, deezer, youtube, apple music
-  
+
+The editor supports `{user}`, `{user.mention}`, `{user.id}`, `{user.avatar}`, `{server.name}`, `{server.memberCount}`, and `{server.icon}`. Ban messages also support `{moderator}` and `{reason}`. Embed edits are previewed after each section is submitted; press **Save** to persist the selected event's configuration.
+
+### TikTok Notifications
+- **Live Alerts** - Notify when a creator goes live
+- **Stream Ended** - Post a summary when the stream ends
+- **New Video** - Alert on new uploads (external provider)
+- **No Setup Needed** - Built-in provider works out of the box
+
 </td>
 </tr>
 </table>
@@ -125,23 +126,7 @@ TitanBot is fully containerized for easy deployment.
    curl http://localhost:3000/health
    ```
 
-This starts the bot and PostgreSQL. The compose file sets `POSTGRES_SSL=false` and `AUTO_MIGRATE=true` for the bundled database. Music uses public Lavalink v4 nodes from `lavalink/nodes.json` by default.
-
-### Music
-
-Music uses [Lavalink v4](https://github.com/lavalink-devs/Lavalink) via [Riffy](https://github.com/riffy-rb/riffy), similar to [Musicify](https://github.com/codebymitch/Musicify).
-
-1. By default, the bot loads multiple public v4 SSL nodes from [`lavalink/nodes.json`](lavalink/nodes.json) (sourced from [lavalink.darrennathanael.com](https://lavalink.darrennathanael.com/SSL/Lavalink-SSL/)). Edit that file to add or remove nodes.
-2. To self-host Lavalink instead, run `docker compose --profile local-lavalink up -d` and set single-node env vars in `.env`:
-   ```env
-   LAVALINK_HOST=lavalink
-   LAVALINK_PORT=2333
-   LAVALINK_PASSWORD=youshallnotpass
-   LAVALINK_SECURE=false
-   ```
-   Remove or rename `lavalink/nodes.json` so the bot falls back to those env vars.
-3. Override nodes inline with `LAVALINK_NODES` (JSON array) or point at another file with `LAVALINK_NODES_FILE`.
-4. Use `/play <song>` from a voice channel, or `/join` to connect without playing. Prefix shortcuts: `join`, `np`, `leave`, `pause`, `resume`, `skip`, `stop`, `volume <0-100>`, or `music <subcommand>`. Use `/nowplaying` and `/queue` for status; `/music` for loop, shuffle, seek, and other controls.
+This starts the bot and PostgreSQL. The compose file sets `POSTGRES_SSL=false` and `AUTO_MIGRATE=true` for the bundled database.
 
 ### Using GitHub Container Registry
 
@@ -212,13 +197,46 @@ docker pull ghcr.io/codebymitch/titanbot:main
    This gives clear startup/online status messages while keeping logs simple for non-technical operators.
    If port `3000` is busy, the bot tries the next available ports automatically (up to `PORT_RETRY_ATTEMPTS`).
 
+### TikTok Notifications
+
+TitanBot can post live/video alerts for TikTok creators into a channel.
+
+**Setup (in Discord):**
+1. `/notify setup` — pick the notification channel.
+2. `/notify add` — add a creator (`@username`, handle, or profile URL).
+3. `/notify test` — preview the notification embeds.
+
+Other commands: `/notify list`, `/notify remove`, `/notify status`, `/notify toggle`.
+
+**Providers:** the built-in provider works with **no configuration**. It uses the
+bundled [`tiktok-live-connector`](https://www.npmjs.com/package/tiktok-live-connector)
+library to read the live room (status, title, start time, viewers) and covers
+**live started** and **stream ended** alerts.
+
+New-video alerts need an external provider, because the connector cannot list uploads.
+Set `TIKTOK_PROVIDER_URL` to switch to an external provider — it takes over completely
+when present. To keep TikTok's rate limits happy, the same creator is polled at most
+every `TIKTOK_POLL_INTERVAL_SEC` seconds (clamped to 120–300s, default `180`).
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `TIKTOK_PROVIDER_URL` | No | External provider base URL. When empty, the built-in connector is used. |
+| `TIKTOK_PROVIDER_KEY` | No | Bearer token sent to the external provider, if it requires one. |
+| `TIKTOK_SIGN_API_KEY` | No | Optional [Euler Stream](https://www.eulerstream.com) signing key for the built-in connector (helps with rate limits / signature errors). |
+| `TIKTOK_POLL_INTERVAL_SEC` | No | Seconds between polls of the same creator (clamped 120–300, default `180`). |
+
+If TikTok is unreachable or changes its protocol, the bot retries with backoff,
+logs the reason, and keeps running — it never crashes and never posts a false
+"stream ended".
+
+
 ### Multiple servers
 
 Slash commands are registered **globally** on startup (via `CLIENT_ID`), so the bot works in every server it is invited to. `GUILD_ID` stays in the tutorial `.env` for setup steps but is not used for command registration.
 
 Notes:
 - Global slash commands may take up to about an hour to propagate on first deploy
-- Each server has **isolated** data: config, economy, tickets, leveling, dashboards, warnings, etc. (all keys are scoped as `guild:{guildId}:...`)
+- Each server has **isolated** data: config, economy, tickets, dashboards, warnings, etc. (all keys are scoped as `guild:{guildId}:...`)
 - In the [Discord Developer Portal](https://discord.com/developers/applications), ensure your bot is not restricted to a single guild if you plan to invite it elsewhere
 - Generate an OAuth2 invite URL from the [Discord Developer Portal](https://discord.com/developers/applications) (OAuth2 → URL Generator, scopes: `bot` and `applications.commands`)
 
@@ -254,6 +272,7 @@ TitanBot requires the following Discord intents:
 - **Guild Messages**
 - **Message Content**
 - **Guild Members**
+- **Guild Presences** (privileged intent; enable in the Discord Developer Portal for `/musicstatus` offline detection)
 - **Guild Message Reactions**
 - **Guild Voice States**
 - **Direct Messages**

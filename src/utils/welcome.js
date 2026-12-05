@@ -46,13 +46,22 @@ export function formatWelcomeMessage(message, data) {
         '{username}': user?.username || 'Unknown',
         '{user.discriminator}': user?.discriminator || '0000',
         '{user.id}': user?.id || 'unknown',
+        '{user.avatar}': user?.displayAvatarURL?.({ extension: 'png', size: 256 }) || '',
         '{server}': guild?.name || 'Server',
         '{server.name}': guild?.name || 'Server',
         '{guild.name}': guild?.name || 'Server',
         '{guild.id}': guild?.id || 'unknown',
+        '{server.memberCount}': guild?.memberCount?.toString?.() || '0',
         '{guild.memberCount}': guild?.memberCount?.toString?.() || '0',
         '{memberCount}': guild?.memberCount?.toString?.() || '0',
-        '{membercount}': guild?.memberCount?.toString?.() || '0'
+        '{membercount}': guild?.memberCount?.toString?.() || '0',
+        '{server.boostCount}': guild?.premiumSubscriptionCount?.toString?.() || '0',
+        '{guild.boostCount}': guild?.premiumSubscriptionCount?.toString?.() || '0',
+        '{server.boostTier}': guild?.premiumTier?.toString?.() || '0',
+        '{guild.boostTier}': guild?.premiumTier?.toString?.() || '0',
+        '{server.icon}': guild?.iconURL?.({ extension: 'png', size: 256 }) || '',
+        '{moderator}': data?.moderator?.toString?.() || data?.moderator || 'Unknown moderator',
+        '{reason}': data?.reason || 'No reason provided'
     };
 
     let result = message;
