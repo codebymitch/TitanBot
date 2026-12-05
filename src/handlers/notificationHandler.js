@@ -289,6 +289,21 @@ export async function runGuildCheck(client, guildId, { emojiStatus } = {}) {
           refsChanged = true;
         }
       }
+    } else if (event.eventKey === 'tiktokLive') {
+      // The "live" state is persisted before delivery (to guarantee no
+      // duplicates), so a failed send would otherwise mark the stream as already
+      // alerted and the alert would be lost for the whole stream. Roll the live
+      // flag back so the next tick re-detects the transition and retries, while
+      // keeping the original start time.
+      const entry = nextState.tiktok[sourceUsername];
+      if (entry) {
+        entry.isLive = false;
+        entry.pendingOffline = false;
+        refsChanged = true;
+      }
+      logger.warn(
+        `[notify] Guild ${guildId}: live alert for @${sourceUsername} could not be delivered; will retry on the next check.`,
+      );
     }
     if (pending.length > 1) await sleep(DISPATCH_GAP_MS);
   }
