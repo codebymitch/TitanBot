@@ -51,7 +51,7 @@ export default {
 
                 if (!canEmbed) {
                     await channel.send({
-                        content: [messageContent, welcomeMessage].filter(Boolean).join('\\n'),
+                        content: [messageContent, welcomeMessage].filter(Boolean).join('\n'),
                         allowedMentions
                     });
                 } else {
