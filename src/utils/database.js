@@ -369,6 +369,7 @@ function normalizeWelcomeConfig(raw = {}) {
         enabled: Boolean(base.enabled),
         channelId,
         welcomeMessage,
+        welcomeContent: base.welcomeContent ?? null,
         welcomeEmbed,
         welcomePing: Boolean(base.welcomePing),
         welcomeImage: base.welcomeImage ?? null,
