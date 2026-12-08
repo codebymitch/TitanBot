@@ -94,6 +94,11 @@ function buildSelectMenu(guildId) {
                 .setValue('welcome_message')
                 .setEmoji('💬'),
             new StringSelectMenuOptionBuilder()
+                .setLabel('Text Above Embed')
+                .setDescription('Add normal text above the welcome embed')
+                .setValue('welcome_text')
+                .setEmoji('📝'),
+            new StringSelectMenuOptionBuilder()
                 .setLabel('Welcome Image')
                 .setDescription('Set the image for welcome messages')
                 .setValue('welcome_image')
@@ -215,6 +220,9 @@ export default {
                             break;
                         case 'welcome_message':
                             await handleWelcomeMessage(selectInteraction, interaction, cfg, guildId, client);
+                            break;
+                        case 'welcome_text':
+                            await handleWelcomeText(selectInteraction, interaction, cfg, guildId, client);
                             break;
                         case 'welcome_image':
                             await handleWelcomeImage(selectInteraction, interaction, cfg, guildId, client);
