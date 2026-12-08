@@ -51,7 +51,8 @@ export default {
 
                 if (!canEmbed) {
                     await channel.send({
-                        content: messageContent || welcomeMessage
+                        content: [messageContent, welcomeMessage].filter(Boolean).join('\\n'),
+                        allowedMentions
                     });
                 } else {
                     const embed = new EmbedBuilder()
