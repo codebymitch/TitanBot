@@ -36,7 +36,8 @@ export default {
                 );
 
                 const welcomeText = welcomeConfig.welcomeContent
-                    ? formatWelcomeMessage(welcomeConfig.welcomeContent, formatData)\n                    : null;\n                const messageContent = [welcomeConfig.welcomePing ? user.toString() : null, welcomeText]
+                    ? formatWelcomeMessage(welcomeConfig.welcomeContent, formatData)
+                    : null;\n                const messageContent = [welcomeConfig.welcomePing ? user.toString() : null, welcomeText]
                     .filter(Boolean)\n                    .join('\n') || null;\n                const allowedMentions = { parse: [], users: welcomeConfig.welcomePing ? [user.id] : [], roles: [] };
 
                 const embedTitle = formatWelcomeMessage(
