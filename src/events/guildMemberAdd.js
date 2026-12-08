@@ -40,7 +40,8 @@ export default {
                     : null;
                 const messageContent = [welcomeConfig.welcomePing ? user.toString() : null, welcomeText]
                     .filter(Boolean)
-                    .join('\n') || null;\n                const allowedMentions = { parse: [], users: welcomeConfig.welcomePing ? [user.id] : [], roles: [] };
+                    .join('\n') || null;
+                const allowedMentions = { parse: [], users: welcomeConfig.welcomePing ? [user.id] : [], roles: [] };
 
                 const embedTitle = formatWelcomeMessage(
                     welcomeConfig.welcomeEmbed?.title || '🎉 Welcome!',
