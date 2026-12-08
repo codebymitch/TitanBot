@@ -24,7 +24,7 @@ export const botConfig = {
     activities: [
       {
         name: "Custom Status", // required by Discord API, not shown in the client
-        state: "stalking",     // this is what people actually see
+        state: "TAJ MAHAL",     // this is what people actually see
         type: 4,               // Custom
       },
     ],
@@ -93,38 +93,38 @@ export const botConfig = {
   embeds: {
     colors: {
       // Main brand colors.
-      primary: "#336699",
-      secondary: "#2F3136",
+      primary: "#D6A45C",
+      secondary: "#3A2818",
 
       // Standard status colors for success/error/warning/info messages.
-      success: "#57F287",
-      error: "#ED4245",
-      warning: "#FEE75C",
-      info: "#3498DB",
+      success: "#D6A45C",
+      error: "#B84A3A",
+      warning: "#E5B65C",
+      info: "#B88746",
 
       // Neutral utility colors.
-      light: "#FFFFFF",
-      dark: "#202225",
-      gray: "#99AAB5",
+      light: "#F4E6CF",
+      dark: "#21170E",
+      gray: "#C7B69C",
 
       // Discord-style palette shortcuts.
-      blurple: "#5865F2",
-      green: "#57F287",
-      yellow: "#FEE75C",
-      fuchsia: "#EB459E",
+      blurple: "#B88746",
+      green: "#B08A54",
+      yellow: "#E5B65C",
+      fuchsia: "#A96B4D",
       red: "#ED4245",
       black: "#000000",
 
       // Feature-specific colors.
       giveaway: {
-        active: "#57F287",
-        ended: "#ED4245",
+        active: "#D6A45C",
+        ended: "#B84A3A",
       },
       ticket: {
-        open: "#57F287",
-        claimed: "#FAA61A",
-        closed: "#ED4245",
-        pending: "#99AAB5",
+        open: "#D6A45C",
+        claimed: "#B88746",
+        closed: "#B84A3A",
+        pending: "#C7B69C",
       },
       economy: "#F1C40F",
       birthday: "#E91E63",
@@ -141,7 +141,7 @@ export const botConfig = {
     },
     footer: {
       // Default footer text used in bot embeds.
-      text: "Titan Bot",
+      text: "Taj Mahal",
       // Footer icon URL (null = no icon).
       icon: null,
     },

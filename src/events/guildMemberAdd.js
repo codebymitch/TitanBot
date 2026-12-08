@@ -35,7 +35,13 @@ export default {
                     formatData
                 );
 
-                const messageContent = welcomeConfig.welcomePing ? user.toString() : null;
+                const welcomeText = welcomeConfig.welcomeContent
+                    ? formatWelcomeMessage(welcomeConfig.welcomeContent, formatData)
+                    : null;
+                const messageContent = [welcomeConfig.welcomePing ? user.toString() : null, welcomeText]
+                    .filter(Boolean)
+                    .join('\n') || null;
+                const allowedMentions = { parse: [], users: welcomeConfig.welcomePing ? [user.id] : [], roles: [] };
 
                 const embedTitle = formatWelcomeMessage(
                     welcomeConfig.welcomeEmbed?.title || '🎉 Welcome!',
@@ -49,7 +55,8 @@ export default {
 
                 if (!canEmbed) {
                     await channel.send({
-                        content: messageContent || welcomeMessage
+                        content: [messageContent, welcomeMessage].filter(Boolean).join('\n'),
+                        allowedMentions
                     });
                 } else {
                     const embed = new EmbedBuilder()
