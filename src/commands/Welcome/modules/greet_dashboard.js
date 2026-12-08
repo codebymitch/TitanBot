@@ -59,11 +59,11 @@ function buildDashboardEmbed(cfg, guild) {
     const goodbyePreview = `\`${rawGoodbye.length > 55 ? rawGoodbye.substring(0, 55) + '…' : rawGoodbye}\``;
 
     return new EmbedBuilder()
-        .setTitle('👋 Greet System Dashboard')
+        .setTitle('✦ TAJ MAHAL · GREET SYSTEM ✦')
         .setDescription(
-            `Manage welcome & goodbye settings for **${guild.name}**.\nUse the toggles to enable/disable each side, then select an option to edit.`,
+            `Manage the welcome experience for **${guild.name}**.\nCustomize the message above the embed, embed content, images and goodbye settings.`,
         )
-        .setColor(getColor('info'))
+        .setColor(getColor('primary'))
         .addFields(
             { name: 'Welcome Channel', value: welcomeChannel, inline: true },
             { name: 'Welcome Status', value: cfg.enabled ? 'Enabled' : 'Disabled', inline: true },
@@ -71,7 +71,7 @@ function buildDashboardEmbed(cfg, guild) {
             { name: 'Goodbye Channel', value: goodbyeChannel, inline: true },
             { name: 'Goodbye Status', value: cfg.goodbyeEnabled ? 'Enabled' : 'Disabled', inline: true },
             { name: 'Goodbye Ping', value: cfg.goodbyePing ? 'On' : 'Off', inline: true },
-            { name: 'Welcome Message', value: welcomePreview, inline: false },
+            { name: 'Text Above Embed', value: `\`${(cfg.welcomeContent || 'Not set').slice(0, 55)}\``, inline: false },\n            { name: 'Embed Description', value: welcomePreview, inline: false },
             { name: 'Goodbye Message', value: goodbyePreview, inline: false },
         )
         .setFooter({ text: 'Dashboard closes after 10 minutes of inactivity' })
@@ -456,6 +456,47 @@ async function handleWelcomeMessage(selectInteraction, rootInteraction, cfg, gui
 
     await submitted.reply({
         embeds: [successEmbed('Welcome Message Updated', 'The welcome message has been saved.')],
+        flags: MessageFlags.Ephemeral,
+    });
+
+    await refreshDashboard(rootInteraction, cfg, guildId);
+}
+
+async function handleWelcomeText(selectInteraction, rootInteraction, cfg, guildId, client) {
+    const modal = new ModalBuilder()
+        .setCustomId('greet_cfg_welcome_text')
+        .setTitle('Edit Text Above Embed')
+        .addComponents(
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('text_input')
+                    .setLabel('Message above the embed (optional)')
+                    .setPlaceholder('Welcome {user} to {server}!')
+                    .setStyle(TextInputStyle.Paragraph)
+                    .setValue(cfg.welcomeContent || '')
+                    .setMaxLength(2000)
+                    .setRequired(false),
+            ),
+        );
+
+    try {
+        await selectInteraction.showModal(modal);
+    } catch {
+        return;
+    }
+
+    const submitted = await selectInteraction.awaitModalSubmit({
+        filter: i => i.customId === 'greet_cfg_welcome_text' && i.user.id === selectInteraction.user.id,
+        time: 120_000,
+    }).catch(() => null);
+
+    if (!submitted) return;
+
+    cfg.welcomeContent = submitted.fields.getTextInputValue('text_input').trim() || null;
+    await saveWelcomeConfig(client, guildId, cfg);
+
+    await submitted.reply({
+        embeds: [successEmbed('Welcome Text Updated', cfg.welcomeContent ? 'The text above the embed has been saved.' : 'The text above the embed has been cleared.')],
         flags: MessageFlags.Ephemeral,
     });
 
