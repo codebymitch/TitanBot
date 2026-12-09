@@ -213,6 +213,7 @@ export const botConfig = {
   // TICKET SYSTEM
   // =========================
   tickets: {
+    maxPanels: 10,
     // Category ID where new tickets are created (null = no forced category).
     defaultCategory: null,
 
