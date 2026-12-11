@@ -15,9 +15,6 @@ attached_assets/
 .config/
 .git.backup.*
 
-# OCR cache (tesseract.js) yang tak sengaja ditulis ke root
-/eng.traineddata
-
 # Diagnostic reports (https:
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
