@@ -39,7 +39,7 @@ export const botConfig = {
       },
       {
         name: "Custom Status",
-        state: "/help | selalu ada buat kamu",
+        state: "/help | Selalu ada buat kamu",
         type: 4,
       },
       {
@@ -49,7 +49,7 @@ export const botConfig = {
       },
       {
         name: "Custom Status",
-        state: "/help | jangan lupa istirahat",
+        state: "/help | Jangan lupa istirahat yaa",
         type: 4,
       },
     ],
