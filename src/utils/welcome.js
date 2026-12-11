@@ -1,18 +1,11 @@
 // welcome.js
 
-import { logger } from './logger.js';
+import { applyGreetPlaceholders } from './greetPlaceholders.js';
 
 const DEFAULT_TEMPLATES = {
     welcome: 'Welcome {user} to {server}!',
     goodbye: '{user.tag} has left the server.'
 };
-
-function replaceAll(message, token, value) {
-    if (value === undefined || value === null) {
-        return message;
-    }
-    return message.split(token).join(String(value));
-}
 
 export function truncateForEmbedField(value, maxLength = 1024) {
     const text = String(value ?? '').trim();
@@ -22,46 +15,17 @@ export function truncateForEmbedField(value, maxLength = 1024) {
     return text.length <= maxLength ? text : `${text.slice(0, maxLength - 1)}…`;
 }
 
+/**
+ * Replace placeholders in a welcome/goodbye/ban/booster message.
+ *
+ * All token handling (including safe removal of unknown placeholders) lives in
+ * `greetPlaceholders.js` so the whole greet system shares one implementation.
+ * `data` accepts: user, member, guild, channel, moderator, reason, ban, booster.
+ */
 export function formatWelcomeMessage(message, data) {
-    
-    if (typeof message !== 'string') return '';
-    if (!message) return '';
+    if (typeof message !== 'string' || !message) return '';
     if (!data || typeof data !== 'object') return message;
-
-    const user = data?.user;
-    const guild = data?.guild;
-
-    if (!user || typeof user !== 'object') {
-        logger.warn('Invalid user object passed to formatWelcomeMessage');
-    }
-    if (!guild || typeof guild !== 'object') {
-        logger.warn('Invalid guild object passed to formatWelcomeMessage');
-    }
-
-    const tokens = {
-        '{user}': user?.toString?.() || 'User',
-        '{user.mention}': user?.toString?.() || 'User',
-        '{user.tag}': user?.tag || 'Unknown#0000',
-        '{user.username}': user?.username || 'Unknown',
-        '{username}': user?.username || 'Unknown',
-        '{user.discriminator}': user?.discriminator || '0000',
-        '{user.id}': user?.id || 'unknown',
-        '{server}': guild?.name || 'Server',
-        '{server.name}': guild?.name || 'Server',
-        '{guild.name}': guild?.name || 'Server',
-        '{guild.id}': guild?.id || 'unknown',
-        '{guild.memberCount}': guild?.memberCount?.toString?.() || '0',
-        '{memberCount}': guild?.memberCount?.toString?.() || '0',
-        '{membercount}': guild?.memberCount?.toString?.() || '0'
-    };
-
-    let result = message;
-    for (const [token, value] of Object.entries(tokens)) {
-        if (value === undefined || value === null) continue;
-        result = replaceAll(result, token, String(value));
-    }
-
-    return result;
+    return applyGreetPlaceholders(message, data);
 }
 
 export function getDefaultWelcomeMessage() {

@@ -12,6 +12,7 @@ const DEFAULTS = {
         enabled: true,
         type: 'embed',
         ping: true,
+        channelId: null,
         message: 'Welcome {user.mention} to {server.name}!',
         embed: {
             color: '#5865F2',
@@ -25,6 +26,7 @@ const DEFAULTS = {
         enabled: true,
         type: 'embed',
         ping: true,
+        channelId: null,
         message: '{user} has left {server.name}.',
         embed: {
             color: '#5865F2',
@@ -38,11 +40,18 @@ const DEFAULTS = {
         enabled: true,
         type: 'embed',
         ping: true,
+        // `channelId` is the private log channel, `publicChannelId` the public one.
+        channelId: null,
+        publicChannelId: null,
+        showModerator: true,
+        showReason: true,
+        showMemberId: true,
+        showDate: true,
+        showGuild: true,
         message: '{user.mention} was banned by {moderator}. Reason: {reason}',
         embed: {
             color: '#ED4245',
             description: '{user.mention} was banned by {moderator}.',
-            fields: [{ name: 'Reason', value: '{reason}', inline: false }],
             thumbnailUrl: DEFAULT_EMBED_THUMBNAIL,
             footer: { ...DEFAULT_EMBED_FOOTER },
             timestamp: DEFAULT_EMBED_TIMESTAMP,
@@ -52,6 +61,7 @@ const DEFAULTS = {
         enabled: true,
         type: 'embed',
         ping: true,
+        channelId: null,
         message: 'Thank you {user.mention} for boosting {server.name}!',
         embed: {
             color: '#EB459E',
@@ -142,6 +152,7 @@ function resolveGreetFeature(config, kind) {
         const legacyEmbed = config?.welcomeEmbed || {};
         return {
             ...createDefaultGreetFeature(kind),
+            enabled: Boolean(config?.enabled),
             channelId: config?.channelId || null,
             message: config?.welcomeMessage || DEFAULTS.welcome.message,
             embed: {
@@ -171,6 +182,7 @@ function resolveGreetFeature(config, kind) {
         const legacyEmbed = config?.leaveEmbed || {};
         return {
             ...createDefaultGreetFeature(kind),
+            enabled: Boolean(config?.goodbyeEnabled),
             channelId: config?.goodbyeChannelId || null,
             message: config?.leaveMessage || DEFAULTS.goodbye.message,
             embed: {

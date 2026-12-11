@@ -5,8 +5,9 @@ import { formatWelcomeMessage, truncateForEmbedField } from '../../utils/welcome
 import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
-import greetDashboard from './modules/greet_dashboard.js';
+import welcomeDashboard from './modules/welcome_dashboard.js';
 import { executeGoodbyeSetup } from './modules/goodbye_setup.js';
+import { getGreetConfig } from '../../utils/greetConfig.js';
 
 export default {
     data: new SlashCommandBuilder()
@@ -61,15 +62,20 @@ export default {
                         .setRequired(false))),
 
     async execute(interaction, config, client) {
+        const subcommand = interaction.options.getSubcommand();
+
+        if (subcommand === 'dashboard') {
+            if (!(await canUseDashboard(interaction))) {
+                return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need the **Manage Server** permission or the configured manager role to open the welcome dashboard.' });
+            }
+            return await welcomeDashboard.execute(interaction, config, client);
+        }
+
         if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
             return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need the **Manage Server** permission to use `/welcome`.' });
         }
 
-        const subcommand = interaction.options.getSubcommand();
-
         switch (subcommand) {
-            case 'dashboard':
-                return await greetDashboard.execute(interaction, config, client);
             case 'goodbye':
                 return await executeGoodbyeSetup(interaction, client);
             case 'setup':
@@ -78,6 +84,25 @@ export default {
         }
     },
 };
+
+/**
+ * Whether the member may open the dashboard: guild administrators, members with
+ * Manage Server, or holders of the guild-configured manager role.
+ */
+async function canUseDashboard(interaction) {
+    const member = interaction.member;
+    if (member?.permissions?.has(PermissionFlagsBits.Administrator)) return true;
+    if (interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) return true;
+
+    try {
+        const { general } = await getGreetConfig(interaction.client, interaction.guildId);
+        if (general?.managerRoleId && member?.roles?.cache?.has(general.managerRoleId)) return true;
+    } catch (error) {
+        logger.debug(`[Welcome] could not read manager role for ${interaction.guildId}: ${error.message}`);
+    }
+
+    return false;
+}
 
 async function handleWelcomeSetup(interaction, client) {
     try {

@@ -1,7 +1,7 @@
-import { Events, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
-import { getColor, botConfig } from '../config/bot.js';
+import { Events, PermissionFlagsBits } from 'discord.js';
 import { getWelcomeConfig, getUserApplications, deleteApplication } from '../utils/database.js';
-import { formatWelcomeMessage } from '../utils/welcome.js';
+import { getGreetFeature, renderGreetPayload, stripAssetAttachments } from '../utils/greetMessages.js';
+import { recordGreetEvent } from '../utils/greetConfig.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { getGuildBirthdays, deleteBirthday } from '../utils/database.js';
 import { logger } from '../utils/logger.js';
@@ -15,63 +15,35 @@ export default {
         const { guild, user } = member;
         
         const welcomeConfig = await getWelcomeConfig(member.client, guild.id);
-        
-        const goodbyeChannelId = welcomeConfig?.goodbyeChannelId;
 
-        if (welcomeConfig?.goodbyeEnabled && goodbyeChannelId) {
-            const channel = guild.channels.cache.get(goodbyeChannelId);
-            if (channel?.isTextBased?.()) {
-                const me = guild.members.me;
-                const permissions = me ? channel.permissionsFor(me) : null;
-                if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
-                    return;
-                }
+        const feature = getGreetFeature(welcomeConfig, 'goodbye');
 
-                const formatData = { user, guild, member };
-                const goodbyeMessage = formatWelcomeMessage(
-                    welcomeConfig.leaveMessage || welcomeConfig.leaveEmbed?.description || botConfig.welcome?.defaultGoodbyeMessage || '{user} has left the server.',
-                    formatData
-                );
-
-                const embedTitle = formatWelcomeMessage(
-                    welcomeConfig.leaveEmbed?.title || '👋 Goodbye',
-                    formatData
-                );
-                const embedFooter = welcomeConfig.leaveEmbed?.footer
-                    ? formatWelcomeMessage(welcomeConfig.leaveEmbed.footer, formatData)
-                    : `Goodbye from ${guild.name}!`;
-
-                const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
-
-                if (!canEmbed) {
-                    await channel.send({
-                        content: welcomeConfig?.goodbyePing ? `<@${user.id}> ${goodbyeMessage}` : goodbyeMessage,
-                        allowedMentions: welcomeConfig?.goodbyePing ? { users: [user.id] } : { parse: [] }
-                    });
-                } else {
-                    const embed = new EmbedBuilder()
-                        .setTitle(embedTitle)
-                        .setDescription(goodbyeMessage)
-                        .setColor(welcomeConfig.leaveEmbed?.color || getColor('error'))
-                        .setThumbnail(user.displayAvatarURL())
-                        .addFields(
-                            { name: 'User', value: `${user.tag} (${user.id})`, inline: true },
-                            { name: 'Member Count', value: guild.memberCount.toString(), inline: true }
-                        )
-                        .setTimestamp()
-                        .setFooter({ text: embedFooter });
-
-                    if (typeof welcomeConfig.leaveEmbed?.image === 'string') {
-                        embed.setImage(welcomeConfig.leaveEmbed.image);
-                    } else if (welcomeConfig.leaveEmbed?.image?.url) {
-                        embed.setImage(welcomeConfig.leaveEmbed.image.url);
+        if (feature.enabled && feature.channelId) {
+            const channel = guild.channels.cache.get(feature.channelId);
+            const me = guild.members.me;
+            const permissions = channel?.isTextBased?.() && me ? channel.permissionsFor(me) : null;
+            // Sending the goodbye is best-effort: the logging / birthday / application
+            // cleanup below must still run even if the channel is unusable.
+            if (permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
+                const canEmbed =
+                    feature.type !== 'embed' || permissions.has(PermissionFlagsBits.EmbedLinks);
+                if (canEmbed) {
+                    let payload = renderGreetPayload(
+                        feature,
+                        { user, guild, member },
+                        feature.ping ? user.id : null,
+                    );
+                    if (feature.ping) {
+                        const mention = user.toString();
+                        if (!payload.content || !payload.content.includes(mention)) {
+                            payload.content = `${mention}${payload.content ? ` ${payload.content}` : ''}`;
+                        }
                     }
-
-                    await channel.send({
-                        content: welcomeConfig?.goodbyePing ? `<@${user.id}>` : undefined,
-                        allowedMentions: welcomeConfig?.goodbyePing ? { users: [user.id] } : { parse: [] },
-                        embeds: [embed]
-                    });
+                    if (payload.files?.length && !permissions.has(PermissionFlagsBits.AttachFiles)) {
+                        payload = stripAssetAttachments(payload);
+                    }
+                    await channel.send(payload);
+                    await recordGreetEvent(member.client, guild.id, 'goodbye');
                 }
             }
         }
