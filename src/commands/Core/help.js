@@ -9,139 +9,127 @@ import { createEmbed } from "../../utils/embeds.js";
 import {
     createSelectMenu,
 } from "../../utils/components.js";
-import fs from "fs/promises";
-import path from "path";
-import { fileURLToPath } from "url";
 import { isBotOwner } from "../../config/bot.js";
-import { OWNER_CATEGORIES } from "../../config/commands/commandCategories.js";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import {
+    formatCategoryName,
+    getCategoryDescription,
+    getCategoryIcon,
+    getCommandCategories,
+} from "../../config/commands/commandCategories.js";
+import {
+    createHelpCloseButton,
+    HELP_MENU_TIMEOUT_MS,
+} from "../../handlers/help/helpComponents.js";
+import { logger } from "../../utils/logger.js";
 
 const CATEGORY_SELECT_ID = "help-category-select";
 const ALL_COMMANDS_ID = "help-all-commands";
-const BUG_REPORT_BUTTON_ID = "help-bug-report";
-const HELP_MENU_TIMEOUT_MS = 5 * 60 * 1000;
+const HELP_FALLBACK_MESSAGE = "Menu bantuan sedang bermasalah. Silakan coba lagi sebentar.";
 
-const CATEGORY_ICONS = {
-    Core: "ℹ️",
-    Moderation: "🛡️",
-    Economy: "💰",
-    Fun: "🎮",
-    Utility: "🔧",
-    Ticket: "🎫",
-    Welcome: "👋",
-    Giveaway: "🎉",
-    Counter: "🔢",
-    Tools: "🛠️",
-    Sticky: "📌",
-    AutoReactions: "🔁",
-    Search: "🔍",
-    "Reaction Roles": "🎭",
-    Community: "👥",
-    Birthday: "🎂",
-    "Join To Create": "🔌",
-    Verification: "✅",
-    Owner: "👑",
-};
-
-function formatCategoryName(rawCategory) {
-    return rawCategory
-        .replace(/_/g, '')
-        .replace(/([a-z])([A-Z])/g, '$1 $2')
-        .replace(/\b\w/g, (char) => char.toUpperCase());
-}
+// Discord membatasi satu select menu maksimal 25 opsi dan satu pesan maksimal
+// 5 action row. Kalau kategori melebihi 25, pecah ke beberapa select menu —
+// sisakan 1 baris untuk tombol, jadi maksimal 4 baris select.
+const SELECT_MAX_OPTIONS = 25;
+const MAX_SELECT_ROWS = 4;
 
 export async function createInitialHelpMenu(client, viewerId = null) {
-    const commandsPath = path.join(__dirname, "../../commands");
-    const categoryDirs = (
-        await fs.readdir(commandsPath, { withFileTypes: true })
-    )
-        .filter((dirent) => dirent.isDirectory())
-        .map((dirent) => dirent.name)
-        // Kategori khusus owner cuma kelihatan buat bot owner.
-        .filter((name) => !OWNER_CATEGORIES.has(name.toLowerCase()) || isBotOwner(viewerId))
-        .sort();
+    const categories = getCommandCategories(client, {
+        includeOwner: isBotOwner(viewerId),
+    });
 
-    const options = [
-        {
-            label: "📋 All Commands",
-            description: "Browse every available command in a single list",
-            value: ALL_COMMANDS_ID,
-        },
-        ...categoryDirs.map((category) => {
-            const categoryName = formatCategoryName(category);
-            const icon = CATEGORY_ICONS[categoryName] || "🔍";
-            return {
-                label: `${icon} ${categoryName}`,
-                description: `View commands in the ${categoryName} category`,
-                value: category,
-            };
-        }),
-    ];
+    const options = categories.map((category) => {
+        const categoryName = formatCategoryName(category);
+        const icon = getCategoryIcon(category);
+        return {
+            label: `${icon} ${categoryName}`,
+            description: getCategoryDescription(category) || `Browse ${categoryName} commands`,
+            value: category,
+        };
+    });
 
     const botName = client?.user?.username || "Bot";
     const embed = createEmbed({
         title: `📖 ${botName} Help`,
-        description: 'Set up your server, pick what to enable, then browse commands below.',
+        description: 'Atur server kamu, pilih fitur yang ingin diaktifkan, lalu lihat daftar perintah di bawah ini',
         color: 'primary',
-        thumbnail: client.user?.displayAvatarURL?.({ size: 1024 }),
+        thumbnail: client?.user?.displayAvatarURL?.({ size: 1024 }),
         fields: [
             {
                 name: '🚀 Getting Started',
                 value: [
-                    '**1. Launch setup** — Run `/configwizard` to configure prefix, mod role, and logs.',
-                    '**2. Enable systems** — Use `/commands dashboard` to turn categories on or off.',                    '**3. Browse commands** — Use the menu below to view categories and commands.',
+                    '**1** Konfigurasi - Jalankan `/configwizard` untuk mengatur server ini',
+                    '**2** Pilih Fitur - Gunakan `/commands dashboard` untuk mengaktifkan atau menonaktifkan perintah',
+                    '**3** Jelajahi - Pilih kategori atau **📋 All Commands** di bawah ini',
                 ].join('\n'),
                 inline: false,
             },
             {
                 name: 'ℹ️ How It Works',
                 value: [
-                    '• Dashboard commands manage each feature visually',
-                    '• Settings are saved per server',
-                    '• Slash commands and prefixes both work once enabled',
+                    '• Perintah dikelompokkan berdasarkan fitur dan dilengkapi dengan penjelasan cara penggunaannya',
+                    
+                    '• Pengaturan server dan akses perintah dikelola secara terpisah di setiap server',
+                    
+                    '• Beberapa perintah memerlukan izin khusus atau pengaturan tambahan',
                 ].join('\n'),
-                inline: false,
-            },
-            {
-                name: '\u200B',
-                value: `-# ${botName} is [open source](https://youtu.be/1jCZX8s3bJE?si=NPOYx-vxVE1I5vJK)`,
                 inline: false,
             },
         ],
     });
 
-    embed.setFooter({ 
-        text: "Made with ❤️" 
-    });
-    embed.setTimestamp();
-
-    const bugReportButton = new ButtonBuilder()
-        .setCustomId(BUG_REPORT_BUTTON_ID)
-        .setLabel("Report Bug")
-        .setStyle(ButtonStyle.Danger);
+    embed.setFooter({ text: "Page 1 · Made with cinta" });
 
     const supportButton = new ButtonBuilder()
-        .setLabel("Support Server")
-        .setURL("https://discord.gg/QnWNz2dKCE")
+        .setLabel("✍🏼 Support Server")
+        .setURL("https://discord.gg/wmxB2qgUBQ")
         .setStyle(ButtonStyle.Link);
 
-    const selectRow = createSelectMenu(
-        CATEGORY_SELECT_ID,
-        "Select to view the commands",
-        options,
-    );
+    const allCommandsButton = new ButtonBuilder()
+        .setCustomId(ALL_COMMANDS_ID)
+        .setLabel("All Commands")
+        .setEmoji("📋")
+        .setStyle(ButtonStyle.Primary);
+
+    const selectRow = buildCategorySelectRows(options);
 
     const buttonRow = new ActionRowBuilder().addComponents([
-        bugReportButton,
         supportButton,
+        allCommandsButton,
+        createHelpCloseButton(),
     ]);
 
     return {
         embeds: [embed],
-        components: [buttonRow, selectRow],
+        components: [buttonRow, ...selectRow],
     };
+}
+
+/**
+ * Susun select menu kategori. Kalau kategori lebih dari 25, pecah ke beberapa
+ * select menu dengan customId `help-category-select[:n]` — router memakai
+ * bagian sebelum ':' sehingga semuanya tetap ditangani handler yang sama.
+ */
+function buildCategorySelectRows(options) {
+    const rows = [];
+
+    for (let index = 0; index < options.length; index += SELECT_MAX_OPTIONS) {
+        const chunk = options.slice(index, index + SELECT_MAX_OPTIONS);
+        const customId = rows.length === 0
+            ? CATEGORY_SELECT_ID
+            : `${CATEGORY_SELECT_ID}:${rows.length + 1}`;
+
+        rows.push(
+            createSelectMenu(
+                customId,
+                rows.length === 0 ? "Select a category to view commands" : "More categories",
+                chunk,
+            ),
+        );
+
+        if (rows.length >= MAX_SELECT_ROWS) break;
+    }
+
+    return rows;
 }
 
 export default {
@@ -151,36 +139,45 @@ export default {
         .setDescription("Displays the help menu with all available commands"),
 
     async execute(interaction, guildConfig, client) {
-        
-        const { MessageFlags } = await import('discord.js');
-        await InteractionHelper.safeDefer(interaction);
-        
-        const { embeds, components } = await createInitialHelpMenu(client, interaction.user.id);
+        const deferred = await InteractionHelper.safeDefer(interaction);
+        if (!deferred) return;
 
-        await InteractionHelper.safeEditReply(interaction, {
-            embeds,
-            components,
-        });
+        let payload;
+        try {
+            payload = await createInitialHelpMenu(client, interaction.user.id);
+        } catch (error) {
+            logger.error("Failed to build /help menu", {
+                event: "command.help.render_failed",
+                traceId: interaction.traceContext?.traceId || interaction.traceId,
+                guildId: interaction.guildId,
+                userId: interaction.user.id,
+                error,
+            });
+        }
 
-        setTimeout(async () => {
-            try {
-                if (!InteractionHelper.isInteractionValid(interaction)) {
-                    return;
-                }
+        let sent = payload
+            ? await InteractionHelper.safeEditReply(interaction, payload)
+            : false;
 
-                const closedEmbed = createEmbed({
-                    title: "Help menu closed",
-                    description: "Help menu has been closed, use /help again.",
-                    color: "secondary",
-                });
+        if (!sent) {
+            logger.warn("Interactive /help menu failed; sending text fallback", {
+                event: "command.help.fallback",
+                traceId: interaction.traceContext?.traceId || interaction.traceId,
+                guildId: interaction.guildId,
+                userId: interaction.user.id,
+            });
+            sent = await InteractionHelper.safeEditReply(interaction, {
+                content: HELP_FALLBACK_MESSAGE,
+                embeds: [],
+                components: [],
+            });
+        }
 
-                await InteractionHelper.safeEditReply(interaction, {
-                    embeds: [closedEmbed],
-                    components: [],
-                });
-            } catch (error) {
-                logger.debug('Help menu close edit failed (interaction may have expired):', error?.message);
-            }
-        }, HELP_MENU_TIMEOUT_MS);
+        if (sent) {
+            const timeout = setTimeout(() => {
+                interaction.deleteReply().catch(() => {});
+            }, HELP_MENU_TIMEOUT_MS);
+            timeout.unref?.();
+        }
     },
 };

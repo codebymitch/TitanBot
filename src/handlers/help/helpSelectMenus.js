@@ -1,16 +1,16 @@
 import { createEmbed } from '../../utils/embeds.js';
 import { createButton, getPaginationRow } from '../../utils/components.js';
-import fs from 'fs/promises';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import { Collection, ActionRowBuilder, MessageFlags } from 'discord.js';
+import { createHelpCloseButton } from './helpComponents.js';
+import { Collection, ActionRowBuilder } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import { handleInteractionError } from '../../utils/errorHandler.js';
 import { isBotOwner } from '../../config/bot.js';
-import { OWNER_CATEGORIES } from '../../config/commands/commandCategories.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import {
+    formatCategoryName,
+    getCategoryIcon,
+    getCommandCategories,
+    OWNER_CATEGORIES,
+} from '../../config/commands/commandCategories.js';
 
 const BACK_BUTTON_ID = "help-back-to-main";
 const ALL_COMMANDS_ID = "help-all-commands";
@@ -20,37 +20,7 @@ const FOOTER_TEXT = "Made with ❤️";
 const SUBCOMMAND_TYPE = 1;
 const SUBCOMMAND_GROUP_TYPE = 2;
 
-const CATEGORY_ICONS = {
-    Core: "ℹ️",
-    Moderation: "🛡️",
-    Economy: "💰",
-    Fun: "🎮",
-    Utility: "🔧",
-    Ticket: "🎫",
-    Welcome: "👋",
-    Giveaway: "🎉",
-    Counter: "🔢",
-    Tools: "🛠️",
-    Sticky: "📌",
-    AutoReactions: "🔁",
-    Search: "🔍",
-    "Reaction Roles": "🎭",
-    Community: "👥",
-    Birthday: "🎂",
-    "Join To Create": "🔌",
-    Verification: "✅",
-    Config: "⚙️",
-    Owner: "👑",
-};
-
-function formatCategoryName(rawCategory) {
-    return rawCategory
-        .replace(/_/g, ' ')
-        .replace(/([a-z])([A-Z])/g, '$1 $2')
-        .replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
-function buildHelpEntries(command, category) {
+export function buildHelpEntries(command, category) {
     const commandData = normalizeCommandData(command);
     if (!commandData?.name) {
         return [];
@@ -123,6 +93,62 @@ function normalizeCommandData(command) {
     };
 }
 
+export function formatHelpCommandLine(command, registeredCommand = null, { includeCategory = true } = {}) {
+    const mention = registeredCommand?.id
+        ? `</${command.displayName}:${registeredCommand.id}>`
+        : `\`/${command.displayName}\``;
+    const description = String(command.description || 'No description provided.')
+        .replace(/\s+/g, ' ')
+        .slice(0, 180);
+
+    return includeCategory
+        ? `## ${command.category}\n${mention}\n\u00a0\u00a0${description}`
+        : `${mention}\n\u00a0\u00a0${description}`;
+}
+
+export function groupHelpEntriesByCategory(entries) {
+    const groups = new Map();
+    for (const entry of entries || []) {
+        const category = entry.category || 'Other';
+        if (!groups.has(category)) groups.set(category, []);
+        groups.get(category).push(entry);
+    }
+
+    return [...groups.entries()].map(([category, commands]) => ({
+        category,
+        commands: commands.sort((left, right) => left.displayName.localeCompare(right.displayName)),
+    }));
+}
+
+/**
+ * Bangun entri help untuk satu kategori dari registry command yang SUDAH live
+ * (setelah command digabung jadi subcommand). Command yang sudah diserap jadi
+ * subcommand (`__groupParent`) dilewati supaya tidak dobel, sedangkan parent-nya
+ * otomatis menampilkan semua subcommand hasil gabungan.
+ */
+function collectCategoryEntries(client, category) {
+    const entries = [];
+
+    if (!client?.commands) {
+        return entries;
+    }
+
+    const categoryName = formatCategoryName(category);
+
+    for (const command of client.commands.values()) {
+        if (command.__groupParent) continue;
+        if (!command?.data) continue;
+        if (command.category !== category) continue;
+
+        const commandData = normalizeCommandData(command);
+        if (!commandData?.name) continue;
+
+        entries.push(...buildHelpEntries(command, categoryName));
+    }
+
+    return entries;
+}
+
 async function createCategoryCommandsMenu(category, client, viewerId = null) {
     // Kategori khusus owner: jangan tampilkan ke non-owner.
     if (OWNER_CATEGORIES.has(category.toLowerCase()) && !isBotOwner(viewerId)) {
@@ -139,40 +165,20 @@ async function createCategoryCommandsMenu(category, client, viewerId = null) {
                 title: "🔒 Owner Commands",
                 description: "This category is only available to the bot owner.",
             })],
-            components: [new ActionRowBuilder().addComponents(backButton)],
+            components: [new ActionRowBuilder().addComponents(backButton, createHelpCloseButton())],
         };
     }
 
     const categoryName = formatCategoryName(category);
-    const icon = CATEGORY_ICONS[categoryName] || "🔍";
+    const icon = getCategoryIcon(category);
 
     const categoryCommands = [];
 
     try {
-        const categoryPath = path.join(__dirname, "../../commands", category);
-        const commandFiles = (await fs.readdir(categoryPath))
-            .filter((file) => file.endsWith(".js"))
-            .sort();
-
-        for (const file of commandFiles) {
-            const filePath = path.join(categoryPath, file);
-            const commandModule = await import(`file://${filePath}`);
-            const command = commandModule.default;
-            const commandData = normalizeCommandData(command);
-
-            if (commandData) {
-                if (
-                    commandData.name === "help" ||
-                    commandData.name === "commandlist"
-                )
-                    continue;
-
-                categoryCommands.push(...buildHelpEntries(command, categoryName));
-            }
-        }
+        categoryCommands.push(...collectCategoryEntries(client, category));
     } catch (error) {
         logger.error(
-            `Error reading commands from category ${category}:`,
+            `Error building commands for category ${category}:`,
             error,
         );
     }
@@ -241,8 +247,7 @@ async function createCategoryCommandsMenu(category, client, viewerId = null) {
         }
     }
 
-    embed.setFooter({ text: FOOTER_TEXT });
-    embed.setTimestamp();
+    embed.setFooter({ text: `Category Page 1 · ${FOOTER_TEXT}` });
 
     const backButton = createButton(
         BACK_BUTTON_ID,
@@ -252,7 +257,7 @@ async function createCategoryCommandsMenu(category, client, viewerId = null) {
         false,
     );
 
-    const buttonRow = new ActionRowBuilder().addComponents(backButton);
+    const buttonRow = new ActionRowBuilder().addComponents(backButton, createHelpCloseButton());
 
     return {
         embeds: [embed],
@@ -261,60 +266,33 @@ async function createCategoryCommandsMenu(category, client, viewerId = null) {
 }
 
 export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
-    const commandsPerPage = 45;
+    const commandsPerPage = 12;
     const allCommands = [];
 
-    const commandsPath = path.join(__dirname, "../../commands");
-    const categoryDirs = (
-        await fs.readdir(commandsPath, { withFileTypes: true })
-    )
-        .filter((dirent) => dirent.isDirectory())
-        .map((dirent) => dirent.name)
-        .sort();
+    const categories = getCommandCategories(client, {
+        includeOwner: isBotOwner(viewerId),
+    });
 
-    for (const category of categoryDirs) {
+    for (const category of categories) {
         // Kategori khusus owner disembunyikan dari daftar all-commands non-owner.
         if (OWNER_CATEGORIES.has(category.toLowerCase()) && !isBotOwner(viewerId)) {
             continue;
         }
 
         try {
-            const categoryPath = path.join(
-                __dirname,
-                "../../commands",
-                category,
-            );
-            const commandFiles = (await fs.readdir(categoryPath))
-                .filter((file) => file.endsWith(".js"))
-                .sort();
-
-            for (const file of commandFiles) {
-                const filePath = path.join(categoryPath, file);
-                const commandModule = await import(`file://${filePath}`);
-                const command = commandModule.default;
-                const commandData = normalizeCommandData(command);
-
-                if (commandData) {
-                    if (
-                        commandData.name === "help" ||
-                        commandData.name === "commandlist"
-                    )
-                        continue;
-
-                    const categoryName = formatCategoryName(category);
-
-                    allCommands.push(...buildHelpEntries(command, categoryName));
-                }
-            }
+            allCommands.push(...collectCategoryEntries(client, category)
+                .sort((left, right) => left.displayName.localeCompare(right.displayName)));
         } catch (error) {
             logger.error(
-                `Error reading commands from category ${category}:`,
+                `Error building commands for category ${category}:`,
                 error,
             );
         }
     }
 
-    allCommands.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    allCommands.forEach((entry) => {
+        entry.category = formatCategoryName(entry.category);
+    });
 
     let registeredCommands = new Collection();
     try {
@@ -328,44 +306,34 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
         logger.error('Error fetching registered commands:', error);
     }
 
-    const totalPages = Math.ceil(allCommands.length / commandsPerPage);
-    const startIndex = (page - 1) * commandsPerPage;
+    const totalPages = Math.max(1, Math.ceil(allCommands.length / commandsPerPage));
+    const currentPage = Math.min(Math.max(Number(page) || 1, 1), totalPages);
+    const startIndex = (currentPage - 1) * commandsPerPage;
     const endIndex = startIndex + commandsPerPage;
     const pageCommands = allCommands.slice(startIndex, endIndex);
 
     const embed = createEmbed({
         title: "📋 All Commands",
-        description: `Browse every available command in one list. Use the page buttons below to move through the full set.`
+        description: allCommands.length > 0
+            ? ''
+            : 'No commands are currently available.',
     });
 
-    embed.setFooter({ text: FOOTER_TEXT });
-    embed.setTimestamp();
+    embed.setFooter({ text: `Page ${currentPage} of ${totalPages} · ${FOOTER_TEXT}` });
 
     if (pageCommands.length > 0) {
-        const commandMentions = pageCommands.map((cmd) => {
-            const registeredCmd = registeredCommands.get(cmd.baseName);
-            if (registeredCmd && registeredCmd.id) {
-                return `</${cmd.displayName}:${registeredCmd.id}> · ${cmd.category}`;
-            }
-            return `\`/${cmd.displayName}\` · ${cmd.category}`;
-        });
-
-        const columnCount = pageCommands.length > 20 ? 3 : (pageCommands.length > 10 ? 2 : 1);
-        const chunkSize = Math.ceil(commandMentions.length / columnCount);
-
-        for (let i = 0; i < columnCount; i++) {
-            const chunk = commandMentions
-                .slice(i * chunkSize, (i + 1) * chunkSize)
-                .join("\n");
-
-            if (!chunk) continue;
-
-            embed.addFields({
-                name: i === 0 ? `Commands (Page ${page})` : "Commands (cont.)",
-                value: chunk,
-                inline: columnCount > 1,
-            });
-        }
+        const categoryGroups = groupHelpEntriesByCategory(pageCommands);
+        const sections = categoryGroups.map((group) => [
+            `## ${group.category}`,
+            ...group.commands.flatMap((command) => [
+                formatHelpCommandLine(
+                    command,
+                    registeredCommands.get(command.baseName),
+                    { includeCategory: false },
+                ),
+            ]),
+        ].join('\n'));
+        embed.setDescription(sections.join('\n\n').trim());
     }
 
     const components = [];
@@ -373,7 +341,7 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
     if (totalPages > 1) {
         const paginationRow = getPaginationRow(
             PAGINATION_PREFIX,
-            page,
+            currentPage,
             totalPages,
         );
         components.push(paginationRow);
@@ -387,13 +355,13 @@ export async function createAllCommandsMenu(page = 1, client, viewerId = null) {
         false,
     );
 
-    const buttonRow = new ActionRowBuilder().addComponents(backButton);
+    const buttonRow = new ActionRowBuilder().addComponents(backButton, createHelpCloseButton());
     components.push(buttonRow);
 
     return {
         embeds: [embed],
         components,
-        currentPage: page,
+        currentPage,
         totalPages,
     };
 }
