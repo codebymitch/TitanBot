@@ -29,6 +29,34 @@ export const emojis = {
   tiktok: TIKTOK,
 };
 
+/** Leaderboard rank badges for positions 1–10. */
+export const LEADERBOARD_RANK_EMOJIS = Object.freeze({
+  1: '<a:m1:1578142829472120872>',
+  2: '<a:m2:1578142823176208384>',
+  3: '<a:m3:1578142816398352567>',
+  4: '<:m4:1578142809305649406>',
+  5: '<:m5:1578142803630882856>',
+  6: '<:m6:1578142797628710942>',
+  7: '<:m7:1578142791421403278>',
+  8: '<:m8:1578142785566023831>',
+  9: '<:m9:1578142779245338664>',
+  10: '<:m10:1578143167851667577>',
+});
+
+/** Arrow shown next to a leaderboard value: gold for the top 3, silver for the rest. */
+export const LEADERBOARD_ARROW_GOLD = '<a:arrowgold:1578143339520467007>';
+export const LEADERBOARD_ARROW_SILVER = '<a:arrowsilver:1578143162356994151>';
+
+/** Rank badge emoji, falling back to a bold number when the rank has no badge. */
+export function leaderboardRankEmoji(rank) {
+  return LEADERBOARD_RANK_EMOJIS[rank] || `**${rank}.**`;
+}
+
+/** Value arrow emoji for a given rank (gold for 1–3, silver for 4–10). */
+export function leaderboardArrowEmoji(rank) {
+  return rank <= 3 ? LEADERBOARD_ARROW_GOLD : LEADERBOARD_ARROW_SILVER;
+}
+
 /** Emoji by platform key. */
 export function platformEmoji(platform) {
   return platform === 'tiktok' ? TIKTOK : '';

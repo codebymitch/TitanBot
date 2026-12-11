@@ -9,6 +9,7 @@ import { logger } from '../utils/logger.js';
 import { AttachmentBuilder, EmbedBuilder } from 'discord.js';
 import { renderVoiceMilestoneCard } from './voiceMilestoneCard.js';
 import { renderVoiceLeaderboardCard } from './voiceLeaderboardCard.js';
+import { leaderboardRankEmoji, leaderboardArrowEmoji } from '../config/emojis.js';
 import {
   getVoiceMilestoneConfigKey,
   getVoiceMilestoneUserKey,
@@ -592,19 +593,10 @@ async function buildVoiceLeaderboardPayload(client, guild) {
     cardEmbed.setDescription('Belum ada waktu voice yang tercatat.');
   }
 
-  const rankingLines = entries.flatMap((entry) => {
-    const rankIcon = {
-      1: '<a:575980goldmedal:1571420250849677422>',
-      2: '<a:670322silvermedal:1571420294550393002>',
-      3: '<a:720507bronzemedal:1571420330529132605>',
-      4: '<a:goldenarrow:1571414745313976451>',
-      5: '<a:brownarrow:1571414861869613076>',
-    }[entry.rank] || '<a:whitearrow:1571414768722518027>';
-    return [
-      `**${entry.rank}.** <@${entry.userId}>`,
-      `${rankIcon} **total voice** **${formatLeaderboardDuration(entry.totalMs)}**`,
-    ];
-  });
+  const rankingLines = entries.flatMap((entry) => ([
+    `${leaderboardRankEmoji(entry.rank)} <@${entry.userId}>`,
+    `${leaderboardArrowEmoji(entry.rank)} **${formatLeaderboardDuration(entry.totalMs)}**`,
+  ]));
   const listEmbed = new EmbedBuilder()
     .setColor(0xA753D2)
     .setTitle('<:mic:1571422963146825799> TOP ALL TIME VOICE')

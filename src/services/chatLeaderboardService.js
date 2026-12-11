@@ -1,6 +1,7 @@
 import { AttachmentBuilder, EmbedBuilder } from 'discord.js';
 import { logger } from '../utils/logger.js';
 import { renderChatLeaderboardCard } from './chatLeaderboardCard.js';
+import { leaderboardRankEmoji, leaderboardArrowEmoji } from '../config/emojis.js';
 import {
   getChatLeaderboardConfigKey,
   getChatLeaderboardUserKey,
@@ -143,17 +144,10 @@ async function buildChatLeaderboardPayload(client, guild) {
     cardEmbed.setDescription('Belum ada pesan yang tercatat.');
   }
 
-  const rankIcons = {
-    1: '<a:575980goldmedal:1571420250849677422>',
-    2: '<a:670322silvermedal:1571420294550393002>',
-    3: '<a:720507bronzemedal:1571420330529132605>',
-    4: '<a:goldenarrow:1571414745313976451>',
-    5: '<a:brownarrow:1571414861869613076>',
-  };
-  const rankingLines = entries.flatMap((entry) => [
-    `**${entry.rank}.** <@${entry.userId}>`,
-    `${rankIcons[entry.rank] || '<a:whitearrow:1571414768722518027>'} **total ${formatCount(entry.totalMessages)} pesan**`,
-  ]);
+  const rankingLines = entries.flatMap((entry) => ([
+    `${leaderboardRankEmoji(entry.rank)} <@${entry.userId}>`,
+    `${leaderboardArrowEmoji(entry.rank)} **${formatCount(entry.totalMessages)} pesan**`,
+  ]));
   const listEmbed = new EmbedBuilder()
     .setColor(0xA753D2)
     .setTitle('<a:speechbubble:1571443989175996566> TOP ALL TIME CHAT')
