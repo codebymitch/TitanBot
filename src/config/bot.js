@@ -39,17 +39,17 @@ export const botConfig = {
       },
       {
         name: "Custom Status",
-        state: "join discord manay society",
+        state: "/help | selalu ada buat kamu",
         type: 4,
       },
       {
         name: "Custom Status",
-        state: "selalu ada buat kamu",
+        state: "/help | {guilds} server {users} users",
         type: 4,
       },
       {
         name: "Custom Status",
-        state: "jangan lupa istirahat",
+        state: "/help | jangan lupa istirahat",
         type: 4,
       },
     ],
