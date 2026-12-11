@@ -336,7 +336,9 @@ try {
     logger.error(
       `Another Manay instance is already running (PID ${lock.pid}). Refusing to start a duplicate — ` +
         `running two instances is what makes every command/event reply appear twice. ` +
-        `Stop the other process, or if it is already gone, delete the lock file at ${lock.path} and restart.`
+        `Stop the other process first. On panel hosting (Wispbyte/Pterodactyl) use Stop/Kill on the ` +
+        `server, or check whether a second server is using the same bot token, then restart. ` +
+        `If the other process is already gone, delete the lock file at ${lock.path} and restart.`
     );
     process.exit(1);
   }

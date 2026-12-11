@@ -2,10 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Lock lives in the project root so a second `node src/app.js` started from the
-// same checkout (regardless of the current working directory) can detect it.
 const PROJECT_ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const LOCK_PATH = path.join(PROJECT_ROOT, '.bot.lock');
+
+// Lock lives in the persistent data directory when one is configured (Wispbyte /
+// Pterodactyl and Docker both keep DATA_DIR on a volume that survives redeploys),
+// so a freshly deployed process can still see a lock held by an older process
+// that the panel failed to stop. Falls back to the project root otherwise.
+const LOCK_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : PROJECT_ROOT;
+const LOCK_PATH = path.join(LOCK_DIR, '.bot.lock');
 
 function isProcessAlive(pid) {
     try {
@@ -17,6 +21,24 @@ function isProcessAlive(pid) {
     }
 }
 
+function readLockPid() {
+    try {
+        const pid = Number(fs.readFileSync(LOCK_PATH, 'utf8').trim());
+        return Number.isInteger(pid) && pid > 0 ? pid : null;
+    } catch {
+        return null;
+    }
+}
+
+// 'wx' = exclusive create: fails with EEXIST if the file already exists. Unlike a
+// check-then-write (existsSync + writeFileSync), this is atomic, so two instances
+// starting at the exact same instant cannot both win the lock.
+function tryCreateLock() {
+    const fd = fs.openSync(LOCK_PATH, 'wx');
+    fs.writeSync(fd, String(process.pid));
+    fs.closeSync(fd);
+}
+
 /**
  * Ensure only one bot process runs at a time. Two live instances would both
  * receive the same Discord events and reply twice.
@@ -25,19 +47,25 @@ function isProcessAlive(pid) {
  */
 export function acquireSingleInstanceLock() {
     try {
-        if (fs.existsSync(LOCK_PATH)) {
-            const existingPid = Number(fs.readFileSync(LOCK_PATH, 'utf8').trim());
-            if (
-                Number.isInteger(existingPid) &&
-                existingPid > 0 &&
-                existingPid !== process.pid &&
-                isProcessAlive(existingPid)
-            ) {
-                return { ok: false, pid: existingPid, path: LOCK_PATH };
+        fs.mkdirSync(LOCK_DIR, { recursive: true });
+
+        try {
+            tryCreateLock();
+            return { ok: true, pid: process.pid, path: LOCK_PATH };
+        } catch (error) {
+            if (error.code !== 'EEXIST') {
+                throw error;
             }
         }
 
-        fs.writeFileSync(LOCK_PATH, String(process.pid), 'utf8');
+        const existingPid = readLockPid();
+        if (existingPid && existingPid !== process.pid && isProcessAlive(existingPid)) {
+            return { ok: false, pid: existingPid, path: LOCK_PATH };
+        }
+
+        // Stale lock (owner gone or file unreadable) — replace it.
+        fs.rmSync(LOCK_PATH, { force: true });
+        tryCreateLock();
         return { ok: true, pid: process.pid, path: LOCK_PATH };
     } catch (error) {
         // Never block startup because the lock cannot be managed.
@@ -47,11 +75,8 @@ export function acquireSingleInstanceLock() {
 
 export function releaseSingleInstanceLock() {
     try {
-        if (!fs.existsSync(LOCK_PATH)) return;
-        const lockPid = Number(fs.readFileSync(LOCK_PATH, 'utf8').trim());
-        if (lockPid === process.pid) {
-            fs.unlinkSync(LOCK_PATH);
-        }
+        if (readLockPid() !== process.pid) return;
+        fs.unlinkSync(LOCK_PATH);
     } catch {
         // Best effort only.
     }
