@@ -17,19 +17,54 @@ import {
 import { startStreakBreakChecker } from "../services/streakService.js";
 
 /**
+ * Hitung konteks dinamis untuk placeholder presence.
+ * - guilds: jumlah server tempat bot berada.
+ * - users: total member dari seluruh server (menghitung yang di beberapa
+ *   server lebih dari sekali, sesuai tampilan umum bot).
+ */
+function getPresenceContext(client) {
+  const guilds = client.guilds.cache.size;
+  const users = client.guilds.cache.reduce((total, guild) => total + (guild.memberCount || 0), 0);
+  return { guilds, users };
+}
+
+/** Ganti placeholder {guilds} dan {users} pada sebuah teks activity. */
+function resolveActivityText(value, context) {
+  if (typeof value !== 'string') return value;
+  return value
+    .replace(/\{guilds\}/g, String(context.guilds))
+    .replace(/\{users\}/g, String(context.users));
+}
+
+function resolveActivity(activity, context) {
+  const resolved = { ...activity };
+  if (resolved.name) resolved.name = resolveActivityText(resolved.name, context);
+  if (resolved.state) resolved.state = resolveActivityText(resolved.state, context);
+  return resolved;
+}
+
+/**
  * Set the bot presence. When `presence.rotateIntervalMs` > 0 and more than one
- * activity is configured, the bot cycles through them in order.
+ * activity is configured, the bot cycles through them in order. Placeholder
+ * {guilds} / {users} di-resolve ulang setiap rotasi agar angkanya selalu segar.
  */
 function startPresenceRotation(client) {
   const presence = config.bot?.presence;
   const activities = Array.isArray(presence?.activities) ? presence.activities.filter(Boolean) : [];
   if (activities.length === 0) return;
 
+  const hasDynamic = activities.some(
+    (activity) =>
+      (typeof activity.name === 'string' && /\{guilds\}|\{users\}/.test(activity.name)) ||
+      (typeof activity.state === 'string' && /\{guilds\}|\{users\}/.test(activity.state)),
+  );
+
   let index = 0;
   const applyNext = () => {
+    const context = getPresenceContext(client);
     client.user.setPresence({
       status: presence.status || "online",
-      activities: [activities[index]],
+      activities: [resolveActivity(activities[index], context)],
     });
     index = (index + 1) % activities.length;
   };
@@ -37,7 +72,7 @@ function startPresenceRotation(client) {
   applyNext();
 
   const intervalMs = Number(presence.rotateIntervalMs) || 0;
-  if (activities.length > 1 && intervalMs > 0) {
+  if ((activities.length > 1 || hasDynamic) && intervalMs > 0) {
     if (client.presenceRotationTimer) clearInterval(client.presenceRotationTimer);
     client.presenceRotationTimer = setInterval(applyNext, intervalMs);
     startupLog(`Presence rotation enabled (${activities.length} activities, every ${intervalMs / 1000}s)`);

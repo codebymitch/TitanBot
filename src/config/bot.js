@@ -27,11 +27,20 @@ export const botConfig = {
     // 3 = Watching
     // 4 = Custom
     // 5 = Competing
+    //
+    // Placeholder dinamis (diganti saat runtime):
+    // - {guilds} = jumlah server bot berada
+    // - {users}  = total member dari semua server
     activities: [
       {
         name: "Custom Status", // required by Discord API, not shown in the client
-        state: "join discord manay society",     // this is what people actually see
+        state: "/help | {guilds} server {users} users", // this is what people actually see
         type: 4,               // Custom
+      },
+      {
+        name: "Custom Status",
+        state: "join discord manay society",
+        type: 4,
       },
       {
         name: "Custom Status",

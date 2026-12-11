@@ -400,7 +400,9 @@ async function getOcrWorker() {
   if (!_ocrReady) {
     _ocrReady = (async () => {
       const { createWorker } = await import('tesseract.js');
-      const worker = await createWorker('eng');
+      // Pakai data bahasa lokal (src/utils/tessdata) agar bot tidak perlu
+      // mengunduh dari CDN tiap startup. OEM 1 = LSTM_ONLY.
+      const worker = await createWorker('eng', 1, { langPath: TESSDATA_DIR });
       _ocrWorker = worker;
       return worker;
     })();
