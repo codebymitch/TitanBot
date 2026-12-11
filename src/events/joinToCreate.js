@@ -52,6 +52,30 @@ async function handleJoin(client, guild, member, channelId) {
         return;
     }
 
+    // Kalau user sudah punya temporary room, pindahkan ke situ supaya tidak
+    // terbuat room ganda saat event join terpanggil ulang.
+    const existingEntry = Object.entries(config.temporaryChannels || {})
+        .find(([, info]) => info && info.ownerId === member.id);
+
+    if (existingEntry) {
+        const existingChannel = guild.channels.cache.get(existingEntry[0])
+            || await guild.channels.fetch(existingEntry[0]).catch(() => null);
+
+        if (existingChannel) {
+            if (member.voice?.channelId !== existingChannel.id) {
+                await member.voice.setChannel(existingChannel).catch((error) => {
+                    logger.warn(`Could not move ${member.user.tag} into existing temporary room ${existingChannel.id}: ${error.message}`);
+                });
+            }
+            return;
+        }
+    }
+
+    // Pastikan user masih berada di trigger channel sebelum membuat room.
+    if (member.voice?.channelId !== channelId) {
+        return;
+    }
+
     const channelOptions = config.channelOptions?.[channelId] || {};
     // Nama channel dikunci ke template "🔊  voice {voiceDisplay}".
     // Abaikan template lawas seperti "{username}'s Room" yang mungkin tersimpan.
