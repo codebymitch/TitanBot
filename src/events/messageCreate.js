@@ -18,7 +18,6 @@ import {
 import { handleGuess as handleTebakGambarGuess } from '../services/tebakGambarService.js';
 import { handleStickyMessage } from '../services/stickyService.js';
 import { handleAutoReaction } from '../services/autoReactionService.js';
-import StreakService from '../services/streakService.js';
 import { trackChatMessage } from '../services/chatLeaderboardService.js';
 
 export default {
@@ -52,8 +51,6 @@ export default {
       }
 
       await handleAutoReaction(message, client);
-
-      await handleStreakActivity(message, client);
 
       await handlePrefixCommand(message, client);
     } catch (error) {
@@ -191,54 +188,5 @@ async function handleCountingGame(message, client) {
   } catch (error) {
     logger.error('Error handling counting game:', error);
     return false;
-  }
-}
-
-async function handleStreakActivity(message, client) {
-  try {
-    if (!message.author || message.author.bot || !message.guild) {
-      return;
-    }
-
-    const guildConfig = await getGuildConfig(client, message.guild.id);
-    if (guildConfig?.streak?.enabled !== true) {
-      return;
-    }
-
-    const result = await StreakService.recordActivity(client, message.guild.id, message.author.id, {
-      timestamp: message.createdTimestamp,
-    });
-
-    if (!result?.incremented && !result?.alreadyOn) {
-      return;
-    }
-
-    const embed = result.incremented
-      ? createEmbed({
-          title: '<a:Firee:1572339013346402384> STREAK UPDATED',
-          description: `Wihh ${message.author} streak api kamu udah nyampe **${result.streak.currentCount} hari** nih! jangan sampai putus yaa, terus nyalain apinya 🔥`,
-          color: 'success',
-          thumbnail: message.author.displayAvatarURL({ dynamic: true, size: 128 }),
-        })
-      : createEmbed({
-          title: '<a:Firee:1572339013346402384> THE FIRE IS ALREADY ON',
-          description: 'Streak kamu udah aktif lagi Besok jangan lupa mampir dan chat lagi yaa',
-          color: 'success',
-        });
-
-    const streakChannelId = guildConfig.streak.channelId;
-    const streakChannel = streakChannelId
-      ? message.guild.channels.cache.get(streakChannelId)
-      : null;
-
-    if (streakChannel && streakChannel.isTextBased()) {
-      await streakChannel
-        .send({ embeds: [embed], allowedMentions: { users: [message.author.id] } })
-        .catch(() => null);
-    } else {
-      await message.reply({ embeds: [embed], allowedMentions: { repliedUser: true } }).catch(() => null);
-    }
-  } catch (error) {
-    logger.error('Error handling streak activity:', error);
   }
 }

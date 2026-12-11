@@ -14,7 +14,6 @@ import {
   startChatLeaderboardUpdater,
   updateChatLeaderboards,
 } from "../services/chatLeaderboardService.js";
-import { startStreakBreakChecker } from "../services/streakService.js";
 
 /**
  * Hitung konteks dinamis untuk placeholder presence.
@@ -119,7 +118,6 @@ export default {
       await initializeChatLeaderboards(client);
       await updateChatLeaderboards(client);
       startChatLeaderboardUpdater(client);
-      startStreakBreakChecker(client);
 
     } catch (error) {
       logger.error("Error in ready event:", error);
