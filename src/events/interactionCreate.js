@@ -16,7 +16,6 @@ import { validateChatInputPayloadOrThrow } from '../utils/commandInputValidation
 import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abuseProtection.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
 import { resolveSlashAccessKey } from '../utils/messageAdapter.js';
-import { isCollectorManagedComponent } from '../utils/collectorComponents.js';
 import { ResponseCoordinator } from '../utils/responseCoordinator.js';
 import { enforceDefaultCommandPermissions } from '../utils/permissionGuard.js';
 
@@ -310,16 +309,17 @@ export default {
           const button = client.buttons.get(customId);
 
           if (!button) {
-            if (!interaction.customId.includes(':') || isCollectorManagedComponent(customId)) {
-              return;
-            }
-
-            throw createError(
-              `No button handler found for ${customId}`,
-              ErrorTypes.CONFIGURATION,
-              'This button is not available.',
-              withTraceContext({ customId }, interactionTraceContext)
-            );
+            // Komponen tanpa handler global diasumsikan dikelola oleh collector
+            // pesan (dashboard interaktif). Jangan balas error ke user, biarkan
+            // collector pada command terkait yang menanganinya.
+            logger.debug(`No global button handler for "${customId}"; assuming collector-managed.`, {
+              event: 'interaction.button.unregistered',
+              traceId: interactionTraceContext.traceId,
+              customId: interaction.customId,
+              guildId: interaction.guildId,
+              userId: interaction.user?.id,
+            });
+            return;
           }
 
           try {
@@ -336,16 +336,16 @@ export default {
           const selectMenu = client.selectMenus.get(customId);
 
           if (!selectMenu) {
-            if (!interaction.customId.includes(':') || isCollectorManagedComponent(customId)) {
-              return;
-            }
-
-            throw createError(
-              `No select menu handler found for ${customId}`,
-              ErrorTypes.CONFIGURATION,
-              'This select menu is not available.',
-              withTraceContext({ customId }, interactionTraceContext)
-            );
+            // Sama seperti tombol: select menu tanpa handler global kemungkinan
+            // besar ditangani oleh collector dashboard pada command terkait.
+            logger.debug(`No global select menu handler for "${customId}"; assuming collector-managed.`, {
+              event: 'interaction.select_menu.unregistered',
+              traceId: interactionTraceContext.traceId,
+              customId: interaction.customId,
+              guildId: interaction.guildId,
+              userId: interaction.user?.id,
+            });
+            return;
           }
 
           try {
@@ -388,17 +388,16 @@ export default {
           const modal = client.modals.get(customId);
 
           if (!modal) {
-            if (!interaction.customId.includes(':')) {
-
-              return;
-            }
-
-            throw createError(
-              `No modal handler found for ${customId}`,
-              ErrorTypes.CONFIGURATION,
-              'This form is not available.',
-              withTraceContext({ customId }, interactionTraceContext)
-            );
+            // Modal tanpa handler global diasumsikan ditangani inline (mis. lewat
+            // awaitModalSubmit pada command). Abaikan tanpa membalas error.
+            logger.debug(`No global modal handler for "${customId}"; assuming inline-managed.`, {
+              event: 'interaction.modal.unregistered',
+              traceId: interactionTraceContext.traceId,
+              customId: interaction.customId,
+              guildId: interaction.guildId,
+              userId: interaction.user?.id,
+            });
+            return;
           }
 
           try {
