@@ -202,7 +202,7 @@ export async function renderChatLeaderboardCard({ entries }) {
     Promise.all(entries.slice(0, 3).map((entry) => loadAvatar(entry.member))),
     loadCrownImage(),
   ]);
-  if (entries[0]) drawCrown(context, crown, 600, 239, 225);
+  if (entries[0]) drawCrown(context, crown, 600, 228, 175);
 
   for (let index = 0; index < Math.min(entries.length, 3); index += 1) {
     const slot = podium.find((entry) => entry.rank === index + 1);

@@ -213,7 +213,7 @@ export async function renderVoiceLeaderboardCard({ entries }) {
   ];
   const avatarPromises = entries.slice(0, 3).map((entry) => loadAvatar(entry.member));
   const [avatars, crown] = await Promise.all([Promise.all(avatarPromises), loadCrownImage()]);
-  if (entries[0]) drawCrown(context, crown, 600, 239, 225);
+  if (entries[0]) drawCrown(context, crown, 600, 228, 175);
 
   for (let index = 0; index < Math.min(entries.length, 3); index += 1) {
     const rank = index + 1;
