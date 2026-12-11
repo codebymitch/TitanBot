@@ -7,7 +7,7 @@ npm-debug.log*
 .github
 .cursor
 tests
-backups
+data
 logs
 *.md
 !README.md

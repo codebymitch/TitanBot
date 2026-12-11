@@ -981,12 +981,12 @@ async function handleDeleteSystem(btnInteraction, rootInteraction, guildConfig, 
     }
 
     try {
-        const { pgConfig } = await import('../../../config/database/postgres.js');
-        if (client.db?.db?.pool && typeof client.db.db.isAvailable === 'function' && client.db.db.isAvailable()) {
-            await client.db.db.pool.query(
-                `DELETE FROM ${pgConfig.tables.tickets} WHERE guild_id = $1`,
-                [guildId]
-            );
+        if (typeof client.db?.list === 'function' && typeof client.db?.delete === 'function') {
+            const ticketKeys = await client.db.list(`guild:${guildId}:ticket:`);
+            for (const ticketKey of ticketKeys) {
+                if (ticketKey.endsWith(':counter')) continue;
+                await client.db.delete(ticketKey);
+            }
         }
     } catch (ticketDeleteError) {
         logger.warn('Could not clear ticket records from database:', ticketDeleteError.message);

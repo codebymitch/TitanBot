@@ -9,7 +9,7 @@ Root
 - package.json                -> scripts, dependencies, project metadata
 - README.md                   -> setup and usage docs
 - SECURITY.md                 -> security policy
-- scripts/                    -> utility/maintenance scripts (backup, restore, migrate)
+- data/                       -> local JSON storage (created at runtime)
 - logs/                       -> runtime log output
 - src/                        -> main bot application code
 - tests/                      -> unit tests (run via npm test)
@@ -47,12 +47,14 @@ src/
   - database/wrapper.js       -> DatabaseWrapper, get/set helpers
   - database/keys.js          -> Redis-style key builders
   - database/tickets.js       -> ticket persistence + guild ticket stats
+  - fileStorage.js            -> persistent JSON key-value store
+  - memoryStorage.js          -> in-memory store (base for fileStorage)
   - panelStatus.js            -> shared panel message detection
   - errorHandler.js, logger.js, embeds.js, etc.
 
 Database
-- PostgreSQL (primary) with in-memory fallback for development
-- Graceful degradation when PostgreSQL is unavailable
+- Local JSON file store (src/utils/fileStorage.js) — no external database server
+- Data is loaded on startup and written back automatically (atomic temp-file rename)
 
 Notes
 - Modular by feature area: commands -> handlers -> services -> utils

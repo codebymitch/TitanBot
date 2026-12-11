@@ -15,7 +15,7 @@ Before starting large features, open an issue or discuss in the [support server]
 ### Prerequisites
 
 - **Node.js 20+** (Docker and CI use Node 20)
-- **PostgreSQL** (recommended for development; the bot can fall back to in-memory storage if PostgreSQL is unavailable)
+- No database server required — all data is persisted to a local JSON file (`./data/storage.json`)
 - A **Discord bot application** with the intents listed in [README.md](README.md#required-bot-intents)
 
 ### Local Setup
@@ -30,14 +30,11 @@ Before starting large features, open an issue or discuss in the [support server]
    cp .env.example .env
    ```
    At minimum, set `DISCORD_TOKEN`, `CLIENT_ID`, and `GUILD_ID` for single-server development. See [README.md](README.md#manual-installation-steps) for full configuration options.
-4. Verify your database setup (when using PostgreSQL):
-   ```bash
-   npm run migrate:check
-   ```
-5. Start the bot:
+4. Start the bot:
    ```bash
    npm start
    ```
+   Data is written to `./data/storage.json` automatically (override the location with `DATA_DIR`).
 
 For Docker-based setup, see [README.md](README.md#docker-deployment-recommended).
 
@@ -53,21 +50,13 @@ Use descriptive branch names, for example:
 - `feat/economy-shop-filter`
 - `docs/contributing-guide`
 
-## Database & Migrations
+## Data Storage
 
-TitanBot uses PostgreSQL as its primary store. If PostgreSQL is unreachable at startup, the bot can operate in a **degraded in-memory mode** — but that mode is not suitable for production and should not be the only way you test persistence-related changes.
+TitanBot persists all data through a single key-value store backed by a local JSON file (`src/utils/fileStorage.js`). There is no database server to run or migrate — data is loaded on startup and written back automatically (debounced) with an atomic temp-file rename.
 
-Useful commands:
+The store is accessed through the `DatabaseWrapper` (`db` from `src/utils/database/wrapper.js`), which exposes `get`, `set`, `delete`, `list`, `exists`, `increment`, and `decrement`. All feature code should use those helpers (or the key builders in `src/utils/database/keys.js`) rather than touching the file directly.
 
-| Command | Purpose |
-| --- | --- |
-| `npm run migrate` | Apply migrations |
-| `npm run migrate:check` | Verify schema version matches expectations |
-| `npm run migrate:status` | Show current migration status |
-
-If your change modifies the database schema, update the expected schema version in `.env.example` (`SCHEMA_VERSION`, `SCHEMA_VERSION_LABEL`) and ensure `npm run migrate:check` passes locally.
-
-Test features that read or write guild data with **both** PostgreSQL and the memory fallback when feasible.
+When testing persistence-related changes, restart the bot and confirm the data survives (it is written to disk, not just memory).
 
 ## Code Guidelines
 
@@ -94,7 +83,6 @@ When reporting a bug, include:
 - Steps to reproduce
 - Expected vs. actual behavior
 - Relevant logs (`LOG_LEVEL=debug` can help locally)
-- Whether you use PostgreSQL or memory fallback
 - Bot version / commit hash if known
 
 ## License

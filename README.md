@@ -1,10 +1,9 @@
 # TitanBot - Ultimate Discord Bot
 
-**TitanBot** is a powerful, feature-rich Discord bot designed to enhance your server experience with comprehensive moderation tools, engaging economy systems, utility features, and much more. Built with modern Discord.js v14 and PostgreSQL for optimal performance and data persistence.
+**TitanBot** is a powerful, feature-rich Discord bot designed to enhance your server experience with comprehensive moderation tools, engaging economy systems, utility features, and much more. Built with modern Discord.js v14 and a built-in local JSON storage engine for data persistence (no external database required).
 
 [![Support Server](https://img.shields.io/badge/-Support%20Server-%235865F2?logo=discord&logoColor=white&style=flat-square&logoWidth=20)](https://discord.gg/8kJBYhTGW9)
 [![Discord.js](https://img.shields.io/npm/v/discord.js?style=flat-square&labelColor=%23202225&color=%23202225&logo=npm&logoColor=white&logoWidth=20)](https://www.npmjs.com/package/discord.js)
-![PostgreSQL](https://img.shields.io/badge/-PostgreSQL-%23336791?logo=postgresql&logoColor=white&style=flat-square&logoWidth=20)
 
 ## Table of Contents
 
@@ -103,7 +102,7 @@ TitanBot is fully containerized for easy deployment.
    ```bash
    cp .env.example .env
    ```
-   Set at minimum `DISCORD_TOKEN`, `CLIENT_ID`, and `GUILD_ID`. Docker Compose also reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` from `.env` (defaults: `titanbot` / `password` / `titanbot`).
+   Set at minimum `DISCORD_TOKEN`, `CLIENT_ID`, and `GUILD_ID`. No database configuration is needed — the bot persists its data to a local JSON file.
 
 3. **Build and start the containers:**
    ```bash
@@ -116,7 +115,7 @@ TitanBot is fully containerized for easy deployment.
    curl http://localhost:3000/health
    ```
 
-This starts the bot and PostgreSQL. The compose file sets `POSTGRES_SSL=false` and `AUTO_MIGRATE=true` for the bundled database.
+This starts the bot only. All data is written to the `titan_data` Docker volume (mounted at `/usr/src/app/data`), so it survives container restarts and rebuilds.
 
 ### Using GitHub Container Registry
 
@@ -131,7 +130,7 @@ docker pull ghcr.io/codebymitch/titanbot:main
 
 ### Prerequisites
 - Node.js 20.10.0 or higher
-- PostgreSQL server (recommended) or memory storage fallback
+- No database server required (data is stored locally in a JSON file)
 - Discord bot application with proper intents
 
 1. **Clone the Repository**
@@ -156,13 +155,9 @@ docker pull ghcr.io/codebymitch/titanbot:main
    CLIENT_ID=your_discord_client_id_here
    GUILD_ID=your_discord_guild_id_here
 
-   # PostgreSQL Configuration (Primary Database)
-   POSTGRES_URL=postgresql://postgres:yourpassword@localhost:5432/titanbot
-   POSTGRES_HOST=localhost
-   POSTGRES_PORT=5432
-   POSTGRES_DB=titanbot
-   POSTGRES_USER=postgres
-   POSTGRES_PASSWORD=yourpassword
+   # Data Storage (local JSON file - no database server required)
+   # Optional: override where storage.json is written (default: ./data)
+   DATA_DIR=
    ```
 
    Production note:
@@ -197,30 +192,16 @@ Notes:
 - In the [Discord Developer Portal](https://discord.com/developers/applications), ensure your bot is not restricted to a single guild if you plan to invite it elsewhere
 - Generate an OAuth2 invite URL from the [Discord Developer Portal](https://discord.com/developers/applications) (OAuth2 → URL Generator, scopes: `bot` and `applications.commands`)
 
-4. **Setup PostgreSQL Database** (Optional but recommended)
-   ```bash
-   # Create database and user
-   createdb titanbot
-   createuser titanbot
-   psql -c "ALTER USER titanbot PASSWORD 'yourpassword';"
-   psql -c "GRANT ALL PRIVILEGES ON DATABASE titanbot TO titanbot;"
-   ```
-
-5. **Verify Database Setup**
-   ```bash
-   npm run migrate:check
-   ```
-
-6. **Start the Bot**
+4. **Start the Bot**
    ```bash
    npm start
    ```
 
-> **Note on database migrations:** Schema tables and legacy key migrations run
-> **automatically on startup**, so` managed hosts like **Railway** need no manual
-> migration step — just deploy/restart. To disable auto-migration set
-> `AUTO_MIGRATE=false`. You can still run a manual key migration locally with
-> `node scripts/migrate-keys.js --dry-run` (preview) or `node scripts/migrate-keys.js`.
+> **Note on data storage:** All bot data is stored in a single JSON file
+> (`./data/storage.json` by default, or `$DATA_DIR/storage.json`). It is created
+> automatically on first run — just make sure the directory is writable and, on
+> managed hosts, backed by a persistent volume so data survives redeploys.
+
 <a name="bot-intents"></a>
 
 ## Required Bot Intents

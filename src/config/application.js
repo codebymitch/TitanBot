@@ -2,7 +2,6 @@ import { fileURLToPath } from "url";
 import path from "path";
 import botConfig, { validateConfig } from "./bot.js";
 import { shopConfig as shop } from "./shop/index.js";
-import { pgConfig } from "./database/postgres.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -31,9 +30,10 @@ const appConfig = {
     },
   },
 
-  // PostgreSQL configuration - Primary production database
-  postgresql: {
-    ...pgConfig,
+  // Data persistence uses a local JSON file (see src/utils/fileStorage.js).
+  // Optional storage directory override via the DATA_DIR environment variable.
+  storage: {
+    directory: process.env.DATA_DIR || path.join(__dirname, "../../data"),
   },
 
   logging: {

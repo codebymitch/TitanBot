@@ -141,6 +141,5 @@ dist
 .breakpoints
 .git.backup.*
 
-# Database backup artifacts
-backups/
-*.dump
+# Local data storage (JSON database)
+data/
