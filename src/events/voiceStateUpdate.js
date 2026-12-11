@@ -21,10 +21,11 @@ const MAX_TRACKED_COOLDOWNS = 10000;
 export default {
     name: 'voiceStateUpdate',
     async execute(oldState, newState, client) {
-        if (newState.member.user.bot) return;
+        const member = newState.member;
+        if (!member) return;
 
         const guildId = newState.guild.id;
-        const userId = newState.member.id;
+        const userId = member.id;
         const cooldownKey = `${guildId}-${userId}`;
         cleanupCooldownEntries();
 
@@ -53,6 +54,11 @@ export default {
 
         async function handleVoiceJoin(client, state, config) {
             const { channel, member } = state;
+
+            // Bot masuk trigger channel tidak boleh bikin temporary room.
+            if (member.user.bot) {
+                return;
+            }
 
             if (!config.triggerChannels.includes(channel.id)) {
                 return;
@@ -105,10 +111,14 @@ if (now - lastCreation < VOICE_CREATE_COOLDOWN_MS) {
                 return;
             }
 
-            if (channel.members.size === 0) {
+            // Hanya hitung member manusia; bot (mis. bot musik) tidak dianggap
+            // sebagai penghuni, jadi room tetap dihapus saat semua user keluar.
+            const humanMembers = channel.members.filter(m => !m.user.bot);
+
+            if (humanMembers.size === 0) {
                 await deleteTemporaryChannel(client, channel, state.guild.id);
             } else if (tempChannelInfo.ownerId === member.id) {
-                const nextMember = channel.members.first();
+                const nextMember = humanMembers.first();
                 if (nextMember) {
                     await transferChannelOwnership(client, channel, state.guild.id, nextMember.id);
                 }
@@ -120,10 +130,13 @@ if (now - lastCreation < VOICE_CREATE_COOLDOWN_MS) {
                 const tempChannelInfo = await getTemporaryChannelInfo(client, oldState.guild.id, oldState.channel.id);
                 
                 if (tempChannelInfo) {
-                    if (oldState.channel.members.size === 0) {
+                    // Abaikan bot saat menentukan apakah room benar-benar kosong.
+                    const humanMembers = oldState.channel.members.filter(m => !m.user.bot);
+
+                    if (humanMembers.size === 0) {
                         await deleteTemporaryChannel(client, oldState.channel, oldState.guild.id);
                     } else if (tempChannelInfo.ownerId === oldState.member.id) {
-                        const nextMember = oldState.channel.members.first();
+                        const nextMember = humanMembers.first();
                         if (nextMember) {
                             await transferChannelOwnership(client, oldState.channel, oldState.guild.id, nextMember.id);
                         }

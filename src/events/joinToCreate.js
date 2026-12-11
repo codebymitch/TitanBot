@@ -21,15 +21,18 @@ export default {
     async execute(oldState, newState, client) {
         try {
             const member = newState.member || oldState.member;
-            if (!member || member.user?.bot) return;
+            if (!member) return;
 
             const guild = newState.guild || oldState.guild;
             if (!guild) return;
 
             const oldChannelId = oldState.channelId;
             const newChannelId = newState.channelId;
+            const isBot = Boolean(member.user?.bot);
 
-            if (newChannelId && newChannelId !== oldChannelId) {
+            // Bot tidak boleh memicu pembuatan room, tapi keluarnya bot tetap
+            // diproses agar room yang hanya berisi bot ikut dihapus.
+            if (!isBot && newChannelId && newChannelId !== oldChannelId) {
                 await handleJoin(client, guild, member, newChannelId);
             }
 
@@ -82,17 +85,25 @@ async function handleLeave(client, guild, channelId) {
         return;
     }
 
-    const channel = guild.channels.cache.get(channelId);
+    let channel = guild.channels.cache.get(channelId);
+    if (!channel) {
+        channel = await guild.channels.fetch(channelId).catch(() => null);
+        if (!channel) {
+            // Channel benar-benar sudah tidak ada, cukup bersihkan data temp.
+            await unregisterTemporaryChannel(client, guild.id, channelId);
+            return;
+        }
+    }
 
-    if (channel && channel.members.size > 0) {
+    // Bot (mis. bot musik) tidak dihitung sebagai penghuni, sehingga room
+    // tetap dihapus saat semua member manusia sudah keluar.
+    if (channel.members.filter(m => !m.user.bot).size > 0) {
         return;
     }
 
-    if (channel) {
-        await channel.delete('Temporary Join to Create room is empty').catch((error) => {
-            logger.warn(`Could not delete temporary room ${channelId}: ${error.message}`);
-        });
-    }
+    await channel.delete('Temporary Join to Create room is empty').catch((error) => {
+        logger.warn(`Could not delete temporary room ${channelId}: ${error.message}`);
+    });
 
     await unregisterTemporaryChannel(client, guild.id, channelId);
 }
