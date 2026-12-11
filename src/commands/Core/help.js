@@ -105,15 +105,24 @@ export async function createInitialHelpMenu(client, viewerId = null) {
 }
 
 /**
- * Susun select menu kategori. Kalau kategori lebih dari 25, pecah ke beberapa
- * select menu dengan customId `help-category-select[:n]` — router memakai
- * bagian sebelum ':' sehingga semuanya tetap ditangani handler yang sama.
+ * Susun select menu kategori. Kalau kategori melebihi batas 25 opsi, pecah ke
+ * beberapa select menu dengan customId `help-category-select[:n]` — router
+ * memakai bagian sebelum ':' sehingga semuanya tetap ditangani handler yang sama.
+ * Opsi dibagi rata antar menu, jadi tetap ringkas (mis. 28 kategori -> 2 menu).
  */
 function buildCategorySelectRows(options) {
-    const rows = [];
+    const total = options.length;
+    if (total === 0) return [];
 
-    for (let index = 0; index < options.length; index += SELECT_MAX_OPTIONS) {
-        const chunk = options.slice(index, index + SELECT_MAX_OPTIONS);
+    const rowCount = Math.min(
+        Math.ceil(total / SELECT_MAX_OPTIONS),
+        MAX_SELECT_ROWS,
+    );
+    const perRow = Math.ceil(total / rowCount);
+
+    const rows = [];
+    for (let index = 0; index < total; index += perRow) {
+        const chunk = options.slice(index, index + perRow);
         const customId = rows.length === 0
             ? CATEGORY_SELECT_ID
             : `${CATEGORY_SELECT_ID}:${rows.length + 1}`;
@@ -125,8 +134,6 @@ function buildCategorySelectRows(options) {
                 chunk,
             ),
         );
-
-        if (rows.length >= MAX_SELECT_ROWS) break;
     }
 
     return rows;
