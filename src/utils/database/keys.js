@@ -124,6 +124,36 @@ export function getAnnouncementChannelKey(guildId) {
     return `guild:${guildId}:announcement:config`;
 }
 
+// Voice role: role otomatis saat member masuk/keluar Voice Channel.
+export function getVoiceRoleConfigKey(guildId) {
+    return `guild:${guildId}:voicerole`;
+}
+
+// Tag role: hubungkan Server Tag member dengan role otomatis.
+export function getTagRoleConfigKey(guildId) {
+    return `guild:${guildId}:tagrole`;
+}
+
+export function getBoosterCustomRoleKey(guildId, userId) {
+    return `booster-custom-role:${guildId}:${userId}`;
+}
+
+// ---------------------------------------------------------------------------
+// Automatic Server Welcome & Setup Guide
+// ---------------------------------------------------------------------------
+// Template global (dibuat/diedit owner) disimpan sekali di key global.
+// Status pengiriman per-server disimpan terpisah agar pesan tidak dikirim ulang.
+// Kedua key sengaja BUKAN pola `guild:<id>:...` terstruktur, sehingga dirutekan
+// ke tabel `temp_data` tanpa TTL → data tetap tersimpan setelah bot restart.
+
+export function getSetupGuideConfigKey() {
+    return 'setupguide:global:config';
+}
+
+export function getSetupGuideGuildKey(guildId) {
+    return `setupguide:guild:${guildId}`;
+}
+
 export function getChatLeaderboardUserKey(guildId, userId) {
     return `guild:${guildId}:chatleaderboard:users:${userId}`;
 }
@@ -132,12 +162,42 @@ export function getChatLeaderboardUsersPrefix(guildId) {
     return `guild:${guildId}:chatleaderboard:users:`;
 }
 
+export function getLevelingConfigKey(guildId) {
+    return `guild:${guildId}:leveling:config`;
+}
+
+export function getLevelingUserKey(guildId, userId) {
+    return `guild:${guildId}:leveling:users:${userId}`;
+}
+
+export function getLevelingUsersPrefix(guildId) {
+    return `guild:${guildId}:leveling:users:`;
+}
+
 export function getGiveawayEntryKey(userId, giveawayId) {
     return `giveaway:${userId}:${giveawayId}`;
 }
 
 export function getGiveawayLockKey(messageId) {
     return `giveaway:lock:${messageId}`;
+}
+
+// ---------------------------------------------------------------------------
+// TikTok notification system
+// ---------------------------------------------------------------------------
+// NOTE: these keys are intentionally NOT in the structured key registry, so they
+// are routed to the persistent `temp_data` table (no TTL) — data survives restarts.
+
+export function getNotifyConfigKey(guildId) {
+    return `guild:${guildId}:notify:config`;
+}
+
+export function getNotifySourcesKey(guildId) {
+    return `guild:${guildId}:notify:sources`;
+}
+
+export function getNotifyStateKey(guildId) {
+    return `guild:${guildId}:notify:state`;
 }
 
 /**
