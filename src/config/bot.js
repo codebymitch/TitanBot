@@ -16,7 +16,7 @@ export const botConfig = {
     // How long each activity is shown before switching to the next one (ms).
     // Set to 0 to disable rotation (only the first activity is used).
     // Keep this >= 15000 to stay well clear of Discord's presence rate limits.
-    rotateIntervalMs: 25000,
+    rotateIntervalMs: 20000,
 
     // Activity lines shown under the bot name. When `rotateIntervalMs` > 0 and
     // there is more than one entry, the bot cycles through them in order.
@@ -34,7 +34,7 @@ export const botConfig = {
     activities: [
       {
         name: "Custom Status", // required by Discord API, not shown in the client
-        state: "/help | {guilds} server {users} users", // this is what people actually see
+        state: "/help | Total {guilds} server {users} users", // this is what people actually see
         type: 4,               // Custom
       },
       {
@@ -44,7 +44,7 @@ export const botConfig = {
       },
       {
         name: "Custom Status",
-        state: "/help | {guilds} server {users} users",
+        state: "/help | Total {guilds} server {users} users",
         type: 4,
       },
       {
