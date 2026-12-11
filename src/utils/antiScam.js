@@ -7,10 +7,13 @@
 
 import { fileURLToPath } from 'url';
 import path from 'path';
+import os from 'os';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const TESSDATA_DIR = path.join(__dirname, 'tessdata');
+// Cache OCR ditulis ke temp OS agar tidak mengotori repo.
+const OCR_CACHE_DIR = os.tmpdir();
 
 // Domain resmi Discord (dan turunannya) yang TIDAK pernah dianggap phishing.
 export const OFFICIAL_DISCORD_DOMAINS = new Set([
@@ -402,7 +405,10 @@ async function getOcrWorker() {
       const { createWorker } = await import('tesseract.js');
       // Pakai data bahasa lokal (src/utils/tessdata) agar bot tidak perlu
       // mengunduh dari CDN tiap startup. OEM 1 = LSTM_ONLY.
-      const worker = await createWorker('eng', 1, { langPath: TESSDATA_DIR });
+      const worker = await createWorker('eng', 1, {
+        langPath: TESSDATA_DIR,
+        cachePath: OCR_CACHE_DIR,
+      });
       _ocrWorker = worker;
       return worker;
     })();
