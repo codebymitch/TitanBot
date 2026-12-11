@@ -14,6 +14,7 @@ import { checkBirthdays } from './services/birthdayService.js';
 import { checkGiveaways } from './services/giveawayService.js';
 import { loadCommands, registerCommands as registerSlashCommands } from './handlers/loaders/commandLoader.js';
 import { runSafeTask, handleTaskError, ErrorCodes } from './utils/errorHandler.js';
+import { acquireSingleInstanceLock, releaseSingleInstanceLock } from './utils/singleInstance.js';
 import pkg from '../package.json' with { type: 'json' };
 
 class TitanBot extends Client {
@@ -320,6 +321,7 @@ class TitanBot extends Client {
 
       logger.info('✅ Graceful shutdown complete');
   shutdownLog('Bot stopped successfully.');
+      releaseSingleInstanceLock();
       process.exit(0);
     } catch (error) {
       logger.error('Error during graceful shutdown:', error);
@@ -329,9 +331,20 @@ class TitanBot extends Client {
 }
 
 try {
+  const lock = acquireSingleInstanceLock();
+  if (!lock.ok) {
+    logger.error(
+      `Another Manay instance is already running (PID ${lock.pid}). Refusing to start a duplicate — ` +
+        `running two instances is what makes every command/event reply appear twice. ` +
+        `Stop the other process, or if it is already gone, delete the lock file at ${lock.path} and restart.`
+    );
+    process.exit(1);
+  }
+
   const bot = new TitanBot();
   
   const setupShutdown = () => {
+    process.on('exit', releaseSingleInstanceLock);
     process.on('SIGTERM', () => bot.shutdown('SIGTERM'));
     process.on('SIGINT', () => bot.shutdown('SIGINT'));
     
