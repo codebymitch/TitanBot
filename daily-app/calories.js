@@ -178,7 +178,7 @@ window.CaloriesModule = function (ctx) {
     const ku = u ? Math.round((f.n.kcal * u[1]) / 100) : null;
     return `<li><button class="food-row" data-cact="${act}" data-id="${f.id}">
       <span class="grow">
-        <span class="title">${esc(f.name)}${f.custom ? ' <span class="badge-mine">שלי</span>' : ''}${f.ai ? ' <span class="badge-ai">🤖 AI</span>' : ''}${S().favorites.includes(f.id) ? ' ⭐' : ''}</span>
+        <span class="title">${esc(f.name)}${f.custom ? ' <span class="badge-mine">שלי</span>' : ''}${f.source === 'openfoodfacts' || (f.barcode && !f.ai && !f.custom) ? ' <span class="badge-ai">▥ ברקוד</span>' : f.ai ? ' <span class="badge-ai">🤖 AI</span>' : ''}${f.barcode && f.custom ? ' ▥' : ''}${S().favorites.includes(f.id) ? ' ⭐' : ''}</span>
         <span class="sub">${u ? `${esc(u[0])} (${u[1]} ג׳) · ${ku} קק״ל · ` : ''}100 ג׳ · ${k} קק״ל</span>
       </span>
       <span class="pcf">ח׳ ${fmt('p', f.n.p)}<br>פ׳ ${fmt('c', f.n.c)}<br>ש׳ ${fmt('f', f.n.f)}</span>
@@ -427,6 +427,7 @@ window.CaloriesModule = function (ctx) {
     return el;
   }
   function openSheet(s) {
+    stopLive();
     sheet = s;
     const el = ensureSheet();
     el.classList.add('open');
@@ -434,6 +435,8 @@ window.CaloriesModule = function (ctx) {
     drawSheet();
   }
   function closeSheet() {
+    stopLive();
+    if (sheet && sheet.preview) URL.revokeObjectURL(sheet.preview);
     sheet = null;
     const el = $('#calSheet');
     if (el) el.classList.remove('open');
@@ -448,6 +451,10 @@ window.CaloriesModule = function (ctx) {
       box.innerHTML = `
         <div class="sheet-head"><strong>הוספה ל${esc(sheet.meal)} · ${fmtDay(day)}</strong><button class="icon-btn" data-cact="close-sheet" aria-label="סגירה">✕</button></div>
         ${mealChips(sheet.meal)}
+        <div class="scan-btns">
+          ${ctx.aiPhoto ? '<button class="btn scan-btn" data-cact="photo-open">📷 צילום מנה</button>' : ''}
+          <button class="btn ghost scan-btn" data-cact="barcode-open">▥ סריקת ברקוד</button>
+        </div>
         <input type="search" id="sheetSearch" placeholder="🔍 מה אכלת?" value="${esc(sheet.q || '')}" autocomplete="off">
         ${catChips(sheet.cat, 'sheet-cat')}
         <div id="sheetResults" class="sheet-body">${sheetResults()}</div>
@@ -466,6 +473,10 @@ window.CaloriesModule = function (ctx) {
         <div class="sheet-body settings">${renderGoals()}</div>`;
       bindGoals();
       box.querySelector('.sheet-body').scrollTop = top;
+    } else if (sheet.mode === 'photo') {
+      drawPhoto(box);
+    } else if (sheet.mode === 'barcode') {
+      drawBarcode(box);
     } else if (sheet.mode === 'food') {
       drawFood(box);
     } else if (sheet.mode === 'custom') {
@@ -549,7 +560,7 @@ window.CaloriesModule = function (ctx) {
         <button class="icon-btn" data-cact="close-sheet" aria-label="סגירה">✕</button>
       </div>
       <div class="sheet-body">
-        <div class="muted tiny">${esc(CATS[f.cat] || '')}${f.custom ? ' · מאכל שלי' : ''}${f.ai ? ' · 🤖 ערכים שנמצאו ע״י AI — הערכה, כדאי לבדוק מול התווית' : ''}</div>
+        <div class="muted tiny">${esc(CATS[f.cat] || '')}${f.custom ? ' · מאכל שלי' : ''}${f.source === 'openfoodfacts' ? ' · ▥ ערכים מ־Open Food Facts לפי הברקוד' : f.ai ? ' · 🤖 ערכים שנמצאו ע״י AI — הערכה, כדאי לבדוק מול התווית' : ''}</div>
         <div class="amount row">
           <label class="field"><span>כמות</span><input id="fQty" type="number" min="0" step="${isG ? 1 : 0.25}" value="${sheet.qty}" inputmode="decimal"></label>
           <label class="field"><span>יחידה</span><select id="fUnit">${units.map(([l, gr]) => `<option value="${esc(l)}" ${l === sheet.unit ? 'selected' : ''}>${esc(l)}${l === 'גרם' ? '' : ` (${gr} ג׳)`}</option>`).join('')}</select></label>
@@ -619,6 +630,8 @@ window.CaloriesModule = function (ctx) {
         n: { kcal: per(f.kcal.value), p: per(f.p.value), c: per(f.c.value), f: per(f.f.value), fib: per(f.fib.value), sug: per(f.sug.value), na: per(f.na.value) },
         units: f.uname.value.trim() && +f.ugrams.value ? [[f.uname.value.trim(), +f.ugrams.value]] : [],
       };
+      const bc = sheet.barcode || (ed && ed.barcode);
+      if (bc) food.barcode = bc;
       if (!food.name) return;
       const list = S().customFoods;
       const i = list.findIndex((x) => x.id === food.id);
@@ -636,6 +649,255 @@ window.CaloriesModule = function (ctx) {
     if (!f) return;
     const u = f.units && f.units[0];
     openSheet(Object.assign({ mode: 'food', foodId, meal: opts.meal || guessMeal(), unit: u ? u[0] : 'גרם', qty: u ? 1 : 100, q: sheet && sheet.q, cat: sheet && sheet.cat }, opts));
+  }
+
+  // ---------- 📷 צילום מנה: AI מזהה פריטים, משקל וערכים ----------
+  const PHOTO_ERR = {
+    not_granted: 'צריך לאשר ל־Claude לראות את התמונה כדי לזהות את המנה',
+    rate_limited: 'יותר מדי בקשות — נסו שוב בעוד רגע',
+    no_food_in_photo: 'לא זוהה אוכל בתמונה — נסו לצלם מקרוב ובאור טוב',
+    no_label: 'לא הצלחנו לקרוא טבלת ערכים — צלמו את הטבלה מקרוב וישר',
+    image_rejected: 'התמונה לא נתמכת — נסו תמונה אחרת (JPG או PNG)',
+  };
+  const fileInput = (id, label, cls = 'btn') => `<label class="${cls} file-btn">${label}<input type="file" id="${id}" accept="image/*" capture="environment" hidden></label>`;
+  function photoTotals(items) { return items.reduce((t, it) => { const n = calc(it, it.grams); KEYS.forEach((k) => { t[k] += n[k]; }); return t; }, ZERO()); }
+  function drawPhoto(box) {
+    const st = sheet;
+    const head = `<div class="sheet-head"><button class="icon-btn" data-cact="back-search" aria-label="חזרה">→</button><strong>📷 צילום מנה · ${esc(st.meal)}</strong><button class="icon-btn" data-cact="close-sheet" aria-label="סגירה">✕</button></div>`;
+    const img = st.preview ? `<img class="photo-preview" src="${st.preview}" alt="התמונה שצילמת">` : '';
+    if (st.stage === 'result') {
+      const t = photoTotals(st.items);
+      box.innerHTML = `${head}
+        <div class="sheet-body">
+          ${img}
+          <p class="muted tiny" style="margin:6px 0">🤖 זה מה שזיהינו. המשקלים הם הערכה לפי התמונה — אפשר לתקן כל משקל, למחוק פריט, ואז להוסיף.</p>
+          ${st.note ? `<p class="photo-note">${esc(st.note)}</p>` : ''}
+          <ul class="list photo-items">${st.items.map((it, i) => { const n = calc(it, it.grams); return `<li>
+            <div class="grow"><input class="pi-name" data-i="${i}" value="${esc(it.name)}" maxlength="60" aria-label="שם הפריט">
+              <span class="sub">${it.amount ? esc(it.amount) + ' · ' : ''}ח׳ ${fmt('p', n.p)} · פ׳ ${fmt('c', n.c)} · ש׳ ${fmt('f', n.f)}</span></div>
+            <label class="pi-grams"><input type="number" min="1" max="3000" data-i="${i}" value="${it.grams}" inputmode="numeric" aria-label="משקל בגרם"><span>ג׳</span></label>
+            <span class="kcal" id="pik${i}">${Math.round(n.kcal)}</span>
+            <button class="del" data-cact="pi-del" data-i="${i}" aria-label="הסרת הפריט">✕</button>
+          </li>`; }).join('')}</ul>
+          <div class="photo-total" id="photoTotal">סה״כ: <b>${Math.round(t.kcal)}</b> קק״ל · חלבון ${fmt('p', t.p)} · פחמימות ${fmt('c', t.c)} · שומן ${fmt('f', t.f)} ג׳</div>
+          <div class="section-label">לאיזו ארוחה?</div>
+          ${mealChips(st.meal)}
+        </div>
+        <div class="sheet-foot row">
+          ${fileInput('photoAgain', '📷 צילום חדש', 'btn ghost')}
+          <button class="btn" data-cact="photo-add" ${st.items.length ? '' : 'disabled'}>הוספה ל${esc(st.meal)}</button>
+        </div>`;
+      box.querySelectorAll('.pi-grams input').forEach((inp) => inp.addEventListener('input', () => {
+        const it = st.items[+inp.dataset.i]; it.grams = Math.max(0, +inp.value || 0);
+        $('#pik' + inp.dataset.i).textContent = Math.round(calc(it, it.grams).kcal);
+        const tt = photoTotals(st.items);
+        $('#photoTotal').innerHTML = `סה״כ: <b>${Math.round(tt.kcal)}</b> קק״ל · חלבון ${fmt('p', tt.p)} · פחמימות ${fmt('c', tt.c)} · שומן ${fmt('f', tt.f)} ג׳`;
+      }));
+      box.querySelectorAll('.pi-name').forEach((inp) => inp.addEventListener('input', () => { st.items[+inp.dataset.i].name = inp.value; }));
+    } else {
+      box.innerHTML = `${head}
+        <div class="sheet-body">
+          ${img || '<div class="photo-empty">🍽️<p>צלמו את הצלחת מלמעלה, באור טוב, שכל המאכלים ייראו.<br>ה־AI יזהה מה יש, יעריך משקל ויחשב קלוריות וערכים.</p></div>'}
+          ${st.stage === 'busy' ? '<p class="ai-wait">🤖 מזהה מה בצלחת ומחשב… (עד כחצי דקה)</p>' : st.file ? `
+            <label class="field" style="margin-top:10px"><span>פרטים שיעזרו לדייק (לא חובה)</span><input id="photoHint" maxlength="200" placeholder="למשל: אורז מלא, חזה עוף בגריל, 2 כפות טחינה" value="${esc(st.hint || '')}"></label>` : ''}
+        </div>
+        <div class="sheet-foot row">
+          ${st.stage === 'busy' ? '' : fileInput('photoIn', st.file ? '📷 צילום אחר' : '📷 צילום / בחירת תמונה', st.file ? 'btn ghost' : 'btn')}
+          ${st.file && st.stage !== 'busy' ? '<button class="btn" data-cact="photo-analyze">🤖 זיהוי וחישוב</button>' : ''}
+        </div>`;
+      const hint = $('#photoHint');
+      if (hint) hint.addEventListener('input', () => { st.hint = hint.value; });
+    }
+    ['photoIn', 'photoAgain'].forEach((id) => { const el = $('#' + id); if (el) el.addEventListener('change', () => pickPhoto(el.files && el.files[0])); });
+  }
+  function pickPhoto(file) {
+    if (!file || !sheet) return;
+    if (sheet.preview) URL.revokeObjectURL(sheet.preview);
+    Object.assign(sheet, { file, preview: URL.createObjectURL(file), stage: 'pick', items: [] });
+    drawSheet();
+  }
+  async function analyzePhoto() {
+    const st = sheet;
+    st.stage = 'busy'; drawSheet();
+    try {
+      const r = await ctx.aiPhoto(st.file, st.hint);
+      if (sheet !== st) return;
+      Object.assign(st, { stage: 'result', items: r.items, note: r.note });
+    } catch (e) {
+      if (sheet !== st) return;
+      st.stage = 'pick';
+      toast(PHOTO_ERR[e && (e.code || e.message)] || 'הזיהוי נכשל — נסו שוב');
+    }
+    drawSheet();
+  }
+  async function addPhotoItems() {
+    const st = sheet;
+    const items = st.items.filter((it) => it.grams > 0 && it.name.trim());
+    for (const it of items) {
+      // מאכל שכבר קיים במאגר — משתמשים בערכים שלו; אחרת שומרים את מה שה־AI מצא
+      let food = allFoods().find((f) => norm(f.name) === norm(it.name));
+      if (!food) {
+        const clean = { name: it.name.trim(), cat: it.cat, n: it.n, units: it.units || [] };
+        const id = await saveScanned(clean).catch(() => null);
+        food = id ? findFood(id) : null;
+      }
+      const src = food || it;
+      S().foods.push({ id: uid(), day, meal: st.meal, foodId: food ? food.id : undefined, name: it.name.trim(), unit: 'גרם', qty: it.grams, grams: it.grams, n: round(calc(src, it.grams)) });
+    }
+    save(); closeSheet(); rerender();
+    toast(`📷 נוספו ${items.length} פריטים ל${st.meal}`);
+  }
+  // שמירת מאכל שנמצא (AI / ברקוד): למאגר המשותף אם יש, אחרת למאכלים האישיים
+  async function saveScanned(food) {
+    if (ctx.addCommunityFood) return ctx.addCommunityFood(food);
+    const own = Object.assign({ id: 'c_' + uid(), custom: true }, food);
+    S().customFoods.unshift(own); save();
+    return own.id;
+  }
+
+  // ---------- ▥ סריקת ברקוד ----------
+  const liveScanOk = () => 'BarcodeDetector' in window && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  let liveStream = null, liveTimer = null;
+  function stopLive() { clearInterval(liveTimer); liveTimer = null; if (liveStream) { liveStream.getTracks().forEach((t) => t.stop()); liveStream = null; } }
+  function drawBarcode(box) {
+    const st = sheet;
+    const head = `<div class="sheet-head"><button class="icon-btn" data-cact="back-search" aria-label="חזרה">→</button><strong>▥ סריקת ברקוד</strong><button class="icon-btn" data-cact="close-sheet" aria-label="סגירה">✕</button></div>`;
+    let body = '';
+    if (st.stage === 'live') {
+      body = `<div class="live-box"><video id="liveVideo" playsinline muted autoplay></video><div class="live-frame"></div></div>
+        <p class="muted tiny" style="text-align:center">כוונו את המצלמה לברקוד…</p>
+        <button class="btn ghost" data-cact="bc-stop" style="width:100%">עצירה</button>`;
+    } else if (st.stage === 'busy') {
+      body = `<p class="ai-wait">${esc(st.msg || 'רגע…')}</p>`;
+    } else if (st.stage === 'notfound') {
+      body = `<div class="bc-notfound"><p>לא מצאנו את המוצר <b dir="ltr">${esc(st.code)}</b> במאגר.</p>
+        ${ctx.aiLabel ? `<p class="muted tiny">צלמו את <b>טבלת הערכים התזונתיים</b> שעל האריזה — ה־AI יקרא אותה, והמוצר יישמר עם הברקוד לפעם הבאה.</p>
+          <label class="field"><span>שם המוצר (לא חובה)</span><input id="bcName" maxlength="60" value="${esc(st.name || '')}" placeholder="למשל: יוגורט תות 3%"></label>
+          ${fileInput('labelIn', '📷 צילום טבלת הערכים')}` : '<p class="muted tiny">אפשר להזין את הערכים מהאריזה, והמוצר יישמר עם הברקוד לפעם הבאה.</p>'}
+        <button class="btn ghost" data-cact="bc-manual" style="width:100%;margin-top:8px">✏️ הזנה ידנית מהאריזה</button>
+        <button class="link-btn" data-cact="bc-again">סריקה של ברקוד אחר</button></div>`;
+    } else {
+      body = `<div class="photo-empty">▥<p>סרקו את הברקוד שעל האריזה כדי למצוא את המוצר והערכים שלו.</p></div>
+        ${liveScanOk() ? '<button class="btn" data-cact="bc-live" style="width:100%">🎥 סריקה במצלמה</button>' : ''}
+        ${fileInput('bcPhoto', '📷 צילום הברקוד', liveScanOk() ? 'btn ghost' : 'btn')}
+        <form id="bcForm" class="row" style="margin-top:12px"><input name="code" inputmode="numeric" pattern="[0-9]{6,14}" placeholder="או הקלדת מספר הברקוד" dir="ltr" required><button class="btn ghost" style="flex:0 0 auto">חיפוש</button></form>`;
+    }
+    box.innerHTML = `${head}<div class="sheet-body bc-body">${body}</div>`;
+    const ph = $('#bcPhoto'); if (ph) ph.addEventListener('change', () => decodePhoto(ph.files && ph.files[0]));
+    const lb = $('#labelIn'); if (lb) lb.addEventListener('change', () => readLabel(lb.files && lb.files[0]));
+    const nm = $('#bcName'); if (nm) nm.addEventListener('input', () => { st.name = nm.value; });
+    const bf = $('#bcForm'); if (bf) bf.addEventListener('submit', (e) => { e.preventDefault(); lookupBarcode(bf.code.value.trim()); });
+    if (st.stage === 'live') startLive();
+  }
+  async function startLive() {
+    const st = sheet;
+    try {
+      liveStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const v = $('#liveVideo'); if (!v || sheet !== st) { stopLive(); return; }
+      v.srcObject = liveStream; await v.play().catch(() => {});
+      const det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] });
+      liveTimer = setInterval(async () => {
+        if (sheet !== st || st.stage !== 'live') { stopLive(); return; }
+        try { const r = await det.detect(v); if (r && r[0]) { stopLive(); lookupBarcode(r[0].rawValue); } } catch (e) { /* frame not ready */ }
+      }, 350);
+    } catch (e) {
+      stopLive();
+      st.stage = 'choose'; drawSheet();
+      toast('אין גישה למצלמה כאן — אפשר לצלם את הברקוד בתמונה');
+    }
+  }
+  let zxingLoading = null;
+  function loadZXing() {
+    if (window.ZXing) return Promise.resolve(window.ZXing);
+    if (!zxingLoading) zxingLoading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'vendor/zxing.min.js'; sc.onload = () => res(window.ZXing); sc.onerror = rej; document.head.appendChild(sc); });
+    return zxingLoading;
+  }
+  async function decodePhoto(file) {
+    if (!file) return;
+    const st = sheet;
+    Object.assign(st, { stage: 'busy', msg: '▥ מחפש ברקוד בתמונה…' }); drawSheet();
+    let code = null;
+    const url = URL.createObjectURL(file);
+    try {
+      if ('BarcodeDetector' in window) {
+        const bmp = await createImageBitmap(file);
+        const r = await new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] }).detect(bmp).catch(() => []);
+        if (r[0]) code = r[0].rawValue;
+      }
+      if (!code) {
+        const Z = await loadZXing();
+        const res = await new Z.BrowserMultiFormatReader().decodeFromImageUrl(url).catch(() => null);
+        if (res) code = res.getText ? res.getText() : res.text;
+      }
+    } catch (e) { /* not found */ }
+    URL.revokeObjectURL(url);
+    if (sheet !== st) return;
+    if (!code) { st.stage = 'choose'; drawSheet(); toast('לא זוהה ברקוד — צלמו מקרוב, ישר ובאור טוב, או הקלידו את המספר'); return; }
+    lookupBarcode(code);
+  }
+  function offCat(tags) {
+    const has = (...k) => k.some((x) => tags.some((t) => t.includes(x)));
+    if (has('beverage', 'drink', 'water', 'juice', 'soda')) return 'drink';
+    if (has('dair', 'yogurt', 'cheese', 'milk')) return 'dairy';
+    if (has('snack', 'chocolate', 'candy', 'confection', 'biscuit', 'cookie', 'chips')) return 'snack';
+    if (has('bread', 'cereal', 'pasta', 'rice')) return 'grain';
+    if (has('fruit')) return 'fruit';
+    if (has('vegetable')) return 'veg';
+    if (has('meat', 'fish', 'egg', 'poultry')) return 'protein';
+    if (has('legume', 'hummus')) return 'legume';
+    if (has('nut', 'seed')) return 'nut';
+    if (has('oil', 'sauce', 'spread', 'condiment')) return 'fat';
+    return 'dish';
+  }
+  async function fetchOpenFoodFacts(code) {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 7000);
+    try {
+      const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_he,brands,nutriments,serving_quantity,categories_tags`, { signal: ctl.signal });
+      const j = await r.json();
+      if (!j || j.status !== 1 || !j.product) return null;
+      const p = j.product, m = p.nutriments || {};
+      const kcal = m['energy-kcal_100g'] != null ? +m['energy-kcal_100g'] : m.energy_100g != null ? +m.energy_100g / 4.184 : null;
+      if (kcal == null) return null;
+      const num = (v, mul = 1) => (v == null || isNaN(+v) ? 0 : Math.round(+v * mul * 10) / 10);
+      const name = String(p.product_name_he || p.product_name || '').trim() || `מוצר ${code}`;
+      return {
+        name: (p.brands && !name.includes(p.brands.split(',')[0]) ? `${name} (${p.brands.split(',')[0].trim()})` : name).slice(0, 60), cat: offCat(p.categories_tags || []),
+        n: { kcal: num(kcal), p: num(m.proteins_100g), c: num(m.carbohydrates_100g), f: num(m.fat_100g), fib: num(m.fiber_100g), sug: num(m.sugars_100g), na: num(m.sodium_100g, 1000) },
+        units: p.serving_quantity ? [['מנה', Math.round(+p.serving_quantity)]] : [], barcode: code, source: 'openfoodfacts',
+      };
+    } catch (e) { return null; } finally { clearTimeout(tm); }
+  }
+  async function lookupBarcode(code) {
+    code = String(code || '').replace(/\D/g, '');
+    const st = sheet;
+    if (!code || code.length < 6) { toast('מספר ברקוד לא תקין'); return; }
+    const local = allFoods().find((f) => f.barcode === code);
+    if (local) { toast(`▥ נמצא: ${local.name}`); openFood(local.id, { meal: st.meal }); return; }
+    Object.assign(st, { code, stage: 'busy', msg: `▥ מחפש את המוצר ${code}…` }); drawSheet();
+    const food = await fetchOpenFoodFacts(code);
+    if (sheet !== st) return;
+    if (food) {
+      const id = await saveScanned(food).catch(() => null);
+      if (id) { toast(`▥ נמצא: ${food.name}`); openFood(id, { meal: st.meal }); return; }
+    }
+    st.stage = 'notfound'; drawSheet();
+  }
+  async function readLabel(file) {
+    if (!file) return;
+    const st = sheet;
+    Object.assign(st, { stage: 'busy', msg: '🤖 קורא את טבלת הערכים…' }); drawSheet();
+    try {
+      const food = await ctx.aiLabel(file, st.name);
+      food.barcode = st.code;
+      const id = await saveScanned(food);
+      if (sheet !== st) return;
+      toast(`🤖 "${food.name}" נשמר עם הברקוד`);
+      openFood(id, { meal: st.meal });
+    } catch (e) {
+      if (sheet !== st) return;
+      st.stage = 'notfound'; drawSheet();
+      toast(PHOTO_ERR[e && (e.code || e.message)] || 'קריאת הטבלה נכשלה — נסו שוב או הזינו ידנית');
+    }
   }
 
   // ---------- AI: חיפוש ערכים תזונתיים למאכל שלא קיים במאגר ----------
@@ -722,6 +984,15 @@ window.CaloriesModule = function (ctx) {
       case 'sheet-del-entry':
         st.foods = st.foods.filter((x) => x.id !== sheet.entryId); save(); closeSheet(); rerender(); break;
       case 'ai-search': aiSearch(); break;
+      case 'photo-open': openSheet({ mode: 'photo', meal: sheet.meal, stage: 'pick', q: sheet.q, cat: sheet.cat }); break;
+      case 'photo-analyze': analyzePhoto(); break;
+      case 'photo-add': addPhotoItems(); break;
+      case 'pi-del': sheet.items.splice(+b.dataset.i, 1); drawSheet(); break;
+      case 'barcode-open': openSheet({ mode: 'barcode', meal: sheet.meal, stage: 'choose', q: sheet.q, cat: sheet.cat }); break;
+      case 'bc-live': sheet.stage = 'live'; drawSheet(); break;
+      case 'bc-stop': stopLive(); sheet.stage = 'choose'; drawSheet(); break;
+      case 'bc-again': sheet.stage = 'choose'; drawSheet(); break;
+      case 'bc-manual': openSheet({ mode: 'custom', meal: sheet.meal, q: sheet.name || '', barcode: sheet.code, back: true }); break;
       case 'new-custom': openSheet({ mode: 'custom', meal: sheet ? sheet.meal : guessMeal(), q: sheet ? sheet.q : foodsQ, back: !!sheet, fromFoods: !sheet }); break;
       case 'edit-custom': openSheet({ mode: 'custom', editId: id, meal: sheet.meal, fromFoods: sheet.fromFoods }); break;
       case 'del-custom':

@@ -126,7 +126,15 @@
     sharedSvc.start({ db, user, me: me.id, canWrite: canWrite !== false });
     startCommunityFoods(db, me.id, canWrite !== false);
     const sample = await c.use('sample').catch(() => null);
-    if (sample) modCtx.aiLookup = (q) => aiLookup(sample, q);
+    if (sample) {
+      modCtx.aiLookup = (q) => aiLookup(sample, q);
+      const lim = await sample.limits().catch(() => null);
+      if (lim && lim.images) {
+        modCtx.aiPhoto = (file, hint) => aiPhoto(sample, file, hint);
+        modCtx.aiLabel = (file, name) => aiLabel(sample, file, name);
+        modCtx.imageTypes = lim.images.mediaTypes;
+      }
+    }
     if (canWrite === false) { account.status = 'readonly'; refreshAccountUI(); render(); return true; } // צופה: המשימות האישיות נשמרות בדפדפן
     account.provider = 'claude';
     account.user = { claude: true, displayName: me.name || '', email: '', photoURL: me.avatarUrl };
@@ -186,15 +194,53 @@
 אם הטקסט אינו מאכל או משקה, החזר/י {"found": false}.`;
     const r = await sample.json(prompt, { modelTier: 'default' });
     if (!r || r.found === false) throw { code: 'not_food' };
-    const num = (v, max) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? Math.round(Math.min(x, max) * 10) / 10 : 0; };
-    const p = r.per100 || {};
+    const food = cleanFood(r, q);
+    if (!food) throw { code: 'not_food' };
+    return food;
+  }
+  // בדיקה וניקוי של תשובת ה־AI: מספרים בטווחים סבירים, שמות קצרים
+  const aiNum = (v, max) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? Math.round(Math.min(x, max) * 10) / 10 : 0; };
+  function cleanFood(r, fallbackName) {
+    const cats = Object.keys(window.FOOD_CATS || {});
+    const p = (r && r.per100) || {};
     const food = {
-      name: String(r.name || q).trim().slice(0, 60),
-      cat: cats.includes(r.cat) ? r.cat : 'dish',
-      n: { kcal: num(p.kcal, 900), p: num(p.p, 100), c: num(p.c, 100), f: num(p.f, 100), fib: num(p.fib, 100), sug: num(p.sug, 100), na: num(p.na, 40000) },
-      units: (Array.isArray(r.units) ? r.units : []).slice(0, 4).map((u) => [String((u && u[0]) || '').trim().slice(0, 20), num(u && u[1], 3000)]).filter((u) => u[0] && u[1] > 0),
+      name: String((r && r.name) || fallbackName || '').trim().slice(0, 60),
+      cat: cats.includes(r && r.cat) ? r.cat : 'dish',
+      n: { kcal: aiNum(p.kcal, 900), p: aiNum(p.p, 100), c: aiNum(p.c, 100), f: aiNum(p.f, 100), fib: aiNum(p.fib, 100), sug: aiNum(p.sug, 100), na: aiNum(p.na, 40000) },
+      units: (Array.isArray(r && r.units) ? r.units : []).slice(0, 4).map((u) => [String((u && u[0]) || '').trim().slice(0, 20), aiNum(u && u[1], 3000)]).filter((u) => u[0] && u[1] > 0),
     };
-    if (!food.name || (!food.n.kcal && !food.n.p && !food.n.c && !food.n.f)) throw { code: 'not_food' };
+    if (!food.name || (!food.n.kcal && !food.n.p && !food.n.c && !food.n.f)) return null;
+    return food;
+  }
+  const PER100_SPEC = '"per100": {"kcal": מספר, "p": חלבון בגרם, "c": פחמימות בגרם, "f": שומן בגרם, "fib": סיבים בגרם, "sug": סוכרים בגרם, "na": נתרן במיליגרם}';
+  // זיהוי מנה מתמונה: כל פריט בצלחת, משקל משוער וערכים ל־100 גרם
+  async function aiPhoto(sample, file, hint) {
+    const cats = Object.keys(window.FOOD_CATS || {});
+    const prompt = `בתמונה המצורפת יש ארוחה או מאכל שמישהו עומד לאכול. זהה/י כל פריט מזון נפרד שרואים, והערך/י את המשקל שלו בגרמים לפי מה שרואים בתמונה: גודל הצלחת (צלחת רגילה ~26 ס״מ), כלי האוכל, כמות ויחידות (למשל 2 פרוסות, 3 קציצות).
+${hint ? `תיאור מהמשתמש (מידע עזר בלבד): ${JSON.stringify(String(hint).slice(0, 300))}
+` : ''}החזר/י JSON בלבד, בלי טקסט נוסף:
+{"items": [{"name": "שם הפריט בעברית", "grams": משקל משוער בגרם, "amount": "תיאור הכמות בעברית, למשל 2 פרוסות או כוס", "cat": אחת מ־${JSON.stringify(cats)}, ${PER100_SPEC}}], "note": "הערה קצרה בעברית אם יש אי־ודאות"}
+הערכים ב־per100 הם ל־100 גרם של הפריט כפי שהוא מוגש (כולל רוטב/שמן הבישול אם נראה). אם אין אוכל בתמונה החזר/י {"items": []}.`;
+    const r = await sample.json(prompt, { images: file, modelTier: 'default' });
+    const items = (Array.isArray(r && r.items) ? r.items : []).slice(0, 12).map((it) => {
+      const f = cleanFood(it, '');
+      return f ? Object.assign(f, { grams: Math.max(1, Math.round(aiNum(it.grams, 3000)) || 100), amount: String(it.amount || '').slice(0, 40) }) : null;
+    }).filter(Boolean);
+    if (!items.length) throw { code: 'no_food_in_photo' };
+    return { items, note: String((r && r.note) || '').slice(0, 200) };
+  }
+  // קריאת טבלת ערכים תזונתיים מתמונה של אריזה
+  async function aiLabel(sample, file, name) {
+    const cats = Object.keys(window.FOOD_CATS || {});
+    const prompt = `בתמונה המצורפת יש אריזה של מוצר מזון, כנראה עם טבלת ערכים תזונתיים. קרא/י את הערכים מהטבלה (אם הטבלה ל־100 גרם/מ״ל — העתק/י כמו שהם; אם רק למנה — חשב/י ל־100 גרם). זהה/י גם את שם המוצר אם רואים אותו.
+${name ? `שם המוצר לפי המשתמש: ${JSON.stringify(String(name).slice(0, 80))}
+` : ''}החזר/י JSON בלבד:
+{"found": true, "name": "שם המוצר בעברית", "cat": אחת מ־${JSON.stringify(cats)}, ${PER100_SPEC}, "units": [["מנה", משקל מנה בגרם לפי האריזה]]}
+אם לא רואים טבלת ערכים או מוצר מזון, החזר/י {"found": false}.`;
+    const r = await sample.json(prompt, { images: file, modelTier: 'default' });
+    if (!r || r.found === false) throw { code: 'no_label' };
+    const food = cleanFood(r, name || 'מוצר');
+    if (!food) throw { code: 'no_label' };
     return food;
   }
 
