@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import { Collection } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import botConfig from '../../config/bot.js';
+import { buildCommandGroups } from './commandGroupLoader.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,7 +35,11 @@ if (subOption.type === 1) {
 
 async function getAllFiles(directory, fileList = []) {
     const files = await fs.readdir(directory, { withFileTypes: true });
-    
+    // fs.readdir mengembalikan urutan yang tidak dijamin antar-platform/per-deploy.
+    // Urutan yang tidak deterministik membuat command yang terpotong (saat >100)
+    // berbeda-beda tiap deploy, jadi kita paksa urutan alfabetis yang stabil.
+    files.sort((a, b) => a.name.localeCompare(b.name));
+
     for (const file of files) {
         const filePath = path.join(directory, file.name);
         
@@ -100,6 +105,11 @@ export async function loadCommands(client) {
         }
     }
     
+    // Gabungkan command sejenis jadi subcommand SEBELUM registrasi agar jumlah
+    // command top-level turun di bawah batas 100 milik Discord. Tanpa ini,
+    // command yang berlebih akan dipotong dan terlihat "hilang" dari Discord.
+    buildCommandGroups(client);
+
     const commandsWithSubcommands = Array.from(client.commands.values()).filter(cmd => {
         const subcommands = getSubcommandInfo(cmd.data.toJSON());
         return subcommands.length > 0;
@@ -132,6 +142,15 @@ function collectCommandPayloads(client) {
         }
 
         const commandName = command.data.name;
+
+        // Command yang sudah diserap jadi subcommand (lihat commandGroupLoader)
+        // TIDAK boleh diregistrasi sebagai command top-level, kalau tidak jumlah
+        // command akan melebihi batas 100 dan sebagian terpotong.
+        if (command.__groupParent) {
+            logger.debug(`Skipping grouped child command: ${commandName} (parent: ${command.__groupParent})`);
+            continue;
+        }
+
         logger.debug(`Processing command for registration: ${commandName}`);
 
         if (registeredNames.has(commandName)) {
@@ -232,6 +251,10 @@ function prepareCommandsForRegistration(commands) {
 
     logger.warn(`Command count (${commands.length}) exceeds Discord limit (${MAX_COMMANDS}), truncating...`);
     const truncated = commands.slice(0, MAX_COMMANDS);
+    const dropped = commands.slice(MAX_COMMANDS).map((cmd) => cmd.name);
+    logger.error(
+        `⚠️ ${dropped.length} command TIDAK akan terdaftar di Discord karena melebihi batas ${MAX_COMMANDS}: ${dropped.join(', ')}`,
+    );
     logger.info(`Truncated to ${truncated.length} commands for registration`);
     return truncated;
 }
