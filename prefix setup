@@ -1,0 +1,243 @@
+import discord
+from discord.ext import commands
+import json
+import os
+
+# Setup intents
+intents = discord.Intents.default()
+intents.message_content = True
+intents.members = True
+intents.guilds = True
+
+# Prefix setup function
+def get_prefix(bot, message):
+    """Get custom prefix for each guild or default to !"""
+    if not message.guild:
+        return '!'
+    
+    # Load prefix from file
+    prefixes = load_prefixes()
+    return prefixes.get(str(message.guild.id), '!')
+
+bot = commands.Bot(command_prefix=get_prefix, intents=intents)
+
+# ==================== PREFIX MANAGEMENT ====================
+PREFIX_FILE = "prefixes.json"
+
+def load_prefixes():
+    """Load prefixes from JSON file"""
+    if os.path.exists(PREFIX_FILE):
+        with open(PREFIX_FILE, 'r') as f:
+            return json.load(f)
+    return {}
+
+def save_prefixes(prefixes):
+    """Save prefixes to JSON file"""
+    with open(PREFIX_FILE, 'w') as f:
+        json.dump(prefixes, f, indent=4)
+
+@bot.event
+async def on_ready():
+    print(f'{bot.user} has connected to Discord!')
+    print(f'Watching {len(bot.guilds)} guilds')
+
+# ==================== PREFIX COMMAND ====================
+@bot.command(name='setprefix')
+@commands.has_permissions(administrator=True)
+async def set_prefix(ctx, prefix):
+    """Set custom prefix for this server"""
+    if len(prefix) > 5:
+        await ctx.send("❌ Prefix must be 5 characters or less!")
+        return
+    
+    prefixes = load_prefixes()
+    prefixes[str(ctx.guild.id)] = prefix
+    save_prefixes(prefixes)
+    
+    await ctx.send(f"✅ Server prefix changed to: `{prefix}`")
+
+@bot.command(name='prefix')
+async def show_prefix(ctx):
+    """Show current server prefix"""
+    prefixes = load_prefixes()
+    current_prefix = prefixes.get(str(ctx.guild.id), '!')
+    await ctx.send(f"📌 Current server prefix: `{current_prefix}`\n"
+                  f"Use `{current_prefix}setprefix <new_prefix>` to change it")
+
+@bot.command(name='resetprefix')
+@commands.has_permissions(administrator=True)
+async def reset_prefix(ctx):
+    """Reset prefix to default (!)"""
+    prefixes = load_prefixes()
+    if str(ctx.guild.id) in prefixes:
+        del prefixes[str(ctx.guild.id)]
+        save_prefixes(prefixes)
+    
+    await ctx.send("✅ Prefix reset to default: `!`")
+
+# ==================== AUTO SETUP COMMAND ====================
+@bot.command(name='setupserver')
+@commands.has_permissions(administrator=True)
+async def setup_server(ctx):
+    """Automatically setup the entire server structure"""
+    guild = ctx.guild
+    
+    try:
+        # 1. Create Roles
+        await ctx.send("🔨 Creating roles...")
+        mod_role = await create_or_get_role(guild, "Moderator", discord.Color.blue())
+        jailed_role = await create_or_get_role(guild, "Jailed", discord.Color.red())
+        member_role = await create_or_get_role(guild, "Member", discord.Color.green())
+        
+        # 2. Create Main Categories
+        await ctx.send("📂 Creating categories...")
+        general_cat = await create_or_get_category(guild, "📌 General")
+        mod_cat = await create_or_get_category(guild, "🛡️ Moderation")
+        jail_cat = await create_or_get_category(guild, "🚫 Jail")
+        
+        # 3. Create General Channels
+        await ctx.send("📝 Creating general channels...")
+        general_channel = await create_or_get_text_channel(guild, "general", general_cat)
+        rules_channel = await create_or_get_text_channel(guild, "rules", general_cat)
+        announcements_channel = await create_or_get_text_channel(guild, "announcements", general_cat)
+        
+        # 4. Create Moderation Channels
+        await ctx.send("🛡️ Creating moderation channels...")
+        mod_chat = await create_or_get_text_channel(guild, "mod-chat", mod_cat)
+        logs_channel = await create_or_get_text_channel(guild, "logs", mod_cat)
+        
+        # 5. Create Jail Channels with restricted permissions
+        await ctx.send("🚫 Creating jail channels...")
+        
+        # Permissions for jailed users
+        jail_overwrites = {
+            guild.default_role: discord.PermissionOverwrite(
+                read_messages=False,
+                send_messages=False,
+                connect=False
+            ),
+            jailed_role: discord.PermissionOverwrite(
+                read_messages=True,
+                send_messages=True,
+                connect=True,
+                speak=True
+            ),
+            mod_role: discord.PermissionOverwrite(
+                read_messages=True,
+                send_messages=True,
+                connect=True
+            )
+        }
+        
+        jail_text = await create_or_get_text_channel(
+            guild, "jail-chat", jail_cat, 
+            overwrites=jail_overwrites
+        )
+        jail_voice = await create_or_get_voice_channel(
+            guild, "jail-voice", jail_cat,
+            overwrites=jail_overwrites
+        )
+        
+        prefixes = load_prefixes()
+        current_prefix = prefixes.get(str(guild.id), '!')
+        
+        await ctx.send("✅ **Server setup complete!**\n\n"
+                      f"✓ Created {3} roles (Moderator, Jailed, Member)\n"
+                      f"✓ Created {3} categories\n"
+                      f"✓ Created {3} general channels\n"
+                      f"✓ Created {2} moderation channels\n"
+                      f"✓ Created {2} jail channels with restrictions\n\n"
+                      f"**Current prefix:** `{current_prefix}`\n"
+                      f"Use `{current_prefix}jail @user` to jail someone, `{current_prefix}unjail @user` to free them.\n"
+                      f"Use `{current_prefix}setprefix <new_prefix>` to change the prefix.")
+        
+    except Exception as e:
+        await ctx.send(f"❌ Error during setup: {e}")
+
+# ==================== JAIL COMMANDS ====================
+@bot.command(name='jail')
+@commands.has_permissions(ban_members=True)
+async def jail_user(ctx, user: discord.Member, *, reason="No reason provided"):
+    """Send a user to jail"""
+    guild = ctx.guild
+    jailed_role = discord.utils.get(guild.roles, name="Jailed")
+    
+    if not jailed_role:
+        await ctx.send("❌ Jailed role not found. Run `!setupserver` first!")
+        return
+    
+    if user == ctx.author:
+        await ctx.send("❌ You cannot jail yourself!")
+        return
+    
+    try:
+        await user.add_roles(jailed_role)
+        await ctx.send(f"🚫 **{user.mention} has been jailed!** Reason: {reason}")
+        
+        # Log it
+        logs_channel = discord.utils.get(guild.text_channels, name="logs")
+        if logs_channel:
+            embed = discord.Embed(title="User Jailed", color=discord.Color.red())
+            embed.add_field(name="User", value=user.mention)
+            embed.add_field(name="Reason", value=reason)
+            embed.add_field(name="Moderator", value=ctx.author.mention)
+            await logs_channel.send(embed=embed)
+    except Exception as e:
+        await ctx.send(f"❌ Error: {e}")
+
+@bot.command(name='unjail')
+@commands.has_permissions(ban_members=True)
+async def unjail_user(ctx, user: discord.Member):
+    """Release a user from jail"""
+    guild = ctx.guild
+    jailed_role = discord.utils.get(guild.roles, name="Jailed")
+    
+    if not jailed_role:
+        await ctx.send("❌ Jailed role not found.")
+        return
+    
+    try:
+        await user.remove_roles(jailed_role)
+        await ctx.send(f"✅ **{user.mention} has been unjailed!**")
+        
+        # Log it
+        logs_channel = discord.utils.get(guild.text_channels, name="logs")
+        if logs_channel:
+            embed = discord.Embed(title="User Unjailed", color=discord.Color.green())
+            embed.add_field(name="User", value=user.mention)
+            embed.add_field(name="Moderator", value=ctx.author.mention)
+            await logs_channel.send(embed=embed)
+    except Exception as e:
+        await ctx.send(f"❌ Error: {e}")
+
+# ==================== HELPER FUNCTIONS ====================
+async def create_or_get_role(guild, name, color):
+    """Create or get existing role"""
+    role = discord.utils.get(guild.roles, name=name)
+    if role:
+        return role
+    return await guild.create_role(name=name, color=color)
+
+async def create_or_get_category(guild, name):
+    """Create or get existing category"""
+    category = discord.utils.get(guild.categories, name=name)
+    if category:
+        return category
+    return await guild.create_category(name)
+
+async def create_or_get_text_channel(guild, name, category, overwrites=None):
+    """Create or get existing text channel"""
+    channel = discord.utils.get(category.channels, name=name)
+    if channel:
+        return channel
+    return await guild.create_text_channel(name, category=category, overwrites=overwrites)
+
+async def create_or_get_voice_channel(guild, name, category, overwrites=None):
+    """Create or get existing voice channel"""
+    channel = discord.utils.get(category.channels, name=name)
+    if channel:
+        return channel
+    return await guild.create_voice_channel(name, category=category, overwrites=overwrites)
+
+# ==================== RUN BOT ====================
+bot.run('YOUR_BOT_TOKEN_HERE')
