@@ -23,8 +23,8 @@ export const botConfig = {
     // 5 = Competing
     activities: [
       {
-        name: "Custom Status", // required by Discord API, not shown in the client
-        state: "stalking",     // this is what people actually see
+        name: "WRC WXYZ", // required by Discord API, not shown in the client
+        state: "GAYMING",     // this is what people actually see
         type: 4,               // Custom
       },
     ],
@@ -68,8 +68,8 @@ export const botConfig = {
 
     // Embed colors by application status.
     statusColors: {
-      pending: "#FFA500",
-      approved: "#00FF00",
+      pending: "#000000",
+      approved: "#000000",
       denied: "#FF0000",
     },
 
