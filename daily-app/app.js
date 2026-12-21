@@ -6,7 +6,7 @@
   // נשמר מקומית בדפדפן, ואם המשתמש מחובר — גם בחשבון שלו (Firebase) ומסונכרן בין מכשירים.
   const BASE_KEY = 'daily-app-v1';
   const defaults = () => ({
-    tasks: [], taskLists: [],
+    tasks: [], taskLists: [], notes: [], noteGroups: [],
     foods: [], habits: [], reminders: [], customFoods: [], favorites: [], weights: {},
     goals: { kcal: 2000, pPct: 25, cPct: 45, fPct: 30, fib: 28, sug: 50, na: 2300, profile: null },
     water: { goal: 8, cupMl: 250, log: {}, remind: { on: false, every: 60, from: '08:00', to: '22:00', last: 0 } },
@@ -125,6 +125,12 @@
     if (canWrite == null) canWrite = me.canEdit ? true : null;
     sharedSvc.start({ db, user, me: me.id, canWrite: canWrite !== false });
     startCommunityFoods(db, me.id, canWrite !== false);
+    if (me.isOwner) {
+      const [assets, dictation, downloads] = await Promise.all(['assets', 'dictation', 'downloads'].map((n) => c.use(n).catch(() => null)));
+      if (assets) modCtx.assets = assets;
+      if (dictation) modCtx.dictation = dictation;
+      if (downloads) modCtx.downloads = downloads;
+    }
     const sample = await c.use('sample').catch(() => null);
     if (sample) {
       modCtx.aiLookup = (q) => aiLookup(sample, q);
@@ -244,10 +250,23 @@ ${name ? `שם המוצר לפי המשתמש: ${JSON.stringify(String(name).sli
     return food;
   }
 
+  // קבצים קטנים של הפתקים (עד ~700KB) נשמרים גם בענן: users/{uid}/media/{id}
+  function fbMediaStore(uidv) {
+    const { fs, db } = account.fb;
+    const ref = (id) => fs.doc(db, 'users', uidv, 'media', id);
+    const toB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
+    return {
+      put: async (id, blob) => fs.setDoc(ref(id), { mime: blob.type || 'application/octet-stream', data: await toB64(blob), size: blob.size, at: Date.now() }),
+      get: async (id) => { const s = await fs.getDoc(ref(id)); if (!s.exists()) return null; const d = s.data(); const bin = atob(d.data); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new Blob([u8], { type: d.mime }); },
+      del: (id) => fs.deleteDoc(ref(id)),
+    };
+  }
+
   async function onUser(u) {
     setGate(gateForUser(u));
     if (u) { fbShared.start({ fs: account.fb.fs, db: account.fb.db, uid: u.uid, name: u.displayName || (u.email || '').split('@')[0] }); modCtx.shared = fbShared; }
     else fbShared.stop();
+    modCtx.fbMedia = u ? fbMediaStore(u.uid) : null;
     if (account.unsub) { account.unsub(); account.unsub = null; }
     if (cloudDirty && account.docRef) { clearTimeout(cloudTimer); await flushCloud(); }
     account.user = u;
@@ -440,6 +459,7 @@ ${name ? `שם המוצר לפי המשתמש: ${JSON.stringify(String(name).sli
   const tasksMod = window.TasksModule(modCtx);
   Object.assign(modCtx, { rem: remMod, habits: habitsMod, cal, tasks: tasksMod });
   const calendarMod = window.CalendarModule(modCtx);
+  const notesMod = window.NotesModule(modCtx);
 
   // ---------- Router ----------
   const view = $('#view');
@@ -451,6 +471,7 @@ ${name ? `שם המוצר לפי המשתמש: ${JSON.stringify(String(name).sli
     reminders: { title: '⏰ תזכורות', render: () => remMod.render() },
     calendar: { title: '📅 לוח שנה', render: () => calendarMod.render() },
     tasks: { title: '📋 משימות', render: () => tasksMod.render() },
+    notes: { title: '🗒️ פתקים', render: () => notesMod.render() },
     account: { title: '👤 חשבון', render: renderAccount },
   };
   function currentRoute() {
@@ -468,7 +489,7 @@ ${name ? `שם המוצר לפי המשתמש: ${JSON.stringify(String(name).sli
     closeDrawer();
     updateChip();
   }
-  window.addEventListener('hashchange', () => { cal.close(); habitsMod.close(); remMod.close(); tasksMod.close(); render(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { cal.close(); habitsMod.close(); remMod.close(); tasksMod.close(); notesMod.close(); render(); window.scrollTo(0, 0); });
   $('#backBtn').addEventListener('click', () => { location.hash = '#/'; });
 
   // ---------- Side menu (☰) ----------
@@ -506,6 +527,11 @@ ${name ? `שם המוצר לפי המשתמש: ${JSON.stringify(String(name).sli
         <a class="menu-card c-calnd" href="#/calendar">
           <div class="emoji">📅</div>
           <div><h2>לוח שנה</h2><p>${calendarMod.homeSummary()}</p></div>
+          <span class="arrow">‹</span>
+        </a>
+        <a class="menu-card c-note" href="#/notes">
+          <div class="emoji">🗒️</div>
+          <div><h2>פתקים</h2><p>${notesMod.homeSummary()}</p></div>
           <span class="arrow">‹</span>
         </a>
         <a class="menu-card c-task" href="#/tasks">

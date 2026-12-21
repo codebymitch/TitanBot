@@ -6,6 +6,10 @@ service cloud.firestore {
     // הנתונים האישיים של כל משתמש — רק הוא קורא וכותב
     match /users/{userId} {
       allow read, write: if signedIn() && request.auth.uid == userId;
+      // תתי־אוספים פרטיים (למשל קבצי הפתקים: users/{uid}/media/{id})
+      match /{rest=**} {
+        allow read, write: if signedIn() && request.auth.uid == userId;
+      }
     }
 
     // קודי הזמנה: מי שיודע את הקוד יכול לקרוא אותו (הקוד הוא הסוד). רק בעל/ת הרשימה יוצר/ת ומוחק/ת.
