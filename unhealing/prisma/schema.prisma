@@ -1,0 +1,242 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Per-guild configuration. Structured settings are JSON validated by zod (src/config/guildSettings.ts).
+model GuildConfig {
+  guildId       String   @id
+  modLogChannel String?
+  secLogChannel String?
+  logChannel    String?
+  security      Json     @default("{}")
+  moderation    Json     @default("{}")
+  welcome       Json     @default("{}")
+  economy       Json     @default("{}")
+  casino        Json     @default("{}")
+  leveling      Json     @default("{}")
+  tickets       Json     @default("{}")
+  lockdownUntil DateTime?
+  lockedAt      DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Wallet {
+  id            String    @id @default(cuid())
+  guildId       String
+  userId        String
+  balance       BigInt    @default(0)
+  lastDailyAt   DateTime?
+  lastWorkAt    DateTime?
+  lastBetAt     DateTime?
+  wageredToday  BigInt    @default(0)
+  wagerDay      String    @default("")
+  breakUntil    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([guildId, userId])
+  @@index([guildId, balance(sort: Desc)])
+}
+
+enum TxType {
+  START
+  DAILY
+  WORK
+  TRANSFER_IN
+  TRANSFER_OUT
+  CASINO_WIN
+  CASINO_LOSS
+  ADMIN_GRANT
+  ADMIN_REMOVE
+  ADMIN_SET
+}
+
+model EconomyTransaction {
+  id        String   @id @default(cuid())
+  guildId   String
+  userId    String
+  type      TxType
+  amount    BigInt   // signed delta
+  balance   BigInt   // balance after
+  counterpartyId String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([guildId, userId, createdAt(sort: Desc)])
+}
+
+enum CasinoStatus {
+  ACTIVE
+  SETTLED
+}
+
+model CasinoGame {
+  id        String       @id @default(cuid())
+  guildId   String
+  userId    String
+  game      String
+  wager     BigInt
+  payout    BigInt       @default(0) // total returned to wallet incl. stake
+  status    CasinoStatus @default(SETTLED)
+  outcome   String       @default("")
+  state     Json?
+  channelId String?
+  messageId String?
+  createdAt DateTime     @default(now())
+  settledAt DateTime?
+
+  @@index([guildId, userId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+}
+
+enum CaseType {
+  BAN
+  UNBAN
+  KICK
+  TIMEOUT
+  UNTIMEOUT
+  WARN
+  PURGE
+  SLOWMODE
+}
+
+model ModCase {
+  id          String   @id @default(cuid())
+  guildId     String
+  caseNumber  Int
+  type        CaseType
+  targetId    String?
+  moderatorId String
+  reason      String
+  active      Boolean  @default(true)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@unique([guildId, caseNumber])
+  @@index([guildId, targetId, type])
+}
+
+model GuildCounter {
+  guildId String @id
+  cases   Int    @default(0)
+}
+
+model SecurityIncident {
+  id         String   @id @default(cuid())
+  guildId    String
+  kind       String
+  severity   String
+  actorId    String?
+  attributed Boolean  @default(false)
+  evidence   Json
+  response   String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([guildId, createdAt(sort: Desc)])
+}
+
+model TrustedUser {
+  guildId   String
+  userId    String
+  addedBy   String
+  createdAt DateTime @default(now())
+
+  @@id([guildId, userId])
+}
+
+model Giveaway {
+  id          String   @id @default(cuid())
+  guildId     String
+  channelId   String
+  messageId   String?
+  hostId      String
+  prize       String
+  winnerCount Int      @default(1)
+  endsAt      DateTime
+  status      String   @default("ACTIVE") // ACTIVE | ENDED | CANCELLED
+  requiredRoleId String?
+  minLevel    Int      @default(0)
+  winners     String[] @default([])
+  createdAt   DateTime @default(now())
+  entries     GiveawayEntry[]
+
+  @@index([guildId, status])
+}
+
+model GiveawayEntry {
+  giveawayId String
+  userId     String
+  createdAt  DateTime @default(now())
+  giveaway   Giveaway @relation(fields: [giveawayId], references: [id], onDelete: Cascade)
+
+  @@id([giveawayId, userId])
+}
+
+model Ticket {
+  id         String    @id @default(cuid())
+  guildId    String
+  number     Int
+  channelId  String?
+  openerId   String
+  assigneeId String?
+  subject    String    @default("")
+  status     String    @default("OPEN") // OPEN | CLOSED
+  transcript String?
+  createdAt  DateTime  @default(now())
+  closedAt   DateTime?
+  closedBy   String?
+
+  @@unique([guildId, number])
+  @@index([guildId, openerId, status])
+}
+
+model MemberLevel {
+  guildId    String
+  userId     String
+  xp         Int      @default(0)
+  level      Int      @default(0)
+  messages   Int      @default(0)
+  lastXpAt   DateTime?
+  lastHash   String?
+
+  @@id([guildId, userId])
+  @@index([guildId, xp(sort: Desc)])
+}
+
+model ScheduledTask {
+  id        String   @id @default(cuid())
+  kind      String
+  refId     String
+  runAt     DateTime
+  status    String   @default("PENDING") // PENDING | RUNNING | DONE | FAILED
+  attempts  Int      @default(0)
+  lastError String?
+  createdAt DateTime @default(now())
+
+  @@index([status, runAt])
+  @@unique([kind, refId])
+}
+
+model GuildBackup {
+  id        String   @id @default(cuid())
+  guildId   String
+  reason    String   @default("scheduled")
+  data      Json
+  createdAt DateTime @default(now())
+
+  @@index([guildId, createdAt(sort: Desc)])
+}
+
+/// Gateway/command deduplication so two overlapping instances (e.g. a Railway redeploy) never run the same command twice.
+model ProcessedEvent {
+  key       String   @id
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
