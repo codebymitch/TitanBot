@@ -3,6 +3,7 @@ import { runCommand, errorEmbed } from '../commands/run.js';
 import { claimEvent } from '../services/dedupe.js';
 import { handleBlackjackButton } from '../commands/economy.js';
 import { handleDashButton, handleDashSelect } from '../commands/admin.js';
+import { musicButton } from '../services/music/player.js';
 import { UserError } from '../utils/errors.js';
 import { allow } from '../utils/rateLimit.js';
 import { embed } from '../theme.js';
@@ -27,12 +28,13 @@ export async function onInteraction(i: Interaction) {
     if (!i.isChatInputCommand() && !allow(i.user.id)) throw new UserError('You are sending commands too quickly. Slow down.');
 
     if (i.isChatInputCommand()) {
-      if (i.commandName !== 'unhealing') return;
+      if (i.commandName !== 'unhealing' && i.commandName !== 'lowkey') return;
       if (!(await claimEvent(`ix:${i.id}`))) return; // another instance already handles this interaction
-      await runCommand(i, i.options.getSubcommandGroup(false), i.options.getSubcommand());
+      await runCommand(i, i.commandName === 'lowkey' ? 'music' : i.options.getSubcommandGroup(false), i.options.getSubcommand());
     } else if (i.isButton()) {
       const [ns, action, ref] = i.customId.split(':');
-      if (ns === 'bj') await handleBlackjackButton(i);
+      if (ns === 'music') await musicButton(i);
+      else if (ns === 'bj') await handleBlackjackButton(i);
       else if (ns === 'dash') await handleDashButton(i);
       else if (ns === 'gw' && action === 'enter' && ref) {
         const r = await gw.enter(ref, i.member);

@@ -94,3 +94,17 @@ test/              unit + PostgreSQL integration tests
 - Spam / repeat / join counters are in memory (reset on restart); incidents, balances, games, giveaways and tasks are all in PostgreSQL.
 - Ticket transcripts capture the last 100 messages as text.
 - Rank "cards" are embeds with a progress bar, not images.
+
+## Music restoration
+
+The TypeScript bot has a separate Riffy 1.0.12 music service. Both `/unhealing music play query:...` and `/lowkey play query:...` use the same handlers. `unhealing!play song name`, `lowkey! play song name` and grouped text commands also work. The `/lowkey` compatibility command is music-only.
+
+Music commands: `play`, `join`, `leave`, `pause`, `resume`, `skip`, `stop`, `queue`, `nowplaying`, `volume`, `loop`, `shuffle`, `seek`, `remove`, `move`, `clear`, `247`, `autoplay`. `queue` supports an optional page. `nowplaying` and track announcements include playback buttons. Only members in the bot's current voice channel may control its player. The queue is capped at 100 tracks and is held in memory; restarts lose sessions. Regular voice channels are supported; stage channels are not. The idle timeout is 30 seconds unless 24/7 mode is enabled. Stop/leave disconnect and clear the active session. Autoplay, track sources, audio delivery and node availability depend on Lavalink.
+
+### Lavalink configuration
+
+Existing Railway `LAVALINK_NODES` JSON or `LAVALINK_HOST`, `LAVALINK_PORT`, `LAVALINK_PASSWORD`, `LAVALINK_SECURE` variables take precedence. `LAVALINK_SEARCH_PLATFORM` defaults to the old bot's `ytmsearch`; `LAVALINK_REST_VERSION` defaults to `v4`. The previous bot's checked-in public node list is copied into the TypeScript build as fallback. These are third-party audio services with no guaranteed uptime; searches and voice-session connection details are sent to the selected music node. Use a trusted private node for better control. Set `LAVALINK_USE_LEGACY_NODES=false` to disable the public fallback; configure a private node instead. If no valid node is configured, the rest of UNHEALING still starts. Do not put private Lavalink passwords into GitHub. Song-name search follows the configured node's supported sources; arbitrary URLs and direct YouTube links are rejected (the old bot also blocked direct YouTube links). Spotify and SoundCloud links depend on the node's plugins. No additional database migration is needed.
+
+### Deployment and smoke test
+
+Keep Railway's existing source (`kok1nee/-unhealting`, branch `main`, root `/unhealing`) and `DATABASE_URL` unchanged. Give the bot Connect and Speak permission in a regular voice channel. Confirm `database ready`, `ready`, `commands registered`, and `music node connected` in runtime logs. Join a voice channel and try `/lowkey play` with a song name, `/unhealing music nowplaying`, `/unhealing music queue`, pause/resume/skip, and leave. Test `/unhealing security status` to verify the existing systems are unaffected. A working Lavalink node and live Discord credentials are required to test real audio. Do not run the bot locally with its production token.
