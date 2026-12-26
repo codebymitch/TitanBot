@@ -153,7 +153,7 @@ export async function installVouches(
     const accept = i.customId === 'photoVouch:Accept';
     const decision = accept ? 'Approved' : 'Declined';
     const conn = await db.connect();
-    let user;
+    let user, approval, milestone;
     try {
       await conn.query('BEGIN');
       const {
@@ -188,8 +188,35 @@ export async function installVouches(
           );
         const photo = (await i.message.fetch(true)).attachments.first();
         const target = await client.channels.fetch(channelId);
-        const reward =
-          process.env.VOUCH_REWARD || '2 credited vouches per milestone';
+        const total = stats.total + Number(credit);
+        const progress = ((total - 1) % 5) + 1;
+        const remaining = 5 - progress;
+        const reward = '5 credited vouches = $10 Uber Eats Direct credit.';
+        const unlock = remaining
+          ? remaining +
+            (remaining === 1
+              ? ' more credited vouch unlocks '
+              : ' more credited vouches unlock ')
+          : 'You unlocked ';
+        approval = [
+          'Your vouch was approved and posted publicly.',
+          '',
+          'Thank you for sharing your experience with Nibble!',
+          '',
+          'Vouch progress: **' + progress + '/5**',
+          unlock + '**$10 Uber Eats Direct credit** in <#' + channelId + '>.',
+          'Next credit counts <t:' + Math.floor(next / 1000) + ':R>.',
+        ].join('\n');
+        if (credit && progress === 5) {
+          milestone =
+            '🎁 **5/5 reached** — <@' +
+            id +
+            '> (ID ' +
+            id +
+            ') earned reward #' +
+            total / 5 +
+            '. Please add **$10 Uber Eats Direct credit** manually.';
+        }
         post = await target.send({
           nonce: row.id,
           enforceNonce: true,
@@ -208,8 +235,8 @@ export async function installVouches(
                 '>.\n**' +
                 reward +
                 '**\n──────────────\n🎁 **Progress: ' +
-                (stats.total + Number(credit)) +
-                '/2 credited vouches**\n🕓 Next vouch can count <t:' +
+                progress +
+                '/5 credited vouches**\n🕓 Next vouch can count <t:' +
                 Math.floor(next / 1000) +
                 ':R>.\n\nOnly one vouch counts toward rewards every 24 hours. Extra vouches still post.',
               image: { url: 'attachment://' + photo.name },
@@ -233,7 +260,12 @@ export async function installVouches(
     }
     await i.message
       .edit({
-        content: decision + ' by <@' + i.user.id + '>',
+        content:
+          decision +
+          ' by <@' +
+          i.user.id +
+          '>' +
+          (milestone ? '\n' + milestone : ''),
         allowedMentions: { parse: [] },
         embeds: [
           {
@@ -245,15 +277,22 @@ export async function installVouches(
         components: [],
       })
       .catch(report);
+    let reply = decision;
+    if (milestone) {
+      try {
+        await log.send({ content: milestone, allowedMentions: { parse: [] } });
+      } catch (error) {
+        report(error);
+        reply += '\nStaff alert failed. ' + milestone;
+      }
+    }
     await notify(
       user,
-      'Vouch ' + decision,
-      accept
-        ? 'Your verified vouch was posted in <#' + channelId + '>.'
-        : 'Your vouch was declined. Contact staff for details.',
+      accept ? '✅ Vouch Approved' : 'Vouch Declined',
+      accept ? approval : 'Your vouch was declined. Contact staff for details.',
       accept ? green : 0xed4245,
     );
-    await i.editReply(decision);
+    await i.editReply(reply);
   }
   client.on(Events.MessageCreate, (m) => submit(m).catch(report));
   client.buttons.set('photoVouch', { execute: decide });
