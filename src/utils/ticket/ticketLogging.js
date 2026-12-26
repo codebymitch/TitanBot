@@ -1,13 +1,110 @@
 // ticketLogging.js
 
 import { ChannelType } from 'discord.js';
-import { getGuildConfig } from '../../services/config/guildConfig.js';
+import { getGuildConfig, updateGuildConfig } from '../../services/config/guildConfig.js';
 import { logger } from '../logger.js';
 import {
   buildStandardLogEmbed,
   formatRatingStars,
   resolveUserAuthor,
 } from '../logging/logEmbeds.js';
+
+async function getOrCreateUberEatsGroupLinkLogChannel(client, guild, config) {
+  const configuredId = config.uberEatsGroupLinkLogChannelId;
+  if (configuredId) {
+    const configuredChannel =
+      guild.channels.cache.get(configuredId) ||
+      await guild.channels.fetch(configuredId).catch(() => null);
+    if (configuredChannel) return configuredChannel;
+  }
+
+  const existing = guild.channels.cache.find(
+    channel => channel.type === ChannelType.GuildText && channel.name === 'ubereats-group-links'
+  );
+  if (existing) {
+    await updateGuildConfig(client, guild.id, {
+      uberEatsGroupLinkLogChannelId: existing.id,
+    }).catch(() => {});
+    return existing;
+  }
+
+  const staffRoleId = config.ticketStaffRoleId || null;
+  const adminRoleId = config.adminRole || config.adminRoleId || null;
+  const permissionOverwrites = [
+    { id: guild.id, deny: ['ViewChannel'] },
+    ...(guild.members.me ? [{ id: guild.members.me.id, allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'EmbedLinks', 'ManageChannels'] }] : []),
+  ];
+
+  for (const roleId of [staffRoleId, adminRoleId]) {
+    if (roleId && !permissionOverwrites.some(overwrite => overwrite.id === roleId)) {
+      permissionOverwrites.push({
+        id: roleId,
+        allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'EmbedLinks'],
+      });
+    }
+  }
+
+  const logsCategory = guild.channels.cache.find(
+    channel => channel.type === ChannelType.GuildCategory && channel.name.toLowerCase().includes('log')
+  );
+
+  const created = await guild.channels.create({
+    name: 'ubereats-group-links',
+    type: ChannelType.GuildText,
+    topic: 'GleeMart Uber Eats group-order links — staff/admin only.',
+    parent: logsCategory?.id,
+    permissionOverwrites,
+  });
+
+  await updateGuildConfig(client, guild.id, {
+    uberEatsGroupLinkLogChannelId: created.id,
+  }).catch(() => {});
+
+  return created;
+}
+
+export async function logUberEatsGroupLink({ client, guildId, event }) {
+  try {
+    const guild =
+      client.guilds.cache.get(guildId) ||
+      await client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) return;
+
+    const config = await getGuildConfig(client, guildId);
+    const channel = await getOrCreateUberEatsGroupLinkLogChannel(client, guild, config);
+    if (!channel) return;
+
+    const permissions = channel.permissionsFor(guild.members.me);
+    if (!permissions?.has(['SendMessages', 'EmbedLinks'])) {
+      logger.warn(`Missing permissions in Uber Eats group-link log channel: ${channel.id}`);
+      return;
+    }
+
+    const ticketNumber = event.ticketNumber || event.ticketId || 'Unknown';
+    const ticketRef = event.ticketId ? `<#${event.ticketId}>` : 'Unknown';
+    const userMention = event.userId ? `<@${event.userId}>` : 'Unknown';
+    const link = String(event.metadata?.groupLink || '').slice(0, 1000);
+
+    const embed = buildStandardLogEmbed({
+      color: 0x00D084,
+      title: '🔗 Uber Eats Group Order Link',
+      inlineFields: [
+        { name: 'Ticket', value: `#${ticketNumber}`, inline: true },
+        { name: 'Customer', value: userMention, inline: true },
+        { name: 'Channel', value: ticketRef, inline: true },
+      ],
+      fields: [
+        { name: 'Group Order Link', value: link ? `<${link}>` : 'Not available', inline: false },
+      ],
+      author: await resolveUserAuthor(guild.client, event.userId),
+      footer: { text: 'GleeMart • Uber Eats Group Links' },
+    });
+
+    await channel.send({ embeds: [embed] });
+  } catch (error) {
+    logger.error('Error logging Uber Eats group link:', error);
+  }
+}
 
 export async function logTicketEvent({ client, guildId, event }) {
   try {
@@ -92,6 +189,9 @@ function getLogChannelForEventType(config, eventType) {
     case 'feedback':
       return config.ticketLogsChannelId || null;
 
+    case 'ubereats_group_link':
+      return config.uberEatsGroupLinkLogChannelId || null;
+
     default:
       return null;
   }
@@ -106,6 +206,7 @@ const TICKET_EVENT_STYLES = {
   priority: { color: 0x9b59b6, title: 'Priority Updated' },
   transcript: { color: 0x57F287, title: 'Transcript Generated' },
   feedback: { color: 0x57F287, title: 'Feedback Received' },
+  ubereats_group_link: { color: 0x00D084, title: 'Uber Eats Group Order Link' },
 };
 
 async function createTicketLogEmbed(guild, event) {
@@ -205,6 +306,21 @@ async function createTicketLogEmbed(guild, event) {
       }
       break;
 
+    case 'ubereats_group_link':
+      inlineFields = [
+        { name: 'Ticket', value: ticketRef, inline: true },
+        { name: 'Customer', value: userMention || 'Unknown', inline: true },
+        { name: 'Channel', value: channelMention || 'Unknown', inline: true },
+      ];
+      if (event.metadata?.groupLink) {
+        fields.push({
+          name: 'Group Order Link',
+          value: `<${String(event.metadata.groupLink).slice(0, 1000)}>`,
+          inline: false,
+        });
+      }
+      break;
+
     case 'feedback': {
       const rating = event.metadata?.rating ?? event.rating;
       const comment = event.metadata?.comment;
@@ -277,4 +393,3 @@ export function validateLogChannel(channel, botMember) {
 
   return { valid: true };
 }
-

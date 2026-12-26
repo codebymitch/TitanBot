@@ -1,12 +1,12 @@
-import { Events, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
-import { getColor, botConfig } from '../config/bot.js';
+import { Events } from 'discord.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
 import { getWelcomeConfig } from '../utils/database.js';
-import { formatWelcomeMessage } from '../utils/welcome.js';
+import { sendWelcomeMessage } from '../utils/welcome.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
 import { setBirthday as dbSetBirthday } from '../utils/database.js';
 import { logger } from '../utils/logger.js';
+import { getGleeMartVerificationGate } from '../services/gleemart/verificationGate.js';
 
 export default {
   name: Events.GuildMemberAdd,
@@ -19,66 +19,34 @@ export default {
         const config = await getGuildConfig(member.client, guild.id);
         
         const welcomeConfig = await getWelcomeConfig(member.client, guild.id);
-        
-        const welcomeChannelId = welcomeConfig?.channelId;
+        const verificationGate = await getGleeMartVerificationGate(member.client, guild.id);
 
-        if (welcomeConfig?.enabled && welcomeChannelId) {
-            const channel = guild.channels.cache.get(welcomeChannelId);
-            const me = guild.members.me;
-            const permissions = channel?.isTextBased?.() && me ? channel.permissionsFor(me) : null;
-            // Skip only the welcome message if permissions are missing; the rest of the
-            // join pipeline (auto-role, verification, logging, counters) must still run.
-            if (permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
-                const formatData = { user, guild, member };
-                const welcomeMessage = formatWelcomeMessage(
-                    welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!',
-                    formatData
-                );
-
-                const messageContent = welcomeConfig.welcomePing ? user.toString() : null;
-
-                const embedTitle = formatWelcomeMessage(
-                    welcomeConfig.welcomeEmbed?.title || '🎉 Welcome!',
-                    formatData
-                );
-                const embedFooter = welcomeConfig.welcomeEmbed?.footer
-                    ? formatWelcomeMessage(welcomeConfig.welcomeEmbed.footer, formatData)
-                    : `Welcome to ${guild.name}!`;
-
-                const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
-
-                if (!canEmbed) {
-                    await channel.send({
-                        content: messageContent || welcomeMessage
-                    });
-                } else {
-                    const embed = new EmbedBuilder()
-                        .setColor(welcomeConfig.welcomeEmbed?.color || getColor('success'))
-                        .setTitle(embedTitle)
-                        .setDescription(welcomeMessage)
-                        .setThumbnail(user.displayAvatarURL())
-                        .addFields(
-                            { name: 'User', value: `${user.tag} (${user.id})`, inline: true },
-                            { name: 'Member Count', value: guild.memberCount.toString(), inline: true }
-                        )
-                        .setTimestamp()
-                        .setFooter({ text: embedFooter });
-                    
-                    if (welcomeConfig.welcomeImage) {
-                        embed.setImage(welcomeConfig.welcomeImage);
-                    } else if (welcomeConfig.welcomeEmbed?.image?.url) {
-                        embed.setImage(welcomeConfig.welcomeEmbed.image.url);
-                    }
-                    
-                    await channel.send({ 
-                        content: messageContent,
-                        embeds: [embed] 
+        if (verificationGate?.enabled && verificationGate.unverifiedRoleId) {
+            const unverifiedRole = guild.roles.cache.get(verificationGate.unverifiedRoleId)
+                || await guild.roles.fetch(verificationGate.unverifiedRoleId).catch(() => null);
+            if (!unverifiedRole) {
+                logger.error('GleeMart verification gate is enabled but the Unverified role is missing', {
+                    guildId: guild.id, userId: member.id, roleId: verificationGate.unverifiedRoleId
+                });
+            } else {
+                try {
+                    await member.roles.add(unverifiedRole, 'New member awaiting GleeMart verification');
+                } catch (error) {
+                    logger.error('Failed to assign Unverified role to new member', {
+                        guildId: guild.id, userId: member.id, roleId: unverifiedRole.id, error: error.message
                     });
                 }
             }
         }
+
+        const requiresVerification = Boolean(verificationGate?.enabled || config?.verification?.enabled);
+
+        // Members who must verify receive the configured welcome only after successful verification.
+        if (!requiresVerification) {
+            await sendWelcomeMessage(member, welcomeConfig);
+        }
         
-        if (welcomeConfig?.roleIds && welcomeConfig.roleIds.length > 0) {
+        if (!verificationGate?.enabled && welcomeConfig?.roleIds && welcomeConfig.roleIds.length > 0) {
             const delay = welcomeConfig.autoRoleDelay || 0;
             const singleRoleId = welcomeConfig.roleIds[0];
             
@@ -100,7 +68,7 @@ export default {
             }
         }
         
-        if (config?.verification?.enabled || config?.verification?.autoVerify?.enabled) {
+        if (!verificationGate?.enabled && (config?.verification?.enabled || config?.verification?.autoVerify?.enabled)) {
             await handleVerification(member, guild, config.verification, member.client);
         }
 

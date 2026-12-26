@@ -8,9 +8,12 @@
 
 import { pgConfig } from '../../config/database/postgres.js';
 
+import { commissionTables } from './commissionTables.js';
+
 const t = pgConfig.tables;
 
 export const tableStatements = [
+    ...commissionTables,
     `CREATE TABLE IF NOT EXISTS ${t.guilds} (
         id VARCHAR(20) PRIMARY KEY,
         config JSONB DEFAULT '{}',

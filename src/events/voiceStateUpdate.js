@@ -9,6 +9,8 @@ import {
 import { sanitizeInput } from '../utils/validation.js';
 import { logger } from '../utils/logger.js';
 import { handleMusicVoiceState } from '../services/music/musicVoiceState.js';
+import { getState } from '../services/gleemart/state.js';
+import { joinStatusVoiceChannel } from '../services/gleemart/status.js';
 
 const channelCreationCooldown = new Map();
 const VOICE_CREATE_COOLDOWN_MS = 2000;
@@ -22,6 +24,44 @@ const MAX_TRACKED_COOLDOWNS = 10000;
 export default {
     name: 'voiceStateUpdate',
     async execute(oldState, newState, client) {
+        // Keep GleeMart in its configured service-status voice channel if Discord
+        // disconnects or moves the bot. This is separate from Lavalink music voice.
+        if (newState.id === client.user.id && oldState.channelId && oldState.channelId !== newState.channelId) {
+            try {
+                const state = await getState(client, newState.guild.id);
+                const statusChannelId = state.channels?.status;
+
+                if (statusChannelId && oldState.channelId === statusChannelId && newState.channelId !== statusChannelId) {
+                    for (let attempt = 1; attempt <= 3; attempt += 1) {
+                        await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+                        const channel = await newState.guild.channels.fetch(statusChannelId).catch(() => null);
+                        if (!channel) {
+                            logger.warn(`GleeMart status voice channel ${statusChannelId} is unavailable during reconnect.`);
+                            break;
+                        }
+
+                        if (newState.guild.members.me?.voice?.channelId === statusChannelId) {
+                            break;
+                        }
+
+                        try {
+                            await joinStatusVoiceChannel(client, newState.guild, channel);
+                            logger.info(`GleeMart rejoined service status voice channel after disconnect (attempt ${attempt}).`);
+                            break;
+                        } catch (error) {
+                            logger.warn(`GleeMart status voice reconnect attempt ${attempt}/3 failed: ${error.message}`);
+                            if (attempt === 3) {
+                                logger.error(`GleeMart could not restore its status voice connection in guild ${newState.guild.id}.`);
+                            }
+                        }
+                    }
+                }
+            } catch (error) {
+                logger.error(`GleeMart status voice recovery failed in guild ${newState.guild.id}: ${error.message}`);
+            }
+            return;
+        }
+
         if (newState.member.user.bot) return;
 
         const guildId = newState.guild.id;

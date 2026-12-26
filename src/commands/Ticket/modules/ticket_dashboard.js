@@ -81,8 +81,8 @@ async function persistPanelMessageId(client, guildId, guildConfig, messageId) {
 
 function buildPanelEmbed(config) {
     return new EmbedBuilder()
-        .setTitle('Support Tickets')
-        .setDescription(config.ticketPanelMessage || 'Click the button below to create a support ticket.')
+        .setTitle('GleeMart — Powered by Uber Eats')
+        .setDescription(config.ticketPanelMessage || "🍽️ **HALF OFF Uber Eats — Pickup & Delivery**\n\nYour favorite meals for less. Open a ticket and we’ll guide you through your order from start to finish.\n\n🍽️ **Big chains & local restaurants**\n🛍️ **Pickup subtotal:** $15–$30\n🛵 **Delivery subtotal:** $15–$30\n\n**Start Here**\n1. Open a ticket and follow the Uber Eats ordering guide.\n2. Confirm your restaurant, items, and pickup or delivery details.\n3. Follow the provided ordering instructions and submit your order.\n4. Pay your confirmed discounted total, then watch for order updates.\n\n💰 **Accepted Payments**\nCashApp • Zelle • Venmo • Chime • 💳 Card & more")
         .setColor(getColor('info'));
 }
 
@@ -135,7 +135,7 @@ function buildDashboardEmbed(config, guild, panelStatus = null, ticketStats = nu
     const closedCategoryChannel = config.ticketClosedCategoryId ? guild.channels.cache.get(config.ticketClosedCategoryId) : null;
     const closedCategory = closedCategoryChannel ? closedCategoryChannel.toString() : '`Not set`';
 
-    const rawMsg = config.ticketPanelMessage || 'Click the button below to create a support ticket.';
+    const rawMsg = "🍽️ **HALF OFF Uber Eats — Pickup & Delivery**\n\nYour favorite meals for less. Open a ticket and we’ll guide you through your order from start to finish.\n\n🍽️ **Big chains & local restaurants**\n🛍️ **Pickup subtotal:** $15–$30\n🛵 **Delivery subtotal:** $15–$30\n\n**Start Here**\n1. Open a ticket and follow the Uber Eats ordering guide.\n2. Confirm your restaurant, items, and pickup or delivery details.\n3. Follow the provided ordering instructions and submit your order.\n4. Pay your confirmed discounted total, then watch for order updates.\n\n💰 **Accepted Payments**\nCashApp • Zelle • Venmo • Chime • 💳 Card & more";
     const panelMsg = `\`${rawMsg.length > 60 ? rawMsg.substring(0, 60) + '…' : rawMsg}\``;
     const btnLabel = `\`${config.ticketButtonLabel || 'Create Ticket'}\``;
 

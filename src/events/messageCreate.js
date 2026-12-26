@@ -8,10 +8,29 @@ import { supportsPrefixExecution, executePrefixCommand, resolvePrefixAccessKey }
 import { resolveCommandAlias, resolveSubcommandAlias } from '../config/commands/commandAliases.js';
 import { getPrefixRestriction } from '../config/commands/prefixRestrictions.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionsBitField } from 'discord.js';
 import { getCommandPrefix, getBotMessage, isBotOwner, isCommandCategoryEnabled, isMaintenanceMode } from '../config/bot.js';
 import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abuseProtection.js';
 import { createEmbed } from '../utils/embeds.js';
+import { getTicketData, saveTicketData } from '../utils/database.js';
+import { quote } from '../services/gleemart/pricing.js';
+import { BOOSTER_ROLE_ID } from '../services/gleemart/boosters.js';
+import { handleProofMessage } from '../services/gleemart/vouches.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
+import { enforceLinkPolicy } from '../services/linkModerationService.js';
+import {
+  buildUberEatsFlowEmbed,
+  buildPaymentResultEmbed,
+  buildStaffReviewEmbed,
+  buildStaffCheckoutReviewEmbed,
+  buildGroupLinkReceivedEmbed,
+  buildStaffReviewButtons,
+  buildUnlockButtons,
+  extractCheckoutDetailsFromOcr,
+  buildRetryScreenshotEmbed,
+  ocrImageUrl,
+  extractFinalTotalFromOcr,
+} from '../utils/uberEatsFlow.js';
 import {
   getCountingGameConfig,
   saveCountingGameConfig,
@@ -26,9 +45,42 @@ export default {
   name: Events.MessageCreate,
   async execute(message, client) {
     try {
+      // Temporary production diagnostic for the Uber Eats screenshot failure.
+      // Log attachment/ticket messages before any event-level early return so
+      // we can distinguish a missing gateway event from handler rejection.
+      const diagnosticChannelName = String(message.channel?.name || '').toLowerCase();
+      if (message.guild && !message.author?.bot &&
+          (Boolean(message.attachments?.size) || diagnosticChannelName.startsWith('ticket-'))) {
+        const diagnosticRoleId = '1576393151680225290';
+        logger.warn('MESSAGE_CREATE_UBEREATS_DIAGNOSTIC:', {
+          guildId: message.guild.id,
+          channelId: message.channel?.id || null,
+          channelName: diagnosticChannelName || null,
+          userId: message.author?.id || null,
+          authorIsBot: Boolean(message.author?.bot),
+          attachmentCount: message.attachments?.size || 0,
+          memberAvailable: Boolean(message.member),
+          roleCacheAvailable: Boolean(message.member?.roles?.cache),
+          hasCustomerRole: Boolean(message.member?.roles?.cache?.has(diagnosticRoleId)),
+          requiredRoleId: diagnosticRoleId,
+        });
+      }
+
       if (message.author.bot || !message.guild) return;
 
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
+
+      // Handle Uber Eats checkout screenshots before generic message middleware.
+      // The screenshot is the customer-facing trigger and must not be swallowed
+      // by link moderation or another message handler first.
+      const uberEatsFlowProcessed = await handleUberEatsCheckoutFlow(message);
+      if (uberEatsFlowProcessed) return;
+
+      const linkModerationProcessed = await enforceLinkPolicy(message, client);
+      if (linkModerationProcessed) return;
+
+      const gleeMartProofProcessed = await handleProofMessage(message, client);
+      if (gleeMartProofProcessed) return;
 
       const countingProcessed = await handleCountingGame(message, client);
       if (countingProcessed) {
@@ -251,3 +303,195 @@ async function handleLeveling(message, client) {
     logger.error('Error handling leveling for message:', error);
   }
 }
+async function handleUberEatsCheckoutFlow(message) {
+  try {
+    if (!message.attachments?.size) return false;
+
+    // A customer photo in a ticket-* channel is the trigger. Do not make
+    // the visible customer transition depend on database state, OCR, prompt
+    // history, or attachment MIME/filename checks.
+    const channelName = String(message.channel?.name || '').toLowerCase();
+    if (!channelName.startsWith('ticket-')) return false;
+
+    const authorId = String(message.author.id);
+
+    // Only members with the configured customer/verification role can
+    // advance the Uber Eats screenshot step. This is the exact role supplied
+    // by the server owner; do not infer customer identity from admin perms,
+    // ticket DB state, prompt history, or permission overwrites.
+    const UBER_EATS_CUSTOMER_ROLE_ID = '1576393151680225290';
+    const hasCustomerRole = Boolean(
+      message.member?.roles?.cache?.has(UBER_EATS_CUSTOMER_ROLE_ID)
+    );
+
+    if (!hasCustomerRole) {
+      logger.info('Uber Eats attachment ignored: sender lacks customer role:', {
+        guildId: message.guild.id,
+        channelId: message.channel.id,
+        userId: authorId,
+        requiredRoleId: UBER_EATS_CUSTOMER_ROLE_ID,
+      });
+      return false;
+    }
+
+    const attachment = message.attachments.first();
+    if (!attachment?.url) return false;
+
+    // Do not await ticket/database state before sending Step 4.
+    // The customer's attachment itself is the authoritative trigger.
+    logger.info('Uber Eats customer screenshot trigger accepted:', {
+      guildId: message.guild.id,
+      channelId: message.channel.id,
+      channelName,
+      userId: authorId,
+      attachmentId: attachment.id || null,
+      attachmentName: attachment.name || null,
+    });
+
+    let flow = {};
+    try {
+      const ticketData = await Promise.race([
+        getTicketData(message.guild.id, message.channel.id),
+        new Promise((resolve) => setTimeout(() => resolve(null), 500)),
+      ]);
+      flow = ticketData?.uberEatsFlow || {};
+    } catch (stateError) {
+      logger.warn('Uber Eats ticket state unavailable; continuing without it:', {
+        error: stateError.message,
+        guildId: message.guild.id,
+        channelId: message.channel.id,
+      });
+    }
+
+    // Keep the screenshot and unlock controls together in the Step 3 prompt.
+    let unlockStepSent = false;
+    try {
+      await message.channel.send({
+        embeds: [buildGroupLinkReceivedEmbed(message.guild, flow.groupLink, {
+          restaurant: flow.restaurantName || 'See ticket details',
+          address: flow.deliveryAddress || 'See ticket details',
+          customerMention: '<@' + authorId + '>',
+        }, attachment.url)],
+        components: buildUnlockButtons(),
+      });
+      unlockStepSent = true;
+    } catch (nextStepError) {
+      logger.error('Uber Eats Step 3 unlock prompt could not be sent:', nextStepError);
+      try {
+        await message.channel.send({
+          content: '✅ **Unlock Your Group Order**\n**Step 3 of 6 · Cart & Checkout Total**\nUnlock your group order in Uber Eats, then press the green button below.',
+          embeds: [{ image: { url: attachment.url } }],
+          components: buildUnlockButtons(),
+        });
+        unlockStepSent = true;
+      } catch (fallbackError) {
+        logger.error('Uber Eats Step 3 unlock fallback could not be sent:', fallbackError);
+      }
+    }
+
+    // OCR is deliberately after the customer-facing transition.
+    let ocrText = '';
+    let extracted = null;
+    try {
+      ocrText = await ocrImageUrl(attachment.url);
+      extracted = extractFinalTotalFromOcr(ocrText);
+    } catch (ocrError) {
+      logger.warn('Uber Eats checkout OCR failed:', {
+        error: ocrError.message,
+        guildId: message.guild.id,
+        channelId: message.channel.id,
+      });
+    }
+
+    const ocrCheckoutDetails = extractCheckoutDetailsFromOcr(ocrText);
+    const finalCheckoutDetails = {
+      restaurant: flow.restaurantName || ocrCheckoutDetails.restaurant,
+      address: flow.deliveryAddress || ocrCheckoutDetails.address,
+      phone: flow.phone && flow.phone !== 'Not provided' ? flow.phone : ocrCheckoutDetails.phone,
+    };
+    const finalTotal = extracted?.amount || null;
+    // Preserve screenshot/unlock steps; price for the ticket owner using their Booster role.
+    const ticketOwnerId = String(flow.userId || authorId);
+    const ticketOwner = ticketOwnerId === authorId
+      ? (message.member || await message.guild.members.fetch(ticketOwnerId).catch(() => null))
+      : await message.guild.members.fetch(ticketOwnerId).catch(() => null);
+    const boosterDiscount = Boolean(ticketOwner?.roles?.cache?.has(BOOSTER_ROLE_ID));
+    const priced = finalTotal == null ? null : quote({ service: 'ubereats', amount: finalTotal, isBooster: boosterDiscount });
+    const customerTotal = priced?.total ?? null;
+    const discountPercent = priced?.discountPercent ?? (boosterDiscount ? 60 : 50);
+
+    let flowOwnerData = null;
+    try {
+      flowOwnerData = await Promise.race([
+        getTicketData(message.guild.id, message.channel.id),
+        new Promise((resolve) => setTimeout(() => resolve(null), 500)),
+      ]);
+    } catch (stateError) {
+      logger.warn('Could not reload Uber Eats ticket state after Step 4:', {
+        error: stateError.message,
+        guildId: message.guild.id,
+        channelId: message.channel.id,
+      });
+    }
+
+    const finalOwnerData = flowOwnerData || {
+      id: message.channel.id,
+      guildId: message.guild.id,
+      userId: authorId,
+      status: 'open',
+      createdAt: new Date().toISOString(),
+      reason: 'Uber Eats delivery order',
+    };
+
+    try {
+      await saveTicketData(message.guild.id, message.channel.id, {
+        ...finalOwnerData,
+        userId: finalOwnerData.userId || authorId,
+        uberEatsFlow: {
+          ...flow,
+          stage: 'awaiting_unlock',
+          screenshotUrl: attachment.url,
+          screenshotSubmittedAt: new Date().toISOString(),
+          ...(finalTotal == null ? {} : {
+            finalTotal,
+            customerTotal,
+            discountPercent,
+            pricingTier: boosterDiscount ? 'Booster' : 'Regular/VIP',
+            calculatedAt: new Date().toISOString(),
+          }),
+          checkoutDetails: finalCheckoutDetails,
+        },
+      });
+    } catch (saveError) {
+      logger.error('Could not save Uber Eats checkout screenshot state:', {
+        error: saveError.message,
+        guildId: message.guild.id,
+        channelId: message.channel.id,
+      });
+    }
+
+    // Inform the customer immediately; staff must still verify the OCR result.
+    if (finalTotal != null && customerTotal != null && Number.isFinite(customerTotal)) {
+      try {
+        await message.channel.send({
+          content: `📸 **Screenshot received** · ${discountPercent}% OFF ${boosterDiscount ? '(Booster)' : '(Regular/VIP)'}\n**Checkout total:** ${finalTotal.toFixed(2)}\n**Estimated GleeMart price:** ${customerTotal.toFixed(2)}\nStaff must verify this total before payment. **Do not pay yet.**`,
+          allowedMentions: { parse: [] },
+        });
+      } catch (previewError) {
+        logger.warn('Uber Eats pricing preview failed:', { error: previewError.message });
+      }
+    }
+    return unlockStepSent;
+  } catch (error) {
+    logger.error('Error handling Uber Eats checkout flow:', {
+      error: error.message,
+      stack: error.stack,
+      guildId: message.guild?.id,
+      channelId: message.channel?.id,
+      userId: message.author?.id,
+      attachmentCount: message.attachments?.size || 0,
+    });
+    return false;
+  }
+}
+

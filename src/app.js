@@ -1,11 +1,14 @@
-﻿import 'dotenv/config';
+﻿import { announceService } from './services/gleemart/serviceAnnouncements.js';
+import { sweepVipExpirations } from './services/gleemart/vip.js';
+import 'dotenv/config';
 import { Client, Collection, GatewayIntentBits } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
 import cron from 'node-cron';
 
 import config from './config/application.js';
-import { initializeDatabase } from './utils/database.js';
+import { installVouches } from './vouches.js';
+import { initializeDatabase, pgDb } from './utils/database.js';
 import { getGuildConfig } from './services/config/guildConfig.js';
 import { getServerCounters, saveServerCounters, updateCounter } from './services/serverstatsService.js';
 import { logger, startupLog, shutdownLog } from './utils/logger.js';
@@ -17,6 +20,9 @@ import { initializeMusic } from './services/music/riffySetup.js';
 import { shutdownMusic } from './services/music/playerHandler.js';
 import pkg from '../package.json' with { type: 'json' };
 import { EXPECTED_SCHEMA_VERSION, EXPECTED_SCHEMA_LABEL } from './config/database/schemaVersion.js';
+import { getState } from './services/gleemart/state.js';
+import { joinStatusVoiceChannel } from './services/gleemart/status.js';
+import { resetWeeklyLeaderboards } from './services/gleemart/staffLeaderboard.js';
 
 class TitanBot extends Client {
   constructor() {
@@ -86,7 +92,25 @@ class TitanBot extends Client {
 
       initializeMusic(this);
       
+      this.once('ready', async () => {
+        for (const guild of this.guilds.cache.values()) {
+          try {
+            const state = await getState(this, guild.id);
+            if (!state.channels.status) continue;
+            const channel = await guild.channels.fetch(state.channels.status).catch(() => null);
+            if (!channel) continue;
+            await joinStatusVoiceChannel(this, guild, channel);
+          } catch (error) {
+            logger.warn(`GleeMart voice reconnect failed for ${guild.id}: ${error.message}`);
+          }
+        }
+      });
+
       startupLog('Logging into Discord...');
+      if (pgDb.pool) {
+        await installVouches(this, pgDb.pool).catch(error =>
+          logger.error('Vouch setup failed', error.message));
+      }
       await this.login(this.config.bot.token);
       startupLog('Discord login successful');
       
@@ -250,7 +274,10 @@ class TitanBot extends Client {
   setupCronJobs() {
     cron.schedule('0 6 * * *', runSafeTask('birthday_check', () => checkBirthdays(this)));
     cron.schedule('* * * * *', runSafeTask('giveaway_check', () => checkGiveaways(this)));
+    cron.schedule('* * * * *', runSafeTask('gleemart_service_announcements', () => announceService(this)));
+    cron.schedule('* * * * *', runSafeTask('gleemart_vip_expiry', () => sweepVipExpirations(this)));
     cron.schedule('*/15 * * * *', runSafeTask('counter_update', () => this.updateAllCounters()));
+    cron.schedule('0 0 * * 0', runSafeTask('staff_leaderboard_weekly_reset', () => resetWeeklyLeaderboards(this)), { timezone: 'America/New_York' });
   }
 
   async updateAllCounters() {
@@ -324,9 +351,12 @@ class TitanBot extends Client {
 
   async registerCommands() {
     try {
-      await registerSlashCommands(this, { clientId: this.config.bot.clientId });
+      await registerSlashCommands(this, {
+        clientId: this.config.bot.clientId,
+        guildId: this.config.bot.guildId,
+      });
     } catch (error) {
-      logger.error('Error registering commands:', error);
+      logger.error('Error registering slash commands:', error);
     }
   }
 
@@ -378,10 +408,12 @@ class TitanBot extends Client {
       }
 
       logger.info('✅ Graceful shutdown complete');
-  shutdownLog('Bot stopped successfully.');
-      process.exit(0);
+      shutdownLog('Bot stopped successfully.');
+      // Successful cleanup must still signal a fatal failure to Railway.
+      const fatal = reason === 'UNCAUGHT_EXCEPTION' || reason === 'STARTUP_ERROR';
+      process.exit(fatal ? 1 : 0);
     } catch (error) {
-      logger.error('Error during graceful shutdown:', error);
+      logger.error('Error during shutdown:', error);
       process.exit(1);
     }
   }

@@ -1,0 +1,43 @@
+name: GleeMart membership regression tests
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/services/gleemart/**'
+      - 'src/events/messageCreate.js'
+      - 'src/handlers/ticketButtons.js'
+      - 'src/utils/uberEatsFlow.js'
+      - 'src/commands/GleeMart/gleemart.js'
+      - 'src/commands/Ticket/ubereatspanel.js'
+      - 'src/interactions/buttons/gleemart/gleemart.js'
+      - 'tests/gleemart.test.js'
+      - '.github/workflows/membership-pr-check.yml'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      # Existing package-lock is behind package.json (@discordjs/voice). Do not mutate it in this PR.
+      - run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund
+      - name: Check changed JavaScript syntax
+        run: |
+          node --check src/services/gleemart/config.js
+          node --check src/services/gleemart/pricing.js
+          node --check src/services/gleemart/rewards.js
+          node --check src/services/gleemart/boosters.js
+          node --check src/services/gleemart/vip.js
+          node --check src/services/gleemart/setup.js
+          node --check src/services/gleemart/lyft.js
+          node --check src/services/gleemart/announcement.js
+          node --check src/commands/GleeMart/gleemart.js
+          node --check src/commands/Ticket/ubereatspanel.js
+          node --check src/events/messageCreate.js
+          node --check src/handlers/ticketButtons.js
+          node --check src/interactions/buttons/gleemart/gleemart.js
+          node --check src/utils/uberEatsFlow.js
+          node --check tests/gleemart.test.js
+      - run: npm test

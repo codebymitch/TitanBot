@@ -4,6 +4,8 @@ import { verifyUser } from '../services/verificationService.js';
 import { handleInteractionError, replyUserError, ErrorTypes } from '../utils/errorHandler.js';
 import { logger } from '../utils/logger.js';
 import { InteractionHelper } from '../utils/interactionHelper.js';
+import { getWelcomeConfig } from '../utils/database.js';
+import { sendWelcomeMessage } from '../utils/welcome.js';
 
 export async function handleVerificationButton(interaction, client) {
     try {
@@ -27,8 +29,31 @@ export async function handleVerificationButton(interaction, client) {
             moderatorId: null
         });
 
+        // The join event intentionally withholds the welcome until verification.
+        // Deliver it here for both new and previously-verified members so a prior
+        // partial failure (for example, a missing role or unavailable channel) can be retried.
+        try {
+            const member = await guild.members.fetch(userId);
+            const welcomeConfig = await getWelcomeConfig(client, guild.id);
+            const welcomeResult = await sendWelcomeMessage(member, welcomeConfig);
+            if (!welcomeResult.sent && !['already_sent', 'welcome_not_configured'].includes(welcomeResult.reason)) {
+                logger.warn('Member verified but configured welcome message was not delivered', {
+                    guildId: guild.id, userId, reason: welcomeResult.reason
+                });
+            }
+        } catch (welcomeError) {
+            logger.error('Member verification succeeded but post-verification welcome delivery failed', {
+                guildId: guild.id, userId, error: welcomeError.message
+            });
+        }
+
         if (result.status === 'already_verified') {
-            return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'You are already verified and have access to all server channels.' });
+            return await InteractionHelper.safeEditReply(interaction, {
+                embeds: [successEmbed(
+                    'Already Verified',
+                    'Your account is already verified. I also rechecked your Uber Eats ticket-access role and welcome-message setup.'
+                )]
+            });
         }
 
         logger.info('User verified via button', {

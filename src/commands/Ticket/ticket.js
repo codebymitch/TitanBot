@@ -33,9 +33,9 @@ export default {
                     option
                         .setName("panel_message")
                         .setDescription(
-                            "The main message/description for the ticket panel.",
+                            "The main message/description for the ticket panel (optional; GleeMart default is used if omitted).",
                         )
-                        .setRequired(true),
+                        .setRequired(false),
                 )
                 .addStringOption((option) =>
                     option
@@ -129,7 +129,7 @@ export default {
             const categoryChannel = interaction.options.getChannel("category");
             const closedCategoryChannel = interaction.options.getChannel("closed_category");
             const staffRole = interaction.options.getRole("staff_role");
-const panelMessage = interaction.options.getString("panel_message") || "Click the button below to create a support ticket.";
+const panelMessage = interaction.options.getString("panel_message") || "🍽️ **HALF OFF Uber Eats — Pickup & Delivery**\n\nYour favorite meals for less. Open a ticket and we’ll guide you through your order from start to finish.\n\n🍽️ **Big chains & local restaurants**\n🛍️ **Pickup subtotal:** $15–$30\n🛵 **Delivery subtotal:** $15–$30\n\n**Start Here**\n1. Open a ticket and follow the Uber Eats ordering guide.\n2. Confirm your restaurant, items, and pickup or delivery details.\n3. Follow the provided ordering instructions and submit your order.\n4. Pay your confirmed discounted total, then watch for order updates.\n\n💰 **Accepted Payments**\nCashApp • Zelle • Venmo • Chime • 💳 Card & more";
             const buttonLabel =
                 interaction.options.getString("button_label") ||
 "Create Ticket";
@@ -137,7 +137,7 @@ const panelMessage = interaction.options.getString("panel_message") || "Click th
 const dmOnClose = interaction.options.getBoolean("dm_on_close") !== false;
 
             const setupEmbed = createEmbed({ 
-                title: "Support Tickets", 
+                title: "GleeMart — Powered by Uber Eats",
 description: panelMessage,
                 color: getColor('info')
             });

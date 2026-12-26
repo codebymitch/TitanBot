@@ -4,6 +4,7 @@ import {
   ChannelType,
   ActionRowBuilder,
   ButtonBuilder,
+  EmbedBuilder,
   ButtonStyle,
   PermissionFlagsBits,
   AttachmentBuilder,
@@ -17,10 +18,90 @@ import { logTicketEvent } from '../utils/ticket/ticketLogging.js';
 import { createError, ErrorTypes } from '../utils/errorHandler.js';
 import { ensureTypedServiceError, wrapServiceBoundary } from '../utils/serviceErrorBoundary.js';
 import { PRIORITY_MAP } from '../utils/helpers.js';
+import { recordCompletedOrder } from './gleemart/staffLeaderboard.js';
+import { resolveTicketStaffRole } from '../utils/ticket/ticketStaffRole.js';
 const TICKET_DELETE_DELAY_MS = 3000;
 const TICKET_DELETE_DELAY_SECONDS = Math.floor(TICKET_DELETE_DELAY_MS / 1000);
 const TICKET_SERVICE = 'ticketService';
 
+const UBER_EATS_LOGO_EMOJI_ID = '1520126641618288851';
+const UBER_EATS_CART_EMOJI_ID = '1563547740271681586';
+
+function resolveGuildEmoji(guild, emojiId, fallback) {
+  const emoji = guild?.emojis?.cache?.get(emojiId);
+  return emoji ? emoji.toString() : fallback;
+}
+
+function buildUberEatsDeliveryGuideMessage(guild) {
+  const uberEatsLogo = resolveGuildEmoji(guild, UBER_EATS_LOGO_EMOJI_ID, '🛵');
+
+  const embed = new EmbedBuilder()
+    .setAuthor({
+      name: 'GleeMart — Uber Eats Guide',
+      iconURL: guild.client.user?.displayAvatarURL({ extension: 'png', size: 128 }),
+    })
+    .setTitle('🛵 Pickup & Delivery — Order Terms')
+    .setThumbnail(guild.client.user?.displayAvatarURL({ extension: 'png', size: 256 }))
+    .setDescription(
+      [
+        `${uberEatsLogo} **50% off before rounding.**`,
+        '',
+        '🏃 **Choose pickup or delivery** → add your items → pay your confirmed price.',
+        '',
+        '🏃 **Keep the cart unlocked** and Discord notifications on. **Yes, I Agree** starts your order; **No, Close Ticket** deletes this ticket.',
+        '',
+        '💰 **Accepted Payments**',
+        '🟩 Chime • 💜 Zelle • 🪙 Crypto',
+        '💳 Card & more',
+        '',
+        '🧑‍🤝‍🧑 **Your Team**',
+        'GleeMart staff will guide you through the order and confirm your price before payment.',
+      ].join('\n')
+    )
+    .setColor('#00D084')
+    .setFooter({ text: 'GleeMart • Uber Eats • Review • Progress saved automatically' });
+
+  const actionRows = [
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('ubereats_agree')
+        .setLabel('Yes, I Agree')
+        .setStyle(ButtonStyle.Success)
+        .setEmoji('✅'),
+      new ButtonBuilder()
+        .setCustomId('ubereats_close')
+        .setLabel('No, Close Ticket')
+        .setStyle(ButtonStyle.Danger)
+        .setEmoji('❌'),
+    ),
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('ubereats_question')
+        .setLabel('I Have a Question')
+        .setStyle(ButtonStyle.Secondary)
+        .setEmoji('❓'),
+      new ButtonBuilder()
+        .setCustomId('ubereats_big_chain')
+        .setLabel('What is a Big Chain?')
+        .setStyle(ButtonStyle.Secondary)
+        .setEmoji('🍔'),
+      new ButtonBuilder()
+        .setCustomId('ubereats_eligible_chains')
+        .setLabel('Eligible Chains')
+        .setStyle(ButtonStyle.Secondary)
+        .setEmoji('📋'),
+    ),
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('ubereats_anonymous_toggle')
+        .setLabel('Anonymous Checkout: ON')
+        .setStyle(ButtonStyle.Success)
+        .setEmoji('🛡️'),
+    ),
+  ];
+
+  return { embed, components: actionRows };
+}
 function ticketUserError(message, userMessage, type = ErrorTypes.VALIDATION, context = {}) {
   throw createError(message, type, userMessage, { service: TICKET_SERVICE, ...context });
 }
@@ -70,8 +151,8 @@ function buildTicketControlRow({ claimedBy = null } = {}) {
   );
 }
 
-export const getUserTicketCount = wrapServiceBoundary(async function getUserTicketCount(guildId, userId) {
-  return await getOpenTicketCountForUser(guildId, userId);
+export const getUserTicketCount = wrapServiceBoundary(async function getUserTicketCount(guildId, userId, guild = null) {
+  return await getOpenTicketCountForUser(guildId, userId, guild);
 }, {
   service: TICKET_SERVICE,
   operation: 'getUserTicketCount',
@@ -85,7 +166,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     const ticketConfig = config.tickets || {};
     
     const maxTicketsPerUser = config.maxTicketsPerUser ?? 3;
-    const currentTicketCount = await getUserTicketCount(guild.id, member.id);
+    const currentTicketCount = await getUserTicketCount(guild.id, member.id, guild);
     
     if (currentTicketCount >= maxTicketsPerUser) {
       ticketUserError(
@@ -116,7 +197,9 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       });
     }
     
-    const ticketNumber = await getNextTicketNumber(guild.id);
+    // Use the ticket counter function that is actually imported/exported by the database layer.
+    // getNextTicketNumber() does not exist and caused ticket creation to throw here.
+    const ticketNumber = await incrementTicketCounter(guild.id);
     
     let channelName = `ticket-${ticketNumber}`;
     
@@ -145,18 +228,32 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
             PermissionFlagsBits.ReadMessageHistory,
           ],
         },
-        ...(config.ticketStaffRoleId ? [{
-          id: config.ticketStaffRoleId,
-          allow: [
-            PermissionFlagsBits.ViewChannel,
-            PermissionFlagsBits.SendMessages,
-            PermissionFlagsBits.AttachFiles,
-            PermissionFlagsBits.ReadMessageHistory,
-          ],
-        }] : []),
+        ...(() => {
+          const staffRole = resolveTicketStaffRole(guild, config);
+          return staffRole ? [{
+            id: staffRole.id,
+            allow: [
+              PermissionFlagsBits.ViewChannel,
+              PermissionFlagsBits.SendMessages,
+              PermissionFlagsBits.AttachFiles,
+              PermissionFlagsBits.ReadMessageHistory,
+            ],
+          }] : [];
+        })(),
       ],
     });
     
+    const isUberEatsCategory = category?.name
+      && category.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'ubereats';
+
+    const uberEatsTranscriptChannel = isUberEatsCategory
+      ? guild.channels.cache.find((ch) =>
+          ch.type === ChannelType.GuildText
+          && ch.parentId === category.id
+          && ch.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'ubereatstranscripts'
+        )
+      : null;
+
     const ticketData = {
       id: channel.id,
       userId: member.id,
@@ -166,16 +263,20 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       claimedBy: null,
       priority: priority || 'none',
       reason,
+      ...(uberEatsTranscriptChannel ? { transcriptChannelId: uberEatsTranscriptChannel.id } : {}),
     };
     
     await saveTicketData(guild.id, channel.id, ticketData);
     
     const priorityInfo = PRIORITY_MAP[priority] || PRIORITY_MAP.none;
     
+    const isUberEatsTicket = config.uberEatsDeliveryGuideEnabled === true;
     const embed = createEmbed({
-      title: `Ticket #${ticketNumber}`,
-      description: `${member.toString()}, thanks for creating a ticket!\n\n**Reason:** ${reason}\n**Priority:** ${priorityInfo.emoji} ${priorityInfo.label}`,
-      color: priorityInfo.color,
+      title: isUberEatsTicket ? 'GleeMart — Uber Eats Delivery Order' : `Ticket #${ticketNumber}`,
+      description: isUberEatsTicket
+        ? `${member.toString()}, welcome to GleeMart. Your Uber Eats delivery order is ready to begin.`
+        : `${member.toString()}, thanks for creating a ticket!\n\n**Reason:** ${reason}\n**Priority:** ${priorityInfo.emoji} ${priorityInfo.label}`,
+      color: isUberEatsTicket ? '#00D084' : priorityInfo.color,
       fields: [
         { name: 'Status', value: '🟢 Open', inline: true },
         { name: 'Claimed By', value: 'Not claimed', inline: true },
@@ -200,7 +301,8 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       );
     }
     
-    const staffMention = config.ticketStaffRoleId ? ` <@&${config.ticketStaffRoleId}>` : '';
+    const staffRole = resolveTicketStaffRole(guild, config);
+    const staffMention = staffRole ? ` <@&${staffRole.id}>` : '';
     const messageContent = `${member.toString()}${staffMention}`;
     
     const ticketMessage = await channel.send({ 
@@ -208,6 +310,14 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       embeds: [embed],
       components: [row] 
     });
+
+    if (config.uberEatsDeliveryGuideEnabled === true) {
+      const guideMessage = buildUberEatsDeliveryGuideMessage(guild);
+      await channel.send({
+        embeds: [guideMessage.embed],
+        components: guideMessage.components,
+      });
+    }
 
     await ticketMessage.pin().catch(() => {});
     
@@ -236,6 +346,52 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
   }
 }
 
+export async function reconcileTicketStaffPermissions(client) {
+  let scanned = 0;
+  let updated = 0;
+  let errors = 0;
+
+  for (const guild of client.guilds.cache.values()) {
+    try {
+      const config = await getGuildConfig(client, guild.id);
+      const staffRole = resolveTicketStaffRole(guild, config);
+      if (!staffRole) continue;
+
+      const ticketChannels = guild.channels.cache.filter(
+        (channel) => channel.type === ChannelType.GuildText && /ticket-\\d+$/i.test(channel.name)
+      );
+
+      for (const channel of ticketChannels.values()) {
+        scanned += 1;
+        try {
+          const overwrite = channel.permissionOverwrites.cache.get(staffRole.id);
+          const current = overwrite?.allow?.has(PermissionFlagsBits.ViewChannel)
+            && overwrite?.allow?.has(PermissionFlagsBits.SendMessages)
+            && overwrite?.allow?.has(PermissionFlagsBits.ReadMessageHistory);
+
+          if (!current) {
+            await channel.permissionOverwrites.create(staffRole, {
+              ViewChannel: true,
+              SendMessages: true,
+              AttachFiles: true,
+              ReadMessageHistory: true,
+            });
+            updated += 1;
+          }
+        } catch (error) {
+          errors += 1;
+          logger.warn(`Could not repair staff access for ticket ${channel.id}: ${error.message}`);
+        }
+      }
+    } catch (error) {
+      errors += 1;
+      logger.warn(`Could not reconcile ticket staff permissions in guild ${guild.id}: ${error.message}`);
+    }
+  }
+
+  return { scanned, updated, errors };
+}
+
 export async function closeTicket(channel, closer, reason = 'No reason provided') {
   try {
     const ticketData = requireTicket(await getTicketData(channel.guild.id, channel.id), channel);
@@ -251,6 +407,16 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     ticketData.closeReason = reason;
     
     await saveTicketData(channel.guild.id, channel.id, ticketData);
+
+    const isUberEatsCompletion = Boolean(ticketData.uberEatsFlow) || Boolean(channel.parent?.name?.toLowerCase().replace(/[^a-z0-9]/g, '').includes('ubereats'));
+    if (isUberEatsCompletion) {
+      await recordCompletedOrder(channel.client, {
+        guildId: channel.guild.id,
+        ticketId: channel.id,
+        staffId: closer.id,
+        service: 'ubereats',
+      }).catch((error) => logger.warn(`Could not record Uber Eats staff completion for ${channel.id}: ${error.message}`));
+    }
 
     if (closedCategoryId && channel.parentId !== closedCategoryId) {
       const closedCategory = channel.guild.channels.cache.get(closedCategoryId)
@@ -344,10 +510,10 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     }
     
     const messages = await channel.messages.fetch();
-    const ticketMessage = messages.find(m => 
-      m.embeds.length > 0 && 
-      m.embeds[0].title?.startsWith('Ticket #')
-    );
+    const ticketMessage = messages.find(m => {
+      const title = m.embeds?.[0]?.title || '';
+      return title.startsWith('Ticket #') || title === 'GleeMart — Uber Eats Delivery Order';
+    });
     
     if (ticketMessage) {
       const embed = ticketMessage.embeds[0];
@@ -437,10 +603,10 @@ export async function claimTicket(channel, claimer) {
     await saveTicketData(channel.guild.id, channel.id, ticketData);
     
     const messages = await channel.messages.fetch();
-    const ticketMessage = messages.find(m => 
-      m.embeds.length > 0 && 
-      m.embeds[0].title?.startsWith('Ticket #')
-    );
+    const ticketMessage = messages.find(m => {
+      const title = m.embeds?.[0]?.title || '';
+      return title.startsWith('Ticket #') || title === 'GleeMart — Uber Eats Delivery Order';
+    });
     
     if (ticketMessage) {
       const embed = ticketMessage.embeds[0];
@@ -563,10 +729,10 @@ export async function reopenTicket(channel, reopener) {
     }
     
     const messages = await channel.messages.fetch();
-    const ticketMessage = messages.find(m => 
-      m.embeds.length > 0 && 
-      m.embeds[0].title?.startsWith('Ticket #')
-    );
+    const ticketMessage = messages.find(m => {
+      const title = m.embeds?.[0]?.title || '';
+      return title.startsWith('Ticket #') || title === 'GleeMart — Uber Eats Delivery Order';
+    });
     
     if (ticketMessage) {
       const embed = ticketMessage.embeds[0];
@@ -765,13 +931,15 @@ export async function deleteTicket(channel, deleter) {
         if (attachment) {
           try {
             const guildConfig = await getGuildConfig(channel.client, channel.guild.id);
-            if (!guildConfig.ticketTranscriptChannelId) {
+            const transcriptChannelId = ticketData.transcriptChannelId || guildConfig.ticketTranscriptChannelId;
+
+            if (!transcriptChannelId) {
               logger.warn('No transcript channel configured, skipping transcript send', {
                 channelId: channel.id,
                 ticketNumber: ticketData.id
               });
             } else {
-              const transcriptChannel = await channel.client.channels.fetch(guildConfig.ticketTranscriptChannelId).catch(() => null);
+              const transcriptChannel = await channel.client.channels.fetch(transcriptChannelId).catch(() => null);
               
               if (!transcriptChannel) {
                 logger.error('Could not fetch transcript channel', {
@@ -822,6 +990,12 @@ export async function deleteTicket(channel, deleter) {
 
         try {
           await channel.delete('Ticket deleted permanently');
+          // Remove the database record after the Discord channel is actually deleted.
+          // Without this, a manually deleted or button-deleted channel can remain as
+          // an "open" ticket forever and block the user's next ticket creation.
+          await deleteTicketData(channel.guild.id, channel.id).catch((cleanupError) => {
+            logger.warn(`Could not remove deleted ticket record ${channel.id}: ${cleanupError.message}`);
+          });
           logger.info('✅ Channel deleted', {
             channelId: channel.id,
             channelName: channel.name,
@@ -885,10 +1059,10 @@ export async function unclaimTicket(channel, unclaimer) {
     await saveTicketData(channel.guild.id, channel.id, ticketData);
     
     const messages = await channel.messages.fetch();
-    const ticketMessage = messages.find(m => 
-      m.embeds.length > 0 && 
-      m.embeds[0].title?.startsWith('Ticket #')
-    );
+    const ticketMessage = messages.find(m => {
+      const title = m.embeds?.[0]?.title || '';
+      return title.startsWith('Ticket #') || title === 'GleeMart — Uber Eats Delivery Order';
+    });
     
     if (ticketMessage) {
       const embed = ticketMessage.embeds[0];
@@ -995,10 +1169,10 @@ export async function updateTicketPriority(channel, priority, updater) {
     }
     
     const messages = await channel.messages.fetch();
-    const ticketMessage = messages.find(m => 
-      m.embeds.length > 0 && 
-      m.embeds[0].title?.startsWith('Ticket #')
-    );
+    const ticketMessage = messages.find(m => {
+      const title = m.embeds?.[0]?.title || '';
+      return title.startsWith('Ticket #') || title === 'GleeMart — Uber Eats Delivery Order';
+    });
     
     if (ticketMessage) {
       const embed = ticketMessage.embeds[0];
