@@ -7,7 +7,8 @@ import express from 'express';
 import cron from 'node-cron';
 
 import config from './config/application.js';
-import { initializeDatabase } from './utils/database.js';
+import { installVouches } from './vouches.js';
+import { initializeDatabase, pgDb } from './utils/database.js';
 import { getGuildConfig } from './services/config/guildConfig.js';
 import { getServerCounters, saveServerCounters, updateCounter } from './services/serverstatsService.js';
 import { logger, startupLog, shutdownLog } from './utils/logger.js';
@@ -106,6 +107,10 @@ class TitanBot extends Client {
       });
 
       startupLog('Logging into Discord...');
+      if (pgDb.pool) {
+        await installVouches(this, pgDb.pool).catch(error =>
+          logger.error('Vouch setup failed', error.message));
+      }
       await this.login(this.config.bot.token);
       startupLog('Discord login successful');
       
