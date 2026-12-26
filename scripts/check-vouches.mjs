@@ -11,6 +11,7 @@ test('private review, staff authorization, replay and daily credit', async (t) =
   const guildId = '1281775484102774879',
     channelId = '1576785000966258728';
   const events = {},
+    alerts = [],
     reviews = [],
     posts = [],
     dms = [];
@@ -28,6 +29,7 @@ test('private review, staff authorization, replay and daily credit', async (t) =
   const log = {
     id: '222',
     send: async (p) => {
+      if (p.content) return alerts.push(p.content);
       const review = {
         id: String(reviews.length + 1),
         attachments,
@@ -105,17 +107,45 @@ test('private review, staff authorization, replay and daily credit', async (t) =
   await decide(reviews[0]);
   await decide(reviews[0]);
   assert.equal(posts.length, 1);
+  assert.equal(dms.at(-1).embeds[0].title, '✅ Vouch Approved');
+  assert.ok(
+    dms
+      .at(-1)
+      .embeds[0].description.includes(
+        '4 more credited vouches unlock **$10 Uber Eats Direct credit**',
+      ),
+  );
   await submit('11');
   await decide(reviews[1], 'Decline');
   assert.equal(posts.length, 1);
   assert.match(dms.at(-1).embeds[0].title, /Declined/);
   await submit('12');
   await decide(reviews[2]);
-  assert.match(posts[1].embeds[0].description, /1\/2/);
+  assert.match(posts[1].embeds[0].description, /1\/5/);
   await db.query(
     "UPDATE reviewed_vouches SET credited_at=credited_at-interval '25 hours'",
   );
   await submit('13');
   await decide(reviews[3]);
-  assert.match(posts[2].embeds[0].description, /2\/2/);
+  assert.match(posts[2].embeds[0].description, /2\/5/);
+  for (let n = 3; n <= 6; n++) {
+    await db.query(
+      "UPDATE reviewed_vouches SET credited_at=credited_at-interval '25 hours'",
+    );
+    await submit(String(n + 11));
+    await decide(reviews.at(-1));
+    assert.ok(
+      dms
+        .at(-1)
+        .embeds[0].description.includes('**' + (n === 6 ? 1 : n) + '/5**'),
+    );
+    assert.equal(alerts.length, n >= 5 ? 1 : 0);
+    if (n === 5) {
+      assert.ok(alerts[0].includes('<@123>'));
+      await decide(reviews.at(-1));
+      await submit('20');
+      await decide(reviews.at(-1));
+      assert.equal(alerts.length, 1);
+    }
+  }
 });
