@@ -6,7 +6,73 @@ import { formatWelcomeMessage } from '../utils/welcome.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
 import { setBirthday as dbSetBirthday } from '../utils/database.js';
+import { evaluateMemberJoinAutoMod } from '../services/moderation/autoModService.js';
 import { logger } from '../utils/logger.js';
+
+export async function sendWelcomeMessageForMember(member, welcomeConfig, { isTest = false } = {}) {
+  const { guild, user } = member;
+  const welcomeChannelId = welcomeConfig?.channelId;
+  if (!welcomeChannelId) return { sent: false, reason: 'no_channel' };
+
+  const channel = guild.channels.cache.get(welcomeChannelId) || await guild.channels.fetch(welcomeChannelId).catch(() => null);
+  const me = guild.members.me;
+  const permissions = channel?.isTextBased?.() && me ? channel.permissionsFor(me) : null;
+  if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
+    return { sent: false, reason: 'missing_permissions' };
+  }
+
+  const formatData = { user, guild, member };
+  const welcomeMessage = formatWelcomeMessage(
+    welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!',
+    formatData
+  );
+
+  const messageContent = welcomeConfig.welcomePing ? user.toString() : null;
+  const embedTitle = formatWelcomeMessage(
+    welcomeConfig.welcomeEmbed?.title || '🎉 Welcome!',
+    formatData
+  );
+  const embedFooter = welcomeConfig.welcomeEmbed?.footer
+    ? formatWelcomeMessage(welcomeConfig.welcomeEmbed.footer, formatData)
+    : `Welcome to ${guild.name}!`;
+
+  const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
+  if (!canEmbed) {
+    const sentMsg = await channel.send({
+      content: `${isTest ? '[Test] ' : ''}${messageContent || welcomeMessage}`,
+    });
+    return { sent: true, messageId: sentMsg.id, channelId: channel.id };
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(welcomeConfig.welcomeEmbed?.color || getColor('success'))
+    .setTitle(isTest ? `[Test] ${embedTitle}` : embedTitle)
+    .setDescription(welcomeMessage)
+    .addFields(
+      { name: 'User', value: `${user.tag} (${user.id})`, inline: true },
+      { name: 'Member Count', value: guild.memberCount.toString(), inline: true }
+    )
+    .setTimestamp()
+    .setFooter({ text: embedFooter });
+
+  if (welcomeConfig.welcomeEmbed?.thumbnail !== false) {
+    embed.setThumbnail(user.displayAvatarURL());
+  }
+
+  if (welcomeConfig.welcomeImage) {
+    embed.setImage(welcomeConfig.welcomeImage);
+  } else if (welcomeConfig.welcomeEmbed?.image?.url) {
+    embed.setImage(welcomeConfig.welcomeEmbed.image.url);
+  } else if (typeof welcomeConfig.welcomeEmbed?.image === 'string' && welcomeConfig.welcomeEmbed.image) {
+    embed.setImage(welcomeConfig.welcomeEmbed.image);
+  }
+
+  const sentMsg = await channel.send({
+    content: messageContent,
+    embeds: [embed],
+  });
+  return { sent: true, messageId: sentMsg.id, channelId: channel.id };
+}
 
 export default {
   name: Events.GuildMemberAdd,
@@ -17,86 +83,38 @@ export default {
         const { guild, user } = member;
         
         const config = await getGuildConfig(member.client, guild.id);
+        await evaluateMemberJoinAutoMod(member, member.client, config);
         
         const welcomeConfig = await getWelcomeConfig(member.client, guild.id);
         
-        const welcomeChannelId = welcomeConfig?.channelId;
-
-        if (welcomeConfig?.enabled && welcomeChannelId) {
-            const channel = guild.channels.cache.get(welcomeChannelId);
-            const me = guild.members.me;
-            const permissions = channel?.isTextBased?.() && me ? channel.permissionsFor(me) : null;
-            // Skip only the welcome message if permissions are missing; the rest of the
-            // join pipeline (auto-role, verification, logging, counters) must still run.
-            if (permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
-                const formatData = { user, guild, member };
-                const welcomeMessage = formatWelcomeMessage(
-                    welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!',
-                    formatData
-                );
-
-                const messageContent = welcomeConfig.welcomePing ? user.toString() : null;
-
-                const embedTitle = formatWelcomeMessage(
-                    welcomeConfig.welcomeEmbed?.title || '🎉 Welcome!',
-                    formatData
-                );
-                const embedFooter = welcomeConfig.welcomeEmbed?.footer
-                    ? formatWelcomeMessage(welcomeConfig.welcomeEmbed.footer, formatData)
-                    : `Welcome to ${guild.name}!`;
-
-                const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
-
-                if (!canEmbed) {
-                    await channel.send({
-                        content: messageContent || welcomeMessage
-                    });
-                } else {
-                    const embed = new EmbedBuilder()
-                        .setColor(welcomeConfig.welcomeEmbed?.color || getColor('success'))
-                        .setTitle(embedTitle)
-                        .setDescription(welcomeMessage)
-                        .setThumbnail(user.displayAvatarURL())
-                        .addFields(
-                            { name: 'User', value: `${user.tag} (${user.id})`, inline: true },
-                            { name: 'Member Count', value: guild.memberCount.toString(), inline: true }
-                        )
-                        .setTimestamp()
-                        .setFooter({ text: embedFooter });
-                    
-                    if (welcomeConfig.welcomeImage) {
-                        embed.setImage(welcomeConfig.welcomeImage);
-                    } else if (welcomeConfig.welcomeEmbed?.image?.url) {
-                        embed.setImage(welcomeConfig.welcomeEmbed.image.url);
-                    }
-                    
-                    await channel.send({ 
-                        content: messageContent,
-                        embeds: [embed] 
-                    });
-                }
-            }
+        if (welcomeConfig?.enabled && welcomeConfig?.channelId) {
+            await sendWelcomeMessageForMember(member, welcomeConfig).catch((err) => {
+                logger.warn('Failed to send welcome message:', err?.message);
+            });
         }
         
-        if (welcomeConfig?.roleIds && welcomeConfig.roleIds.length > 0) {
-            const delay = welcomeConfig.autoRoleDelay || 0;
-            const singleRoleId = welcomeConfig.roleIds[0];
-            
+        const targetRoleIds = user.bot
+            ? (Array.isArray(welcomeConfig?.botRoleIds) ? welcomeConfig.botRoleIds : [])
+            : (Array.isArray(welcomeConfig?.roleIds) ? welcomeConfig.roleIds : []);
+
+        if (targetRoleIds.length > 0) {
+            const delay = Math.max(0, Number(welcomeConfig.autoRoleDelay) || 0);
+            const assignAllRoles = async () => {
+                const botHighest = guild.members.me?.roles?.highest;
+                for (const roleId of targetRoleIds) {
+                    const role = guild.roles.cache.get(roleId);
+                    if (!role || role.managed || (botHighest && role.position >= botHighest.position)) continue;
+                    await assignRoleSafely(member, role);
+                }
+            };
+
             if (delay > 0) {
-                const timeout = setTimeout(async () => {
-                    const role = guild.roles.cache.get(singleRoleId);
-                    if (role) {
-                        await assignRoleSafely(member, role);
-                    }
-                }, delay * 1000);
+                const timeout = setTimeout(assignAllRoles, delay * 1000);
                 if (typeof timeout.unref === 'function') {
                     timeout.unref();
                 }
             } else {
-                const role = guild.roles.cache.get(singleRoleId);
-                if (role) {
-                    await assignRoleSafely(member, role);
-                }
+                await assignAllRoles();
             }
         }
         

@@ -1,4 +1,4 @@
-﻿import 'dotenv/config';
+import 'dotenv/config';
 import { Client, Collection, GatewayIntentBits } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
@@ -17,6 +17,7 @@ import { initializeMusic } from './services/music/riffySetup.js';
 import { shutdownMusic } from './services/music/playerHandler.js';
 import pkg from '../package.json' with { type: 'json' };
 import { EXPECTED_SCHEMA_VERSION, EXPECTED_SCHEMA_LABEL } from './config/database/schemaVersion.js';
+import { createGatewayRouter, attachGatewayWebSocket } from './api/gateway.js';
 
 class TitanBot extends Client {
   constructor() {
@@ -114,16 +115,22 @@ class TitanBot extends Client {
     const maxPortRetryAttempts = Number(process.env.PORT_RETRY_ATTEMPTS || 5);
     const host = process.env.WEB_HOST || '0.0.0.0';
     const corsOrigin = this.config.api?.cors?.origin || '*';
-    
+
+    app.disable('x-powered-by');
+    app.set('trust proxy', 1);
+
     app.use((req, res, next) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
       const allowedOrigins = Array.isArray(corsOrigin) ? corsOrigin : [corsOrigin];
       const origin = req.headers.origin;
       
       if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
         res.header('Access-Control-Allow-Origin', origin || '*');
       }
-      res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+      res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-FA-Timestamp, X-FA-Nonce, X-FA-Signature, Idempotency-Key');
       
       if (req.method === 'OPTIONS') {
         return res.sendStatus(200);
@@ -133,9 +140,12 @@ class TitanBot extends Client {
 
     const requestCounts = new Map();
     const windowMs = this.config.api?.rateLimit?.windowMs || 60000;
-    const maxRequests = this.config.api?.rateLimit?.max || 100;
+    const maxRequests = this.config.api?.rateLimit?.max || 300;
     
     app.use((req, res, next) => {
+      if (req.path === '/health' || req.path === '/ready') {
+        return next();
+      }
       const ip = req.ip;
       const now = Date.now();
       const windowStart = now - windowMs;
@@ -152,8 +162,17 @@ class TitanBot extends Client {
       
       times.push(now);
       requestCounts.set(ip, times);
+      if (requestCounts.size > 10000) {
+        const firstKey = requestCounts.keys().next().value;
+        if (firstKey) requestCounts.delete(firstKey);
+      }
       next();
     });
+
+    let broadcastGatewayEvent = () => {};
+    app.use('/api/gateway', createGatewayRouter(this, (guildId, type, payload) => {
+      broadcastGatewayEvent(guildId, type, payload);
+    }));
 
     app.get('/health', (req, res) => {
       const dbStatus = this.db?.getStatus?.() || { isDegraded: 'unknown' };
@@ -214,6 +233,9 @@ class TitanBot extends Client {
       const server = app.listen(port, host, () => {
         hasStartedListening = true;
         this.webServer = server;
+        const { broadcastEvent } = attachGatewayWebSocket(server, this);
+        broadcastGatewayEvent = broadcastEvent;
+        this.broadcastGatewayEvent = broadcastEvent;
         startupLog(`✅ Web Server running on ${host}:${port}`);
         startupLog(`Health endpoint: http://${host}:${port}/health`);
         startupLog(`Ready endpoint: http://${host}:${port}/ready`);

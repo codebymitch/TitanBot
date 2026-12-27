@@ -11,7 +11,9 @@ import { getGuildConfig } from '../services/config/guildConfig.js';
 import { getCommandPrefix, getBotMessage, isBotOwner, isCommandCategoryEnabled, isMaintenanceMode } from '../config/bot.js';
 import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abuseProtection.js';
 import { createEmbed } from '../utils/embeds.js';
-import { isCommandEnabled } from '../services/commandAccessService.js';
+import { isCommandEnabled, isCommandAllowedForContext } from '../services/commandAccessService.js';
+import { evaluateMessageAutoMod } from '../services/moderation/autoModService.js';
+import { findMatchingCustomCommand, executeCustomCommand } from '../services/customCommandService.js';
 import {
   getCountingGameConfig,
   saveCountingGameConfig,
@@ -30,12 +32,18 @@ export default {
 
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
 
+      const guildConfig = await getGuildConfig(client, message.guild.id);
+      const autoModBlocked = await evaluateMessageAutoMod(message, client, guildConfig);
+      if (autoModBlocked) {
+        return;
+      }
+
       const countingProcessed = await handleCountingGame(message, client);
       if (countingProcessed) {
         return;
       }
 
-      await handlePrefixCommand(message, client);
+      await handlePrefixCommand(message, client, guildConfig);
 
       await handleLeveling(message, client);
     } catch (error) {
@@ -44,9 +52,9 @@ export default {
   }
 };
 
-async function handlePrefixCommand(message, client) {
+async function handlePrefixCommand(message, client, preloadedGuildConfig = null) {
   try {
-    const guildConfig = await getGuildConfig(client, message.guild.id);
+    const guildConfig = preloadedGuildConfig || await getGuildConfig(client, message.guild.id);
     const prefix = guildConfig?.prefix || getCommandPrefix();
     const parsed = parsePrefixCommand(message.content, prefix);
     
@@ -69,6 +77,11 @@ async function handlePrefixCommand(message, client) {
     const command = client.commands.get(resolvedCommandName);
 
     if (!command) {
+      const customCmd = findMatchingCustomCommand(guildConfig, commandName);
+      if (customCmd) {
+        await executeCustomCommand(message, customCmd, args, client);
+        return;
+      }
       logger.warn(`Command not found: ${resolvedCommandName}`);
       return; 
     }
@@ -108,10 +121,25 @@ async function handlePrefixCommand(message, client) {
       return;
     }
 
-    if (!(await isCommandEnabled(client, message.guild.id, resolvePrefixAccessKey(command.data, args), command.category))) {
+    const accessKey = resolvePrefixAccessKey(command.data, args);
+    if (!(await isCommandEnabled(client, message.guild.id, accessKey, command.category))) {
       const embed = createEmbed({
         title: 'Command Disabled',
         description: 'This command has been disabled for this server.',
+        color: 'error',
+      });
+      await message.channel.send({ embeds: [embed] }).catch(() => {});
+      return;
+    }
+
+    const accessCheck = isCommandAllowedForContext(guildConfig, accessKey, {
+      member: message.member,
+      channelId: message.channel.id,
+    });
+    if (!accessCheck.allowed) {
+      const embed = createEmbed({
+        title: 'Command Restricted',
+        description: accessCheck.reason || 'You cannot use this command here.',
         color: 'error',
       });
       await message.channel.send({ embeds: [embed] }).catch(() => {});

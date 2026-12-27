@@ -138,6 +138,21 @@ export const tableStatements = [
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`,
 
+    `CREATE TABLE IF NOT EXISTS ${t.ticket_transcripts} (
+        id SERIAL PRIMARY KEY,
+        guild_id VARCHAR(20) NOT NULL,
+        channel_id VARCHAR(20) NOT NULL,
+        ticket_number VARCHAR(32),
+        channel_name VARCHAR(120),
+        owner_user_id VARCHAR(20),
+        closed_by_id VARCHAR(20),
+        html_content TEXT NOT NULL,
+        text_content TEXT NOT NULL,
+        message_count INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(guild_id, channel_id)
+    )`,
+
     `CREATE TABLE IF NOT EXISTS ${t.invite_tracking} (
         guild_id VARCHAR(20),
         inviter_id VARCHAR(20),
@@ -188,10 +203,14 @@ export const indexStatements = [
     `CREATE INDEX IF NOT EXISTS idx_afk_status_expires_at ON ${t.afk_status}(expires_at)`,
     `CREATE INDEX IF NOT EXISTS idx_user_levels_guild_id ON ${t.user_levels}(guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_user_levels_xp ON ${t.user_levels}(xp)`,
+    `CREATE INDEX IF NOT EXISTS idx_user_levels_guild_total_xp ON ${t.user_levels}(guild_id, total_xp DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_economy_guild_id ON ${t.economy}(guild_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_economy_guild_networth ON ${t.economy}(guild_id, (balance + bank) DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_verification_audit_guild_id ON ${t.verification_audit}(guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_verification_audit_user_id ON ${t.verification_audit}(user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_verification_audit_created_at ON ${t.verification_audit}(created_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_ticket_transcripts_guild_id ON ${t.ticket_transcripts}(guild_id, created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_ticket_transcripts_owner ON ${t.ticket_transcripts}(guild_id, owner_user_id, created_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_temp_data_expires_at ON ${t.temp_data}(expires_at)`,
     `CREATE INDEX IF NOT EXISTS idx_cache_data_expires_at ON ${t.cache_data}(expires_at)`,
 ];

@@ -3,6 +3,12 @@ import { GUILD_CONFIG_DEFAULTS } from '../../config/guild/guildConfigDefaults.js
 import { normalizeGuildConfig, validateGuildConfigOrThrow } from '../schemas.js';
 import { createError, ErrorTypes } from '../errorHandler.js';
 import { getGuildConfigKey } from './keys.js';
+import {
+    guildConfigCache,
+    getCachedEntry,
+    setCachedEntry,
+    invalidateGuildCache,
+} from '../../services/config/guildConfigCache.js';
 
 export function unwrapReplitData(data) {
     if (
@@ -22,12 +28,19 @@ export function unwrapReplitData(data) {
  */
 export async function readGuildConfig(client, guildId, context = {}) {
     try {
+        if (!context?.bypassCache) {
+            const cached = getCachedEntry(guildConfigCache, guildId);
+            if (cached !== undefined) {
+                return cached;
+            }
+        }
+
         if (!client?.db || typeof client.db.get !== 'function') {
             logger.warn(`Database unavailable for readGuildConfig in guild ${guildId}`);
             return normalizeGuildConfig({}, GUILD_CONFIG_DEFAULTS);
         }
 
-        if (typeof client.db.isAvailable === 'function' && !client.db.isAvailable()) {
+        if (typeof client.db.isAvailable === 'function' && !client.db.isAvailable() && !client.db.useFallback) {
             logger.warn(`PostgreSQL unavailable for readGuildConfig in guild ${guildId}`, {
                 traceId: context.traceId,
                 guildId,
@@ -38,11 +51,15 @@ export async function readGuildConfig(client, guildId, context = {}) {
         const rawConfig = await client.db.get(getGuildConfigKey(guildId), null);
 
         if (rawConfig === null) {
-            return normalizeGuildConfig({}, GUILD_CONFIG_DEFAULTS);
+            const defaults = normalizeGuildConfig({}, GUILD_CONFIG_DEFAULTS);
+            setCachedEntry(guildConfigCache, guildId, defaults);
+            return defaults;
         }
 
         const cleanedConfig = unwrapReplitData(rawConfig);
-        return normalizeGuildConfig(cleanedConfig, GUILD_CONFIG_DEFAULTS);
+        const normalized = normalizeGuildConfig(cleanedConfig, GUILD_CONFIG_DEFAULTS);
+        setCachedEntry(guildConfigCache, guildId, normalized);
+        return normalized;
     } catch (error) {
         logger.error(`Error fetching config for guild ${guildId}`, {
             error,
@@ -72,6 +89,7 @@ export async function writeGuildConfig(client, guildId, config, context = {}) {
     const saved = await client.db.set(getGuildConfigKey(guildId), validated);
 
     if (!saved) {
+        invalidateGuildCache(guildId, 'config');
         throw createError(
             'Guild config write rejected by database layer',
             ErrorTypes.DATABASE,
@@ -80,5 +98,7 @@ export async function writeGuildConfig(client, guildId, config, context = {}) {
         );
     }
 
-    return validated;
+    const normalized = normalizeGuildConfig(validated, GUILD_CONFIG_DEFAULTS);
+    setCachedEntry(guildConfigCache, guildId, normalized);
+    return normalized;
 }

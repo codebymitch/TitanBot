@@ -140,12 +140,10 @@ export async function getModerationCases(guildId, filters = {}) {
   try {
     const { userId, moderatorId, action, limit = 50, offset = 0 } = filters;
     
-    const allCases = [];
-    
     const caseListKey = `moderation_cases_list_${guildId}`;
     const caseList = await getFromDb(caseListKey, []);
     
-    let filteredCases = caseList;
+    let filteredCases = Array.isArray(caseList) ? [...caseList] : [];
     
     if (userId) {
       filteredCases = filteredCases.filter(case_ => case_.targetUserId === userId);
@@ -165,6 +163,66 @@ export async function getModerationCases(guildId, filters = {}) {
   } catch (error) {
     logger.error("Error getting moderation cases:", error);
     return [];
+  }
+}
+
+export async function getModerationCasesPage(guildId, filters = {}) {
+  try {
+    const { userId, moderatorId, action, status, page = 1, pageSize = 20 } = filters;
+    const caseListKey = `moderation_cases_list_${guildId}`;
+    const caseList = await getFromDb(caseListKey, []);
+    let filtered = Array.isArray(caseList) ? [...caseList] : [];
+
+    if (userId) filtered = filtered.filter((c) => c.targetUserId === userId);
+    if (moderatorId) filtered = filtered.filter((c) => c.moderatorId === moderatorId);
+    if (action) filtered = filtered.filter((c) => c.action === action);
+    if (status) filtered = filtered.filter((c) => (c.status || 'open') === status);
+
+    filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+    const safePageSize = Math.min(Math.max(1, Number(pageSize) || 20), 50);
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / safePageSize));
+    const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
+    const offset = (safePage - 1) * safePageSize;
+
+    return {
+      items: filtered.slice(offset, offset + safePageSize),
+      total,
+      page: safePage,
+      pageSize: safePageSize,
+      totalPages,
+    };
+  } catch (error) {
+    logger.error("Error getting moderation cases page:", error);
+    return { items: [], total: 0, page: 1, pageSize: 20, totalPages: 1 };
+  }
+}
+
+export async function updateModerationCase(guildId, caseId, patch = {}) {
+  try {
+    const caseListKey = `moderation_cases_list_${guildId}`;
+    const caseList = await getFromDb(caseListKey, []);
+    if (!Array.isArray(caseList)) return null;
+
+    const index = caseList.findIndex((c) => String(c.caseId) === String(caseId));
+    if (index === -1) return null;
+
+    const updated = {
+      ...caseList[index],
+      status: patch.status || caseList[index].status || 'open',
+      resolutionNote: patch.resolutionNote !== undefined ? String(patch.resolutionNote).slice(0, 500) : caseList[index].resolutionNote,
+      resolvedBy: patch.resolvedBy ?? caseList[index].resolvedBy,
+      resolvedAt: new Date().toISOString(),
+    };
+    caseList[index] = updated;
+
+    await setInDb(caseListKey, caseList);
+    await setInDb(`moderation_case_${guildId}_${caseId}`, updated);
+    return updated;
+  } catch (error) {
+    logger.error("Error updating moderation case:", error);
+    return null;
   }
 }
 

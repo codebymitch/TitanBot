@@ -10,7 +10,7 @@ import {
 } from 'discord.js';
 import { buildStandardLogEmbed, formatLogLine } from '../utils/logging/logEmbeds.js';
 import { getGuildConfig } from './config/guildConfig.js';
-import { getTicketData, saveTicketData, deleteTicketData, getOpenTicketCountForUser, incrementTicketCounter } from '../utils/database.js';
+import { getTicketData, saveTicketData, deleteTicketData, getOpenTicketCountForUser, incrementTicketCounter, saveTicketTranscript } from '../utils/database.js';
 import { logger } from '../utils/logger.js';
 import { createEmbed, errorEmbed } from '../utils/embeds.js';
 import { logTicketEvent } from '../utils/ticket/ticketLogging.js';
@@ -251,6 +251,7 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     ticketData.closeReason = reason;
     
     await saveTicketData(channel.guild.id, channel.id, ticketData);
+    await generateTranscript(channel, ticketData).catch(() => null);
 
     if (closedCategoryId && channel.parentId !== closedCategoryId) {
       const closedCategory = channel.guild.channels.cache.get(closedCategoryId)
@@ -620,7 +621,7 @@ function escapeHtml(text) {
     .replace(/'/g, '&#039;');
 }
 
-async function generateTranscript(channel) {
+export async function generateTranscript(channel, ticketMeta = null) {
   try {
     logger.debug('Generating transcript for channel', {
       channelId: channel.id,
@@ -645,6 +646,13 @@ async function generateTranscript(channel) {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+
+    const textLines = messages.map((msg) => {
+      const ts = new Date(msg.createdTimestamp).toISOString().replace('T', ' ').slice(0, 19);
+      const author = msg.author?.tag ?? msg.author?.username ?? 'Unknown';
+      const content = msg.content || (msg.embeds.length ? '[embed]' : '[attachment]');
+      return `[${ts}] ${author}: ${content}`;
+    });
 
     const rows = messages.map((msg) => {
       const ts = new Date(msg.createdTimestamp).toISOString().replace('T', ' ').slice(0, 19);
@@ -681,6 +689,19 @@ ${rows}
 </table>
 </body>
 </html>`;
+
+    const ticketData = ticketMeta || (await getTicketData(channel.guild.id, channel.id).catch(() => null));
+    await saveTicketTranscript(channel.client, {
+      guildId: channel.guild.id,
+      channelId: channel.id,
+      ticketNumber: ticketData?.ticketNumber ? String(ticketData.ticketNumber) : channel.name,
+      channelName: channel.name,
+      ownerUserId: ticketData?.userId || null,
+      closedById: ticketData?.closedBy || null,
+      htmlContent: html,
+      textContent: textLines.join('\n'),
+      messageCount: messages.length,
+    }).catch((err) => logger.warn('Failed to persist ticket transcript to DB:', err?.message));
 
     const buffer = Buffer.from(html, 'utf8');
     const attachment = new AttachmentBuilder(buffer, { name: `ticket-${channel.id}.html` });

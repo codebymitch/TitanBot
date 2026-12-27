@@ -363,6 +363,7 @@ function normalizeWelcomeConfig(raw = {}) {
     };
 
     const roleIds = Array.isArray(base.roleIds) ? base.roleIds : [];
+    const botRoleIds = Array.isArray(base.botRoleIds) ? base.botRoleIds : [];
 
     return {
         ...base,
@@ -379,13 +380,20 @@ function normalizeWelcomeConfig(raw = {}) {
         dmMessage: base.dmMessage ?? "",
         goodbyePing: Boolean(base.goodbyePing),
         roleIds,
-        autoRoleDelay: base.autoRoleDelay ?? 0,
+        botRoleIds,
+        autoRoleDelay: Number.isFinite(Number(base.autoRoleDelay)) ? Math.max(0, Math.min(300, Number(base.autoRoleDelay))) : 0,
         joinLogs: base.joinLogs ?? { enabled: false, channelId: null },
         leaveLogs: base.leaveLogs ?? { enabled: false, channelId: null }
     };
 }
 
 export async function getWelcomeConfig(client, guildId) {
+    const { welcomeConfigCache, getCachedEntry, setCachedEntry } = await import('../services/config/guildConfigCache.js');
+    const cached = getCachedEntry(welcomeConfigCache, guildId);
+    if (cached !== undefined) {
+        return cached;
+    }
+
     if (!client.db) {
         logger.warn('Database not available for getWelcomeConfig');
         return normalizeWelcomeConfig();
@@ -395,7 +403,9 @@ export async function getWelcomeConfig(client, guildId) {
     try {
         const config = await client.db.get(key, {});
         const unwrapped = unwrapReplitData(config);
-        return normalizeWelcomeConfig(unwrapped);
+        const normalized = normalizeWelcomeConfig(unwrapped);
+        setCachedEntry(welcomeConfigCache, guildId, normalized);
+        return normalized;
     } catch (error) {
         logger.error(`Error getting welcome config for guild ${guildId}:`, error);
         return normalizeWelcomeConfig();
@@ -411,9 +421,11 @@ export async function saveWelcomeConfig(client, guildId, config) {
         }
 
         const existingConfig = await getWelcomeConfig(client, guildId);
-        const mergedConfig = { ...existingConfig, ...config };
+        const mergedConfig = normalizeWelcomeConfig({ ...existingConfig, ...config });
         
         await client.db.set(key, mergedConfig);
+        const { welcomeConfigCache, setCachedEntry } = await import('../services/config/guildConfigCache.js');
+        setCachedEntry(welcomeConfigCache, guildId, mergedConfig);
         return true;
     } catch (error) {
         logger.error(`Error saving welcome config for guild ${guildId}:`, error);
@@ -424,13 +436,90 @@ export async function saveWelcomeConfig(client, guildId, config) {
 export async function updateWelcomeConfig(client, guildId, updates) {
     try {
         const currentConfig = await getWelcomeConfig(client, guildId);
-        const updatedConfig = { ...currentConfig, ...updates };
+        const updatedConfig = normalizeWelcomeConfig({ ...currentConfig, ...updates });
         
         await saveWelcomeConfig(client, guildId, updatedConfig);
         return updatedConfig;
     } catch (error) {
         logger.error(`Error updating welcome config for guild ${guildId}:`, error);
         throw error;
+    }
+}
+
+export async function saveTicketTranscript(client, record) {
+    try {
+        if (db.isAvailable() && typeof pgDb.saveTicketTranscript === 'function') {
+            return await pgDb.saveTicketTranscript(record);
+        }
+        const key = `ticket_transcript:${record.guildId}:${record.channelId}`;
+        await setInDb(key, {
+            ...record,
+            created_at: new Date().toISOString(),
+        });
+        return true;
+    } catch (error) {
+        logger.error('Error saving ticket transcript:', error);
+        return false;
+    }
+}
+
+export async function listTicketTranscripts(client, guildId, options = {}) {
+    try {
+        if (db.isAvailable() && typeof pgDb.listTicketTranscripts === 'function') {
+            return await pgDb.listTicketTranscripts(guildId, options);
+        }
+        const prefix = `ticket_transcript:${guildId}:`;
+        const keys = (await db.list(prefix)) || [];
+        const rows = [];
+        for (const k of keys) {
+            const row = await getFromDb(k, null);
+            if (!row) continue;
+            if (options.ownerUserId && row.ownerUserId !== options.ownerUserId) continue;
+            rows.push({
+                guild_id: row.guildId,
+                channel_id: row.channelId,
+                ticket_number: row.ticketNumber,
+                channel_name: row.channelName,
+                owner_user_id: row.ownerUserId,
+                closed_by_id: row.closedById,
+                message_count: row.messageCount,
+                created_at: row.created_at,
+            });
+        }
+        rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        const offset = Math.max(0, Number(options.offset) || 0);
+        const limit = Math.min(Math.max(1, Number(options.limit) || 50), 100);
+        return rows.slice(offset, offset + limit);
+    } catch (error) {
+        logger.error('Error listing ticket transcripts:', error);
+        return [];
+    }
+}
+
+export async function getTicketTranscript(client, guildId, channelId, ownerUserId = null) {
+    try {
+        if (db.isAvailable() && typeof pgDb.getTicketTranscript === 'function') {
+            return await pgDb.getTicketTranscript(guildId, channelId, ownerUserId);
+        }
+        const key = `ticket_transcript:${guildId}:${channelId}`;
+        const row = await getFromDb(key, null);
+        if (!row) return null;
+        if (ownerUserId && row.ownerUserId !== ownerUserId) return null;
+        return {
+            guild_id: row.guildId,
+            channel_id: row.channelId,
+            ticket_number: row.ticketNumber,
+            channel_name: row.channelName,
+            owner_user_id: row.ownerUserId,
+            closed_by_id: row.closedById,
+            html_content: row.htmlContent,
+            text_content: row.textContent,
+            message_count: row.messageCount,
+            created_at: row.created_at,
+        };
+    } catch (error) {
+        logger.error('Error getting ticket transcript:', error);
+        return null;
     }
 }
 

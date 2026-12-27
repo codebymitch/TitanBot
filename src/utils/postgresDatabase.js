@@ -1031,6 +1031,166 @@ class PostgreSQLDatabase {
         }
     }
 
+    async saveTicketTranscript(record) {
+        try {
+            if (!this.isAvailable()) {
+                return false;
+            }
+            const {
+                guildId,
+                channelId,
+                ticketNumber = null,
+                channelName = null,
+                ownerUserId = null,
+                closedById = null,
+                htmlContent,
+                textContent,
+                messageCount = 0,
+            } = record;
+
+            await this.pool.query(
+                `INSERT INTO ${pgConfig.tables.ticket_transcripts}
+                 (guild_id, channel_id, ticket_number, channel_name, owner_user_id, closed_by_id, html_content, text_content, message_count)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                 ON CONFLICT (guild_id, channel_id) DO UPDATE SET
+                   ticket_number = EXCLUDED.ticket_number,
+                   channel_name = EXCLUDED.channel_name,
+                   owner_user_id = COALESCE(EXCLUDED.owner_user_id, ${pgConfig.tables.ticket_transcripts}.owner_user_id),
+                   closed_by_id = COALESCE(EXCLUDED.closed_by_id, ${pgConfig.tables.ticket_transcripts}.closed_by_id),
+                   html_content = EXCLUDED.html_content,
+                   text_content = EXCLUDED.text_content,
+                   message_count = EXCLUDED.message_count`,
+                [guildId, channelId, ticketNumber, channelName, ownerUserId, closedById, htmlContent, textContent, messageCount]
+            );
+            return true;
+        } catch (error) {
+            logger.error('Error saving ticket transcript:', error);
+            return false;
+        }
+    }
+
+    async listTicketTranscripts(guildId, { ownerUserId = null, limit = 50, offset = 0 } = {}) {
+        try {
+            if (!this.isAvailable()) {
+                return [];
+            }
+            const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+            const safeOffset = Math.max(Number(offset) || 0, 0);
+
+            if (ownerUserId) {
+                const res = await this.pool.query(
+                    `SELECT id, guild_id, channel_id, ticket_number, channel_name, owner_user_id, closed_by_id, message_count, created_at
+                     FROM ${pgConfig.tables.ticket_transcripts}
+                     WHERE guild_id = $1 AND owner_user_id = $2
+                     ORDER BY created_at DESC
+                     LIMIT $3 OFFSET $4`,
+                    [guildId, ownerUserId, safeLimit, safeOffset]
+                );
+                return res.rows;
+            }
+
+            const res = await this.pool.query(
+                `SELECT id, guild_id, channel_id, ticket_number, channel_name, owner_user_id, closed_by_id, message_count, created_at
+                 FROM ${pgConfig.tables.ticket_transcripts}
+                 WHERE guild_id = $1
+                 ORDER BY created_at DESC
+                 LIMIT $2 OFFSET $3`,
+                [guildId, safeLimit, safeOffset]
+            );
+            return res.rows;
+        } catch (error) {
+            logger.error('Error listing ticket transcripts:', error);
+            return [];
+        }
+    }
+
+    async getTicketTranscript(guildId, channelId, ownerUserId = null) {
+        try {
+            if (!this.isAvailable()) {
+                return null;
+            }
+            if (ownerUserId) {
+                const res = await this.pool.query(
+                    `SELECT * FROM ${pgConfig.tables.ticket_transcripts}
+                     WHERE guild_id = $1 AND channel_id = $2 AND owner_user_id = $3
+                     LIMIT 1`,
+                    [guildId, channelId, ownerUserId]
+                );
+                return res.rows[0] || null;
+            }
+            const res = await this.pool.query(
+                `SELECT * FROM ${pgConfig.tables.ticket_transcripts}
+                 WHERE guild_id = $1 AND channel_id = $2
+                 LIMIT 1`,
+                [guildId, channelId]
+            );
+            return res.rows[0] || null;
+        } catch (error) {
+            logger.error('Error getting ticket transcript:', error);
+            return null;
+        }
+    }
+
+    async getTopUserLevels(guildId, limit = 50) {
+        try {
+            if (!this.isAvailable()) {
+                return null;
+            }
+            const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+            const res = await this.pool.query(
+                `SELECT user_id, xp, level, total_xp, last_message, rank
+                 FROM ${pgConfig.tables.user_levels}
+                 WHERE guild_id = $1 AND (total_xp > 0 OR level > 0)
+                 ORDER BY total_xp DESC, level DESC
+                 LIMIT $2`,
+                [guildId, safeLimit]
+            );
+            return res.rows.map((row, index) => ({
+                userId: row.user_id,
+                xp: Number(row.xp) || 0,
+                level: Number(row.level) || 0,
+                totalXp: Number(row.total_xp) || 0,
+                lastMessage: Number(row.last_message) || 0,
+                rank: index + 1,
+            }));
+        } catch (error) {
+            logger.error('Error fetching top user levels:', error);
+            return null;
+        }
+    }
+
+    async getTopEconomy(guildId, limit = 50) {
+        try {
+            if (!this.isAvailable()) {
+                return null;
+            }
+            const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+            const res = await this.pool.query(
+                `SELECT user_id, balance, bank, data
+                 FROM ${pgConfig.tables.economy}
+                 WHERE guild_id = $1
+                 ORDER BY (balance + bank) DESC
+                 LIMIT $2`,
+                [guildId, safeLimit]
+            );
+            return res.rows.map((row, index) => {
+                const wallet = Number(row.data?.wallet ?? row.balance ?? 0);
+                const bank = Number(row.data?.bank ?? row.bank ?? 0);
+                return {
+                    userId: row.user_id,
+                    wallet,
+                    bank,
+                    netWorth: wallet + bank,
+                    level: Number(row.data?.level ?? 1),
+                    rank: index + 1,
+                };
+            });
+        } catch (error) {
+            logger.error('Error fetching top economy:', error);
+            return null;
+        }
+    }
+
     async getInfo() {
         try {
             if (!this.isAvailable()) {
