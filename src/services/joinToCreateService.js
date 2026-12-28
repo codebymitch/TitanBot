@@ -447,6 +447,33 @@ export async function getChannelConfiguration(client, guildId, channelId) {
     }
 }
 
+export async function updateTemporaryChannelInfo(client, guildId, channelId, updates) {
+    const config = await getJoinToCreateConfig(client, guildId);
+    const currentInfo = config.temporaryChannels?.[channelId];
+
+    if (!currentInfo) {
+        throw new TitanBotError(
+            'Temporary voice channel was not found',
+            ErrorTypes.VALIDATION,
+            'This is not a tracked VoiceMaster room.'
+        );
+    }
+
+    const updatedInfo = { ...currentInfo, ...updates, updatedAt: Date.now() };
+    config.temporaryChannels[channelId] = updatedInfo;
+
+    const saved = await saveJoinToCreateConfig(client, guildId, config);
+    if (!saved) {
+        throw new TitanBotError(
+            'Failed to save temporary voice channel settings',
+            ErrorTypes.DATABASE,
+            'I could not save this room setting. Please try again.'
+        );
+    }
+
+    return updatedInfo;
+}
+
 export function hasManageGuildPermission(member) {
     try {
         if (!member || !member.permissions) {
@@ -561,6 +588,7 @@ export default {
     getConfiguration,
     isTriggerChannel,
     getChannelConfiguration,
+    updateTemporaryChannelInfo,
     hasManageGuildPermission,
     logConfigurationChange,
     createTemporaryChannel
