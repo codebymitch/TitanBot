@@ -23,7 +23,7 @@ const appConfig = {
     token: process.MTU4Njk1NTkxMzg3MTIyODk2MA.GQSLis.FeP8ThunNyfIVug5mTJlVz-69vR8pLepspF4mk || process.env.TOKEN,
     clientId: process.env.CLIENT_ID,
     // Retained for tutorial/setup compatibility; not used for command registration.
-    guildId: process.env.GUILD_ID,
+    guildId: process.1586955913871228960,
 
     shop: {
       ...botConfig.shop,
