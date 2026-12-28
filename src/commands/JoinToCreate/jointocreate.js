@@ -1,684 +1,562 @@
+import {
+    SlashCommandBuilder,
+    PermissionFlagsBits,
+    MessageFlags,
+    ChannelType,
+    EmbedBuilder
+} from 'discord.js';
 import { getColor } from '../../config/bot.js';
-import { SlashCommandBuilder, PermissionFlagsBits, MessageFlags, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, EmbedBuilder, LabelBuilder } from 'discord.js';
-import { successEmbed, warningEmbed } from '../../utils/embeds.js';
 import { logger } from '../../utils/logger.js';
-import { TitanBotError, ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
+import { TitanBotError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import {
     initializeJoinToCreate,
-    getChannelConfiguration,
-    updateChannelConfig,
-    removeTriggerChannel,
+    getConfiguration,
     hasManageGuildPermission,
-    logConfigurationChange,
-    getConfiguration
+    updateTemporaryChannelInfo,
+    validateChannelNameTemplate,
+    validateUserLimit,
+    validateBitrate
 } from '../../services/joinToCreateService.js';
+import {
+    getTemporaryChannelInfo,
+    updateJoinToCreateConfig
+} from '../../utils/database.js';
+
+const EPHEMERAL = { flags: MessageFlags.Ephemeral };
+const DEFAULT_TEMPLATE = "{username}'s Room";
 
 export default {
     data: new SlashCommandBuilder()
-        .setName("jointocreate")
-        .setDescription("Manage Join to Create voice channels system.")
-        .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+        .setName('voicemaster')
+        .setDescription('Set up and manage temporary voice channels.')
         .setDMPermission(false)
         .addSubcommand((subcommand) =>
             subcommand
-                .setName("setup")
-                .setDescription("Set up a new Join to Create voice channel.")
+                .setName('setup')
+                .setDescription('Create the VoiceMaster trigger channel.')
                 .addChannelOption((option) =>
-                    option
-                        .setName("category")
-                        .setDescription("Category to create the channel in.")
+                    option.setName('category')
+                        .setDescription('Category for the trigger and temporary channels.')
                         .addChannelTypes(ChannelType.GuildCategory)
                 )
                 .addStringOption((option) =>
-                    option
-                        .setName("channel_name")
-                        .setDescription("Select a template for naming temporary voice channels.")
-                        .addChoices(
-                            { name: "{username}'s Room (Default)", value: "{username}'s Room" },
-                            { name: "{username}'s Channel", value: "{username}'s Channel" },
-                            { name: "{username}'s Lounge", value: "{username}'s Lounge" },
-                            { name: "{username}'s Space", value: "{username}'s Space" },
-                            { name: "{displayName}'s Room", value: "{displayName}'s Room" },
-                            { name: "{username}'s VC", value: "{username}'s VC" },
-                            { name: "{username}'s Music Room", value: "{username}'s Music Room" },
-                            { name: "{username}'s Gaming Room", value: "{username}'s Gaming Room" },
-                            { name: "{username}'s Chat Room", value: "{username}'s Chat Room" },
-                            { name: "{username}'s Private Room", value: "{username}'s Private Room" }
-                        )
+                    option.setName('channel_name')
+                        .setDescription('Temporary channel name template.')
+                        .setMaxLength(100)
                 )
                 .addIntegerOption((option) =>
-                    option
-                        .setName("user_limit")
-                        .setDescription("Maximum number of users in temporary channels. (0 = unlimited)")
+                    option.setName('user_limit')
+                        .setDescription('Maximum members per room; 0 means unlimited.')
+                        .setMinValue(0)
+                        .setMaxValue(99)
                 )
                 .addIntegerOption((option) =>
-                    option
-                        .setName("bitrate")
-                        .setDescription("Bitrate for temporary channels in kbps (8-96).")
+                    option.setName('bitrate')
+                        .setDescription('Room bitrate in kbps (8–384).')
+                        .setMinValue(8)
+                        .setMaxValue(384)
                 )
         )
         .addSubcommand((subcommand) =>
             subcommand
-                .setName("dashboard")
-                .setDescription("Configure an existing Join to Create system.")
-                .addChannelOption((option) =>
-                    option
-                        .setName("trigger_channel")
-                        .setDescription("The Join to Create trigger channel to configure.")
+                .setName('reset')
+                .setDescription('Delete VoiceMaster channels and server configuration.')
+                .addBooleanOption((option) =>
+                    option.setName('confirm')
+                        .setDescription('Confirm deletion of tracked trigger and temporary rooms.')
                         .setRequired(true)
+                )
+        )
+        .addSubcommand((subcommand) => subcommand.setName('lock').setDescription('Lock your voice channel.'))
+        .addSubcommand((subcommand) => subcommand.setName('unlock').setDescription('Unlock your voice channel.'))
+        .addSubcommand((subcommand) => subcommand.setName('ghost').setDescription('Hide your voice channel from the channel list.'))
+        .addSubcommand((subcommand) => subcommand.setName('unghost').setDescription('Make your hidden voice channel visible again.'))
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName('name')
+                .setDescription('Rename your voice channel.')
+                .addStringOption((option) => option.setName('name').setDescription('New channel name.').setRequired(true).setMaxLength(100))
+        )
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName('status')
+                .setDescription('Set your voice channel status; enter “clear” to remove it.')
+                .addStringOption((option) => option.setName('status').setDescription('Status text, or “clear”.').setRequired(true).setMaxLength(500))
+        )
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName('limit')
+                .setDescription('Set the member limit for your voice channel.')
+                .addIntegerOption((option) => option.setName('limit').setDescription('Maximum members; 0 means unlimited.').setRequired(true).setMinValue(0).setMaxValue(99))
+        )
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName('bitrate')
+                .setDescription('Set the bitrate for your voice channel.')
+                .addIntegerOption((option) => option.setName('bitrate').setDescription('Bitrate in kbps (8–384).').setRequired(true).setMinValue(8).setMaxValue(384))
+        )
+        .addSubcommand((subcommand) => subcommand.setName('music').setDescription('Toggle Music Only mode for your voice channel.'))
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName('role')
+                .setDescription('Give a role to members while they are in your voice channel; omit to clear it.')
+                .addRoleOption((option) => option.setName('role').setDescription('Role to give while members are in your room.'))
+        )
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName('permit')
+                .setDescription('Allow a member or role to join your voice channel.')
+                .addMentionableOption((option) => option.setName('target').setDescription('Member or role to allow.').setRequired(true))
+        )
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName('reject')
+                .setDescription('Block a member or role from joining your voice channel.')
+                .addMentionableOption((option) => option.setName('target').setDescription('Member or role to block.').setRequired(true))
+        )
+        .addSubcommand((subcommand) => subcommand.setName('claim').setDescription('Claim a VoiceMaster room whose owner has left.'))
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName('transfer')
+                .setDescription('Transfer ownership of your voice channel to another member.')
+                .addUserOption((option) => option.setName('member').setDescription('Member currently in your room.').setRequired(true))
+        )
+        .addSubcommand((subcommand) => subcommand.setName('menu').setDescription('View the VoiceMaster server setup and settings.'))
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName('config')
+                .setDescription('View or edit settings for your voice channel.')
+                .addStringOption((option) => option.setName('name').setDescription('New channel name.').setMaxLength(100))
+                .addIntegerOption((option) => option.setName('limit').setDescription('Member limit; 0 means unlimited.').setMinValue(0).setMaxValue(99))
+                .addIntegerOption((option) => option.setName('bitrate').setDescription('Bitrate in kbps (8–384).').setMinValue(8).setMaxValue(384))
+                .addStringOption((option) => option.setName('status').setDescription('Status text; “clear” removes it.').setMaxLength(500))
+        )
+        .addSubcommand((subcommand) => subcommand.setName('info').setDescription('See the current settings for your voice channel.'))
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName('dashboard')
+                .setDescription('View the existing Join to Create trigger configuration.')
+                .addChannelOption((option) =>
+                    option.setName('trigger_channel')
+                        .setDescription('Trigger channel to inspect; defaults to the configured channel.')
                         .addChannelTypes(ChannelType.GuildVoice)
                 )
         ),
-    category: "utility",
+    category: 'JoinToCreate',
 
     async execute(interaction, config, client) {
         try {
-            
-            if (!hasManageGuildPermission(interaction.member)) {
-                throw new TitanBotError(
-                    'User lacks ManageGuild permission',
-                    ErrorTypes.PERMISSION,
-                    'You need **Manage Server** permission to use this command.'
-                );
-            }
-
+            await InteractionHelper.safeDefer(interaction, EPHEMERAL);
             const subcommand = interaction.options.getSubcommand();
-            await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
+            let message;
 
-            let responseEmbed;
-
-            if (subcommand === "setup") {
-                await handleSetupSubcommand(interaction, client);
-                return;
-            } else if (subcommand === "dashboard") {
-                await handleConfigSubcommand(interaction, client);
-                return;
+            if (subcommand === 'setup') {
+                requireServerManager(interaction);
+                message = await setupVoiceMaster(interaction, client);
+            } else if (subcommand === 'reset') {
+                requireServerManager(interaction);
+                message = await resetVoiceMaster(interaction, client);
+            } else if (subcommand === 'menu') {
+                requireServerManager(interaction);
+                message = await buildServerMenu(interaction, client);
+            } else if (subcommand === 'dashboard') {
+                requireServerManager(interaction);
+                message = await buildDashboard(interaction, client);
+            } else {
+                message = await runRoomCommand(interaction, client, subcommand);
             }
 
+            return InteractionHelper.safeEditReply(interaction, {
+                ...message,
+                allowedMentions: { parse: [], users: [], roles: [] }
+            });
         } catch (error) {
-            try {
-                let errorMessage = 'An error occurred while executing this command.';
-                
-                if (error instanceof TitanBotError) {
-                    errorMessage = error.userMessage || 'An error occurred. Please try again.';
-                    logger.debug(`TitanBotError [${error.type}]: ${error.message}`, error.context || {});
-                } else {
-                    logger.error('Unexpected error in jointocreate command:', error);
-                    errorMessage = 'An unexpected error occurred. Please try again or contact support.';
-                }
+            const content = error instanceof TitanBotError
+                ? error.userMessage || 'That VoiceMaster action could not be completed.'
+                : 'That VoiceMaster action could not be completed. Check the bot permissions and try again.';
 
-                return replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: errorMessage });
-            } catch (replyError) {
-                logger.error('Failed to send error message:', replyError);
+            if (error instanceof TitanBotError) {
+                logger.debug(`VoiceMaster validation error [${error.type}]: ${error.message}`, error.context || {});
+            } else {
+                logger.error('VoiceMaster command failed:', error);
             }
+
+            if (interaction.deferred || interaction.replied) {
+                return InteractionHelper.safeEditReply(interaction, { content, embeds: [], components: [] });
+            }
+            return interaction.reply({ content, ...EPHEMERAL }).catch(() => null);
         }
     }
 };
 
-async function handleSetupSubcommand(interaction, client) {
-    try {
-        const category = interaction.options.getChannel('category');
-        const nameTemplate = interaction.options.getString('channel_name') || "{username}'s Room";
-        const userLimit = interaction.options.getInteger('user_limit') || 0;
-        const bitrate = interaction.options.getInteger('bitrate') || 64;
-        const guildId = interaction.guild.id;
+async function setupVoiceMaster(interaction, client) {
+    const guildId = interaction.guild.id;
+    const current = await getConfiguration(client, guildId);
+    const triggerChannels = Array.isArray(current.triggerChannels) ? current.triggerChannels : [];
+    const activeTriggers = [];
+    const category = interaction.options.getChannel('category');
+    const requestedName = interaction.options.getString('channel_name');
+    const requestedLimit = interaction.options.getInteger('user_limit');
+    const requestedBitrate = interaction.options.getInteger('bitrate');
 
-        logger.debug(`Setting up Join to Create in guild ${guildId} with template: ${nameTemplate}`);
+    for (const channelId of triggerChannels) {
+        const channel = await interaction.guild.channels.fetch(channelId).catch(() => null);
+        if (channel) activeTriggers.push(channel);
+    }
 
-        const existingConfig = await getConfiguration(client, guildId);
-        
-        if (Array.isArray(existingConfig.triggerChannels) && existingConfig.triggerChannels.length > 0) {
-            const activeTriggerChannels = [];
-            const staleTriggerChannelIds = [];
+    if (activeTriggers.length) {
+        const trigger = activeTriggers[0];
+        const previous = current.channelOptions?.[trigger.id] || {};
+        const nameTemplate = requestedName ?? previous.nameTemplate ?? current.channelNameTemplate ?? DEFAULT_TEMPLATE;
+        const userLimit = requestedLimit ?? previous.userLimit ?? current.userLimit ?? 0;
+        const bitrate = requestedBitrate ?? Math.round((previous.bitrate ?? current.bitrate ?? 64000) / 1000);
+        const categoryId = category?.id ?? previous.categoryId ?? current.categoryId ?? trigger.parentId;
+        validateChannelNameTemplate(nameTemplate);
+        validateUserLimit(userLimit);
+        validateBitrate(bitrate);
 
-            for (const existingChannelId of existingConfig.triggerChannels) {
-                const existingChannel = await interaction.guild.channels.fetch(existingChannelId).catch(() => null);
-                if (existingChannel) {
-                    activeTriggerChannels.push(existingChannel);
-                } else {
-                    staleTriggerChannelIds.push(existingChannelId);
-                }
-            }
-
-            if (staleTriggerChannelIds.length > 0) {
-                for (const staleChannelId of staleTriggerChannelIds) {
-                    logger.info(`Cleaning up stale JTC trigger ${staleChannelId} from guild ${guildId}`);
-                    await removeTriggerChannel(client, guildId, staleChannelId);
-                }
-            }
-
-            if (activeTriggerChannels.length > 0) {
-                const primaryTrigger = activeTriggerChannels[0];
-                const errorMessage = `This server already has a Join to Create channel set up: ${primaryTrigger}\n\nUse \`/jointocreate dashboard\` to modify it, or remove it first before creating a new one.`;
-
-                throw new TitanBotError(
-                    'Guild already has a Join to Create channel',
-                    ErrorTypes.VALIDATION,
-                    errorMessage,
-                    {
-                        guildId,
-                        activeTriggerCount: activeTriggerChannels.length,
-                        expected: true,
-                        suppressErrorLog: true
-                    }
-                );
-            }
+        if (category && trigger.parentId !== category.id) {
+            await trigger.setParent(category.id, { lockPermissions: false, reason: 'VoiceMaster setup update' });
         }
 
-        logger.debug('Creating Join to Create trigger channel...');
-        let triggerChannel = await interaction.guild.channels.create({
+        await updateJoinToCreateConfig(client, guildId, {
+            channelNameTemplate: nameTemplate,
+            userLimit,
+            bitrate: bitrate * 1000,
+            categoryId,
+            channelOptions: {
+                ...(current.channelOptions || {}),
+                [trigger.id]: { ...previous, nameTemplate, userLimit, bitrate: bitrate * 1000, categoryId }
+            }
+        });
+        return {
+            embeds: [new EmbedBuilder()
+                .setColor(getColor('success'))
+                .setTitle('VoiceMaster settings updated')
+                .setDescription(`Trigger: ${trigger}\n**Room name:** \`${nameTemplate}\`\n**Member limit:** ${userLimit || 'Unlimited'}\n**Bitrate:** ${bitrate} kbps`)]
+        };
+    }
+    if (triggerChannels.length) {
+        await updateJoinToCreateConfig(client, guildId, {
+            enabled: false,
+            triggerChannels: [],
+            channelOptions: {}
+        });
+    }
+
+    const nameTemplate = requestedName || DEFAULT_TEMPLATE;
+    const userLimit = requestedLimit ?? 0;
+    const bitrate = requestedBitrate ?? 64;
+    validateChannelNameTemplate(nameTemplate);
+    validateUserLimit(userLimit);
+    validateBitrate(bitrate);
+    let trigger = null;
+
+    try {
+        trigger = await interaction.guild.channels.create({
             name: 'Join to Create',
             type: ChannelType.GuildVoice,
-            parent: category?.id,
-            userLimit: 0,
-            bitrate: 64000,
-            permissionOverwrites: [
-                {
-                    id: interaction.guild.id,
-                    allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect],
-                },
-            ],
+            parent: category?.id || undefined,
+            permissionOverwrites: [{
+                id: interaction.guild.id,
+                allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect]
+            }]
         });
 
-        logger.debug(`Created trigger channel ${triggerChannel.id}, initializing config...`);
-
-        const config = await initializeJoinToCreate(client, guildId, triggerChannel.id, {
-            nameTemplate: nameTemplate,
-            userLimit: userLimit,
-            bitrate: bitrate * 1000,
-            categoryId: category?.id
-        });
-
-        await logConfigurationChange(client, guildId, interaction.user.id, 'Initialized Join to Create', {
-            channelId: triggerChannel.id,
+        await initializeJoinToCreate(client, guildId, trigger.id, {
             nameTemplate,
             userLimit,
-            bitrate
+            bitrate: bitrate * 1000,
+            categoryId: category?.id || null
         });
-
-        logger.info(`Successfully created Join to Create system in guild ${guildId}`);
-
-        const responseEmbed = successEmbed(
-            '✅ Setup Complete',
-            `Created Join to Create channel: ${triggerChannel}\n\n` +
-            `**Settings:**\n` +
-            `• Template: \`${nameTemplate}\`\n` +
-            `• User Limit: ${userLimit === 0 ? 'Unlimited' : userLimit + ' users'}\n` +
-            `• Bitrate: ${bitrate} kbps\n` +
-            `${category ?`• Category: ${category.name}`: '• Category: Root level'}`
-        );
-
-        return await InteractionHelper.safeEditReply(interaction, { embeds: [responseEmbed] });
-
     } catch (error) {
-        logger.error('Error in handleSetupSubcommand:', error);
-        if (error instanceof TitanBotError) {
-            throw error;
+        if (trigger) await trigger.delete('VoiceMaster setup failed').catch(() => null);
+        throw error;
+    }
+
+    return {
+        embeds: [new EmbedBuilder()
+            .setColor(getColor('success'))
+            .setTitle('VoiceMaster is set up')
+            .setDescription(`Join ${trigger} to create a temporary room.\n\n**Room name:** \`${nameTemplate}\`\n**Member limit:** ${userLimit || 'Unlimited'}\n**Bitrate:** ${bitrate} kbps`)
+            .setFooter({ text: 'Use /voicemaster menu to review server settings.' })]
+    };
+}
+
+async function resetVoiceMaster(interaction, client) {
+    if (!interaction.options.getBoolean('confirm')) {
+        throw userError('Reset was cancelled. Run `/voicemaster reset` again with **confirm: true** to delete the tracked channels and settings.');
+    }
+
+    const guildId = interaction.guild.id;
+    const current = await getConfiguration(client, guildId);
+    const channelIds = new Set([
+        ...(current.triggerChannels || []),
+        ...Object.keys(current.temporaryChannels || {})
+    ]);
+    let deleted = 0;
+
+    for (const channelId of channelIds) {
+        const channel = await interaction.guild.channels.fetch(channelId).catch(() => null);
+        if (channel) {
+            await channel.delete('VoiceMaster reset');
+            deleted += 1;
         }
+    }
+
+    await updateJoinToCreateConfig(client, guildId, {
+        enabled: false,
+        triggerChannels: [],
+        categoryId: null,
+        channelNameTemplate: DEFAULT_TEMPLATE,
+        userLimit: 0,
+        bitrate: 64000,
+        channelOptions: {},
+        temporaryChannels: {}
+    });
+
+    return { content: `VoiceMaster was reset. Deleted ${deleted} tracked channel${deleted === 1 ? '' : 's'} and cleared its settings.` };
+}
+
+async function buildServerMenu(interaction, client) {
+    const config = await getConfiguration(client, interaction.guild.id);
+    const triggers = (config.triggerChannels || []).map((id) => `<#${id}>`).join(', ') || 'Not set up';
+    const tempCount = Object.keys(config.temporaryChannels || {}).length;
+    const embed = new EmbedBuilder()
+        .setColor(getColor('info'))
+        .setTitle('VoiceMaster server settings')
+        .setDescription(`**Trigger channels:** ${triggers}\n**Active tracked rooms:** ${tempCount}\n**Default room name:** \`${config.channelNameTemplate || DEFAULT_TEMPLATE}\`\n**Default member limit:** ${config.userLimit || 'Unlimited'}\n**Default bitrate:** ${Math.round((config.bitrate || 64000) / 1000)} kbps`)
+        .addFields({
+            name: 'Setup actions',
+            value: 'Use `/voicemaster setup` to configure a trigger. Use `/voicemaster reset confirm:true` to delete tracked rooms and clear the setup.'
+        });
+    return { embeds: [embed] };
+}
+
+async function buildDashboard(interaction, client) {
+    const config = await getConfiguration(client, interaction.guild.id);
+    const requested = interaction.options.getChannel('trigger_channel');
+    const trigger = requested || await interaction.guild.channels.fetch(config.triggerChannels?.[0]).catch(() => null);
+    if (!trigger || !config.triggerChannels?.includes(trigger.id)) {
+        throw userError('That channel is not the configured Join to Create trigger. Run `/voicemaster menu` to see the current setup.');
+    }
+    const options = config.channelOptions?.[trigger.id] || {};
+    const embed = new EmbedBuilder()
+        .setColor(getColor('info'))
+        .setTitle('Join to Create dashboard')
+        .setDescription(`**Trigger:** ${trigger}\n**Room name:** \`${options.nameTemplate || config.channelNameTemplate || DEFAULT_TEMPLATE}\`\n**Member limit:** ${(options.userLimit ?? config.userLimit ?? 0) || 'Unlimited'}\n**Bitrate:** ${Math.round((options.bitrate ?? config.bitrate ?? 64000) / 1000)} kbps`)
+        .setFooter({ text: 'Change server defaults with /voicemaster setup or reset this setup from /voicemaster menu.' });
+    return { embeds: [embed] };
+}
+
+async function runRoomCommand(interaction, client, subcommand) {
+    if (subcommand === 'claim') {
+        const { channel, info } = await getCurrentTemporaryRoom(interaction, client);
+        if (channel.members.has(info.ownerId)) {
+            throw userError('The current room owner is still in this channel.');
+        }
+        await changeOwner(client, channel, info, interaction.member);
+        return { content: `You now own ${channel}.` };
+    }
+
+    const { channel, info } = await getCurrentTemporaryRoom(interaction, client);
+    if (info.ownerId !== interaction.user.id && !interaction.member.permissions.has(PermissionFlagsBits.ManageChannels)) {
+        throw userError('You need to own this temporary voice channel to use that command.');
+    }
+
+    switch (subcommand) {
+        case 'lock':
+            await channel.permissionOverwrites.edit(interaction.guild.id, { Connect: false });
+            await updateTemporaryChannelInfo(client, interaction.guild.id, channel.id, { locked: true });
+            return { content: `${channel} is locked. You and members you permit can still join.` };
+        case 'unlock':
+            await channel.permissionOverwrites.edit(interaction.guild.id, { Connect: true });
+            await updateTemporaryChannelInfo(client, interaction.guild.id, channel.id, { locked: false });
+            return { content: `${channel} is unlocked.` };
+        case 'ghost':
+            await channel.permissionOverwrites.edit(interaction.guild.id, { ViewChannel: false });
+            await channel.permissionOverwrites.edit(info.ownerId, { ViewChannel: true });
+            await updateTemporaryChannelInfo(client, interaction.guild.id, channel.id, { ghosted: true });
+            return { content: `${channel} is hidden from the channel list. You and permitted members can still see it.` };
+        case 'unghost':
+            await channel.permissionOverwrites.edit(interaction.guild.id, { ViewChannel: true });
+            await updateTemporaryChannelInfo(client, interaction.guild.id, channel.id, { ghosted: false });
+            return { content: `${channel} is visible again.` };
+        case 'name': {
+            const name = interaction.options.getString('name').trim().replace(/[\r\n\t]/g, ' ').slice(0, 100);
+            if (!name) throw userError('Enter a channel name.');
+            await channel.setName(name, `VoiceMaster rename by ${interaction.user.tag}`);
+            return { content: `Renamed your room to **${name}**.` };
+        }
+        case 'status': {
+            const status = interaction.options.getString('status').trim();
+            const nextStatus = status.toLowerCase() === 'clear' ? null : status;
+            await setVoiceChannelStatus(channel, nextStatus);
+            await updateTemporaryChannelInfo(client, interaction.guild.id, channel.id, { voiceStatus: nextStatus });
+            return { content: status.toLowerCase() === 'clear' ? 'Voice channel status cleared.' : `Voice channel status set to **${status}**.` };
+        }
+        case 'limit': {
+            const limit = interaction.options.getInteger('limit');
+            await channel.setUserLimit(limit, `VoiceMaster limit by ${interaction.user.tag}`);
+            return { content: limit === 0 ? 'Your room is now unlimited.' : `Your room limit is now **${limit}**.` };
+        }
+        case 'bitrate': {
+            const bitrate = interaction.options.getInteger('bitrate');
+            await channel.setBitrate(bitrate * 1000, `VoiceMaster bitrate by ${interaction.user.tag}`);
+            return { content: `Your room bitrate is now **${bitrate} kbps**.` };
+        }
+        case 'music': {
+            const enabled = !info.musicOnly;
+            await channel.permissionOverwrites.edit(interaction.guild.id, { Speak: enabled ? false : null });
+            await channel.permissionOverwrites.edit(info.ownerId, { Speak: enabled ? false : null });
+            await updateTemporaryChannelInfo(client, interaction.guild.id, channel.id, { musicOnly: enabled });
+            return { content: enabled ? 'Music Only mode is on. Members in this room cannot speak.' : 'Music Only mode is off.' };
+        }
+        case 'role':
+            return assignVoiceRole(interaction, client, channel, info);
+        case 'permit':
+        case 'reject': {
+            const target = interaction.options.getMentionable('target');
+            const allowed = subcommand === 'permit';
+            if (!allowed && target.id === info.ownerId) throw userError('The room owner cannot be blocked from their own room.');
+            const overwrite = { Connect: allowed };
+            if (info.ghosted) overwrite.ViewChannel = allowed || target.id === info.ownerId;
+            await channel.permissionOverwrites.edit(target.id, overwrite);
+            return { content: allowed ? `${target} can now join ${channel}.` : `${target} is blocked from joining ${channel}.` };
+        }
+        case 'transfer': {
+            const member = await interaction.guild.members.fetch(interaction.options.getUser('member').id);
+            if (!channel.members.has(member.id)) throw userError('The new owner must be in your voice channel.');
+            await changeOwner(client, channel, info, member);
+            return { content: `Voice channel ownership transferred to ${member}.` };
+        }
+        case 'config':
+            return editOrShowRoomConfig(interaction, client, channel, info);
+        case 'info':
+            return { embeds: [roomInfoEmbed(channel, info)] };
+        default:
+            throw userError('That VoiceMaster command is not available.');
+    }
+}
+
+async function getCurrentTemporaryRoom(interaction, client) {
+    const channel = interaction.member.voice?.channel;
+    if (!channel || channel.type !== ChannelType.GuildVoice) {
+        throw userError('Join one of your temporary voice channels first.');
+    }
+    const info = await getTemporaryChannelInfo(client, interaction.guild.id, channel.id);
+    if (!info) throw userError('This is not a tracked VoiceMaster room.');
+    return { channel, info };
+}
+
+async function changeOwner(client, channel, info, member) {
+    const previousOwnerId = info.ownerId;
+    await updateTemporaryChannelInfo(client, channel.guild.id, channel.id, { ownerId: member.id });
+    if (previousOwnerId !== member.id) {
+        await channel.permissionOverwrites.edit(previousOwnerId, { MoveMembers: null }).catch(() => null);
+    }
+    await channel.permissionOverwrites.edit(member.id, {
+        Connect: true,
+        Speak: info.musicOnly ? false : true,
+        MoveMembers: true,
+        PrioritySpeaker: true,
+        ViewChannel: true
+    });
+}
+
+async function assignVoiceRole(interaction, client, channel, info) {
+    const role = interaction.options.getRole('role');
+    const botMember = interaction.guild.members.me;
+    if ((role || info.autoRoleId) && !botMember?.permissions.has(PermissionFlagsBits.ManageRoles)) {
+        throw userError('I need **Manage Roles** permission to assign or remove the VoiceMaster role.');
+    }
+    if (role && (role.managed || !botMember || role.position >= botMember.roles.highest.position)) {
+        throw userError('I can only give roles below my highest server role. Move my bot role above the selected role, then try again.');
+    }
+
+    const previousRoleId = info.autoRoleId;
+    let failures = 0;
+    for (const member of channel.members.values()) {
+        if (previousRoleId) await member.roles.remove(previousRoleId).catch(() => null);
+        if (role) await member.roles.add(role).catch((error) => {
+            failures += 1;
+            logger.warn(`VoiceMaster could not apply auto-role ${role.id} to ${member.id}: ${error.message}`);
+        });
+    }
+    await updateTemporaryChannelInfo(client, interaction.guild.id, channel.id, { autoRoleId: role?.id || null });
+    if (failures) {
+        return { content: `Saved ${role} for future room joins, but could not apply it to ${failures} current member${failures === 1 ? '' : 's'}. Check my role permissions and hierarchy.` };
+    }
+    return { content: role ? `Members in ${channel} will receive ${role} while they are in the room.` : 'The automatic voice role was cleared.' };
+}
+
+async function editOrShowRoomConfig(interaction, client, channel, info) {
+    const name = interaction.options.getString('name');
+    const limit = interaction.options.getInteger('limit');
+    const bitrate = interaction.options.getInteger('bitrate');
+    const status = interaction.options.getString('status');
+    const updates = [];
+
+    if (name !== null) {
+        const safeName = name.trim().replace(/[\r\n\t]/g, ' ').slice(0, 100);
+        if (!safeName) throw userError('Enter a channel name.');
+        await channel.setName(safeName, `VoiceMaster config by ${interaction.user.tag}`);
+        updates.push(`name: **${safeName}**`);
+    }
+    if (limit !== null) {
+        await channel.setUserLimit(limit, `VoiceMaster config by ${interaction.user.tag}`);
+        updates.push(`limit: **${limit || 'Unlimited'}**`);
+    }
+    if (bitrate !== null) {
+        await channel.setBitrate(bitrate * 1000, `VoiceMaster config by ${interaction.user.tag}`);
+        updates.push(`bitrate: **${bitrate} kbps**`);
+    }
+    if (status !== null) {
+        const nextStatus = status.trim().toLowerCase() === 'clear' ? null : status.trim();
+        await setVoiceChannelStatus(channel, nextStatus);
+        await updateTemporaryChannelInfo(client, interaction.guild.id, channel.id, { voiceStatus: nextStatus });
+        updates.push(nextStatus === null ? 'status cleared' : `status: **${nextStatus}**`);
+    }
+
+    if (updates.length) return { content: `Updated ${channel}: ${updates.join(', ')}.` };
+    return { embeds: [roomInfoEmbed(channel, info)] };
+}
+
+function roomInfoEmbed(channel, info) {
+    return new EmbedBuilder()
+        .setColor(getColor('info'))
+        .setTitle('Voice channel settings')
+        .setDescription(`${channel}`)
+        .addFields(
+            { name: 'Owner', value: `<@${info.ownerId}>`, inline: true },
+            { name: 'Members', value: String(channel.members.size), inline: true },
+            { name: 'Limit', value: channel.userLimit ? String(channel.userLimit) : 'Unlimited', inline: true },
+            { name: 'Bitrate', value: `${Math.round(channel.bitrate / 1000)} kbps`, inline: true },
+            { name: 'Locked', value: info.locked ? 'Yes' : 'No', inline: true },
+            { name: 'Hidden', value: info.ghosted ? 'Yes' : 'No', inline: true },
+            { name: 'Music Only', value: info.musicOnly ? 'On' : 'Off', inline: true },
+            { name: 'Voice role', value: info.autoRoleId ? `<@&${info.autoRoleId}>` : 'None', inline: true },
+            { name: 'Status', value: info.voiceStatus || 'None', inline: false }
+        );
+}
+
+async function setVoiceChannelStatus(channel, status) {
+    await channel.client.rest.put(`/channels/${channel.id}/voice-status`, {
+        body: { status }
+    });
+}
+
+function requireServerManager(interaction) {
+    if (!hasManageGuildPermission(interaction.member)) {
         throw new TitanBotError(
-            `Setup failed: ${error.message}`,
-            ErrorTypes.DISCORD_API,
-            'Failed to set up Join to Create system. Please check bot permissions.'
+            'User lacks ManageGuild permission',
+            ErrorTypes.PERMISSION,
+            'You need **Manage Server** permission to use this server setup command.'
         );
     }
 }
 
-async function handleConfigSubcommand(interaction, client) {
-    try {
-        const triggerChannel = interaction.options.getChannel('trigger_channel');
-        const guildId = interaction.guild.id;
-
-        const currentConfig = await getChannelConfiguration(client, guildId, triggerChannel.id);
-        const channelConfig = currentConfig.channelConfig || {};
-
-        const configEmbed = new EmbedBuilder()
-            .setTitle('Join to Create Configuration')
-            .setDescription(`Configuration for ${triggerChannel}`)
-            .setColor(getColor('info'))
-            .addFields(
-                {
-                    name: 'Channel Name Template',
-                    value: `\`${channelConfig.nameTemplate || currentConfig.channelNameTemplate || "{username}'s Room"}\``,
-                    inline: false
-                },
-                {
-                    name: 'User Limit',
-                    value: `${(channelConfig.userLimit ?? currentConfig.userLimit ?? 0) === 0 ? 'Unlimited' : (channelConfig.userLimit ?? currentConfig.userLimit ?? 0) + ' users'}`,
-                    inline: true
-                },
-                {
-                    name: 'Bitrate',
-                    value: `${(channelConfig.bitrate ?? currentConfig.bitrate ?? 64000) / 1000} kbps`,
-                    inline: true
-                }
-            )
-            .setFooter({ text: 'Use the buttons below to modify settings • Only one trigger channel is supported per guild' })
-            .setTimestamp();
-
-        const nameButton = new ButtonBuilder()
-            .setCustomId(`jtc_config_name_${triggerChannel.id}`)
-            .setLabel('📝 Name Template')
-            .setStyle(ButtonStyle.Primary);
-
-        const limitButton = new ButtonBuilder()
-            .setCustomId(`jtc_config_limit_${triggerChannel.id}`)
-            .setLabel('👥 User Limit')
-            .setStyle(ButtonStyle.Primary);
-
-        const bitrateButton = new ButtonBuilder()
-            .setCustomId(`jtc_config_bitrate_${triggerChannel.id}`)
-            .setLabel('🎵 Bitrate')
-            .setStyle(ButtonStyle.Primary);
-
-        const deleteButton = new ButtonBuilder()
-            .setCustomId(`jtc_config_delete_${triggerChannel.id}`)
-            .setLabel('🗑️ Remove Channel')
-            .setStyle(ButtonStyle.Danger);
-
-        const row = new ActionRowBuilder().addComponents(nameButton, limitButton, bitrateButton, deleteButton);
-
-        await InteractionHelper.safeEditReply(interaction, {
-            embeds: [configEmbed],
-            components: [row]
-        });
-
-        const message = await interaction.fetchReply();
-
-        if (!message || typeof message.createMessageComponentCollector !== 'function') {
-            throw new TitanBotError(
-                'Failed to fetch interaction reply for collector setup',
-                ErrorTypes.DISCORD_API,
-                'Failed to open configuration controls. Please run `/jointocreate dashboard` again.'
-            );
-        }
-
-        const collector = message.createMessageComponentCollector({
-            componentType: ComponentType.Button,
-            time: 300000
-        });
-
-        collector.on('collect', async (buttonInteraction) => {
-            try {
-                
-                if (!hasManageGuildPermission(buttonInteraction.member)) {
-                    await buttonInteraction.reply({
-                        content: '❌ You need **Manage Server** permission to use these controls.',
-                        flags: MessageFlags.Ephemeral
-                    });
-                    return;
-                }
-
-                const customId = buttonInteraction.customId;
-
-                if (customId.includes('jtc_config_name_')) {
-                    await handleNameTemplateModal(buttonInteraction, triggerChannel, currentConfig, client);
-                } else if (customId.includes('jtc_config_limit_')) {
-                    await handleUserLimitModal(buttonInteraction, triggerChannel, currentConfig, client);
-                } else if (customId.includes('jtc_config_bitrate_')) {
-                    await handleBitrateModal(buttonInteraction, triggerChannel, currentConfig, client);
-                } else if (customId.includes('jtc_config_delete_')) {
-                    await handleChannelDeletion(buttonInteraction, triggerChannel, currentConfig, client);
-                }
-            } catch (error) {
-                const userMessage = error instanceof TitanBotError
-                    ? error.userMessage || 'An error occurred.'
-                    : 'An error occurred while processing your request.';
-
-                if (error instanceof TitanBotError) {
-                    logger.debug(`Button interaction validation error: ${error.message}`, error.context || {});
-                } else {
-                    logger.error('Unexpected error in config button interaction:', error);
-                }
-
-                await buttonInteraction.reply({
-                    content: `❌ ${userMessage}`,
-                    flags: MessageFlags.Ephemeral
-                }).catch(() => {});
-            }
-        });
-
-        collector.on('end', () => {
-            const disabledRow = new ActionRowBuilder().addComponents(
-                nameButton.setDisabled(true),
-                limitButton.setDisabled(true),
-                bitrateButton.setDisabled(true),
-                deleteButton.setDisabled(true)
-            );
-
-            message.edit({
-                components: [disabledRow],
-                embeds: [configEmbed.setFooter({ text: 'Configuration session expired. Run the command again to make changes.' })]
-            }).catch(() => {});
-        });
-
-    } catch (error) {
-        if (error instanceof TitanBotError) {
-            throw error;
-        }
-        throw new TitanBotError(
-            `Config failed: ${error.message}`,
-            ErrorTypes.DATABASE,
-            'Failed to load configuration.'
-        );
-    }
-}
-
-async function handleNameTemplateModal(interaction, triggerChannel, currentConfig, client) {
-    try {
-        const TEMPLATE_OPTIONS = [
-            { label: "{username}'s Room (Default)", value: "{username}'s Room" },
-            { label: "{username}'s Channel",        value: "{username}'s Channel" },
-            { label: "{username}'s Lounge",         value: "{username}'s Lounge" },
-            { label: "{username}'s Space",          value: "{username}'s Space" },
-            { label: "{displayName}'s Room",        value: "{displayName}'s Room" },
-            { label: "{username}'s VC",             value: "{username}'s VC" },
-            { label: "{username}'s Music Room",  value: "{username}'s Music Room" },
-            { label: "{username}'s Gaming Room", value: "{username}'s Gaming Room" },
-            { label: "{username}'s Chat Room",   value: "{username}'s Chat Room" },
-            { label: "{username}'s Private Room",   value: "{username}'s Private Room" },
-        ];
-
-        const currentTemplate = currentConfig.channelConfig?.nameTemplate
-            || currentConfig.channelNameTemplate
-            || "{username}'s Room";
-
-        const templateSelect = new StringSelectMenuBuilder()
-            .setCustomId('template')
-            .setPlaceholder('Pick a name template...')
-            .setOptions(
-                TEMPLATE_OPTIONS.map(o => ({
-                    label: o.label,
-                    value: o.value,
-                    default: o.value === currentTemplate,
-                })),
-            );
-
-        const templateLabel = new LabelBuilder()
-            .setLabel('Channel name template')
-            .setStringSelectMenuComponent(templateSelect);
-
-        const modal = new ModalBuilder()
-            .setCustomId(`jtc_name_modal_${triggerChannel.id}`)
-            .setTitle('Channel Name Template')
-            .addLabelComponents(templateLabel);
-
-        await interaction.showModal(modal);
-
-        const modalSubmission = await interaction.awaitModalSubmit({
-            filter: (i) => i.customId === `jtc_name_modal_${triggerChannel.id}` && i.user.id === interaction.user.id,
-            time: 60000
-        });
-
-        if (!hasManageGuildPermission(modalSubmission.member)) {
-            await modalSubmission.reply({
-                content: '❌ You need **Manage Server** permission to modify these settings.',
-                flags: MessageFlags.Ephemeral
-            });
-            return;
-        }
-
-        const [newTemplate] = modalSubmission.fields.getStringSelectValues('template');
-
-        await updateChannelConfig(client, interaction.guild.id, triggerChannel.id, {
-            nameTemplate: newTemplate
-        });
-
-        await logConfigurationChange(client, interaction.guild.id, interaction.user.id, 'Updated channel name template', {
-            channelId: triggerChannel.id,
-            newTemplate
-        });
-
-        await modalSubmission.reply({
-            embeds: [successEmbed('Updated', `Channel name template changed to \`${newTemplate}\``)],
-            flags: MessageFlags.Ephemeral
-        });
-
-    } catch (error) {
-        if (error.code === 'INTERACTION_COLLECTOR_ERROR') {
-            return;
-        }
-        if (error instanceof TitanBotError) {
-            throw error;
-        }
-        logger.error('Unexpected error in name template modal:', error);
-        throw new TitanBotError(
-            `Modal error: ${error.message}`,
-            ErrorTypes.UNKNOWN,
-            'An error occurred while updating the template.'
-        );
-    }
-}
-
-async function handleUserLimitModal(interaction, triggerChannel, currentConfig, client) {
-    try {
-        const currentLimit = currentConfig.channelConfig?.userLimit ?? currentConfig.userLimit ?? 0;
-
-        const modal = new ModalBuilder()
-            .setCustomId(`jtc_limit_modal_${triggerChannel.id}`)
-            .setTitle('Configure User Limit')
-            .addComponents(
-                new ActionRowBuilder().addComponents(
-                    new TextInputBuilder()
-                        .setCustomId('user_limit')
-                        .setLabel('Enter user limit (0-99, 0 = unlimited)')
-                        .setPlaceholder('Enter a number between 0 and 99')
-                        .setStyle(TextInputStyle.Short)
-                        .setRequired(true)
-                        .setMinLength(1)
-                        .setMaxLength(2)
-                        .setValue(currentLimit.toString())
-                )
-            );
-
-        await interaction.showModal(modal);
-
-        const modalSubmission = await interaction.awaitModalSubmit({
-            filter: (i) => i.customId === `jtc_limit_modal_${triggerChannel.id}` && i.user.id === interaction.user.id,
-            time: 60000
-        });
-
-        if (!hasManageGuildPermission(modalSubmission.member)) {
-            await modalSubmission.reply({
-                content: '❌ You need **Manage Server** permission to modify these settings.',
-                flags: MessageFlags.Ephemeral
-            });
-            return;
-        }
-
-        const userInput = modalSubmission.fields.getTextInputValue('user_limit').trim();
-
-        await updateChannelConfig(client, interaction.guild.id, triggerChannel.id, {
-            userLimit: parseInt(userInput)
-        });
-
-        await logConfigurationChange(client, interaction.guild.id, interaction.user.id, 'Updated user limit', {
-            channelId: triggerChannel.id,
-            userLimit: parseInt(userInput)
-        });
-
-        await modalSubmission.reply({
-            embeds: [successEmbed('Updated', `User limit changed to ${parseInt(userInput) === 0 ? 'Unlimited' : parseInt(userInput) + ' users'}`)],
-            flags: MessageFlags.Ephemeral
-        });
-
-    } catch (error) {
-        if (error.code === 'INTERACTION_COLLECTOR_ERROR') {
-            return;
-        }
-        if (error instanceof TitanBotError) {
-            throw error;
-        }
-        logger.error('Unexpected error in user limit modal:', error);
-        throw new TitanBotError(
-            `Modal error: ${error.message}`,
-            ErrorTypes.UNKNOWN,
-            'An error occurred while updating the user limit.'
-        );
-    }
-}
-
-async function handleBitrateModal(interaction, triggerChannel, currentConfig, client) {
-    try {
-        const currentBitrate = ((currentConfig.channelConfig.bitrate ?? currentConfig.bitrate ?? 64000) / 1000);
-
-        const modal = new ModalBuilder()
-            .setCustomId(`jtc_bitrate_modal_${triggerChannel.id}`)
-            .setTitle('Configure Bitrate')
-            .addComponents(
-                new ActionRowBuilder().addComponents(
-                    new TextInputBuilder()
-                        .setCustomId('bitrate')
-                        .setLabel('Enter bitrate in kbps (8-384)')
-                        .setPlaceholder('Enter a number between 8 and 384')
-                        .setStyle(TextInputStyle.Short)
-                        .setRequired(true)
-                        .setMinLength(1)
-                        .setMaxLength(3)
-                        .setValue(currentBitrate.toString())
-                )
-            );
-
-        await interaction.showModal(modal);
-
-        const modalSubmission = await interaction.awaitModalSubmit({
-            filter: (i) => i.customId === `jtc_bitrate_modal_${triggerChannel.id}` && i.user.id === interaction.user.id,
-            time: 60000
-        });
-
-        if (!hasManageGuildPermission(modalSubmission.member)) {
-            await modalSubmission.reply({
-                content: '❌ You need **Manage Server** permission to modify these settings.',
-                flags: MessageFlags.Ephemeral
-            });
-            return;
-        }
-
-        const userInput = modalSubmission.fields.getTextInputValue('bitrate').trim();
-
-        await updateChannelConfig(client, interaction.guild.id, triggerChannel.id, {
-            bitrate: parseInt(userInput) * 1000
-        });
-
-        await logConfigurationChange(client, interaction.guild.id, interaction.user.id, 'Updated bitrate', {
-            channelId: triggerChannel.id,
-            bitrate: parseInt(userInput)
-        });
-
-        await modalSubmission.reply({
-            embeds: [successEmbed('Updated', `Bitrate changed to ${parseInt(userInput)} kbps`)],
-            flags: MessageFlags.Ephemeral
-        });
-
-    } catch (error) {
-        if (error.code === 'INTERACTION_COLLECTOR_ERROR') {
-            return;
-        }
-        if (error instanceof TitanBotError) {
-            throw error;
-        }
-        logger.error('Unexpected error in bitrate modal:', error);
-        throw new TitanBotError(
-            `Modal error: ${error.message}`,
-            ErrorTypes.UNKNOWN,
-            'An error occurred while updating the bitrate.'
-        );
-    }
-}
-
-async function handleChannelDeletion(interaction, triggerChannel, currentConfig, client) {
-    try {
-        const confirmRow = new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-                .setCustomId(`jtc_delete_confirm_${triggerChannel.id}`)
-                .setLabel('🗑️ Yes, Delete')
-                .setStyle(ButtonStyle.Danger),
-            new ButtonBuilder()
-                .setCustomId(`jtc_delete_cancel_${triggerChannel.id}`)
-                .setLabel('❌ Cancel')
-                .setStyle(ButtonStyle.Secondary)
-        );
-
-        await InteractionHelper.safeReply(interaction, {
-            embeds: [warningEmbed('Confirm Deletion', `Are you sure you want to remove **${triggerChannel.name}** from the Join to Create system?\n\nThis action cannot be undone.`)],
-            components: [confirmRow],
-            flags: MessageFlags.Ephemeral
-        });
-
-        const message = await interaction.fetchReply();
-        const deleteCollector = message.createMessageComponentCollector({
-            componentType: ComponentType.Button,
-            filter: (i) => i.user.id === interaction.user.id && 
-                          (i.customId === `jtc_delete_confirm_${triggerChannel.id}` || 
-                           i.customId === `jtc_delete_cancel_${triggerChannel.id}`),
-            time: 600_000,
-            max: 1
-        });
-
-        deleteCollector.on('collect', async (buttonInteraction) => {
-            try {
-                
-                if (!hasManageGuildPermission(buttonInteraction.member)) {
-                    await buttonInteraction.reply({
-                        content: '❌ You need **Manage Server** permission to remove channels.',
-                        flags: MessageFlags.Ephemeral
-                    });
-                    return;
-                }
-
-                if (buttonInteraction.customId === `jtc_delete_confirm_${triggerChannel.id}`) {
-                    
-                    await removeTriggerChannel(client, interaction.guild.id, triggerChannel.id);
-
-                    await logConfigurationChange(client, interaction.guild.id, interaction.user.id, 'Removed Join to Create trigger', {
-                        channelId: triggerChannel.id,
-                        channelName: triggerChannel.name
-                    });
-
-                    try {
-                        if (triggerChannel.members.size === 0) {
-                            await triggerChannel.delete('Join to Create trigger removed by administrator');
-                        }
-                    } catch (deleteError) {
-                        logger.warn(`Could not delete channel ${triggerChannel.id}: ${deleteError.message}`);
-                        
-                    }
-
-                    await buttonInteraction.update({
-                        embeds: [successEmbed('Removed', `**${triggerChannel.name}** has been removed from the Join to Create system.`)],
-                        components: []
-                    });
-
-                } else {
-                    await buttonInteraction.update({
-                        embeds: [successEmbed('Cancelled', 'Channel removal has been cancelled.')],
-                        components: []
-                    });
-                }
-            } catch (collectError) {
-                logger.error('Error handling delete confirmation:', collectError);
-                await buttonInteraction.reply({
-                    content: '❌ An error occurred while processing your request.',
-                    flags: MessageFlags.Ephemeral
-                }).catch(() => {});
-            }
-        });
-
-        deleteCollector.on('end', (collected, reason) => {
-            if (reason === 'time' && collected.size === 0) {
-                message.edit({ components: [] }).catch(() => {});
-            }
-        });
-
-    } catch (error) {
-        if (error instanceof TitanBotError) {
-            throw error;
-        }
-        logger.error('Unexpected error in handleChannelDeletion:', error);
-        throw new TitanBotError(
-            `Deletion error: ${error.message}`,
-            ErrorTypes.UNKNOWN,
-            'An error occurred while removing the channel.'
-        );
-    }
+function userError(message) {
+    return new TitanBotError(message, ErrorTypes.USER_INPUT, message, { expected: true, suppressErrorLog: true });
 }
