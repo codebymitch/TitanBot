@@ -79,7 +79,7 @@ export const getUserTicketCount = wrapServiceBoundary(async function getUserTick
   context: {},
 });
 
-export async function createTicket(guild, member, categoryId, reason = 'No reason provided', priority = 'none') {
+export async function createTicket(guild, member, categoryId, reason = 'No reason provided', priority = 'none', formAnswers = []) {
   try {
     const config = await getGuildConfig(guild.client, guild.id);
     const ticketConfig = config.tickets || {};
@@ -166,12 +166,22 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       claimedBy: null,
       priority: priority || 'none',
       reason,
+      formAnswers: Array.isArray(formAnswers) ? formAnswers : [],
     };
     
     await saveTicketData(guild.id, channel.id, ticketData);
     
     const priorityInfo = PRIORITY_MAP[priority] || PRIORITY_MAP.none;
     
+    const formFields = (Array.isArray(formAnswers) ? formAnswers : [])
+      .filter((item) => item?.answer)
+      .slice(0, 4)
+      .map((item) => ({
+        name: String(item.question || 'Additional information').slice(0, 256),
+        value: String(item.answer).slice(0, 1024),
+        inline: false,
+      }));
+
     const embed = createEmbed({
       title: `Ticket #${ticketNumber}`,
       description: `${member.toString()}, thanks for creating a ticket!\n\n**Reason:** ${reason}\n**Priority:** ${priorityInfo.emoji} ${priorityInfo.label}`,
@@ -180,6 +190,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
         { name: 'Status', value: '🟢 Open', inline: true },
         { name: 'Claimed By', value: 'Not claimed', inline: true },
         { name: 'Created', value: `<t:${Math.floor(Date.now() / 1000)}:R>`, inline: true },
+        ...formFields,
       ],
     });
     
@@ -249,6 +260,7 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     ticketData.closedBy = closer.id;
     ticketData.closedAt = new Date().toISOString();
     ticketData.closeReason = reason;
+    ticketData.closeRequest = null;
     
     await saveTicketData(channel.guild.id, channel.id, ticketData);
 
@@ -433,6 +445,9 @@ export async function claimTicket(channel, claimer) {
     
     ticketData.claimedBy = claimer.id;
     ticketData.claimedAt = new Date().toISOString();
+    const guildConfig = await getGuildConfig(channel.client, channel.guild.id);
+    const claimProfile = guildConfig.ticketClaimProfiles?.[claimer.id] || null;
+    ticketData.claimProfile = claimProfile;
     
     await saveTicketData(channel.guild.id, channel.id, ticketData);
     
@@ -460,7 +475,7 @@ export async function claimTicket(channel, claimer) {
     
     const claimEmbed = createEmbed({
       title: 'Ticket Claimed',
-      description: `🎉 ${claimer} has claimed this ticket!`,
+      description: `🎉 ${claimer} has claimed this ticket!${claimProfile ? `\n\n${claimProfile}` : ''}`,
       color: '#2ecc71'
     });
     
@@ -713,6 +728,10 @@ export async function createTicketTranscript(channel) {
 export async function deleteTicket(channel, deleter) {
   try {
     const ticketData = requireTicket(await getTicketData(channel.guild.id, channel.id), channel);
+    ticketData.status = 'deleted';
+    ticketData.deletedAt = new Date().toISOString();
+    ticketData.deletedBy = deleter.id;
+    await saveTicketData(channel.guild.id, channel.id, ticketData);
     
     const deleteEmbed = createEmbed({
       title: 'Ticket Deleted',
@@ -886,6 +905,7 @@ export async function unclaimTicket(channel, unclaimer) {
     const previousClaimer = ticketData.claimedBy;
     ticketData.claimedBy = null;
     ticketData.claimedAt = null;
+    ticketData.claimProfile = null;
     
     await saveTicketData(channel.guild.id, channel.id, ticketData);
     

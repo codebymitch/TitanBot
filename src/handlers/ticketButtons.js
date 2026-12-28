@@ -1,6 +1,7 @@
 import { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, AttachmentBuilder, MessageFlags } from 'discord.js';
 import { createEmbed, successEmbed } from '../utils/embeds.js';
 import { createTicket, closeTicket, claimTicket, updateTicketPriority } from '../services/ticket.js';
+import { getTicketData, saveTicketData } from '../utils/database.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
 import { logTicketEvent } from '../utils/ticket/ticketLogging.js';
 import { logger } from '../utils/logger.js';
@@ -116,6 +117,18 @@ const createTicketHandler = {
       }
 
       const config = await getGuildConfig(client, interaction.guildId);
+      const blockedIds = Array.isArray(config.ticketBlacklistIds) ? config.ticketBlacklistIds : [];
+      const roleIds = interaction.member?.roles?.cache
+        ? [...interaction.member.roles.cache.keys()]
+        : Array.isArray(interaction.member?.roles) ? interaction.member.roles : [];
+      const isBlocked = blockedIds.includes('user:' + interaction.user.id) ||
+        roleIds.some((roleId) => blockedIds.includes('role:' + roleId));
+      if (isBlocked) {
+        return await replyUserError(interaction, {
+          type: ErrorTypes.PERMISSION,
+          message: 'You or one of your roles cannot open tickets in this server.',
+        });
+      }
       const maxTicketsPerUser = config.maxTicketsPerUser || 3;
       
       const { getUserTicketCount } = await import('../services/ticket.js');
@@ -137,8 +150,18 @@ const createTicketHandler = {
         .setRequired(true)
         .setMaxLength(1000);
 
-      const actionRow = new ActionRowBuilder().addComponents(reasonInput);
-      modal.addComponents(actionRow);
+      modal.addComponents(new ActionRowBuilder().addComponents(reasonInput));
+
+      const formQuestions = Array.isArray(config.ticketFormQuestions) ? config.ticketFormQuestions.slice(0, 4) : [];
+      formQuestions.forEach((question, index) => {
+        const input = new TextInputBuilder()
+          .setCustomId('ticket_question_' + (question.id || index))
+          .setLabel(String(question.question || 'Additional information').slice(0, 45))
+          .setStyle(TextInputStyle.Paragraph)
+          .setRequired(question.required === true)
+          .setMaxLength(1000);
+        modal.addComponents(new ActionRowBuilder().addComponents(input));
+      });
 
       await interaction.showModal(modal);
     } catch (error) {
@@ -162,12 +185,25 @@ const createTicketModalHandler = {
       const reason = interaction.fields.getTextInputValue('reason');
       const config = await getGuildConfig(client, interaction.guildId);
       const categoryId = config.ticketCategoryId || null;
+      const formQuestions = Array.isArray(config.ticketFormQuestions) ? config.ticketFormQuestions.slice(0, 4) : [];
+      const formAnswers = formQuestions.map((question, index) => {
+        const customId = 'ticket_question_' + (question.id || index);
+        let answer = '';
+        try {
+          answer = interaction.fields.getTextInputValue(customId)?.trim() || '';
+        } catch {
+          answer = '';
+        }
+        return { question: question.question, answer };
+      }).filter((item) => item.answer);
       
       const { channel } = await createTicket(
         interaction.guild,
         interaction.member,
         categoryId,
-        reason
+        reason,
+        'none',
+        formAnswers,
       );
       await interaction.editReply({
         embeds: [successEmbed(
@@ -471,6 +507,68 @@ const deleteTicketHandler = {
   }
 };
 
+const closeRequestHandler = {
+  name: 'ticket_close_request',
+  async execute(interaction, client, args = []) {
+    try {
+      if (!(await ensureGuildContext(interaction))) return;
+
+      const action = args[0];
+      const context = await getTicketPermissionContext({ client, interaction });
+      if (!context.ticketData) {
+        return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'This action only works inside a ticket.' });
+      }
+      if (context.ticketData.userId !== interaction.user.id) {
+        return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'Only the ticket creator can answer this close request.' });
+      }
+
+      const request = context.ticketData.closeRequest;
+      if (!request || request.messageId !== interaction.message.id) {
+        return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'This close request is no longer active.' });
+      }
+      if (Number(request.expiresAt) <= Date.now()) {
+        context.ticketData.closeRequest = null;
+        await saveTicketData(interaction.guildId, interaction.channelId, context.ticketData);
+        return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'This close request has expired.' });
+      }
+      if (!['accept', 'keep_open'].includes(action)) {
+        return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'That close request action is not recognized.' });
+      }
+
+      const deferred = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
+      if (!deferred) return;
+
+      if (action === 'accept') {
+        await closeTicket(interaction.channel, interaction.user, request.reason || 'Close request approved by ticket creator.');
+        const updatedTicket = await getTicketData(interaction.guildId, interaction.channelId);
+        if (updatedTicket) {
+          updatedTicket.closeRequest = null;
+          await saveTicketData(interaction.guildId, interaction.channelId, updatedTicket);
+        }
+        await interaction.message.edit({
+          embeds: [createEmbed({ title: 'Close Request Approved', description: 'The ticket creator approved the request, and the ticket is now closed.', color: '#2ecc71' })],
+          components: [],
+        });
+        return InteractionHelper.safeEditReply(interaction, {
+          embeds: [successEmbed('Ticket Closed', 'You approved the request. The ticket is now closed.')],
+        });
+      }
+
+      context.ticketData.closeRequest = null;
+      await saveTicketData(interaction.guildId, interaction.channelId, context.ticketData);
+      await interaction.message.edit({
+        embeds: [createEmbed({ title: 'Close Request Declined', description: 'The ticket remains open.', color: '#f1c40f' })],
+        components: [],
+      });
+      return InteractionHelper.safeEditReply(interaction, {
+        embeds: [successEmbed('Ticket Kept Open', 'The close request was declined.')],
+      });
+    } catch (error) {
+      await handleInteractionError(interaction, error, { type: 'button', handler: 'ticket_close_request', customId: interaction.customId });
+    }
+  }
+};
+
 export default createTicketHandler;
 export { 
   createTicketModalHandler, 
@@ -481,5 +579,6 @@ export {
   pinTicketHandler,
   unclaimTicketHandler,
   reopenTicketHandler,
-  deleteTicketHandler 
+  deleteTicketHandler,
+  closeRequestHandler,
 };

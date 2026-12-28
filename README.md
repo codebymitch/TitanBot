@@ -290,3 +290,7 @@ Thank you for choosing TitanBot for your Discord server! We're constantly workin
 ## Ticket management commands
 
 Staff can manage an open ticket with `/ticket add`, `/ticket remove`, `/ticket rename`, `/ticket move`, `/ticket reopen`, and `/ticket unclaim`. Use `/ticket transcript` to download an HTML transcript privately. Staff-only notes are available through `/ticket notes add`, `/ticket notes list`, and `/ticket notes remove`. Ticket setup and dashboard access still require Manage Channels; ticket staff roles can use the ticket-level tools.
+
+## Expanded ticket tools
+
+The ticket system also supports close requests, ticket deletion, updating the stored reason, access overrides for members and roles, server ticket lists and stats, panel resend, configurable intake questions, a ticket blacklist, and staff claim profiles. Use `/ticket menu` for the dashboard, `/ticket forms` for intake questions, `/ticket blacklist` for blocked openers, and `/ticket profile` or `/ticket profiles` for claim profiles.
