@@ -49,7 +49,10 @@ export const addXp = wrapServiceBoundary(async function addXp(client, guild, mem
 
     if (didLevelUp) {
       if (config.announceLevelUp) {
-        await sendLevelUpAnnouncement(guild, member, levelData, config);
+        const personalMessagesEnabled = await client.db.get(`community:${guild.id}:level-messages:${member.user.id}`, true);
+        if (personalMessagesEnabled !== false) {
+          await sendLevelUpAnnouncement(guild, member, levelData, config);
+        }
       }
 
       try {

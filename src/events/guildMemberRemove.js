@@ -17,6 +17,14 @@ export default {
         const { guild, user } = member;
         
         const welcomeConfig = await getWelcomeConfig(member.client, guild.id);
+        const configuredStickyRoles = await member.client.db.get('temp:autorole:sticky:' + guild.id, []);
+        const memberStickyRoles = (configuredStickyRoles || []).filter(roleId => member.roles.cache.has(roleId));
+        const stickyBackupKey = 'temp:autorole:sticky-member:' + guild.id + ':' + user.id;
+        if (memberStickyRoles.length) {
+            await member.client.db.set(stickyBackupKey, memberStickyRoles);
+        } else {
+            await member.client.db.delete(stickyBackupKey);
+        }
         
         const goodbyeChannelId = welcomeConfig?.goodbyeChannelId;
 

@@ -1,207 +1,247 @@
+import {
+    SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder, MessageFlags,
+    ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
+} from 'discord.js';
 import { getColor } from '../../config/bot.js';
-import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder, MessageFlags } from 'discord.js';
 import { getWelcomeConfig, updateWelcomeConfig } from '../../utils/database.js';
-import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { getGuildConfig } from '../../services/config/guildConfig.js';
-import { ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
+import { addReactionRole, removeReactionRole, getAllReactionRoleMessages } from '../../services/reactionRoleService.js';
 
-function createAutoroleInfoEmbed(description) {
-    return new EmbedBuilder()
-        .setColor(getColor('primary'))
-        .setDescription(description)
-        .setFooter({ text: new Date().toLocaleString() });
+const stickyKey = guildId => 'temp:autorole:sticky:' + guildId;
+const buttonKey = (guildId, messageId) => 'temp:autorole:button:' + guildId + ':' + messageId;
+const dropdownKey = (guildId, messageId) => 'temp:autorole:dropdown:' + guildId + ':' + messageId;
+
+function makeEmbed(title, description, color = 'info') {
+    return new EmbedBuilder().setColor(getColor(color)).setTitle(title).setDescription(description).setTimestamp();
+}
+function roleIsSafe(interaction, role) {
+    const botHighest = interaction.guild.members.me?.roles?.highest;
+    return role && role.id !== interaction.guild.id && !role.managed
+        && botHighest && role.position < botHighest.position;
+}
+function normalizeEmoji(value) {
+    const custom = String(value || '').match(/^<a?:[^:]+:(\d+)>$/);
+    return custom ? custom[1] : String(value || '').trim();
+}
+function canManage(interaction) {
+    return interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
+        || interaction.memberPermissions?.has(PermissionFlagsBits.ManageRoles);
+}
+function addChannelOption(sub, required = false) {
+    return sub.addChannelOption(option => option.setName('channel').setDescription('Channel for the role panel')
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(required));
+}
+function addMessageIdOption(sub, description = 'Role panel message ID') {
+    return sub.addStringOption(option => option.setName('message_id').setDescription(description).setRequired(true));
+}
+
+function buildCommand() {
+    const command = new SlashCommandBuilder()
+        .setName('autorole')
+        .setDescription('Manage join roles and self-serve role panels')
+        .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+        .setDMPermission(false);
+
+    command.addSubcommandGroup(group => group.setName('reactionrole').setDescription('Manage reaction role panels')
+        .addSubcommand(sub => addChannelOption(sub.setName('add').setDescription('Create a reaction role panel')
+            .addRoleOption(o => o.setName('role').setDescription('Role to assign').setRequired(true))
+            .addStringOption(o => o.setName('emoji').setDescription('Unicode or custom emoji').setRequired(true)), false))
+        .addSubcommand(sub => addMessageIdOption(sub.setName('remove').setDescription('Remove a reaction role mapping'))
+            .addStringOption(o => o.setName('emoji').setDescription('Emoji mapping to remove').setRequired(true)))
+        .addSubcommand(sub => sub.setName('menu').setDescription('List reaction role panels')));
+
+    command.addSubcommandGroup(group => group.setName('buttonrole').setDescription('Manage button role panels')
+        .addSubcommand(sub => addChannelOption(sub.setName('add').setDescription('Create a button role panel')
+            .addRoleOption(o => o.setName('role').setDescription('Role to assign').setRequired(true))
+            .addStringOption(o => o.setName('label').setDescription('Button text').setMaxLength(80).setRequired(false)), false))
+        .addSubcommand(sub => addMessageIdOption(sub.setName('remove').setDescription('Remove a button role panel')))
+        .addSubcommand(sub => sub.setName('menu').setDescription('List button role panels')));
+
+    command.addSubcommandGroup(group => group.setName('dropdownrole').setDescription('Manage dropdown role panels')
+        .addSubcommand(sub => addChannelOption(sub.setName('create').setDescription('Create an empty dropdown role panel'), false)
+            .addStringOption(o => o.setName('title').setDescription('Panel title').setMaxLength(100).setRequired(false)))
+        .addSubcommand(sub => addMessageIdOption(sub.setName('add').setDescription('Add a role to a dropdown panel'))
+            .addRoleOption(o => o.setName('role').setDescription('Role to add').setRequired(true)))
+        .addSubcommand(sub => addMessageIdOption(sub.setName('remove').setDescription('Remove a role from a dropdown panel'))
+            .addRoleOption(o => o.setName('role').setDescription('Role to remove').setRequired(true)))
+        .addSubcommand(sub => sub.setName('menu').setDescription('List dropdown role panels')));
+
+    command.addSubcommandGroup(group => group.setName('stickyrole').setDescription('Reapply selected roles when members rejoin')
+        .addSubcommand(sub => sub.setName('add').setDescription('Save a role for rejoining members')
+            .addRoleOption(o => o.setName('role').setDescription('Role to make sticky').setRequired(true)))
+        .addSubcommand(sub => sub.setName('remove').setDescription('Stop restoring a role when members rejoin')
+            .addRoleOption(o => o.setName('role').setDescription('Role to remove').setRequired(true)))
+        .addSubcommand(sub => sub.setName('menu').setDescription('List sticky roles')));
+
+    command
+        .addSubcommand(sub => sub.setName('add').setDescription('Assign one join role to new members')
+            .addRoleOption(o => o.setName('role').setDescription('Role to assign').setRequired(true)))
+        .addSubcommand(sub => sub.setName('remove').setDescription('Remove the configured join role')
+            .addRoleOption(o => o.setName('role').setDescription('Role to remove').setRequired(true)))
+        .addSubcommand(sub => sub.setName('list').setDescription('List configured join roles'))
+        .addSubcommand(sub => sub.setName('menu').setDescription('Show join, sticky, reaction, button, and dropdown roles'));
+    return command;
+}
+
+async function refreshDropdown(interaction, message, data) {
+    const roles = (data.roles || []).map(id => interaction.guild.roles.cache.get(id)).filter(Boolean);
+    const components = roles.length ? [new ActionRowBuilder().addComponents(
+        new StringSelectMenuBuilder().setCustomId('autorole_dropdown:' + message.id)
+            .setPlaceholder('Choose your roles').setMinValues(0).setMaxValues(roles.length)
+            .addOptions(roles.map(role => ({ label: role.name.slice(0, 100), value: role.id, description: ('Add or remove ' + role.name).slice(0, 100) }))),
+    )] : [];
+    await message.edit({ content: data.title || 'Choose the roles you want:', components });
 }
 
 export default {
-    data: new SlashCommandBuilder()
-        .setName('autorole')
-        .setDescription('Manage roles that are automatically assigned to new members')
-        .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName('add')
-                .setDescription('Add a role to be automatically assigned to new members')
-                .addRoleOption(option =>
-                    option.setName('role')
-                        .setDescription('The role to add')
-                        .setRequired(true)))
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName('remove')
-                .setDescription('Remove a role from auto-assignment')
-                .addRoleOption(option =>
-                    option.setName('role')
-                        .setDescription('The role to remove')
-                        .setRequired(true)))
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName('list')
-                .setDescription('List all auto-assigned roles')),
-
+    data: buildCommand(),
     async execute(interaction) {
-        const deferSuccess = await InteractionHelper.safeDefer(interaction);
-        if (!deferSuccess) {
-            logger.warn(`Autorole interaction defer failed`, {
-                userId: interaction.user.id,
-                guildId: interaction.guildId,
-                commandName: 'autorole'
-            });
-            return;
-        }
+        if (!canManage(interaction)) return interaction.reply({ content: 'You need Manage Server or Manage Roles to configure autoroles.', flags: MessageFlags.Ephemeral });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const { guild, client } = interaction;
+        const group = interaction.options.getSubcommandGroup(false);
+        const sub = interaction.options.getSubcommand();
 
-        if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-            return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need the **Manage Server** permission to use `/autorole`.' });
-        }
-
-    const { options, guild, client } = interaction;
-        const subcommand = options.getSubcommand();
-
-        if (subcommand === 'add') {
-            const role = options.getRole('role');
-
-            const guildConfig = await getGuildConfig(client, guild.id);
-            const verificationEnabled = Boolean(guildConfig.verification?.enabled);
-            const autoVerifyEnabled = Boolean(guildConfig.verification?.autoVerify?.enabled);
-
-            if (verificationEnabled || autoVerifyEnabled) {
-                return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'You cannot add AutoRole while the verification system or AutoVerify is enabled. Disable those first.' });
-            }
-            
-            if (role.position >= guild.members.me.roles.highest.position) {
-                logger.warn(`[Autorole] User ${interaction.user.tag} tried to add role ${role.name} (${role.id}) higher than bot's highest role in ${guild.name}`);
-                return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'I can\'t assign roles that are higher than my highest role.' });
-            }
-
-            try {
+        try {
+            if (!group && (sub === 'add' || sub === 'remove')) {
+                const role = interaction.options.getRole('role');
+                if (!roleIsSafe(interaction, role)) return interaction.editReply('The role must be below my highest role and must not be managed or @everyone.');
                 const config = await getWelcomeConfig(client, guild.id);
-                const existingRoles = config.roleIds || [];
-                const currentRoleId = existingRoles[0] || null;
-
-                if (currentRoleId === role.id) {
-                    logger.info(`[Autorole] User ${interaction.user.tag} tried to add duplicate role ${role.name} (${role.id}) in ${guild.name}`);
-                    return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: `The role ${role} is already set to be auto-assigned.` });
-                }
-
-                await updateWelcomeConfig(client, guild.id, {
-                    roleIds: [role.id]
-                });
-
-                logger.info(`[Autorole] Set single auto-role to ${role.name} (${role.id}) in ${guild.name} by ${interaction.user.tag}`);
-                await InteractionHelper.safeEditReply(interaction, {
-                    embeds: [createAutoroleInfoEmbed(
-                        currentRoleId
-                            ? `✅ Auto-role updated to ${role}. Only one auto-role is allowed.`
-                            : `✅ Auto-role set to ${role}.`
-                    )],
-                    flags: MessageFlags.Ephemeral
-                });
-            } catch (error) {
-                logger.error(`[Autorole] Failed to add role for guild ${guild.id}:`, error);
-                await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'An error occurred while adding the role. Please try again.' });
-            }
-        } 
-        
-        else if (subcommand === 'remove') {
-            const role = options.getRole('role');
-
-            try {
-                const config = await getWelcomeConfig(client, guild.id);
-                const existingRoles = config.roleIds || [];
-                
-                if (!existingRoles.includes(role.id)) {
-                    logger.info(`[Autorole] User ${interaction.user.tag} tried to remove non-existent role ${role.name} (${role.id}) in ${guild.name}`);
-                    return await replyUserError(interaction, { type: ErrorTypes.USER_INPUT, message: `The role ${role} is not set to be auto-assigned.` });
-                }
-
-                const updatedRoles = existingRoles.filter(id => id !== role.id);
-                
-                await updateWelcomeConfig(client, guild.id, {
-                    roleIds: updatedRoles
-                });
-
-                logger.info(`[Autorole] Removed role ${role.name} (${role.id}) from auto-assign in ${guild.name} by ${interaction.user.tag}`);
-                await InteractionHelper.safeEditReply(interaction, {
-                    embeds: [createAutoroleInfoEmbed(`✅ Removed ${role} from auto-assigned roles.`)],
-                    flags: MessageFlags.Ephemeral
-                });
-            } catch (error) {
-                logger.error(`[Autorole] Failed to remove role for guild ${guild.id}:`, error);
-                await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'An error occurred while removing the role. Please try again.' });
-            }
-        }
-        
-        else if (subcommand === 'list') {
-            try {
-                const guildConfig = await getGuildConfig(client, guild.id);
-                const verificationEnabled = Boolean(guildConfig.verification?.enabled);
-                const autoVerifyEnabled = Boolean(guildConfig.verification?.autoVerify?.enabled);
-                const conflictSummary = [
-                    verificationEnabled ? 'Verification system is enabled' : null,
-                    autoVerifyEnabled ? 'AutoVerify is enabled' : null
-                ].filter(Boolean).join('\n');
-
-                const config = await getWelcomeConfig(client, guild.id);
-                const autoRoles = Array.isArray(config.roleIds) ? config.roleIds : [];
-
-                const singleRoleIds = autoRoles.length > 1 ? [autoRoles[0]] : autoRoles;
-                if (singleRoleIds.length !== autoRoles.length) {
-                    await updateWelcomeConfig(client, guild.id, {
-                        roleIds: singleRoleIds
-                    });
-                    logger.info(`[Autorole] Trimmed auto-role list to one role in ${interaction.guild.name}`);
-                }
-
-                if (singleRoleIds.length === 0) {
-                    return InteractionHelper.safeEditReply(interaction, {
-                        embeds: [createAutoroleInfoEmbed(`ℹ️ No role is set to be auto-assigned.${conflictSummary ?`\n\n⚠️ Setup blockers:\n${conflictSummary}`: ''}`)],
-                        flags: MessageFlags.Ephemeral
-                    });
-                }
-
-                const roles = await guild.roles.fetch();
-                const validRoles = [];
-                const invalidRoleIds = [];
-                
-                for (const roleId of singleRoleIds) {
-                    const role = roles.get(roleId);
-                    if (role) {
-                        validRoles.push(role);
-                    } else {
-                        invalidRoleIds.push(roleId);
+                const existing = Array.isArray(config.roleIds) ? config.roleIds : [];
+                if (sub === 'add') {
+                    const guildConfig = await getGuildConfig(client, guild.id);
+                    if (guildConfig.verification?.enabled || guildConfig.verification?.autoVerify?.enabled) {
+                        return interaction.editReply('Disable verification and AutoVerify before enabling a join role.');
                     }
+                    await updateWelcomeConfig(client, guild.id, { roleIds: [role.id] });
+                    return interaction.editReply('New members will receive ' + role + '.');
                 }
-
-                if (invalidRoleIds.length > 0) {
-                    logger.info(`[Autorole] Cleaning up ${invalidRoleIds.length} invalid role(s) from guild ${interaction.guild.name}`);
-                    const updatedRoles = singleRoleIds.filter(id => !invalidRoleIds.includes(id));
-                    await updateWelcomeConfig(client, guild.id, {
-                        roleIds: updatedRoles
-                    });
-                }
-
-                if (validRoles.length === 0) {
-                    return InteractionHelper.safeEditReply(interaction, {
-                        embeds: [createAutoroleInfoEmbed(`ℹ️ No valid auto-role found. Any invalid role has been removed.${conflictSummary ?`\n\n⚠️ Setup blockers:\n${conflictSummary}`: ''}`)],
-                        flags: MessageFlags.Ephemeral
-                    });
-                }
-
-                const embed = new EmbedBuilder()
-                    .setColor(getColor('info'))
-                    .setTitle('Auto-Assigned Role')
-                    .setDescription(`${validRoles[0]}${conflictSummary ?`\n\n⚠️ Setup blockers:\n${conflictSummary}`: ''}`)
-                    .setFooter({ text: 'Only one auto-role can be configured.' });
-
-                await InteractionHelper.safeEditReply(interaction, {
-                    embeds: [embed],
-                    flags: MessageFlags.Ephemeral
-                });
-
-            } catch (error) {
-                logger.error(`[Autorole] Failed to list roles for guild ${guild.id}:`, error);
-                await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'An error occurred while listing auto-assigned roles. Please try again.' });
+                if (!existing.includes(role.id)) return interaction.editReply(role + ' is not the configured join role.');
+                await updateWelcomeConfig(client, guild.id, { roleIds: existing.filter(id => id !== role.id) });
+                return interaction.editReply('Removed ' + role + ' from join-role assignment.');
             }
+
+            if (!group && (sub === 'list' || sub === 'menu')) {
+                const config = await getWelcomeConfig(client, guild.id);
+                const joinRoles = (config.roleIds || []).map(id => guild.roles.cache.get(id)).filter(Boolean);
+                const sticky = await client.db.get(stickyKey(guild.id), []);
+                const description = [
+                    '**Join role:** ' + (joinRoles[0] ? joinRoles[0].toString() : 'None'),
+                    '**Sticky roles:** ' + (sticky.length ? sticky.map(id => '<@&' + id + '>').join(', ') : 'None'),
+                    '',
+                    'Use reactionrole, buttonrole, dropdownrole, and stickyrole subcommands to manage role panels.',
+                ].join('\\n');
+                return interaction.editReply({ embeds: [makeEmbed('Autorole settings', description)] });
+            }
+
+            if (group === 'stickyrole') {
+                const role = interaction.options.getRole('role');
+                if (sub !== 'menu' && !roleIsSafe(interaction, role)) return interaction.editReply('The role must be below my highest role and must not be managed or @everyone.');
+                const current = new Set(await client.db.get(stickyKey(guild.id), []));
+                if (sub === 'add') current.add(role.id);
+                if (sub === 'remove') current.delete(role.id);
+                await client.db.set(stickyKey(guild.id), [...current]);
+                return interaction.editReply(sub === 'menu'
+                    ? (current.size ? [...current].map(id => '<@&' + id + '>').join(', ') : 'No sticky roles are configured.')
+                    : (sub === 'add' ? 'Added ' : 'Removed ') + role + (sub === 'add' ? ' to sticky roles.' : ' from sticky roles.'));
+            }
+
+            if (group === 'reactionrole') {
+                if (sub === 'add') {
+                    const role = interaction.options.getRole('role');
+                    if (!roleIsSafe(interaction, role)) return interaction.editReply('That role is above my role or cannot be assigned.');
+                    const channel = interaction.options.getChannel('channel') || interaction.channel;
+                    const emojiText = interaction.options.getString('emoji');
+                    const emojiKey = normalizeEmoji(emojiText);
+                    const message = await channel.send({ embeds: [makeEmbed('Choose a role', 'React with ' + emojiText + ' to toggle ' + role + '.') ] });
+                    await addReactionRole(client, guild.id, message.id, emojiKey, role.id);
+                    await message.react(emojiText).catch(() => {});
+                    return interaction.editReply('Created reaction role panel: ' + message.url);
+                }
+                if (sub === 'remove') {
+                    const messageId = interaction.options.getString('message_id');
+                    const emoji = normalizeEmoji(interaction.options.getString('emoji'));
+                    const existing = await getAllReactionRoleMessages(client, guild.id);
+                    const panel = existing?.find(item => item.messageId === messageId);
+                    const removed = await removeReactionRole(client, guild.id, messageId, emoji);
+                    if (!removed) return interaction.editReply('That message and emoji mapping was not found.');
+                    const channel = panel?.channelId ? await guild.channels.fetch(panel.channelId).catch(() => null) : null;
+                    const message = channel ? await channel.messages.fetch(messageId).catch(() => null) : null;
+                    if (message) {
+                        const reaction = message.reactions.cache.find(item => (item.emoji.id || item.emoji.name) === emoji);
+                        if (reaction) await reaction.remove().catch(() => {});
+                    }
+                    return interaction.editReply('Removed the reaction role mapping.');
+                }
+                const panels = await getAllReactionRoleMessages(client, guild.id);
+                const lines = (panels || []).filter(panel => panel.roles && !Array.isArray(panel.roles))
+                    .map(panel => '<#' + panel.channelId + '> · message ' + panel.messageId + ' · ' + Object.keys(panel.roles).length + ' reaction role(s)');
+                return interaction.editReply({ embeds: [makeEmbed('Reaction role panels', lines.length ? lines.join('\\n') : 'No reaction role panels are configured.')] });
+            }
+
+            if (group === 'buttonrole') {
+                if (sub === 'add') {
+                    const role = interaction.options.getRole('role');
+                    if (!roleIsSafe(interaction, role)) return interaction.editReply('That role is above my role or cannot be assigned.');
+                    const channel = interaction.options.getChannel('channel') || interaction.channel;
+                    const label = interaction.options.getString('label') || ('Toggle ' + role.name);
+                    const message = await channel.send({ content: 'Press the button to toggle ' + role + '.' });
+                    await message.edit({ components: [new ActionRowBuilder().addComponents(
+                        new ButtonBuilder().setCustomId('autorole_role:' + message.id).setLabel(label).setStyle(ButtonStyle.Primary),
+                    )] });
+                    await client.db.set(buttonKey(guild.id, message.id), { guildId: guild.id, channelId: channel.id, roleId: role.id });
+                    return interaction.editReply('Created button role panel: ' + message.url);
+                }
+                if (sub === 'remove') {
+                    const messageId = interaction.options.getString('message_id');
+                    const key = buttonKey(guild.id, messageId);
+                    const data = await client.db.get(key);
+                    if (!data) return interaction.editReply('That button role panel was not found.');
+                    await client.db.delete(key);
+                    const channel = await guild.channels.fetch(data.channelId).catch(() => null);
+                    if (channel) await channel.messages.fetch(messageId).then(message => message.edit({ components: [] })).catch(() => {});
+                    return interaction.editReply('Removed the button role panel configuration.');
+                }
+                const keys = await client.db.list('temp:autorole:button:' + guild.id + ':');
+                return interaction.editReply('Button role panels: ' + (Array.isArray(keys) && keys.length ? keys.map(key => key.split(':').pop()).join(', ') : 'none'));
+            }
+
+            if (group === 'dropdownrole') {
+                if (sub === 'create') {
+                    const channel = interaction.options.getChannel('channel') || interaction.channel;
+                    const title = interaction.options.getString('title') || 'Choose your roles';
+                    const message = await channel.send({ content: title });
+                    const data = { guildId: guild.id, channelId: channel.id, title, roles: [] };
+                    await client.db.set(dropdownKey(guild.id, message.id), data);
+                    return interaction.editReply('Created dropdown role panel: ' + message.url + '. Add roles with /autorole dropdownrole add.');
+                }
+                const messageId = interaction.options.getString('message_id');
+                const key = dropdownKey(guild.id, messageId);
+                const data = await client.db.get(key);
+                if (sub === 'menu') {
+                    const keys = await client.db.list('temp:autorole:dropdown:' + guild.id + ':');
+                    return interaction.editReply('Dropdown role panels: ' + (Array.isArray(keys) && keys.length ? keys.map(item => item.split(':').pop()).join(', ') : 'none'));
+                }
+                if (!data) return interaction.editReply('That dropdown role panel was not found.');
+                const role = interaction.options.getRole('role');
+                if (!roleIsSafe(interaction, role)) return interaction.editReply('That role is above my role or cannot be assigned.');
+                const roles = new Set(data.roles || []);
+                if (sub === 'add') {
+                    if (roles.size >= 25 && !roles.has(role.id)) return interaction.editReply('A Discord dropdown can contain up to 25 roles.');
+                    roles.add(role.id);
+                } else {
+                    roles.delete(role.id);
+                }
+                data.roles = [...roles];
+                await client.db.set(key, data);
+                const channel = await guild.channels.fetch(data.channelId).catch(() => null);
+                const message = channel ? await channel.messages.fetch(messageId).catch(() => null) : null;
+                if (message) await refreshDropdown(interaction, message, data);
+                return interaction.editReply((sub === 'add' ? 'Added ' : 'Removed ') + role + ' ' + (sub === 'add' ? 'to' : 'from') + ' the dropdown panel.');
+            }
+        } catch (error) {
+            return interaction.editReply({ embeds: [makeEmbed('Autorole failed', error.message || 'The command could not be completed.', 'error')] });
         }
     },
 };

@@ -100,6 +100,16 @@ export default {
             }
         }
         
+        const stickyBackupKey = 'temp:autorole:sticky-member:' + guild.id + ':' + user.id;
+        const stickyRoleIds = await member.client.db.get(stickyBackupKey, []);
+        for (const roleId of stickyRoleIds) {
+            const role = guild.roles.cache.get(roleId);
+            const botHighest = guild.members.me?.roles?.highest;
+            if (!role || role.managed || !botHighest || role.position >= botHighest.position) continue;
+            await assignRoleSafely(member, role);
+        }
+        if (stickyRoleIds.length) await member.client.db.delete(stickyBackupKey);
+
         if (config?.verification?.enabled || config?.verification?.autoVerify?.enabled) {
             await handleVerification(member, guild, config.verification, member.client);
         }

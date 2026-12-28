@@ -1,0 +1,159 @@
+import { successEmbed } from '../../utils/embeds.js';
+import { getFromDb, setInDb } from '../../utils/database.js';
+import { TitanBotError, ErrorTypes } from '../../utils/errorHandler.js';
+import { assertCanControl, getPlayer, playQuery, seekTrack } from './musicActions.js';
+import { getGuildMusicData } from './playerStore.js';
+
+const playlistKey = (guildId, userId) => `temp:music:playlists:${guildId}:${userId}`;
+const PRESETS = {
+    off: {},
+    bassboost: { equalizer: [{ band: 0, gain: 0.25 }, { band: 1, gain: 0.2 }, { band: 2, gain: 0.15 }] },
+    nightcore: { timescale: { speed: 1.15, pitch: 1.12, rate: 1 } },
+    vaporwave: { timescale: { speed: 0.85, pitch: 0.8, rate: 1 } },
+    '8d': { rotation: { rotationHz: 0.2 } },
+    soft: { lowPass: { smoothing: 20 } },
+    karaoke: { karaoke: { level: 1, monoLevel: 1, filterBand: 220, filterWidth: 100 } },
+};
+
+export async function searchMusic(client, interaction, query) {
+    const result = await client.riffy.resolve({ query, requester: interaction.user });
+    const tracks = (result?.tracks || []).slice(0, 5);
+    if (!tracks.length) {
+        throw new TitanBotError('No results', ErrorTypes.USER_INPUT, 'No tracks matched that search.');
+    }
+    const lines = tracks.map((track, index) => `${index + 1}. **${track.info?.title || 'Unknown'}** — ${track.info?.author || 'Unknown'}`);
+    return successEmbed('Music Search', lines.join('\n'));
+}
+
+export async function getLyrics(client, interaction, query) {
+    let trackName = query;
+    let artistName = '';
+    if (!trackName) {
+        const player = getPlayer(client, interaction.guild.id);
+        if (!player?.current?.info) {
+            throw new TitanBotError('No track', ErrorTypes.USER_INPUT, 'Provide a song search or start a track first.');
+        }
+        trackName = player.current.info.title;
+        artistName = player.current.info.author || '';
+    }
+
+    const url = new URL('https://lrclib.net/api/search');
+    if (artistName) {
+        url.searchParams.set('track_name', trackName);
+        url.searchParams.set('artist_name', artistName);
+    } else {
+        url.searchParams.set('q', trackName);
+    }
+    const response = await fetch(url, { headers: { 'User-Agent': 'MoniMod/1.0 (Discord music command)' } });
+    if (!response.ok) {
+        throw new TitanBotError('Lyrics unavailable', ErrorTypes.CONFIGURATION, 'The lyrics service is unavailable right now. Try again shortly.');
+    }
+    const matches = await response.json();
+    const song = Array.isArray(matches) ? matches.find((item) => item.plainLyrics || item.syncedLyrics) : null;
+    if (!song) {
+        throw new TitanBotError('No lyrics', ErrorTypes.USER_INPUT, 'No lyrics were found for that track.');
+    }
+    const lyrics = song.plainLyrics || song.syncedLyrics.replace(/\[[^\]]+\]\s*/g, '');
+    return successEmbed(`${song.trackName || trackName} — ${song.artistName || artistName || 'Lyrics'}`, lyrics.slice(0, 3900));
+}
+
+export async function setAudioPreset(client, interaction, preset) {
+    const player = getPlayer(client, interaction.guild.id);
+    if (!player) {
+        throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'Join a voice channel and start music before setting an audio preset.');
+    }
+    assertCanControl(interaction.member, player);
+    if (typeof player.setFilters !== 'function') {
+        throw new TitanBotError('Filters unavailable', ErrorTypes.CONFIGURATION, 'The current Lavalink player does not expose audio filters.');
+    }
+    await player.setFilters(PRESETS[preset]);
+    getGuildMusicData(interaction.guild.id).audioPreset = preset;
+    return successEmbed('Audio Preset Updated', preset === 'off' ? 'Audio filters are off.' : `Enabled the **${preset}** audio preset.`);
+}
+
+export function getMusicConfig(client, guildId) {
+    const player = getPlayer(client, guildId);
+    const data = getGuildMusicData(guildId);
+    return successEmbed('Music Settings', [
+        `Volume: **${data.volume}%**`,
+        `Loop: **${data.loop}**`,
+        `24/7: **${data.twentyFourSeven ? 'On' : 'Off'}**`,
+        `Audio preset: **${data.audioPreset || 'off'}**`,
+        `Queue: **${player?.queue?.length || 0}** track(s)`,
+    ].join('\n'));
+}
+
+function normalizePlaylistName(name) {
+    return String(name || '').trim().toLowerCase();
+}
+
+export async function managePlaylist(client, interaction, action, values = {}) {
+    const key = playlistKey(interaction.guild.id, interaction.user.id);
+    const playlists = await getFromDb(key, {});
+    const name = normalizePlaylistName(values.name);
+    const displayName = String(values.name || '').trim();
+
+    if (action === 'list') {
+        const entries = Object.entries(playlists);
+        if (!entries.length) return successEmbed('Your Playlists', 'You have no saved playlists. Create one with **/music playlists create**.');
+        return successEmbed('Your Playlists', entries.map(([itemName, items]) => `**${itemName}** — ${items.length} track(s)`).join('\n'));
+    }
+
+    if (action === 'create') {
+        if (!name) throw new TitanBotError('Playlist name required', ErrorTypes.USER_INPUT, 'Enter a playlist name.');
+        if (playlists[name]) throw new TitanBotError('Playlist exists', ErrorTypes.USER_INPUT, `A playlist named **${displayName}** already exists.`);
+        playlists[name] = [];
+        await setInDb(key, playlists);
+        return successEmbed('Playlist Created', `Created **${displayName}**.`);
+    }
+
+    const tracks = playlists[name];
+    if (!tracks) throw new TitanBotError('Playlist not found', ErrorTypes.USER_INPUT, `You do not have a playlist named **${displayName}**.`);
+    if (action === 'add') {
+        if (!values.query?.trim()) {
+            throw new TitanBotError('Track required', ErrorTypes.USER_INPUT, 'Enter a song name or supported URL to add.');
+        }
+        if (tracks.length >= 50) throw new TitanBotError('Playlist full', ErrorTypes.USER_INPUT, 'Playlists can contain up to 50 tracks.');
+        tracks.push(String(values.query).trim());
+        await setInDb(key, playlists);
+        return successEmbed('Track Saved', `Added **${values.query}** to **${displayName}**.`);
+    }
+    if (action === 'remove') {
+        const index = Number(values.position) - 1;
+        if (index < 0 || index >= tracks.length) throw new TitanBotError('Invalid position', ErrorTypes.USER_INPUT, `Choose a position from 1 to ${tracks.length}.`);
+        const [removed] = tracks.splice(index, 1);
+        await setInDb(key, playlists);
+        return successEmbed('Track Removed', `Removed **${removed}** from **${displayName}**.`);
+    }
+    if (action === 'delete') {
+        delete playlists[name];
+        await setInDb(key, playlists);
+        return successEmbed('Playlist Deleted', `Deleted **${displayName}**.`);
+    }
+    if (action === 'play') {
+        if (!tracks.length) throw new TitanBotError('Empty playlist', ErrorTypes.USER_INPUT, `**${displayName}** has no tracks yet.`);
+        let added = 0;
+        for (const query of tracks) {
+            await playQuery(client, interaction, query);
+            added += 1;
+        }
+        return successEmbed('Playlist Playing', `Queued **${added}** track(s) from **${displayName}**.`);
+    }
+    throw new TitanBotError('Unknown playlist action', ErrorTypes.USER_INPUT, 'Choose a supported playlist action.');
+}
+
+export async function fastForwardTrack(client, interaction, seconds) {
+    const player = getPlayer(client, interaction.guild.id);
+    if (!player?.current) throw new TitanBotError('No track', ErrorTypes.USER_INPUT, 'Nothing is playing right now.');
+    const targetSeconds = Math.floor((player.position || 0) / 1000) + seconds;
+    await seekTrack(client, interaction, targetSeconds);
+    return successEmbed('Fast Forwarded', `Moved playback forward by **${seconds}** second(s).`);
+}
+
+export async function rewindTrack(client, interaction, seconds) {
+    const player = getPlayer(client, interaction.guild.id);
+    if (!player?.current) throw new TitanBotError('No track', ErrorTypes.USER_INPUT, 'Nothing is playing right now.');
+    const targetSeconds = Math.max(0, Math.floor((player.position || 0) / 1000) - seconds);
+    await seekTrack(client, interaction, targetSeconds);
+    return successEmbed('Rewound', `Moved playback back by **${seconds}** second(s).`);
+}

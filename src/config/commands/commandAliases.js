@@ -99,8 +99,10 @@ export const commandAliases = {
     'rr': 'reactroles',
     'reactionroles': 'reactroles',
 
-    'jtc': 'jointocreate',
-    'jointocreate': 'jointocreate',
+    'jtc': 'voicemaster',
+    'jointocreate': 'voicemaster',
+    'vm': 'voicemaster',
+    'voicemaster': 'voicemaster',
 
     'np': 'nowplaying',
     'now': 'nowplaying',

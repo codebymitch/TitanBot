@@ -9,6 +9,7 @@ import {
 import { sanitizeInput } from '../utils/validation.js';
 import { logger } from '../utils/logger.js';
 import { handleMusicVoiceState } from '../services/music/musicVoiceState.js';
+import { updateTemporaryChannelInfo } from '../services/joinToCreateService.js';
 
 const channelCreationCooldown = new Map();
 const VOICE_CREATE_COOLDOWN_MS = 2000;
@@ -30,6 +31,7 @@ export default {
         cleanupCooldownEntries();
 
         try {
+            await syncTemporaryChannelRole(oldState, newState, client);
             const config = await getJoinToCreateConfig(client, guildId);
 
             if (!config.enabled || config.triggerChannels.length === 0) {
@@ -259,8 +261,15 @@ userLimit: userLimit === 0 ? undefined : userLimit,
                 
                 if (!tempChannelInfo) return;
 
-                config.temporaryChannels[channel.id].ownerId = newOwnerId;
-                await client.db.set(`guild:${guildId}:jointocreate`, config);
+                await updateTemporaryChannelInfo(client, guildId, channel.id, { ownerId: newOwnerId });
+                await channel.permissionOverwrites.edit(tempChannelInfo.ownerId, { MoveMembers: null }).catch(() => null);
+                await channel.permissionOverwrites.edit(newOwnerId, {
+                    Connect: true,
+                    Speak: tempChannelInfo.musicOnly ? false : true,
+                    MoveMembers: true,
+                    PrioritySpeaker: true,
+                    ViewChannel: true
+                });
 
                 const newOwner = await channel.guild.members.fetch(newOwnerId);
                 if (newOwner) {
@@ -292,6 +301,35 @@ userLimit: userLimit === 0 ? undefined : userLimit,
         }
     }
 };
+
+async function syncTemporaryChannelRole(oldState, newState, client) {
+    const member = newState.member || oldState.member;
+    if (!member || member.user.bot) return;
+
+    const oldChannelId = oldState.channel?.id || null;
+    const newChannelId = newState.channel?.id || null;
+    if (oldChannelId === newChannelId) return;
+
+    const oldInfo = oldChannelId
+        ? await getTemporaryChannelInfo(client, oldState.guild.id, oldChannelId)
+        : null;
+    const newInfo = newChannelId
+        ? await getTemporaryChannelInfo(client, newState.guild.id, newChannelId)
+        : null;
+    const oldRoleId = oldInfo?.autoRoleId || null;
+    const newRoleId = newInfo?.autoRoleId || null;
+
+    try {
+        if (oldRoleId && oldRoleId !== newRoleId) {
+            await member.roles.remove(oldRoleId, 'Left a VoiceMaster room');
+        }
+        if (newRoleId && oldRoleId !== newRoleId) {
+            await member.roles.add(newRoleId, 'Joined a VoiceMaster room');
+        }
+    } catch (error) {
+        logger.warn(`Could not sync VoiceMaster room role for member ${member.id}:`, error);
+    }
+}
 
 function sanitizeVoiceChannelName(inputName) {
     const safeName = sanitizeInput(String(inputName || ''), MAX_CHANNEL_NAME_LENGTH)
