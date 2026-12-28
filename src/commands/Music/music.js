@@ -19,17 +19,14 @@ import {
     joinVoiceChannel,
 } from '../../services/music/musicActions.js';
 import {
-    endLastFmJam,
     fastForwardTrack,
     getLyrics,
     getMusicConfig,
     managePlaylist,
-    passJamHost,
     recognizeAudio,
     rewindTrack,
     searchMusic,
     setAudioPreset,
-    startLastFmJam,
 } from '../../services/music/musicExtras.js';
 import { deferMusicCommand } from '../../services/music/prefixSupport.js';
 
@@ -112,15 +109,7 @@ export default {
             ))
             .addStringOption((opt) => opt.setName('name').setDescription('Playlist name').setMaxLength(40))
             .addStringOption((opt) => opt.setName('query').setDescription('Song name or supported URL (for Add track)').setMaxLength(200))
-            .addIntegerOption((opt) => opt.setName('position').setDescription('Track number (for Remove track)').setMinValue(1)))
-        .addSubcommand((sub) => sub
-            .setName('jam')
-            .setDescription('Start and manage a Last.fm listening jam')
-            .addStringOption((opt) => opt.setName('action').setDescription('Jam action').setRequired(true).addChoices(
-                { name: 'Start', value: 'start' }, { name: 'Pass host', value: 'pass' }, { name: 'End', value: 'end' },
-            ))
-            .addStringOption((opt) => opt.setName('username').setDescription('Last.fm username (for Start)').setMaxLength(80))
-            .addUserOption((opt) => opt.setName('member').setDescription('New host (for Pass host)'))),
+            .addIntegerOption((opt) => opt.setName('position').setDescription('Track number (for Remove track)').setMinValue(1))),
 
     async execute(interaction, config, client) {
         await deferMusicCommand(interaction);
@@ -157,22 +146,6 @@ export default {
                     position: interaction.options.getInteger('position'),
                 });
                 break;
-            case 'jam': {
-                const action = interaction.options.getString('action', true);
-                if (action === 'start') {
-                    const username = interaction.options.getString('username');
-                    if (!username) throw new Error('Enter a Last.fm username to start a jam.');
-                    embed = await startLastFmJam(client, interaction, username);
-                } else if (action === 'pass') {
-                    const user = interaction.options.getUser('member');
-                    if (!user) throw new Error('Choose a member to pass hosting to.');
-                    const member = await interaction.guild.members.fetch(user.id);
-                    embed = passJamHost(interaction, member);
-                } else {
-                    embed = endLastFmJam(interaction);
-                }
-                break;
-            }
             default:
                 await InteractionHelper.safeEditReply(interaction, { content: 'Unknown music command.' });
                 return;

@@ -106,7 +106,6 @@ export function getMusicConfig(client, guildId) {
         `24/7: **${data.twentyFourSeven ? 'On' : 'Off'}**`,
         `Audio preset: **${data.audioPreset || 'off'}**`,
         `Queue: **${player?.queue?.length || 0}** track(s)`,
-        `Jam host: ${data.jamHostId ? `<@${data.jamHostId}>` : '**None**'}`,
     ].join('\n'));
 }
 
@@ -167,65 +166,6 @@ export async function managePlaylist(client, interaction, action, values = {}) {
         return successEmbed('Playlist Playing', `Queued **${added}** track(s) from **${displayName}**.`);
     }
     throw new TitanBotError('Unknown playlist action', ErrorTypes.USER_INPUT, 'Choose a supported playlist action.');
-}
-
-export async function startLastFmJam(client, interaction, username) {
-    const apiKey = process.env.LASTFM_API_KEY;
-    if (!apiKey) {
-        throw new TitanBotError('Last.fm is not configured', ErrorTypes.CONFIGURATION, 'Set LASTFM_API_KEY in Railway to enable Last.fm jams.');
-    }
-    const url = new URL('https://ws.audioscrobbler.com/2.0/');
-    url.search = new URLSearchParams({ method: 'user.getrecenttracks', user: username, api_key: apiKey, format: 'json', limit: '10' }).toString();
-    const response = await fetch(url);
-    const data = await response.json();
-    const recent = data?.recenttracks?.track;
-    if (!response.ok || !Array.isArray(recent) || !recent.length) {
-        throw new TitanBotError('No Last.fm tracks', ErrorTypes.USER_INPUT, 'No recent Last.fm tracks were found for that username.');
-    }
-    const guildData = getGuildMusicData(interaction.guild.id);
-    guildData.jamHostId = interaction.user.id;
-    guildData.jamLastFmUsername = username;
-    let queued = 0;
-    for (const item of recent) {
-        const title = item?.name;
-        const artist = item?.artist?.['#text'] || item?.artist?.name;
-        if (!title || !artist) continue;
-        try {
-            await playQuery(client, interaction, `${artist} - ${title}`);
-            queued += 1;
-        } catch {
-            // A single unavailable track should not cancel the rest of the jam.
-        }
-    }
-    if (!queued) {
-        guildData.jamHostId = null;
-        guildData.jamLastFmUsername = null;
-        throw new TitanBotError('No playable Last.fm tracks', ErrorTypes.USER_INPUT, 'The recent tracks were found, but none could be added to the music queue.');
-    }
-    return successEmbed('Last.fm Jam Started', `Queued **${queued}** recent tracks from [${username}](https://www.last.fm/user/${encodeURIComponent(username)}). Host: <@${interaction.user.id}>.`);
-}
-
-export function passJamHost(interaction, member) {
-    const data = getGuildMusicData(interaction.guild.id);
-    if (!data.jamHostId || data.jamHostId !== interaction.user.id) {
-        throw new TitanBotError('Not jam host', ErrorTypes.PERMISSION, 'Only the current jam host can pass hosting.');
-    }
-    if (!member?.voice?.channel || member.voice.channel.id !== getPlayer(interaction.client, interaction.guild.id)?.voiceChannel) {
-        throw new TitanBotError('Member not in music channel', ErrorTypes.USER_INPUT, 'Choose a member in the bot’s voice channel.');
-    }
-    data.jamHostId = member.id;
-    return successEmbed('Jam Host Changed', `**${member.user.username}** is now hosting the jam.`);
-}
-
-export function endLastFmJam(interaction) {
-    const data = getGuildMusicData(interaction.guild.id);
-    if (!data.jamHostId) throw new TitanBotError('No active jam', ErrorTypes.USER_INPUT, 'There is no active Last.fm jam.');
-    if (data.jamHostId !== interaction.user.id) {
-        throw new TitanBotError('Not jam host', ErrorTypes.PERMISSION, 'Only the current jam host can end this jam.');
-    }
-    data.jamHostId = null;
-    data.jamLastFmUsername = null;
-    return successEmbed('Jam Ended', 'The Last.fm jam has ended. Tracks already in the queue will keep playing.');
 }
 
 export async function fastForwardTrack(client, interaction, seconds) {

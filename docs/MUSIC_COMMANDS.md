@@ -7,7 +7,6 @@
 - `/music config` shows this server's music settings.
 - `/music search query` searches Lavalink's configured sources.
 - `/music playlists action` supports `list`, `create`, `add`, `play`, `remove`, and `delete`. Use `name`, `query`, or `position` when the selected action needs them.
-- `/music jam action` supports `start`, `pass`, and `end`. Start takes a Last.fm `username`; pass takes a `member`.
 - `/music preset name` supports off, bass boost, nightcore, vaporwave, 8D, soft, and karaoke.
 - `/music lyrics query` looks up lyrics. Leave `query` blank to use the current track.
 - `/music shazam audio` identifies the song in an attached audio clip.
@@ -30,7 +29,6 @@ Add these variables to the Moni Mod service in Railway:
 | `SPOTIFY_CLIENT_ID` | `/spotify` | Spotify Developer app client ID |
 | `SPOTIFY_CLIENT_SECRET` | `/spotify` | Spotify Developer app client secret |
 | `SPOTIFY_REDIRECT_URI` | `/spotify login` | `https://YOUR-RAILWAY-DOMAIN/oauth/spotify/callback` |
-| `LASTFM_API_KEY` | `/music jam` | Last.fm API key |
 | `AUDD_API_TOKEN` | `/music shazam` | AudD API token |
 
 Register the exact value of `SPOTIFY_REDIRECT_URI` in the Spotify Developer app's redirect URI list. The Spotify account must authorize the scopes shown by the login page. Playback control may require Spotify Premium and an active Spotify device.
