@@ -705,6 +705,11 @@ ${rows}
   }
 }
 
+export async function createTicketTranscript(channel) {
+  requireTicket(await getTicketData(channel.guild.id, channel.id), channel);
+  return await generateTranscript(channel);
+}
+
 export async function deleteTicket(channel, deleter) {
   try {
     const ticketData = requireTicket(await getTicketData(channel.guild.id, channel.id), channel);

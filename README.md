@@ -285,3 +285,8 @@ TitanBot is released under the MIT License. See [LICENSE](LICENSE) for details.
 Thank you for choosing TitanBot for your Discord server! We're constantly working to improve and add new features based on community feedback.
 
 *Last updated: May 2026*
+
+
+## Ticket management commands
+
+Staff can manage an open ticket with `/ticket add`, `/ticket remove`, `/ticket rename`, `/ticket move`, `/ticket reopen`, and `/ticket unclaim`. Use `/ticket transcript` to download an HTML transcript privately. Staff-only notes are available through `/ticket notes add`, `/ticket notes list`, and `/ticket notes remove`. Ticket setup and dashboard access still require Manage Channels; ticket staff roles can use the ticket-level tools.
