@@ -20,7 +20,7 @@ import {
 } from '../../services/joinToCreateService.js';
 import {
     getTemporaryChannelInfo,
-    updateJoinToCreateConfig
+    saveJoinToCreateConfig
 } from '../../utils/database.js';
 
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
@@ -220,7 +220,7 @@ async function setupVoiceMaster(interaction, client) {
             await trigger.setParent(category.id, { lockPermissions: false, reason: 'VoiceMaster setup update' });
         }
 
-        await updateJoinToCreateConfig(client, guildId, {
+        await saveVoiceMasterConfig(client, guildId, {
             channelNameTemplate: nameTemplate,
             userLimit,
             bitrate: bitrate * 1000,
@@ -238,7 +238,7 @@ async function setupVoiceMaster(interaction, client) {
         };
     }
     if (triggerChannels.length) {
-        await updateJoinToCreateConfig(client, guildId, {
+        await saveVoiceMasterConfig(client, guildId, {
             enabled: false,
             triggerChannels: [],
             channelOptions: {}
@@ -305,7 +305,7 @@ async function resetVoiceMaster(interaction, client) {
         }
     }
 
-    await updateJoinToCreateConfig(client, guildId, {
+    await saveVoiceMasterConfig(client, guildId, {
         enabled: false,
         triggerChannels: [],
         categoryId: null,
@@ -569,4 +569,16 @@ function requireServerManager(interaction) {
 
 function userError(message) {
     return new TitanBotError(message, ErrorTypes.USER_INPUT, message, { expected: true, suppressErrorLog: true });
+}
+
+async function saveVoiceMasterConfig(client, guildId, updates) {
+    const current = await getConfiguration(client, guildId);
+    const saved = await saveJoinToCreateConfig(client, guildId, { ...current, ...updates });
+    if (!saved) {
+        throw new TitanBotError(
+            'VoiceMaster settings could not be saved',
+            ErrorTypes.DATABASE,
+            'I could not save the VoiceMaster settings. Please try again.'
+        );
+    }
 }
