@@ -13,22 +13,6 @@
 - `/music connect` joins your current voice channel. This replaces the standalone `/join` command so the bot remains within Discord's 100 global chat-input command limit.
 - Existing playback, loop, volume, queue edit, stop, and 24/7 controls remain available under `/music`. `/queue`, `/play`, and `/nowplaying` remain available as before.
 
-### `/spotify`
-
-`/spotify` includes device-list, device-transfer, search, login, logout, next, previous, pause, resume, repeat, shuffle, seek, volume, queue, play, like, unlike, vc, topartists, and toptracks.
-
-Spotify playback controls act on the linked user's Spotify account. `/spotify vc` sends the currently playing Spotify track to Moni Mod's Discord voice player.
-
-## Railway setup
-
-Add these variables to the Moni Mod service in Railway:
-
-| Variable | Required for | Value |
-| --- | --- | --- |
-| `SPOTIFY_CLIENT_ID` | `/spotify` | Spotify Developer app client ID |
-| `SPOTIFY_CLIENT_SECRET` | `/spotify` | Spotify Developer app client secret |
-| `SPOTIFY_REDIRECT_URI` | `/spotify login` | `https://YOUR-RAILWAY-DOMAIN/oauth/spotify/callback` |
-
-Register the exact value of `SPOTIFY_REDIRECT_URI` in the Spotify Developer app's redirect URI list. The Spotify account must authorize the scopes shown by the login page. Playback control may require Spotify Premium and an active Spotify device.
+## Persistence
 
 Saved playlists use Moni Mod's database storage. If PostgreSQL is unavailable and the bot falls back to memory storage, saved playlists reset when the service restarts.

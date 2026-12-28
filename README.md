@@ -86,7 +86,7 @@ TitanBot offers a complete suite of tools for Discord server management and comm
 ### Music
 - **24/7 Mode** - Play music 24/7
 - **Interative Button System** - Manage music through buttons
-- **Supports EVERY platform** - Supports spotify, deezer, youtube, apple music
+- **Supports multiple platforms** - Supports Deezer, YouTube, and Apple Music
   
 </td>
 </tr>
