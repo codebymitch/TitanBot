@@ -76,6 +76,7 @@ TitanBot offers a complete suite of tools for Discord server management and comm
 - **Report System** - Report issues to staff
 - **Todo Lists** - Personal task management
 - **First Message** - Jump to channel's first message
+- **Message Snipes** - Moderators can view the latest deleted or edited message in the current channel
 
 ### Welcome System
 - **Welcome Messages** - Greet new members
