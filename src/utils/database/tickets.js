@@ -96,7 +96,7 @@ export async function incrementTicketCounter(guildId) {
     return nextCounter.toString().padStart(3, '0');
 }
 
-async function listGuildTickets(guildId) {
+export async function getGuildTickets(guildId) {
     if (!db.initialized) {
         await db.initialize();
     }
@@ -128,7 +128,7 @@ async function listGuildTickets(guildId) {
 
 export async function getGuildTicketStats(guildId) {
     try {
-        const tickets = await listGuildTickets(guildId);
+        const tickets = await getGuildTickets(guildId);
         let openCount = 0;
         let closedCount = 0;
         let totalCloseMs = 0;
