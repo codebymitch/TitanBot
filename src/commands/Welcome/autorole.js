@@ -44,17 +44,17 @@ function buildCommand() {
         .setDMPermission(false);
 
     command.addSubcommandGroup(group => group.setName('reactionrole').setDescription('Manage reaction role panels')
-        .addSubcommand(sub => addChannelOption(sub.setName('add').setDescription('Create a reaction role panel'), false)
+        .addSubcommand(sub => addChannelOption(sub.setName('add').setDescription('Create a reaction role panel')
             .addRoleOption(o => o.setName('role').setDescription('Role to assign').setRequired(true))
-            .addStringOption(o => o.setName('emoji').setDescription('Unicode or custom emoji').setRequired(true)))
+            .addStringOption(o => o.setName('emoji').setDescription('Unicode or custom emoji').setRequired(true)), false))
         .addSubcommand(sub => addMessageIdOption(sub.setName('remove').setDescription('Remove a reaction role mapping'))
             .addStringOption(o => o.setName('emoji').setDescription('Emoji mapping to remove').setRequired(true)))
         .addSubcommand(sub => sub.setName('menu').setDescription('List reaction role panels')));
 
     command.addSubcommandGroup(group => group.setName('buttonrole').setDescription('Manage button role panels')
-        .addSubcommand(sub => addChannelOption(sub.setName('add').setDescription('Create a button role panel'), false)
+        .addSubcommand(sub => addChannelOption(sub.setName('add').setDescription('Create a button role panel')
             .addRoleOption(o => o.setName('role').setDescription('Role to assign').setRequired(true))
-            .addStringOption(o => o.setName('label').setDescription('Button text').setMaxLength(80).setRequired(false)))
+            .addStringOption(o => o.setName('label').setDescription('Button text').setMaxLength(80).setRequired(false)), false))
         .addSubcommand(sub => addMessageIdOption(sub.setName('remove').setDescription('Remove a button role panel')))
         .addSubcommand(sub => sub.setName('menu').setDescription('List button role panels')));
 
