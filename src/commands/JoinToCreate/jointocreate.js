@@ -377,10 +377,20 @@ async function runRoomCommand(interaction, client, subcommand) {
         case 'ghost':
             await channel.permissionOverwrites.edit(interaction.guild.id, { ViewChannel: false });
             await channel.permissionOverwrites.edit(info.ownerId, { ViewChannel: true });
+            for (const overwrite of channel.permissionOverwrites.cache.values()) {
+                if (overwrite.id !== interaction.guild.id && overwrite.id !== info.ownerId && overwrite.allow.has(PermissionFlagsBits.Connect)) {
+                    await channel.permissionOverwrites.edit(overwrite.id, { ViewChannel: true });
+                }
+            }
             await updateTemporaryChannelInfo(client, interaction.guild.id, channel.id, { ghosted: true });
             return { content: `${channel} is hidden from the channel list. You and permitted members can still see it.` };
         case 'unghost':
             await channel.permissionOverwrites.edit(interaction.guild.id, { ViewChannel: true });
+            for (const overwrite of channel.permissionOverwrites.cache.values()) {
+                if (overwrite.id !== interaction.guild.id) {
+                    await channel.permissionOverwrites.edit(overwrite.id, { ViewChannel: null });
+                }
+            }
             await updateTemporaryChannelInfo(client, interaction.guild.id, channel.id, { ghosted: false });
             return { content: `${channel} is visible again.` };
         case 'name': {
