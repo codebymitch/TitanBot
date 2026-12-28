@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
-import { Collection } from 'discord.js';
+import { Collection, Events } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import botConfig from '../../config/bot.js';
 
@@ -221,19 +221,24 @@ function validateCommands(commands) {
     }
 }
 
-function prepareCommandsForRegistration(commands) {
+function splitCommandsForRegistration(commands) {
     if (commands.length >= COMMAND_COUNT_WARN_THRESHOLD) {
         logger.warn(`Command count (${commands.length}) is near Discord's ${MAX_COMMANDS} global command limit`);
     }
 
     if (commands.length <= MAX_COMMANDS) {
-        return commands;
+        return { globalCommands: commands, guildCommands: [] };
     }
 
-    logger.warn(`Command count (${commands.length}) exceeds Discord limit (${MAX_COMMANDS}), truncating...`);
-    const truncated = commands.slice(0, MAX_COMMANDS);
-    logger.info(`Truncated to ${truncated.length} commands for registration`);
-    return truncated;
+    logger.info(`Command count (${commands.length}) exceeds the global limit; overflow commands will also be registered per server.`);
+    const priorityNames = new Set(['role', 'boosterrole', 'autorole']);
+    const priority = commands.filter(command => priorityNames.has(command.name));
+    const remaining = commands.filter(command => !priorityNames.has(command.name));
+    const ordered = [...priority, ...remaining];
+    return {
+        globalCommands: ordered.slice(0, MAX_COMMANDS),
+        guildCommands: ordered.slice(MAX_COMMANDS),
+    };
 }
 
 async function registerGlobalCommands(client, clientId, commands, totalSubcommands) {
@@ -250,7 +255,7 @@ async function registerGlobalCommands(client, clientId, commands, totalSubcomman
     validateCommands(commands);
     logger.info('Command validation passed');
 
-    const commandsToRegister = prepareCommandsForRegistration(commands);
+    const { globalCommands: commandsToRegister } = splitCommandsForRegistration(commands);
 
     if (botConfig.commands?.deleteCommands) {
         logger.info('Clearing existing global commands before registration...');
@@ -263,12 +268,38 @@ async function registerGlobalCommands(client, clientId, commands, totalSubcomman
     logger.info('Global commands may take up to an hour to appear in all servers on first deploy');
 }
 
+async function registerGuildOverflowCommands(client, clientId, commands) {
+    if (!commands.length) return;
+    const guilds = [...client.guilds.cache.values()];
+    if (!guilds.length) {
+        logger.warn('No cached guilds yet; role command overflow could not be registered per server.');
+        return;
+    }
+
+    logger.info(`Registering ${commands.length} overflow command(s) in ${guilds.length} server(s).`);
+    for (const guild of guilds) {
+        for (const command of commands) {
+            try {
+                await client.rest.post(`/applications/${clientId}/guilds/${guild.id}/commands`, { body: command });
+            } catch (error) {
+                logger.warn(`Could not register /${command.name} in guild ${guild.id}:`, error.message);
+            }
+        }
+    }
+}
+
 export async function registerCommands(client, options = {}) {
     const { clientId = null } = options;
 
     try {
         const { commands, totalSubcommands } = collectCommandPayloads(client);
         await registerGlobalCommands(client, clientId, commands, totalSubcommands);
+        const { guildCommands } = splitCommandsForRegistration(commands);
+        if (guildCommands.length) {
+            const registerOverflow = () => registerGuildOverflowCommands(client, clientId, guildCommands);
+            if (client.isReady()) void registerOverflow();
+            else client.once(Events.ClientReady, registerOverflow);
+        }
     } catch (error) {
         logger.error('Error registering commands:', error);
         throw error;
