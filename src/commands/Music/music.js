@@ -23,7 +23,6 @@ import {
     getLyrics,
     getMusicConfig,
     managePlaylist,
-    recognizeAudio,
     rewindTrack,
     searchMusic,
     setAudioPreset,
@@ -89,10 +88,6 @@ export default {
             .setDescription('Show lyrics for a song or the current track')
             .addStringOption((opt) => opt.setName('query').setDescription('Optional song or artist name').setMaxLength(200)))
         .addSubcommand((sub) => sub
-            .setName('shazam')
-            .setDescription('Identify a song from an audio attachment')
-            .addAttachmentOption((opt) => opt.setName('audio').setDescription('Short audio clip to identify').setRequired(true)))
-        .addSubcommand((sub) => sub
             .setName('fastforward')
             .setDescription('Fast forward in the current track')
             .addIntegerOption((opt) => opt.setName('seconds').setDescription('Seconds to move forward').setRequired(true).setMinValue(1).setMaxValue(3600)))
@@ -136,7 +131,6 @@ export default {
             case 'search': embed = await searchMusic(client, interaction, interaction.options.getString('query', true)); break;
             case 'preset': embed = await setAudioPreset(client, interaction, interaction.options.getString('name', true)); break;
             case 'lyrics': embed = await getLyrics(client, interaction, interaction.options.getString('query')); break;
-            case 'shazam': embed = await recognizeAudio(interaction.options.getAttachment('audio', true)); break;
             case 'fastforward': embed = await fastForwardTrack(client, interaction, interaction.options.getInteger('seconds', true)); break;
             case 'rewind': embed = await rewindTrack(client, interaction, interaction.options.getInteger('seconds', true)); break;
             case 'playlists':

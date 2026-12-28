@@ -57,32 +57,6 @@ export async function getLyrics(client, interaction, query) {
     return successEmbed(`${song.trackName || trackName} — ${song.artistName || artistName || 'Lyrics'}`, lyrics.slice(0, 3900));
 }
 
-export async function recognizeAudio(attachment) {
-    const apiToken = process.env.AUDD_API_TOKEN;
-    if (!apiToken) {
-        throw new TitanBotError('Shazam is not configured', ErrorTypes.CONFIGURATION, 'Set AUDD_API_TOKEN in Railway to enable /music shazam.');
-    }
-    if (!attachment?.url) {
-        throw new TitanBotError('Audio required', ErrorTypes.USER_INPUT, 'Attach a short audio clip for recognition.');
-    }
-    const form = new FormData();
-    form.set('api_token', apiToken);
-    form.set('url', attachment.url);
-    form.set('return', 'spotify');
-    const response = await fetch('https://api.audd.io/', { method: 'POST', body: form });
-    const data = await response.json();
-    if (!response.ok || data.status !== 'success') {
-        throw new TitanBotError('Recognition failed', ErrorTypes.CONFIGURATION, 'The audio recognition service could not identify that clip. Try another short audio attachment.');
-    }
-    const track = data.result;
-    if (!track) {
-        throw new TitanBotError('No match', ErrorTypes.USER_INPUT, 'No matching song was found in that clip.');
-    }
-    const title = track.title || 'Unknown track';
-    const artist = track.artist || 'Unknown artist';
-    return successEmbed('Audio Recognized', `**${title}** by **${artist}**${track.album ? `\nAlbum: ${track.album}` : ''}${track.spotify?.external_urls?.spotify ? `\n[Open on Spotify](${track.spotify.external_urls.spotify})` : ''}`);
-}
-
 export async function setAudioPreset(client, interaction, preset) {
     const player = getPlayer(client, interaction.guild.id);
     if (!player) {
