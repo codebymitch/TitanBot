@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, MessageFlags, ChannelType } from 'discord.js';
+import { SlashCommandBuilder, MessageFlags, ChannelType, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { createEmbed, successEmbed } from '../../utils/embeds.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 
@@ -10,6 +10,8 @@ import nextBirthdays from './modules/next_birthdays.js';
 import birthdaySetchannel from './modules/birthday_setchannel.js';
 
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { getGuildConfig } from '../../services/config/guildConfig.js';
+import { getAllBirthdays } from '../../services/birthdayService.js';
 export default {
     data: new SlashCommandBuilder()
         .setName('birthday')
@@ -48,6 +50,12 @@ export default {
         )
         .addSubcommand(subcommand =>
             subcommand
+                .setName('view')
+                .setDescription('View your birthday or somebody else\'s')
+                .addUserOption(option => option.setName('user').setDescription('Member to check').setRequired(false))
+        )
+        .addSubcommand(subcommand =>
+            subcommand
                 .setName('list')
                 .setDescription('List all birthdays in the server')
         )
@@ -72,6 +80,11 @@ export default {
                         .addChannelTypes(ChannelType.GuildText)
                         .setRequired(false)
                 )
+        )
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName('config')
+                .setDescription('View the Birthdays configuration')
         ),
 
     async execute(interaction, config, client) {
@@ -82,6 +95,8 @@ export default {
                 return await birthdaySet.execute(interaction, config, client);
             case 'info':
                 return await birthdayInfo.execute(interaction, config, client);
+            case 'view':
+                return await birthdayInfo.execute(interaction, config, client);
             case 'list':
                 return await birthdayList.execute(interaction, config, client);
             case 'remove':
@@ -90,6 +105,21 @@ export default {
                 return await nextBirthdays.execute(interaction, config, client);
             case 'setchannel':
                 return await birthdaySetchannel.execute(interaction, config, client);
+            case 'config': {
+                await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
+                if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+                    return await InteractionHelper.safeEditReply(interaction, { content: 'You need **Manage Server** permission to view birthday settings.' });
+                }
+                const guildConfig = await getGuildConfig(client, interaction.guildId);
+                const birthdays = await getAllBirthdays(client, interaction.guildId);
+                return await InteractionHelper.safeEditReply(interaction, { embeds: [new EmbedBuilder()
+                    .setColor(0xB91C1C)
+                    .setTitle('Birthday Configuration')
+                    .addFields(
+                        { name: 'Announcement channel', value: guildConfig.birthdayChannelId ? `<#${guildConfig.birthdayChannelId}>` : 'Disabled', inline: true },
+                        { name: 'Saved birthdays', value: String(birthdays.length), inline: true },
+                    )] });
+            }
             default:
                 return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'Unknown subcommand' });
         }
