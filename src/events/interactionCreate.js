@@ -17,6 +17,7 @@ import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abusePr
 import { isCommandEnabledInConfig, isCommandAllowedForContext } from '../services/commandAccessService.js';
 import { resolveSlashAccessKey } from '../utils/messageAdapter.js';
 import { isCollectorManagedComponent } from '../utils/collectorComponents.js';
+import { resolveButtonHandler, resolveSelectMenuHandler } from '../handlers/loaders/interactions.js';
 import { ResponseCoordinator } from '../utils/responseCoordinator.js';
 import { enforceDefaultCommandPermissions } from '../utils/permissionGuard.js';
 import {
@@ -446,8 +447,7 @@ export default {
             return;
           }
 
-          const [customId, ...args] = interaction.customId.split(':');
-          const button = client.buttons.get(customId);
+          const { handler: button, customId, args } = resolveButtonHandler(client, interaction.customId);
 
           if (!button) {
             if (!interaction.customId.includes(':') || isCollectorManagedComponent(customId)) {
@@ -476,8 +476,7 @@ export default {
             return;
           }
 
-          const [customId, ...args] = interaction.customId.split(':');
-          const selectMenu = client.selectMenus.get(customId);
+          const { handler: selectMenu, customId, args } = resolveSelectMenuHandler(client, interaction.customId);
 
           if (!selectMenu) {
             if (!interaction.customId.includes(':') || isCollectorManagedComponent(customId)) {

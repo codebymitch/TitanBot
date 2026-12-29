@@ -29,10 +29,18 @@ async function authorizeSetupInteraction(interaction, client, explicitGuildId = 
     return { ok: false, reason: 'no_guild', guild: null };
   }
 
-  const member = await guild.members.fetch(interaction.user.id).catch(() => null);
-  const isAuthorized =
-    interaction.user.id === guild.ownerId ||
-    Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
+  if (interaction.user.id === guild.ownerId) {
+    return { ok: true, reason: 'ok', guild };
+  }
+
+  if (interaction.guildId === guild.id && interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+    return { ok: true, reason: 'ok', guild };
+  }
+
+  const member =
+    guild.members.cache.get(interaction.user.id) ||
+    (await guild.members.fetch(interaction.user.id).catch(() => null));
+  const isAuthorized = Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
 
   return { ok: isAuthorized, reason: isAuthorized ? 'ok' : 'forbidden', guild };
 }
@@ -438,22 +446,45 @@ async function handleStatelessSyncButton(interaction, client, args) {
   }
 
   try {
+    const isDmMessage = !interaction.guild;
+    const originalComponents = interaction.message?.components || [];
+
+    if (isDmMessage) {
+      await interaction.update({
+        content: '⏳ **Syncing server...** Updating channels and refreshing pinned panels. Please wait a few seconds.',
+        embeds: [],
+        components: [],
+      }).catch(() => null);
+    }
+
     const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
     if (!auth.guild) {
-      await interaction.reply({
+      const payload = {
         content: 'Could not resolve that server. Please run `/setup sync` directly inside your server.',
-        flags: MessageFlags.Ephemeral,
-      }).catch(() => null);
+        embeds: [],
+        components: [],
+      };
+      if (isDmMessage) {
+        await interaction.editReply(payload).catch(() => null);
+      } else {
+        await interaction.reply({ ...payload, flags: MessageFlags.Ephemeral }).catch(() => null);
+      }
       return;
     }
 
     if (!acquiredLock) {
       lockGuildId = auth.guild.id;
       if (activeSetupLocks.has(lockGuildId)) {
-        await interaction.reply({
+        const busyPayload = {
           content: '⏳ Setup is already running for this server—please wait a few seconds!',
-          flags: MessageFlags.Ephemeral,
-        }).catch(() => null);
+          embeds: [],
+          components: [],
+        };
+        if (isDmMessage) {
+          await interaction.editReply(busyPayload).catch(() => null);
+        } else {
+          await interaction.reply({ ...busyPayload, flags: MessageFlags.Ephemeral }).catch(() => null);
+        }
         return;
       }
       activeSetupLocks.add(lockGuildId);
@@ -461,26 +492,23 @@ async function handleStatelessSyncButton(interaction, client, args) {
     }
 
     if (!auth.ok) {
-      await interaction.reply({
+      const forbiddenPayload = {
         content: 'Only the **Server Owner** or an **Administrator** can run server sync.',
-        flags: MessageFlags.Ephemeral,
-      }).catch(() => null);
+        embeds: [],
+        components: [],
+      };
+      if (isDmMessage) {
+        await interaction.editReply(forbiddenPayload).catch(() => null);
+      } else {
+        await interaction.reply({ ...forbiddenPayload, flags: MessageFlags.Ephemeral }).catch(() => null);
+      }
       return;
     }
 
-    const isDmMessage = !interaction.guild;
-    const originalComponents = interaction.message?.components || [];
-
-    if (isDmMessage) {
-      await interaction.update({
-        content: `⏳ **Syncing ${auth.guild.name}...** Reconciling channels and pinned panels. Please wait ~5–10 seconds.`,
-        embeds: [],
-        components: [],
-      }).catch(() => null);
-    } else {
+    if (!isDmMessage) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => null);
       await interaction.editReply({
-        content: `⏳ **Syncing ${auth.guild.name}...** Reconciling channels and pinned panels. Please wait ~5–10 seconds.`,
+        content: `⏳ **Syncing ${auth.guild.name}...** Updating channels and refreshing pinned panels. Please wait a few seconds.`,
       }).catch(() => null);
     }
 
@@ -563,24 +591,15 @@ const setupQuickSyncHandler = {
 
 async function handleSetupDismissButton(interaction, client, args) {
   try {
-    const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
-    if (auth.guild && !auth.ok) {
-      await interaction.reply({
-        content: 'Only the **Server Owner** or an **Administrator** can dismiss this setup prompt.',
-        flags: MessageFlags.Ephemeral,
-      }).catch(() => null);
-      return;
-    }
-
-    const guildId = auth.guild?.id || args?.[0] || interaction.guildId;
-    if (guildId) {
-      const locks = await getGuildChannelLocks(client, guildId).catch(() => null);
-      await saveGuildChannelLocks(client, guildId, {
-        ...(locks || {}),
-        lastPromptedVersion: Math.max(Number(locks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
-        lastSetupDmId: null,
-        lastSetupChannelId: null,
-      }).catch(() => null);
+    if (interaction.guild) {
+      const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+      if (auth.guild && !auth.ok) {
+        await interaction.reply({
+          content: 'Only the **Server Owner** or an **Administrator** can dismiss this setup prompt.',
+          flags: MessageFlags.Ephemeral,
+        }).catch(() => null);
+        return;
+      }
     }
 
     await interaction.deferUpdate().catch(() => null);
@@ -595,6 +614,17 @@ async function handleSetupDismissButton(interaction, client, args) {
           }),
         ],
         components: [],
+      }).catch(() => null);
+    }
+
+    const guildId = args?.[0] || interaction.guildId;
+    if (guildId) {
+      const locks = await getGuildChannelLocks(client, guildId).catch(() => null);
+      await saveGuildChannelLocks(client, guildId, {
+        ...(locks || {}),
+        lastPromptedVersion: Math.max(Number(locks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+        lastSetupDmId: null,
+        lastSetupChannelId: null,
       }).catch(() => null);
     }
   } catch (error) {
@@ -760,22 +790,45 @@ async function handleWizardBuild(interaction, client, args) {
   }
 
   try {
+    const isOwnerDm = !interaction.guild;
+    const state = parseWizardStateFromMessage(interaction.message, args?.[1]);
+
+    if (isOwnerDm) {
+      await interaction.update({
+        content: '⏳ **Building your server setup...** Creating roles, channels, and panels. Please wait ~5–10 seconds.',
+        embeds: [],
+        components: [],
+      }).catch(() => null);
+    }
+
     const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
     if (!auth.guild) {
-      await interaction.reply({
+      const payload = {
         content: 'Could not resolve that server. Run `/setup wizard` inside your server.',
-        flags: MessageFlags.Ephemeral,
-      }).catch(() => null);
+        embeds: [],
+        components: [],
+      };
+      if (isOwnerDm) {
+        await interaction.editReply(payload).catch(() => null);
+      } else {
+        await interaction.reply({ ...payload, flags: MessageFlags.Ephemeral }).catch(() => null);
+      }
       return;
     }
 
     if (!acquiredLock) {
       lockGuildId = auth.guild.id;
       if (activeSetupLocks.has(lockGuildId)) {
-        await interaction.reply({
+        const busyPayload = {
           content: '⏳ Setup is already running for this server—please wait a few seconds!',
-          flags: MessageFlags.Ephemeral,
-        }).catch(() => null);
+          embeds: [],
+          components: [],
+        };
+        if (isOwnerDm) {
+          await interaction.editReply(busyPayload).catch(() => null);
+        } else {
+          await interaction.reply({ ...busyPayload, flags: MessageFlags.Ephemeral }).catch(() => null);
+        }
         return;
       }
       activeSetupLocks.add(lockGuildId);
@@ -783,23 +836,29 @@ async function handleWizardBuild(interaction, client, args) {
     }
 
     if (!auth.ok) {
-      await interaction.reply({
+      const forbiddenPayload = {
         content: 'Only the **Server Owner** or an **Administrator** can build server setup.',
-        flags: MessageFlags.Ephemeral,
-      }).catch(() => null);
+        embeds: [],
+        components: [],
+      };
+      if (isOwnerDm) {
+        await interaction.editReply(forbiddenPayload).catch(() => null);
+      } else {
+        await interaction.reply({ ...forbiddenPayload, flags: MessageFlags.Ephemeral }).catch(() => null);
+      }
       return;
     }
 
-    // Immediately replace buttons with Building status on first millisecond to stop double-clicks
-    await interaction.update({
-      content: '⏳ **Building your server setup...** Creating roles, channels, and panels. Please wait ~5–10 seconds.',
-      embeds: [],
-      components: [],
-    });
+    if (!isOwnerDm) {
+      // Immediately replace buttons with Building status on first millisecond to stop double-clicks
+      await interaction.update({
+        content: '⏳ **Building your server setup...** Creating roles, channels, and panels. Please wait ~5–10 seconds.',
+        embeds: [],
+        components: [],
+      });
+    }
 
     const guild = auth.guild;
-    const isOwnerDm = !interaction.guild;
-    const state = parseWizardStateFromMessage(interaction.message, args?.[1]);
 
     const buildResult = await buildSelectedModules(guild, client, state.selectedKeys, {
       hardenEveryone: state.hardenEveryone,

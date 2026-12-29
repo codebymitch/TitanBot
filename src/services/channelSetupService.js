@@ -474,7 +474,7 @@ export function normalizeSetupName(value = '') {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function hasManageChannelsPermission(guild) {
+export function hasManageChannelsPermission(guild) {
   const botMember = guild?.members?.me;
   return Boolean(botMember?.permissions?.has(PermissionFlagsBits.ManageChannels));
 }
