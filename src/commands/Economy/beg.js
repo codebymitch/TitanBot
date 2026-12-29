@@ -1,6 +1,11 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { successEmbed, warningEmbed } from '../../utils/embeds.js';
-import { getEconomyData, setEconomyData } from '../../utils/economy.js';
+import {
+  getEconomyData,
+  incrementEconomyStat,
+  setEconomyData,
+  toDiscordTimestamp,
+} from '../../utils/economy.js';
 import { botConfig } from '../../config/bot.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
@@ -11,89 +16,92 @@ const MAX_WIN = Number(botConfig?.economy?.begMax) || 200;
 const SUCCESS_CHANCE = 0.7;
 
 export default {
-    data: new SlashCommandBuilder()
-        .setName('beg')
-        .setDescription('Beg for a small amount of money'),
+  data: new SlashCommandBuilder()
+    .setName('beg')
+    .setDescription('Beg for a small amount of money')
+    .setDMPermission(false),
 
-    execute: withErrorHandling(async (interaction, config, client) => {
-        const deferred = await InteractionHelper.safeDefer(interaction);
-        if (!deferred) return;
-            
-            const userId = interaction.user.id;
-            const guildId = interaction.guildId;
+  execute: withErrorHandling(
+    async (interaction, config, client) => {
+      const deferred = await InteractionHelper.safeDefer(interaction);
+      if (!deferred) return;
 
-            let userData = await getEconomyData(client, guildId, userId);
-            
-            if (!userData) {
-                throw createError(
-                    "Failed to load economy data",
-                    ErrorTypes.DATABASE,
-                    "Failed to load your economy data. Please try again later.",
-                    { userId, guildId }
-                );
-            }
+      const userId = interaction.user.id;
+      const guildId = interaction.guildId;
+      const now = Date.now();
 
-            const lastBeg = userData.lastBeg || 0;
-            const remainingTime = lastBeg + COOLDOWN - Date.now();
+      const userData = await getEconomyData(client, guildId, userId);
+      if (!userData) {
+        throw createError(
+          'Failed to load economy data',
+          ErrorTypes.DATABASE,
+          'Failed to load your economy data. Please try again later.',
+          { userId, guildId },
+        );
+      }
 
-            if (remainingTime > 0) {
-                const minutes = Math.floor(remainingTime / 60000);
-                const seconds = Math.floor((remainingTime % 60000) / 1000);
+      const lastBeg = Math.max(Number(userData.lastBeg) || 0, Number(userData.cooldowns?.beg) || 0);
+      if (now < lastBeg + COOLDOWN) {
+        const nextBegAt = lastBeg + COOLDOWN;
+        throw createError(
+          'Beg cooldown active',
+          ErrorTypes.RATE_LIMIT,
+          `You are tired from begging! Try again ${toDiscordTimestamp(nextBegAt, 'R')}.`,
+          { remainingTime: nextBegAt - now, cooldownType: 'beg' },
+        );
+      }
 
-                let timeMessage =
-                    minutes > 0 ? `${minutes} minute(s)` : `${seconds} second(s)`;
+      const success = Math.random() < SUCCESS_CHANCE;
+      let earned = 0;
+      let replyEmbed;
 
-                throw createError(
-                    "Beg cooldown active",
-                    ErrorTypes.RATE_LIMIT,
-                    `You are tired from begging! Try again in **${timeMessage}**.`,
-                    { remainingTime, minutes, seconds, cooldownType: 'beg' }
-                );
-            }
+      if (success) {
+        earned = Math.floor(Math.random() * (MAX_WIN - MIN_WIN + 1)) + MIN_WIN;
+        userData.wallet = Math.max(0, Math.floor((userData.wallet || 0) + earned));
+        incrementEconomyStat(userData, 'begSuccess', 1);
+        incrementEconomyStat(userData, 'begEarned', earned);
 
-            const success = Math.random() < SUCCESS_CHANCE;
+        const successMessages = [
+          `A kind stranger drops **$${earned.toLocaleString()}** into your cup.`,
+          `You spotted an unattended wallet and pocketed **$${earned.toLocaleString()}**.`,
+          `Someone took pity on you and gave you **$${earned.toLocaleString()}**!`,
+          `You found **$${earned.toLocaleString()}** under a park bench.`,
+        ];
 
-            let replyEmbed;
-            let newCash = userData.wallet;
+        replyEmbed = successEmbed(
+          'Begging Successful',
+          successMessages[Math.floor(Math.random() * successMessages.length)],
+        );
+      } else {
+        incrementEconomyStat(userData, 'begFail', 1);
 
-            if (success) {
-                const amountWon =
-                    Math.floor(Math.random() * (MAX_WIN - MIN_WIN + 1)) + MIN_WIN;
+        const failMessages = [
+          'Security chased you off the block. You got nothing.',
+          "Someone yelled, 'Get a job!' and walked right past.",
+          'A stray crow flew off with your tip jar.',
+          'Nobody spared a single coin this time.',
+        ];
 
-                newCash += amountWon;
+        replyEmbed = warningEmbed(
+          'Begging Failed',
+          failMessages[Math.floor(Math.random() * failMessages.length)],
+        );
+      }
 
-                const successMessages = [
-                    `A kind stranger drops **$${amountWon.toLocaleString()}** into your cup.`,
-                    `You spotted an unattended wallet! You grab **$${amountWon.toLocaleString()}** and run.`,
-                    `Someone took pity on you and gave you **$${amountWon.toLocaleString()}**!`,
-                    `You found **$${amountWon.toLocaleString()}** under a park bench.`,
-                ];
+      userData.lastBeg = now;
+      userData.cooldowns = userData.cooldowns || {};
+      userData.cooldowns.beg = now;
 
-                replyEmbed = successEmbed(
-                    'Begging Successful',
-                    successMessages[
-                        Math.floor(Math.random() * successMessages.length)
-                    ]
-                );
-            } else {
-                const failMessages = [
-                    "The police chased you off. You got nothing.",
-                    "Someone yelled, 'Get a job!' and walked past.",
-                    "A squirrel stole the single coin you had.",
-                    "You tried to beg, but you were too embarrassed and gave up.",
-                ];
+      await setEconomyData(client, guildId, userId, userData);
 
-                replyEmbed = warningEmbed(
-                    'Insufficient Funds',
-                    failMessages[Math.floor(Math.random() * failMessages.length)]
-                );
-            }
+      replyEmbed.addFields(
+        { name: 'Coins Gained', value: earned > 0 ? `+$${earned.toLocaleString()}` : '$0', inline: true },
+        { name: 'Updated Wallet', value: `$${(userData.wallet || 0).toLocaleString()}`, inline: true },
+        { name: 'Next Beg', value: toDiscordTimestamp(now + COOLDOWN, 'R'), inline: true },
+      );
 
-            userData.wallet = newCash;
-userData.lastBeg = Date.now();
-
-            await setEconomyData(client, guildId, userId, userData);
-
-            await InteractionHelper.safeEditReply(interaction, { embeds: [replyEmbed] });
-    }, { command: 'beg' })
+      await InteractionHelper.safeEditReply(interaction, { embeds: [replyEmbed] });
+    },
+    { command: 'beg' },
+  ),
 };

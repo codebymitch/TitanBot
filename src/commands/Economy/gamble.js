@@ -1,6 +1,11 @@
 import { SlashCommandBuilder } from 'discord.js';
-import { createEmbed, successEmbed, infoEmbed, warningEmbed } from '../../utils/embeds.js';
-import { getEconomyData, setEconomyData } from '../../utils/economy.js';
+import { successEmbed, warningEmbed } from '../../utils/embeds.js';
+import {
+  getEconomyData,
+  incrementEconomyStat,
+  setEconomyData,
+  toDiscordTimestamp,
+} from '../../utils/economy.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
@@ -11,121 +16,124 @@ const PAYOUT_MULTIPLIER = 2.0;
 const GAMBLE_COOLDOWN = 5 * 60 * 1000;
 
 export default {
-    data: new SlashCommandBuilder()
-        .setName('gamble')
-        .setDescription('Gamble your money for a chance to win more')
-        .addIntegerOption(option =>
-            option
-                .setName('amount')
-                .setDescription('Amount of cash to gamble')
-                .setRequired(true)
-                .setMinValue(1)
-        ),
+  data: new SlashCommandBuilder()
+    .setName('gamble')
+    .setDescription('Gamble your money for a chance to double it')
+    .setDMPermission(false)
+    .addIntegerOption((option) =>
+      option
+        .setName('amount')
+        .setDescription('Amount of cash to gamble')
+        .setRequired(true)
+        .setMinValue(1),
+    ),
 
-    execute: withErrorHandling(async (interaction, config, client) => {
-        const deferred = await InteractionHelper.safeDefer(interaction);
-        if (!deferred) return;
-            
-            const userId = interaction.user.id;
-            const guildId = interaction.guildId;
-            const betAmount = interaction.options.getInteger("amount");
-            const now = Date.now();
+  execute: withErrorHandling(
+    async (interaction, config, client) => {
+      const deferred = await InteractionHelper.safeDefer(interaction);
+      if (!deferred) return;
 
-            const userData = await getEconomyData(client, guildId, userId);
-            const lastGamble = userData.lastGamble || 0;
-            let cloverCount = userData.inventory["lucky_clover"] || 0;
-            let charmCount = userData.inventory["lucky_charm"] || 0;
+      const userId = interaction.user.id;
+      const guildId = interaction.guildId;
+      const betAmount = interaction.options.getInteger('amount', true);
+      const now = Date.now();
 
-            if (now < lastGamble + GAMBLE_COOLDOWN) {
-                const remaining = lastGamble + GAMBLE_COOLDOWN - now;
-                const minutes = Math.floor(remaining / (1000 * 60));
-                const seconds = Math.floor((remaining % (1000 * 60)) / 1000);
+      const userData = await getEconomyData(client, guildId, userId);
+      if (!userData) {
+        throw createError(
+          'Failed to load economy data for gamble',
+          ErrorTypes.DATABASE,
+          'Failed to load your economy data. Please try again later.',
+          { userId, guildId },
+        );
+      }
 
-                throw createError(
-                    "Gamble cooldown active",
-                    ErrorTypes.RATE_LIMIT,
-                    `You need to cool down before gambling again. Wait **${minutes}m ${seconds}s**.`,
-                    { remaining, cooldownType: 'gamble' }
-                );
-            }
+      const lastGamble = Math.max(Number(userData.lastGamble) || 0, Number(userData.cooldowns?.gamble) || 0);
+      const inventory = userData.inventory || (userData.inventory = {});
+      const cloverCount = inventory.lucky_clover || 0;
+      const charmCount = inventory.lucky_charm || 0;
 
-            if (userData.wallet < betAmount) {
-                throw createError(
-                    "Insufficient cash for gamble",
-                    ErrorTypes.VALIDATION,
-                    `You only have $${userData.wallet.toLocaleString()} cash, but you are trying to bet $${betAmount.toLocaleString()}.`,
-                    { required: betAmount, current: userData.wallet }
-                );
-            }
+      if (now < lastGamble + GAMBLE_COOLDOWN) {
+        const nextGambleAt = lastGamble + GAMBLE_COOLDOWN;
+        throw createError(
+          'Gamble cooldown active',
+          ErrorTypes.RATE_LIMIT,
+          `You need to cool down before gambling again. Try again ${toDiscordTimestamp(nextGambleAt, 'R')}.`,
+          { remaining: nextGambleAt - now, cooldownType: 'gamble' },
+        );
+      }
 
-            let winChance = BASE_WIN_CHANCE;
-            let cloverMessage = "";
-            let usedClover = false;
-            let usedCharm = false;
+      if ((userData.wallet || 0) < betAmount) {
+        throw createError(
+          'Insufficient cash for gamble',
+          ErrorTypes.VALIDATION,
+          `You only have **$${(userData.wallet || 0).toLocaleString()}** cash, but you tried to bet **$${betAmount.toLocaleString()}**.`,
+          { required: betAmount, current: userData.wallet || 0 },
+        );
+      }
 
-            if (cloverCount > 0) {
-                winChance += CLOVER_WIN_BONUS;
-                userData.inventory["lucky_clover"] -= 1;
-                cloverMessage = `\n🍀 **Lucky Clover Consumed:** Your win chance was boosted!`;
-                usedClover = true;
-            }
-            
-            else if (charmCount > 0) {
-                winChance += CHARM_WIN_BONUS;
-                userData.inventory["lucky_charm"] -= 1;
-                cloverMessage = `\n🍀 **Lucky Charm Used (${charmCount - 1} uses remaining):** Your win chance was boosted!`;
-                usedCharm = true;
-            }
+      let winChance = BASE_WIN_CHANCE;
+      let perkNote = '';
 
-            const win = Math.random() < winChance;
-            let cashChange = 0;
-            let resultEmbed;
+      if (cloverCount > 0) {
+        winChance += CLOVER_WIN_BONUS;
+        inventory.lucky_clover = cloverCount - 1;
+        perkNote = `\nLucky Clover consumed (${inventory.lucky_clover} left, +${Math.round(CLOVER_WIN_BONUS * 100)}% win chance).`;
+      } else if (charmCount > 0) {
+        winChance += CHARM_WIN_BONUS;
+        inventory.lucky_charm = charmCount - 1;
+        perkNote = `\nLucky Charm used (${inventory.lucky_charm} uses left, +${Math.round(CHARM_WIN_BONUS * 100)}% win chance).`;
+      }
 
-            if (win) {
-                const amountWon = Math.floor(betAmount * PAYOUT_MULTIPLIER);
-                // Net change: the bet is replaced by the payout (bet was at stake, not pre-deducted)
-                cashChange = amountWon - betAmount;
+      const win = Math.random() < winChance;
+      let cashChange;
 
-                resultEmbed = successEmbed(
-                    "🎉 You Won!",
-                    `You successfully gambled and turned your **$${betAmount.toLocaleString()}** bet into **$${amountWon.toLocaleString()}**!${cloverMessage}`,
-                );
-            } else {
-cashChange = -betAmount;
+      if (win) {
+        const amountWon = Math.floor(betAmount * PAYOUT_MULTIPLIER);
+        cashChange = amountWon - betAmount;
+        incrementEconomyStat(userData, 'gambleWins', 1);
+        incrementEconomyStat(userData, 'gambleWon', cashChange);
+      } else {
+        cashChange = -betAmount;
+        incrementEconomyStat(userData, 'gambleLosses', 1);
+        incrementEconomyStat(userData, 'gambleLost', betAmount);
+      }
+      incrementEconomyStat(userData, 'gambleWagered', betAmount);
 
-                resultEmbed = warningEmbed(
-                    "💔 You Lost...",
-                    `The dice rolled against you. You lost your **$${betAmount.toLocaleString()}** bet.`,
-                );
-            }
+      userData.wallet = Math.max(0, Math.floor((userData.wallet || 0) + cashChange));
+      userData.lastGamble = now;
+      userData.cooldowns = userData.cooldowns || {};
+      userData.cooldowns.gamble = now;
 
-            userData.wallet = (userData.wallet || 0) + cashChange;
-userData.lastGamble = now;
+      await setEconomyData(client, guildId, userId, userData);
 
-            await setEconomyData(client, guildId, userId, userData);
+      const wins = userData.stats?.gambleWins || 0;
+      const losses = userData.stats?.gambleLosses || 0;
+      const nextGambleAt = now + GAMBLE_COOLDOWN;
 
-            const newCash = userData.wallet;
+      const resultEmbed = win
+        ? successEmbed(
+            'You Won',
+            `You bet **$${betAmount.toLocaleString()}** and won **$${(betAmount + cashChange).toLocaleString()}**!${perkNote}`,
+          )
+        : warningEmbed(
+            'You Lost',
+            `The roll went against you and you lost your **$${betAmount.toLocaleString()}** bet.${perkNote}`,
+          );
 
-            resultEmbed.addFields({
-                name: "New Cash Balance",
-                value: `$${newCash.toLocaleString()}`,
-                inline: true,
-            });
+      resultEmbed.addFields(
+        {
+          name: win ? 'Net Gain' : 'Net Loss',
+          value: `${win ? '+' : '-'}$${Math.abs(cashChange).toLocaleString()}`,
+          inline: true,
+        },
+        { name: 'Updated Wallet', value: `$${userData.wallet.toLocaleString()}`, inline: true },
+        { name: 'Record', value: `${wins}W / ${losses}L (${Math.round(winChance * 100)}% odds)`, inline: true },
+        { name: 'Next Gamble', value: toDiscordTimestamp(nextGambleAt, 'R'), inline: true },
+      );
 
-            if (usedClover) {
-                resultEmbed.setFooter({
-                    text: `You have ${userData.inventory["lucky_clover"]} Lucky Clovers left. Win chance was ${Math.round(winChance * 100)}%.`,
-                });
-            } else if (usedCharm) {
-                resultEmbed.setFooter({
-                    text: `You have ${userData.inventory["lucky_charm"]} Lucky Charm uses left. Win chance was ${Math.round(winChance * 100)}%.`,
-                });
-            } else {
-                resultEmbed.setFooter({
-                    text: `Next gamble available in 5 minutes. Base win chance: ${Math.round(BASE_WIN_CHANCE * 100)}%.`,
-                });
-            }
-
-            await InteractionHelper.safeEditReply(interaction, { embeds: [resultEmbed] });
-    }, { command: 'gamble' })
+      await InteractionHelper.safeEditReply(interaction, { embeds: [resultEmbed] });
+    },
+    { command: 'gamble' },
+  ),
 };

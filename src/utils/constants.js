@@ -13,13 +13,17 @@ export const DEFAULT_ECONOMY_DATA = {
     lastMine: 0,
     lastGamble: 0,
     lastFish: 0,
+    lastBeg: 0,
+    lastSlut: 0,
+    jailedUntil: 0,
     dailyStreak: 0,
     lastWeekly: 0,
     lastDeposit: 0,
     lastWithdraw: 0,
     inventory: {},
     upgrades: {},
-    cooldowns: {}
+    cooldowns: {},
+    stats: {}
 };
 
 export const DEFAULT_GUILD_CONFIG = {

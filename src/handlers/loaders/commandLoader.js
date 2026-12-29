@@ -54,7 +54,7 @@ async function getAllFiles(directory, fileList = []) {
 export async function loadCommands(client) {
     client.commands = new Collection();
     const commandsPath = path.join(__dirname, '../../commands');
-    const commandFiles = await getAllFiles(commandsPath);
+    const commandFiles = (await getAllFiles(commandsPath)).sort((a, b) => a.localeCompare(b));
     
     logger.info(`Found ${commandFiles.length} command files to load`);
     
@@ -64,14 +64,13 @@ export async function loadCommands(client) {
         try {
             const normalizedPath = filePath.replace(/\\/g, '/');
             
-            const commandName = path.basename(filePath, '.js');
             const commandDir = path.dirname(filePath);
             const category = path.basename(commandDir);
             
-            const commandModule = await import(`file://${filePath}`);
+            const commandModule = await import(pathToFileURL(filePath).href);
             const command = commandModule.default || commandModule;
             
-            if (!command.data || !command.execute) {
+            if (!command?.data || typeof command.execute !== 'function') {
                 logger.warn(`Command at ${filePath} is missing required "data" or "execute" property.`);
                 continue;
             }
@@ -83,8 +82,9 @@ export async function loadCommands(client) {
             
             if (!uniqueCommandNames.has(primaryCommandName)) {
                 uniqueCommandNames.add(primaryCommandName);
-                
                 client.commands.set(primaryCommandName, command);
+            } else {
+                logger.warn(`Duplicate command name detected: "${primaryCommandName}" at ${normalizedPath}`);
             }
             
             const subcommands = getSubcommandInfo(command.data.toJSON());
@@ -100,23 +100,14 @@ export async function loadCommands(client) {
         }
     }
     
-    const commandsWithSubcommands = Array.from(client.commands.values()).filter(cmd => {
-        const subcommands = getSubcommandInfo(cmd.data.toJSON());
-        return subcommands.length > 0;
-    });
-    
-    const totalSubcommands = commandsWithSubcommands.reduce((total, cmd) => {
-        return total + getSubcommandInfo(cmd.data.toJSON()).length;
-    }, 0);
-    
-    const uniqueCommands = new Set();
-    for (const [name, command] of client.commands.entries()) {
-        if (command.data && command.data.name) {
-            uniqueCommands.add(command.data.name);
-        }
-    }
-    
-    logger.info(`Loaded ${uniqueCommands.size} commands`);
+    const sortedLoadedNames = Array.from(client.commands.keys()).sort((a, b) => a.localeCompare(b));
+    const funCommandNames = Array.from(client.commands.values())
+        .filter((cmd) => cmd.category?.toLowerCase() === 'fun')
+        .map((cmd) => cmd.data.name)
+        .sort((a, b) => a.localeCompare(b));
+
+    logger.info(`Loaded ${sortedLoadedNames.length} commands: [${sortedLoadedNames.join(', ')}]`);
+    logger.info(`Loaded Fun/Mini-Game commands (${funCommandNames.length}): [${funCommandNames.join(', ')}]`);
     return client.commands;
 }
 
@@ -275,8 +266,11 @@ async function registerGlobalCommands(client, clientId, commands, totalSubcomman
     }
 
     logger.info(`Registering ${commandsToRegister.length} global commands for application ${applicationId}...`);
-    await client.rest.put(Routes.applicationCommands(applicationId), { body: commandsToRegister });
-    logger.info(`Successfully registered ${commandsToRegister.length} global commands`);
+    const registeredResponse = await client.rest.put(Routes.applicationCommands(applicationId), { body: commandsToRegister });
+    const registeredNames = Array.isArray(registeredResponse)
+        ? registeredResponse.map((cmd) => cmd.name).sort((a, b) => a.localeCompare(b))
+        : commandsToRegister.map((cmd) => cmd.name).sort((a, b) => a.localeCompare(b));
+    logger.info(`Successfully registered ${registeredNames.length} global commands: [${registeredNames.join(', ')}]`);
     logger.info('Global commands may take up to an hour to appear in all servers on first deploy');
 }
 

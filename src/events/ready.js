@@ -36,9 +36,17 @@ export default {
       updatePresence();
       setInterval(updatePresence, 45_000);
 
+      const loadedCommandNames = Array.from(client.commands.keys()).sort((a, b) => a.localeCompare(b));
+      const funCommandNames = Array.from(client.commands.values())
+        .filter((cmd) => cmd.category?.toLowerCase() === 'fun')
+        .map((cmd) => cmd.data?.name)
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b));
+
       startupLog(`Ready! Logged in as ${client.user.tag}`);
       startupLog(`Serving ${client.guilds.cache.size} guild(s)`);
-      startupLog(`Loaded ${client.commands.size} commands`);
+      startupLog(`Loaded ${client.commands.size} commands: [${loadedCommandNames.join(', ')}]`);
+      startupLog(`Fun/Mini-Game commands (${funCommandNames.length}): [${funCommandNames.join(', ')}]`);
 
       // Register slash commands globally with Discord using the authenticated bot user ID
       await registerCommands(client, {

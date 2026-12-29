@@ -206,12 +206,19 @@ export const EconomyDataSchema = z
     lastWork: z.number().int().nonnegative().default(0),
     lastCrime: z.number().int().nonnegative().default(0),
     lastRob: z.number().int().nonnegative().default(0),
+    lastMine: z.number().int().nonnegative().default(0),
+    lastGamble: z.number().int().nonnegative().default(0),
+    lastFish: z.number().int().nonnegative().default(0),
+    lastBeg: z.number().int().nonnegative().default(0),
+    lastSlut: z.number().int().nonnegative().default(0),
+    jailedUntil: z.number().int().nonnegative().default(0),
     lastDeposit: z.number().int().nonnegative().default(0),
     lastWithdraw: z.number().int().nonnegative().default(0),
     xp: z.number().int().nonnegative().default(0),
     level: z.number().int().nonnegative().default(1),
     inventory: z.record(z.any()).default({}),
-    cooldowns: z.record(z.number().int().nonnegative()).default({})
+    cooldowns: z.record(z.number().int().nonnegative()).default({}),
+    stats: z.record(z.number().nonnegative()).default({})
   })
   .passthrough();
 

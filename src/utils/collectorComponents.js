@@ -9,6 +9,7 @@ const COLLECTOR_MANAGED_PREFIXES = [
   'gn_',
   'wd_',
   'cf_',
+  'crime_',
 ];
 
 export function isCollectorManagedComponent(customId = '') {

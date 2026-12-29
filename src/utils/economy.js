@@ -56,6 +56,50 @@ export function formatCurrency(amount) {
     return `${amount.toLocaleString()} ${currencyName}`;
 }
 
+export function toDiscordTimestamp(ms, style = 'R') {
+    const unix = Math.max(0, Math.floor(Number(ms) / 1000));
+    return `<t:${unix}:${style}>`;
+}
+
+export function getJailStatus(userData, now = Date.now()) {
+    const jailedUntil = Math.max(
+        0,
+        Number(userData?.jailedUntil ?? userData?.jailed_until ?? 0) || 0
+    );
+    const isJailed = jailedUntil > now;
+    return {
+        isJailed,
+        jailedUntil,
+        remainingMs: isJailed ? jailedUntil - now : 0,
+        releaseTimestamp: isJailed ? toDiscordTimestamp(jailedUntil, 'R') : null,
+    };
+}
+
+export function assertNotJailed(userData, actionLabel = 'perform this action', now = Date.now()) {
+    const jail = getJailStatus(userData, now);
+    if (jail.isJailed) {
+        throw createError(
+            'User is in jail',
+            ErrorTypes.RATE_LIMIT,
+            `You are currently in jail! You cannot ${actionLabel} until you are released ${jail.releaseTimestamp}.`,
+            {
+                jailTimeRemaining: jail.remainingMs,
+                jailedUntil: jail.jailedUntil,
+                cooldownType: 'jail',
+            }
+        );
+    }
+}
+
+export function incrementEconomyStat(userData, key, amount = 1) {
+    if (!userData || typeof userData !== 'object') return;
+    if (!userData.stats || typeof userData.stats !== 'object') {
+        userData.stats = {};
+    }
+    const current = Number(userData.stats[key]) || 0;
+    userData.stats[key] = Math.max(0, current + Math.floor(Number(amount) || 0));
+}
+
 export async function getEconomyData(client, guildId, userId) {
     try {
         if (!client.db || typeof client.db.get !== 'function') {
@@ -84,6 +128,11 @@ export async function setEconomyData(client, guildId, userId, data) {
 
         const key = getEconomyKey(guildId, userId);
         const normalized = normalizeEconomyData(data, DEFAULT_ECONOMY_DATA);
+        normalized.wallet = Math.max(0, Math.floor(Number(normalized.wallet) || 0));
+        normalized.bank = Math.max(0, Math.floor(Number(normalized.bank) || 0));
+        if (normalized.jailedUntil !== undefined) {
+            normalized.jailedUntil = Math.max(0, Math.floor(Number(normalized.jailedUntil) || 0));
+        }
         await client.db.set(key, normalized);
         return true;
     } catch (error) {
