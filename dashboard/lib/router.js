@@ -51,6 +51,12 @@ function getConfig() {
     clientSecret ||
     'dev-insecure-fallback-change-me';
 
+  const rawBotPermissions = (process.env.DISCORD_BOT_PERMISSIONS || '').trim();
+  const botPermissions =
+    /^\d+$/.test(rawBotPermissions) && BigInt(rawBotPermissions) > 0n
+      ? rawBotPermissions
+      : '8';
+
   return {
     frontendUrl,
     clientId,
@@ -59,7 +65,7 @@ function getConfig() {
     sessionSecret,
     redirectUri: process.env.DISCORD_REDIRECT_URI || `${frontendUrl}/auth/callback`,
     installRedirectUri: process.env.DISCORD_INSTALL_REDIRECT_URI || `${frontendUrl}/auth/install/callback`,
-    botPermissions: process.env.DISCORD_BOT_PERMISSIONS || '8',
+    botPermissions,
     dbUrl: (process.env.DATABASE_URL || process.env.POSTGRES_URL || '').trim(),
   };
 }

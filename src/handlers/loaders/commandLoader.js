@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
-import { Collection } from 'discord.js';
+import { Collection, Routes } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import botConfig from '../../config/bot.js';
 
@@ -156,11 +156,17 @@ function validateCommands(commands) {
     const validationErrors = [];
 
     for (const cmd of commands) {
-        if (cmd.name && cmd.name.length > 32) {
+        if (typeof cmd.name !== 'string' || !cmd.name.trim()) {
+            validationErrors.push('Command is missing a valid non-empty "name" field');
+        } else if (cmd.name.length > 32) {
             validationErrors.push(`Command ${cmd.name} has name longer than 32 chars: "${cmd.name}" (${cmd.name.length} chars)`);
         }
-        if (cmd.description && cmd.description.length > 110) {
-            validationErrors.push(`Command ${cmd.name} has description longer than 110 chars: "${cmd.description}" (${cmd.description.length} chars)`);
+
+        const isChatInput = !cmd.type || cmd.type === 1;
+        if (isChatInput && (typeof cmd.description !== 'string' || !cmd.description.trim())) {
+            validationErrors.push(`Command ${cmd.name || '<unknown>'} is missing a valid non-empty "description" field`);
+        } else if (cmd.description && cmd.description.length > 100) {
+            validationErrors.push(`Command ${cmd.name} has description longer than 100 chars: "${cmd.description}" (${cmd.description.length} chars)`);
         }
 
         if (!cmd.options) {
@@ -168,19 +174,23 @@ function validateCommands(commands) {
         }
 
         for (const option of cmd.options) {
-            if (option.name && option.name.length > 32) {
+            if (typeof option.name !== 'string' || !option.name.trim()) {
+                validationErrors.push(`Command ${cmd.name} has an option missing a valid "name" field`);
+            } else if (option.name.length > 32) {
                 validationErrors.push(`Command ${cmd.name} option ${option.name} has name longer than 32 chars: "${option.name}" (${option.name.length} chars)`);
             }
-            if (option.description && option.description.length > 110) {
-                validationErrors.push(`Command ${cmd.name} option ${option.name} has description longer than 110 chars: "${option.description}" (${option.description.length} chars)`);
+            if (typeof option.description !== 'string' || !option.description.trim()) {
+                validationErrors.push(`Command ${cmd.name} option ${option.name || '<unknown>'} is missing a valid "description" field`);
+            } else if (option.description.length > 100) {
+                validationErrors.push(`Command ${cmd.name} option ${option.name} has description longer than 100 chars: "${option.description}" (${option.description.length} chars)`);
             }
 
             if (option.choices) {
                 for (const choice of option.choices) {
-                    if (choice.name && choice.name.length > 110) {
-                        validationErrors.push(`Command ${cmd.name} option ${option.name} choice ${choice.name} has name longer than 110 chars: "${choice.name}" (${choice.name.length} chars)`);
+                    if (choice.name && choice.name.length > 100) {
+                        validationErrors.push(`Command ${cmd.name} option ${option.name} choice ${choice.name} has name longer than 100 chars: "${choice.name}" (${choice.name.length} chars)`);
                     }
-                    if (choice.value && choice.value.length > 100) {
+                    if (typeof choice.value === 'string' && choice.value.length > 100) {
                         validationErrors.push(`Command ${cmd.name} option ${option.name} choice ${choice.name} has value longer than 100 chars: "${choice.value}" (${choice.value.length} chars)`);
                     }
                 }
@@ -191,11 +201,15 @@ function validateCommands(commands) {
             }
 
             for (const subOption of option.options) {
-                if (subOption.name && subOption.name.length > 32) {
+                if (typeof subOption.name !== 'string' || !subOption.name.trim()) {
+                    validationErrors.push(`Command ${cmd.name} subcommand ${option.name} has an option missing a valid "name" field`);
+                } else if (subOption.name.length > 32) {
                     validationErrors.push(`Command ${cmd.name} subcommand ${option.name} option ${subOption.name} has name longer than 32 chars: "${subOption.name}" (${subOption.name.length} chars)`);
                 }
-                if (subOption.description && subOption.description.length > 110) {
-                    validationErrors.push(`Command ${cmd.name} subcommand ${option.name} option ${subOption.name} has description longer than 110 chars: "${subOption.description}" (${subOption.description.length} chars)`);
+                if (typeof subOption.description !== 'string' || !subOption.description.trim()) {
+                    validationErrors.push(`Command ${cmd.name} subcommand ${option.name} option ${subOption.name || '<unknown>'} is missing a valid "description" field`);
+                } else if (subOption.description.length > 100) {
+                    validationErrors.push(`Command ${cmd.name} subcommand ${option.name} option ${subOption.name} has description longer than 100 chars: "${subOption.description}" (${subOption.description.length} chars)`);
                 }
 
                 if (!subOption.choices) {
@@ -203,10 +217,10 @@ function validateCommands(commands) {
                 }
 
                 for (const choice of subOption.choices) {
-                    if (choice.name && choice.name.length > 110) {
-                        validationErrors.push(`Command ${cmd.name} subcommand ${option.name} option ${subOption.name} choice ${choice.name} has name longer than 110 chars: "${choice.name}" (${choice.name.length} chars)`);
+                    if (choice.name && choice.name.length > 100) {
+                        validationErrors.push(`Command ${cmd.name} subcommand ${option.name} option ${subOption.name} choice ${choice.name} has name longer than 100 chars: "${choice.name}" (${choice.name.length} chars)`);
                     }
-                    if (choice.value && choice.value.length > 100) {
+                    if (typeof choice.value === 'string' && choice.value.length > 100) {
                         validationErrors.push(`Command ${cmd.name} subcommand ${option.name} option ${subOption.name} choice ${choice.name} has value longer than 100 chars: "${choice.value}" (${choice.value.length} chars)`);
                     }
                 }
@@ -236,9 +250,12 @@ function prepareCommandsForRegistration(commands) {
     return truncated;
 }
 
+let activeRegistrationPromise = null;
+
 async function registerGlobalCommands(client, clientId, commands, totalSubcommands) {
-    if (!clientId) {
-        throw new Error('CLIENT_ID is required for slash command registration');
+    const applicationId = client.user?.id || clientId;
+    if (!applicationId) {
+        throw new Error('Application ID (client.user.id or CLIENT_ID) is required for slash command registration');
     }
 
     if (!client.rest) {
@@ -254,11 +271,11 @@ async function registerGlobalCommands(client, clientId, commands, totalSubcomman
 
     if (botConfig.commands?.deleteCommands) {
         logger.info('Clearing existing global commands before registration...');
-        await client.rest.put(`/applications/${clientId}/commands`, { body: [] });
+        await client.rest.put(Routes.applicationCommands(applicationId), { body: [] });
     }
 
-    logger.info(`Registering ${commandsToRegister.length} global commands...`);
-    await client.rest.put(`/applications/${clientId}/commands`, { body: commandsToRegister });
+    logger.info(`Registering ${commandsToRegister.length} global commands for application ${applicationId}...`);
+    await client.rest.put(Routes.applicationCommands(applicationId), { body: commandsToRegister });
     logger.info(`Successfully registered ${commandsToRegister.length} global commands`);
     logger.info('Global commands may take up to an hour to appear in all servers on first deploy');
 }
@@ -266,13 +283,24 @@ async function registerGlobalCommands(client, clientId, commands, totalSubcomman
 export async function registerCommands(client, options = {}) {
     const { clientId = null } = options;
 
-    try {
-        const { commands, totalSubcommands } = collectCommandPayloads(client);
-        await registerGlobalCommands(client, clientId, commands, totalSubcommands);
-    } catch (error) {
-        logger.error('Error registering commands:', error);
-        throw error;
+    if (activeRegistrationPromise) {
+        logger.debug('Slash command registration already in progress; awaiting existing registration.');
+        return activeRegistrationPromise;
     }
+
+    activeRegistrationPromise = (async () => {
+        try {
+            const { commands, totalSubcommands } = collectCommandPayloads(client);
+            await registerGlobalCommands(client, clientId, commands, totalSubcommands);
+        } catch (error) {
+            logger.error('Error registering commands:', error);
+            throw error;
+        } finally {
+            activeRegistrationPromise = null;
+        }
+    })();
+
+    return activeRegistrationPromise;
 }
 
 export async function reloadCommand(client, commandName) {

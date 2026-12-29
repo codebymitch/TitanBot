@@ -24,9 +24,9 @@ export default {
       startupLog(`Serving ${client.guilds.cache.size} guild(s)`);
       startupLog(`Loaded ${client.commands.size} commands`);
 
-      // Register slash commands globally with Discord
+      // Register slash commands globally with Discord using the authenticated bot user ID
       await registerCommands(client, {
-        clientId: config.bot.clientId,
+        clientId: client.user.id,
       });
 
       startupLog("Slash commands registered successfully.");
