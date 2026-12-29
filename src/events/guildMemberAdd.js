@@ -1,4 +1,4 @@
-import { Events, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
+import { Events, EmbedBuilder, PermissionFlagsBits, AttachmentBuilder } from 'discord.js';
 import { getColor, botConfig } from '../config/bot.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
 import { getWelcomeConfig } from '../utils/database.js';
@@ -8,9 +8,12 @@ import { getServerCounters, updateCounter } from '../services/serverstatsService
 import { setBirthday as dbSetBirthday } from '../utils/database.js';
 import { evaluateMemberJoinAutoMod } from '../services/moderation/autoModService.js';
 import { scheduleSetupMemberCountUpdate } from '../services/channelSetupService.js';
+import { getGuildChannelLocks } from '../services/channelLockService.js';
+import { renderWelcomeCard } from '../utils/canvasCards.js';
+import { createGameEmbed } from '../commands/Fun/modules/gameUtils.js';
 import { logger } from '../utils/logger.js';
 
-export async function sendWelcomeMessageForMember(member, welcomeConfig, { isTest = false } = {}) {
+export async function sendWelcomeMessageForMember(member, welcomeConfig, { isTest = false, guildConfig = null } = {}) {
   const { guild, user } = member;
   const welcomeChannelId = welcomeConfig?.channelId;
   if (!welcomeChannelId) return { sent: false, reason: 'no_channel' };
@@ -23,54 +26,49 @@ export async function sendWelcomeMessageForMember(member, welcomeConfig, { isTes
   }
 
   const formatData = { user, guild, member };
-  const welcomeMessage = formatWelcomeMessage(
-    welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!',
-    formatData
-  );
+  const templateMessage = guildConfig?.templates?.welcomeMessage
+    || welcomeConfig?.welcomeMessage
+    || `Welcome <@${member.id}> to **${guild.name}**!`;
 
-  const messageContent = welcomeConfig.welcomePing ? user.toString() : null;
-  const embedTitle = formatWelcomeMessage(
-    welcomeConfig.welcomeEmbed?.title || '🎉 Welcome!',
-    formatData
-  );
-  const embedFooter = welcomeConfig.welcomeEmbed?.footer
-    ? formatWelcomeMessage(welcomeConfig.welcomeEmbed.footer, formatData)
-    : `Welcome to ${guild.name}!`;
+  const formattedHeader = formatWelcomeMessage(templateMessage, formatData)
+    .replace(/\{mention\}/gi, `<@${member.id}>`);
+  const contentText = `${isTest ? '[Test] ' : ''}${formattedHeader}`;
+
+  const canAttach = permissions.has(PermissionFlagsBits.AttachFiles);
+  if (canAttach) {
+    const cardBuffer = await renderWelcomeCard({
+      username: user.username,
+      guildName: guild.name,
+      memberCount: guild.memberCount,
+      avatarUrl: user.displayAvatarURL({ extension: 'png', size: 256 }),
+    });
+
+    if (cardBuffer) {
+      const attachment = new AttachmentBuilder(cardBuffer, { name: 'welcome.png' });
+      const sentMsg = await channel.send({
+        content: contentText,
+        files: [attachment],
+      });
+      return { sent: true, messageId: sentMsg.id, channelId: channel.id };
+    }
+  }
 
   const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
   if (!canEmbed) {
-    const sentMsg = await channel.send({
-      content: `${isTest ? '[Test] ' : ''}${messageContent || welcomeMessage}`,
-    });
+    const sentMsg = await channel.send({ content: contentText });
     return { sent: true, messageId: sentMsg.id, channelId: channel.id };
   }
 
-  const embed = new EmbedBuilder()
-    .setColor(welcomeConfig.welcomeEmbed?.color || getColor('success'))
-    .setTitle(isTest ? `[Test] ${embedTitle}` : embedTitle)
-    .setDescription(welcomeMessage)
-    .addFields(
-      { name: 'User', value: `${user.tag} (${user.id})`, inline: true },
-      { name: 'Member Count', value: guild.memberCount.toString(), inline: true }
-    )
-    .setTimestamp()
-    .setFooter({ text: embedFooter });
-
-  if (welcomeConfig.welcomeEmbed?.thumbnail !== false) {
-    embed.setThumbnail(user.displayAvatarURL());
-  }
-
-  if (welcomeConfig.welcomeImage) {
-    embed.setImage(welcomeConfig.welcomeImage);
-  } else if (welcomeConfig.welcomeEmbed?.image?.url) {
-    embed.setImage(welcomeConfig.welcomeEmbed.image.url);
-  } else if (typeof welcomeConfig.welcomeEmbed?.image === 'string' && welcomeConfig.welcomeEmbed.image) {
-    embed.setImage(welcomeConfig.welcomeEmbed.image);
-  }
+  const fallbackEmbed = createGameEmbed({
+    title: `${isTest ? '[Test] ' : ''}Welcome ${user.username}`,
+    description: `${contentText}\n\nMember #${guild.memberCount} • to **${guild.name}**`,
+    color: 0xFF2E93,
+    thumbnail: user.displayAvatarURL({ extension: 'png', size: 256 }),
+  });
 
   const sentMsg = await channel.send({
-    content: messageContent,
-    embeds: [embed],
+    content: contentText,
+    embeds: [fallbackEmbed],
   });
   return { sent: true, messageId: sentMsg.id, channelId: channel.id };
 }
@@ -87,9 +85,18 @@ export default {
         await evaluateMemberJoinAutoMod(member, member.client, config);
         
         const welcomeConfig = await getWelcomeConfig(member.client, guild.id);
+        const channelLocks = await getGuildChannelLocks(member.client, guild.id).catch(() => null);
+        const resolvedWelcomeChannelId = welcomeConfig?.channelId || channelLocks?.welcomeChannelId || null;
+        const shouldSendWelcome = Boolean(
+          resolvedWelcomeChannelId && (welcomeConfig?.enabled === true || (welcomeConfig?.enabled !== false && channelLocks?.welcomeChannelId))
+        );
         
-        if (welcomeConfig?.enabled && welcomeConfig?.channelId) {
-            await sendWelcomeMessageForMember(member, welcomeConfig).catch((err) => {
+        if (shouldSendWelcome) {
+            await sendWelcomeMessageForMember(
+              member,
+              { ...(welcomeConfig || {}), channelId: resolvedWelcomeChannelId },
+              { guildConfig: config }
+            ).catch((err) => {
                 logger.warn('Failed to send welcome message:', err?.message);
             });
         }

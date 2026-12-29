@@ -14,9 +14,10 @@ export function createGameEmbed({
   fields = [],
   footer = null,
   thumbnail = null,
+  image = null,
 } = {}) {
   const data = {
-    color: getColor(color) ?? 0x336699,
+    color: typeof color === 'number' ? color : (getColor(color) ?? 0x336699),
   };
 
   if (title) {
@@ -43,6 +44,9 @@ export function createGameEmbed({
   }
   if (thumbnail) {
     data.thumbnail = typeof thumbnail === 'string' ? { url: thumbnail } : thumbnail;
+  }
+  if (image) {
+    data.image = typeof image === 'string' ? { url: image } : image;
   }
 
   const embed = new EmbedBuilder();

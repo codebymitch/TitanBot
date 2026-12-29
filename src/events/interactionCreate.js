@@ -34,6 +34,7 @@ const COMMAND_ERROR_SUBTYPES = {
   warnings: 'warnings_view_failed',
   ticket: 'ticket_failed',
   serverstats: 'serverstats_failed',
+  giveaway: 'giveaway_failed',
   gcreate: 'giveaway_failed',
   gend: 'giveaway_failed',
   gdelete: 'giveaway_failed',
@@ -182,12 +183,14 @@ export default {
                 interaction.guild,
                 interaction.channelId,
                 interaction.commandName,
+                { member: interaction.member, guildConfig },
               );
               if (!lockCheck.allowed) {
                 const restrictEmbed = buildChannelRestrictionEmbed(
                   interaction.commandName,
                   lockCheck.requiredChannelId,
                   lockCheck.channelType,
+                  { modOnly: Boolean(lockCheck.modOnly) },
                 );
                 await InteractionHelper.safeReply(interaction, {
                   embeds: [restrictEmbed],

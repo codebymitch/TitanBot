@@ -13,9 +13,18 @@ export async function getTicketPermissionContext({ client, interaction }) {
     getTicketData(guildId, channelId)
   ]);
 
-  const hasManageChannels = interaction.member.permissions.has(PermissionFlagsBits.ManageChannels);
+  const hasManageChannels =
+    interaction.member.permissions.has(PermissionFlagsBits.ManageChannels) ||
+    interaction.member.permissions.has(PermissionFlagsBits.Administrator);
   const staffRoleId = config.ticketStaffRoleId || null;
-  const hasTicketStaffRole = Boolean(staffRoleId && interaction.member.roles?.cache?.has(staffRoleId));
+  const hasConfiguredStaffRole = Boolean(staffRoleId && interaction.member.roles?.cache?.has(staffRoleId));
+  const hasSupportNamedRole = Boolean(
+    interaction.member.roles?.cache?.some((r) => {
+      const lower = r.name.toLowerCase();
+      return lower === 'support staff' || lower === 'moderator' || lower === 'admin';
+    }),
+  );
+  const hasTicketStaffRole = hasConfiguredStaffRole || hasSupportNamedRole;
   const isTicketCreator = Boolean(
     ticketData?.userId && String(ticketData.userId) === String(interaction.user.id),
   );

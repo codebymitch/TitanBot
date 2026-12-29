@@ -1,5 +1,6 @@
+import { PermissionFlagsBits } from 'discord.js';
 import { pgDb } from '../utils/postgresDatabase.js';
-import { createEmbed } from '../utils/embeds.js';
+import { createGameEmbed } from '../commands/Fun/modules/gameUtils.js';
 import { logger } from '../utils/logger.js';
 
 const CACHE_TTL_MS = 60_000;
@@ -49,16 +50,43 @@ export const PARTY_LOCKED_COMMANDS = new Set([
   'roll',
 ]);
 
+export const LEVEL_LOCKED_COMMANDS = new Set([
+  'rank',
+  'leaderboard',
+  'level',
+]);
+
 export const EVENTS_LOCKED_COMMANDS = new Set([
   'poll',
   'countdown',
 ]);
 
 export const GIVEAWAYS_LOCKED_COMMANDS = new Set([
+  'giveaway',
   'gcreate',
   'gend',
   'gdelete',
   'greroll',
+]);
+
+export const MODERATION_LOCKED_COMMANDS = new Set([
+  'ban',
+  'cases',
+  'dm',
+  'kick',
+  'lock',
+  'massban',
+  'masskick',
+  'purge',
+  'role',
+  'say',
+  'timeout',
+  'unban',
+  'unlock',
+  'untimeout',
+  'usernotes',
+  'warnings',
+  'warn',
 ]);
 
 export function getRequiredChannelType(commandName) {
@@ -68,9 +96,34 @@ export function getRequiredChannelType(commandName) {
   if (CRIME_LOCKED_COMMANDS.has(normalized)) return 'crime';
   if (GAMES_LOCKED_COMMANDS.has(normalized)) return 'games';
   if (PARTY_LOCKED_COMMANDS.has(normalized)) return 'party';
+  if (LEVEL_LOCKED_COMMANDS.has(normalized)) return 'level';
   if (EVENTS_LOCKED_COMMANDS.has(normalized)) return 'events';
   if (GIVEAWAYS_LOCKED_COMMANDS.has(normalized)) return 'giveaways';
+  if (MODERATION_LOCKED_COMMANDS.has(normalized)) return 'moderation';
   return null;
+}
+
+function isModeratorOrAdmin(member, guildConfig = null) {
+  if (!member) return false;
+  if (member.guild?.ownerId && member.id === member.guild.ownerId) return true;
+  if (
+    member.permissions?.has(PermissionFlagsBits.Administrator) ||
+    member.permissions?.has(PermissionFlagsBits.ManageGuild) ||
+    member.permissions?.has(PermissionFlagsBits.ModerateMembers) ||
+    member.permissions?.has(PermissionFlagsBits.KickMembers) ||
+    member.permissions?.has(PermissionFlagsBits.BanMembers) ||
+    member.permissions?.has(PermissionFlagsBits.ManageRoles)
+  ) {
+    return true;
+  }
+  if (guildConfig?.adminRole && member.roles?.cache?.has(guildConfig.adminRole)) return true;
+  if (guildConfig?.modRole && member.roles?.cache?.has(guildConfig.modRole)) return true;
+  return Boolean(
+    member.roles?.cache?.some((r) => {
+      const lower = r.name.toLowerCase();
+      return lower === 'admin' || lower === 'moderator';
+    }),
+  );
 }
 
 function getFallbackKey(guildId) {
@@ -151,6 +204,15 @@ export async function saveGuildChannelLocks(client, guildId, lockData) {
       memberLogsChannelId: lockData.memberLogsChannelId ?? null,
       membersCounterChannelId: lockData.membersCounterChannelId ?? null,
       statusChannelId: lockData.statusChannelId ?? null,
+      welcomeChannelId: lockData.welcomeChannelId ?? null,
+      rulesChannelId: lockData.rulesChannelId ?? null,
+      boostsChannelId: lockData.boostsChannelId ?? null,
+      levelChannelId: lockData.levelChannelId ?? null,
+      selfrolesChannelId: lockData.selfrolesChannelId ?? null,
+      rulesMessageId: lockData.rulesMessageId ?? null,
+      selfrolesMessageId: lockData.selfrolesMessageId ?? null,
+      ticketPanelMessageId: lockData.ticketPanelMessageId ?? null,
+      pingRoleIds: lockData.pingRoleIds && typeof lockData.pingRoleIds === 'object' ? lockData.pingRoleIds : {},
       createdIds: lockData.createdIds && typeof lockData.createdIds === 'object' ? lockData.createdIds : {},
       createdChannelIds: Array.isArray(lockData.createdChannelIds) ? lockData.createdChannelIds : [],
       createdCategoryIds: Array.isArray(lockData.createdCategoryIds) ? lockData.createdCategoryIds : [],
@@ -208,7 +270,13 @@ export async function clearGuildChannelLocks(client, guildId) {
 /**
  * Check whether `commandName` is allowed in `channelId` for `guild`.
  */
-export async function checkCommandChannelLock(client, guild, channelId, commandName) {
+export async function checkCommandChannelLock(
+  client,
+  guild,
+  channelId,
+  commandName,
+  { member = null, guildConfig = null } = {},
+) {
   if (!guild?.id || !channelId) {
     return { allowed: true };
   }
@@ -219,6 +287,24 @@ export async function checkCommandChannelLock(client, guild, channelId, commandN
   }
 
   const locks = await getGuildChannelLocks(client, guild.id);
+
+  if (channelType === 'moderation') {
+    if (isModeratorOrAdmin(member, guildConfig)) {
+      return { allowed: true };
+    }
+    const staffChannelId = locks?.staffChannelId || null;
+    if (!locks || locks.enforceChannels === false) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      requiredChannelId: staffChannelId || channelId,
+      channelType,
+      commandName,
+      modOnly: true,
+    };
+  }
+
   if (!locks || locks.enforceChannels === false) {
     return { allowed: true };
   }
@@ -228,6 +314,7 @@ export async function checkCommandChannelLock(client, guild, channelId, commandN
     crime: locks.crimeChannelId,
     games: locks.gamesChannelId,
     party: locks.partyChannelId || locks.gamesChannelId,
+    level: locks.levelChannelId || locks.createdIds?.channels?.levelChannelId || locks.gamesChannelId,
     events: locks.eventsChannelId,
     giveaways: locks.giveawaysChannelId || locks.eventsChannelId,
   };
@@ -245,6 +332,10 @@ export async function checkCommandChannelLock(client, guild, channelId, commandN
     return { allowed: true };
   }
 
+  if (channelType === 'giveaways' && locks.staffChannelId && channelId === locks.staffChannelId) {
+    return { allowed: true };
+  }
+
   return {
     allowed: false,
     requiredChannelId,
@@ -253,20 +344,29 @@ export async function checkCommandChannelLock(client, guild, channelId, commandN
   };
 }
 
-export function buildChannelRestrictionEmbed(commandName, requiredChannelId, channelType) {
+export function buildChannelRestrictionEmbed(commandName, requiredChannelId, channelType, { modOnly = false } = {}) {
+  if (modOnly) {
+    return createGameEmbed({
+      title: '🛡️ Moderator Only Command',
+      description: `\`/${commandName}\` is restricted to **Moderators** and **Administrators**.\n\nRegular members cannot run moderation commands here.`,
+      color: 'warning',
+    });
+  }
+
   const labelMap = {
     economy: 'Economy & Banking',
     crime: 'Crime & Gambling',
     games: 'Mini-Games',
     party: 'Party & Trivia',
+    level: 'Leveling & Rank',
     events: 'Events & Polls',
     giveaways: 'Giveaways',
   };
   const label = labelMap[channelType] || 'Activity';
 
-  return createEmbed({
-    title: 'Wrong Channel',
-    description: `**${label}** commands like \`/${commandName}\` can only be used in <#${requiredChannelId}>.\n\nClick <#${requiredChannelId}> to jump there right away.`,
+  return createGameEmbed({
+    title: '📍 Wrong Channel',
+    description: `**${label}** commands like \`/${commandName}\` belong in <#${requiredChannelId}>.\n\nClick <#${requiredChannelId}> to jump there right away.`,
     color: 'warning',
   });
 }

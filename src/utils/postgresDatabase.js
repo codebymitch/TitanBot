@@ -287,6 +287,12 @@ class PostgreSQLDatabase {
         await this.ensureGuildChannelLocksTable().catch((err) =>
             logger.warn('Could not auto-migrate guild_channel_locks columns:', err?.message)
         );
+        await this.ensureReactionRolesTable().catch((err) =>
+            logger.warn('Could not auto-migrate reaction_roles table:', err?.message)
+        );
+        await this.ensureUserLevelsColumns().catch((err) =>
+            logger.warn('Could not auto-migrate user_levels columns:', err?.message)
+        );
         await this.createIndexes();
         await this.createAuditTriggers();
     }
@@ -659,17 +665,20 @@ class PostgreSQLDatabase {
                 
                 case 'user_level': {
                     const userLevelResult = await this.pool.query(
-                        `SELECT xp, level, total_xp, last_message, rank FROM ${pgConfig.tables.user_levels} WHERE guild_id = $1 AND user_id = $2`,
+                        `SELECT xp, level, total_xp, last_message, COALESCE(last_xp_at, 0) AS last_xp_at, rank FROM ${pgConfig.tables.user_levels} WHERE guild_id = $1 AND user_id = $2`,
                         [parsedKey.guildId, parsedKey.userId]
                     );
                     if (userLevelResult.rows.length === 0) return defaultValue;
                     // Map snake_case columns to the camelCase shape consumers expect
                     const levelRow = userLevelResult.rows[0];
+                    const lastMsgMs = levelRow.last_message ? new Date(levelRow.last_message).getTime() : 0;
+                    const lastXpAt = Number(levelRow.last_xp_at) || lastMsgMs || 0;
                     return {
                         xp: Number(levelRow.xp) || 0,
                         level: Number(levelRow.level) || 0,
                         totalXp: Number(levelRow.total_xp) || 0,
-                        lastMessage: Number(levelRow.last_message) || 0,
+                        lastMessage: lastMsgMs || lastXpAt,
+                        lastXpAt,
                         rank: Number(levelRow.rank) || 0,
                     };
                 }
@@ -838,13 +847,14 @@ class PostgreSQLDatabase {
 
                     const lastMessageValue = value?.lastMessage ?? value?.last_message;
                     const normalizedLastMessage = normalizeTimestampInput(lastMessageValue, new Date());
+                    const lastXpAtValue = Number(value?.lastXpAt ?? value?.last_xp_at ?? (typeof lastMessageValue === 'number' ? lastMessageValue : normalizedLastMessage.getTime())) || 0;
                     
                     await this.pool.query(
-                        `INSERT INTO ${pgConfig.tables.user_levels} (guild_id, user_id, xp, level, total_xp, last_message, rank, updated_at) 
-                         VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_TIMESTAMP) 
+                        `INSERT INTO ${pgConfig.tables.user_levels} (guild_id, user_id, xp, level, total_xp, last_message, last_xp_at, rank, updated_at) 
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP) 
                          ON CONFLICT (guild_id, user_id) DO UPDATE SET 
-                         xp = $3, level = $4, total_xp = $5, last_message = $6, rank = $7, updated_at = CURRENT_TIMESTAMP`,
-                        [parsedKey.guildId, parsedKey.userId, value.xp || 0, value.level || 0, value.totalXp || 0, normalizedLastMessage, value.rank || 0]
+                         xp = $3, level = $4, total_xp = $5, last_message = $6, last_xp_at = $7, rank = $8, updated_at = CURRENT_TIMESTAMP`,
+                        [parsedKey.guildId, parsedKey.userId, value.xp || 0, value.level || 0, value.totalXp || 0, normalizedLastMessage, lastXpAtValue, value.rank || 0]
                     );
                     return true;
                 
@@ -1194,6 +1204,140 @@ class PostgreSQLDatabase {
         }
     }
 
+    async ensureUserLevelsColumns() {
+        if (!this.isAvailable()) {
+            return false;
+        }
+        await this.pool.query(
+            `ALTER TABLE ${pgConfig.tables.user_levels} ADD COLUMN IF NOT EXISTS last_xp_at BIGINT DEFAULT 0`
+        );
+        return true;
+    }
+
+    async ensureReactionRolesTable() {
+        if (!this.isAvailable()) {
+            return false;
+        }
+        const table = pgConfig.tables.reaction_roles;
+        await this.pool.query(`
+            CREATE TABLE IF NOT EXISTS ${table} (
+                id SERIAL PRIMARY KEY,
+                guild_id VARCHAR(20) NOT NULL,
+                channel_id VARCHAR(20) NOT NULL,
+                message_id VARCHAR(20) NOT NULL,
+                emoji VARCHAR(128) NOT NULL,
+                role_id VARCHAR(20) NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(guild_id, message_id, emoji),
+                FOREIGN KEY (guild_id) REFERENCES ${pgConfig.tables.guilds}(id) ON DELETE CASCADE
+            )
+        `);
+        await this.pool.query(
+            `CREATE INDEX IF NOT EXISTS idx_reaction_roles_guild_message ON ${table}(guild_id, message_id)`
+        );
+        return true;
+    }
+
+    async upsertReactionRole({ guildId, channelId, messageId, emoji, roleId }) {
+        if (!this.isAvailable() || !guildId || !messageId || !emoji || !roleId) {
+            return null;
+        }
+        const runQuery = async () => {
+            await this.pool.query(
+                `INSERT INTO ${pgConfig.tables.guilds} (id, created_at)
+                 VALUES ($1, CURRENT_TIMESTAMP)
+                 ON CONFLICT (id) DO NOTHING`,
+                [guildId]
+            );
+            const res = await this.pool.query(
+                `INSERT INTO ${pgConfig.tables.reaction_roles} (guild_id, channel_id, message_id, emoji, role_id, updated_at)
+                 VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
+                 ON CONFLICT (guild_id, message_id, emoji) DO UPDATE SET
+                    channel_id = EXCLUDED.channel_id,
+                    role_id = EXCLUDED.role_id,
+                    updated_at = CURRENT_TIMESTAMP
+                 RETURNING id, guild_id, channel_id, message_id, emoji, role_id`,
+                [guildId, channelId || '', messageId, emoji, roleId]
+            );
+            return res.rows[0] || null;
+        };
+        try {
+            return await runQuery();
+        } catch (error) {
+            if (error?.code === '42P01') {
+                await this.ensureReactionRolesTable();
+                return await runQuery();
+            }
+            logger.error(`Error upserting reaction_role for ${guildId}/${messageId}:`, error);
+            return null;
+        }
+    }
+
+    async getReactionRolesByMessage(guildId, messageId) {
+        if (!this.isAvailable() || !guildId || !messageId) {
+            return [];
+        }
+        const runQuery = async () => {
+            const res = await this.pool.query(
+                `SELECT id, guild_id, channel_id, message_id, emoji, role_id
+                 FROM ${pgConfig.tables.reaction_roles}
+                 WHERE guild_id = $1 AND message_id = $2`,
+                [guildId, messageId]
+            );
+            return res.rows || [];
+        };
+        try {
+            return await runQuery();
+        } catch (error) {
+            if (error?.code === '42P01') {
+                await this.ensureReactionRolesTable();
+                return await runQuery();
+            }
+            logger.error(`Error fetching reaction_roles for ${guildId}/${messageId}:`, error);
+            return [];
+        }
+    }
+
+    async getReactionRolesByGuild(guildId) {
+        if (!this.isAvailable() || !guildId) {
+            return [];
+        }
+        try {
+            const res = await this.pool.query(
+                `SELECT id, guild_id, channel_id, message_id, emoji, role_id
+                 FROM ${pgConfig.tables.reaction_roles}
+                 WHERE guild_id = $1`,
+                [guildId]
+            );
+            return res.rows || [];
+        } catch (error) {
+            if (error?.code === '42P01') {
+                await this.ensureReactionRolesTable();
+                return [];
+            }
+            logger.error(`Error fetching guild reaction_roles for ${guildId}:`, error);
+            return [];
+        }
+    }
+
+    async deleteReactionRolesForMessage(guildId, messageId) {
+        if (!this.isAvailable() || !guildId || !messageId) {
+            return false;
+        }
+        try {
+            await this.pool.query(
+                `DELETE FROM ${pgConfig.tables.reaction_roles} WHERE guild_id = $1 AND message_id = $2`,
+                [guildId, messageId]
+            );
+            return true;
+        } catch (error) {
+            if (error?.code === '42P01') return true;
+            logger.error(`Error deleting reaction_roles for ${guildId}/${messageId}:`, error);
+            return false;
+        }
+    }
+
     async ensureGuildChannelLocksTable() {
         if (!this.isAvailable()) {
             return false;
@@ -1216,6 +1360,15 @@ class PostgreSQLDatabase {
                 member_logs_channel_id VARCHAR(20),
                 members_counter_channel_id VARCHAR(20),
                 status_channel_id VARCHAR(20),
+                welcome_channel_id VARCHAR(20),
+                rules_channel_id VARCHAR(20),
+                boosts_channel_id VARCHAR(20),
+                level_channel_id VARCHAR(20),
+                selfroles_channel_id VARCHAR(20),
+                rules_message_id VARCHAR(20),
+                selfroles_message_id VARCHAR(20),
+                ticket_panel_message_id VARCHAR(20),
+                ping_role_ids JSONB DEFAULT '{}',
                 created_ids JSONB DEFAULT '{}',
                 created_channel_ids JSONB DEFAULT '[]',
                 created_category_ids JSONB DEFAULT '[]',
@@ -1237,6 +1390,15 @@ class PostgreSQLDatabase {
             'member_logs_channel_id VARCHAR(20)',
             'members_counter_channel_id VARCHAR(20)',
             'status_channel_id VARCHAR(20)',
+            'welcome_channel_id VARCHAR(20)',
+            'rules_channel_id VARCHAR(20)',
+            'boosts_channel_id VARCHAR(20)',
+            'level_channel_id VARCHAR(20)',
+            'selfroles_channel_id VARCHAR(20)',
+            'rules_message_id VARCHAR(20)',
+            'selfroles_message_id VARCHAR(20)',
+            'ticket_panel_message_id VARCHAR(20)',
+            "ping_role_ids JSONB DEFAULT '{}'",
             "created_ids JSONB DEFAULT '{}'",
             "created_channel_ids JSONB DEFAULT '[]'",
             "created_category_ids JSONB DEFAULT '[]'",
@@ -1266,6 +1428,15 @@ class PostgreSQLDatabase {
             memberLogsChannelId: row.member_logs_channel_id || null,
             membersCounterChannelId: row.members_counter_channel_id || null,
             statusChannelId: row.status_channel_id || null,
+            welcomeChannelId: row.welcome_channel_id || null,
+            rulesChannelId: row.rules_channel_id || null,
+            boostsChannelId: row.boosts_channel_id || null,
+            levelChannelId: row.level_channel_id || null,
+            selfrolesChannelId: row.selfroles_channel_id || null,
+            rulesMessageId: row.rules_message_id || null,
+            selfrolesMessageId: row.selfroles_message_id || null,
+            ticketPanelMessageId: row.ticket_panel_message_id || null,
+            pingRoleIds: row.ping_role_ids && typeof row.ping_role_ids === 'object' ? row.ping_role_ids : {},
             createdIds: row.created_ids && typeof row.created_ids === 'object' ? row.created_ids : {},
             createdChannelIds: Array.isArray(row.created_channel_ids) ? row.created_channel_ids : [],
             createdCategoryIds: Array.isArray(row.created_category_ids) ? row.created_category_ids : [],
@@ -1284,8 +1455,10 @@ class PostgreSQLDatabase {
             SELECT guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
                    party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
                    transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
-                   members_counter_channel_id, status_channel_id, created_ids,
-                   created_channel_ids, created_category_ids, created_role_ids,
+                   members_counter_channel_id, status_channel_id,
+                   welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
+                   rules_message_id, selfroles_message_id, ticket_panel_message_id, ping_role_ids,
+                   created_ids, created_channel_ids, created_category_ids, created_role_ids,
                    enforce_channels, created_at, updated_at
             FROM ${pgConfig.tables.guild_channel_locks}
             WHERE guild_id = $1
@@ -1321,10 +1494,12 @@ class PostgreSQLDatabase {
                     (guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
                      party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
                      transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
-                     members_counter_channel_id, status_channel_id, created_ids,
-                     created_channel_ids, created_category_ids, created_role_ids,
+                     members_counter_channel_id, status_channel_id,
+                     welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
+                     rules_message_id, selfroles_message_id, ticket_panel_message_id, ping_role_ids,
+                     created_ids, created_channel_ids, created_category_ids, created_role_ids,
                      enforce_channels, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, CURRENT_TIMESTAMP)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, CURRENT_TIMESTAMP)
                  ON CONFLICT (guild_id) DO UPDATE SET
                     category_id = EXCLUDED.category_id,
                     economy_channel_id = EXCLUDED.economy_channel_id,
@@ -1340,6 +1515,15 @@ class PostgreSQLDatabase {
                     member_logs_channel_id = EXCLUDED.member_logs_channel_id,
                     members_counter_channel_id = EXCLUDED.members_counter_channel_id,
                     status_channel_id = EXCLUDED.status_channel_id,
+                    welcome_channel_id = EXCLUDED.welcome_channel_id,
+                    rules_channel_id = EXCLUDED.rules_channel_id,
+                    boosts_channel_id = EXCLUDED.boosts_channel_id,
+                    level_channel_id = EXCLUDED.level_channel_id,
+                    selfroles_channel_id = EXCLUDED.selfroles_channel_id,
+                    rules_message_id = EXCLUDED.rules_message_id,
+                    selfroles_message_id = EXCLUDED.selfroles_message_id,
+                    ticket_panel_message_id = EXCLUDED.ticket_panel_message_id,
+                    ping_role_ids = EXCLUDED.ping_role_ids,
                     created_ids = EXCLUDED.created_ids,
                     created_channel_ids = EXCLUDED.created_channel_ids,
                     created_category_ids = EXCLUDED.created_category_ids,
@@ -1349,8 +1533,10 @@ class PostgreSQLDatabase {
                  RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
                            party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
                            transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
-                           members_counter_channel_id, status_channel_id, created_ids,
-                           created_channel_ids, created_category_ids, created_role_ids,
+                           members_counter_channel_id, status_channel_id,
+                           welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
+                           rules_message_id, selfroles_message_id, ticket_panel_message_id, ping_role_ids,
+                           created_ids, created_channel_ids, created_category_ids, created_role_ids,
                            enforce_channels, created_at, updated_at`,
                 [
                     guildId,
@@ -1368,6 +1554,15 @@ class PostgreSQLDatabase {
                     lockData.memberLogsChannelId ?? null,
                     lockData.membersCounterChannelId ?? null,
                     lockData.statusChannelId ?? null,
+                    lockData.welcomeChannelId ?? null,
+                    lockData.rulesChannelId ?? null,
+                    lockData.boostsChannelId ?? null,
+                    lockData.levelChannelId ?? null,
+                    lockData.selfrolesChannelId ?? null,
+                    lockData.rulesMessageId ?? null,
+                    lockData.selfrolesMessageId ?? null,
+                    lockData.ticketPanelMessageId ?? null,
+                    lockData.pingRoleIds && typeof lockData.pingRoleIds === 'object' ? lockData.pingRoleIds : {},
                     lockData.createdIds && typeof lockData.createdIds === 'object' ? lockData.createdIds : {},
                     JSON.stringify(Array.isArray(lockData.createdChannelIds) ? lockData.createdChannelIds : []),
                     JSON.stringify(Array.isArray(lockData.createdCategoryIds) ? lockData.createdCategoryIds : []),
@@ -1402,8 +1597,10 @@ class PostgreSQLDatabase {
                  RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
                            party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
                            transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
-                           members_counter_channel_id, status_channel_id, created_ids,
-                           created_channel_ids, created_category_ids, created_role_ids,
+                           members_counter_channel_id, status_channel_id,
+                           welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
+                           rules_message_id, selfroles_message_id, ticket_panel_message_id, ping_role_ids,
+                           created_ids, created_channel_ids, created_category_ids, created_role_ids,
                            enforce_channels, created_at, updated_at`,
                 [guildId, Boolean(enforceChannels)]
             );

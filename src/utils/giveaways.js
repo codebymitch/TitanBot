@@ -158,9 +158,9 @@ export function giveawayEmbed(giveaway, status, winners = []) {
     return createGiveawayEmbed(giveaway, status, winners);
 }
 
-export function giveawayButtons(ended = false) {
+export function giveawayButtons(ended = false, participantCount = 0) {
     try {
-        return createGiveawayButtonsService(ended);
+        return createGiveawayButtonsService(ended, participantCount);
     } catch (error) {
         logger.error('Error creating giveaway buttons:', error);
         
@@ -180,7 +180,7 @@ export function giveawayButtons(ended = false) {
             row.addComponents(
                 new ButtonBuilder()
                     .setCustomId('giveaway_join')
-                    .setLabel('🎉 Join')
+                    .setLabel(`🎉 Join Giveaway (${participantCount})`)
                     .setStyle(ButtonStyle.Primary),
                 new ButtonBuilder()
                     .setCustomId('giveaway_end')

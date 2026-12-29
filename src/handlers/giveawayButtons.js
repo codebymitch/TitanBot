@@ -64,7 +64,7 @@ export const giveawayJoinHandler = {
                 logger.debug(`User ${interaction.user.tag} joined giveaway ${interaction.message.id}`);
 
                 const updatedEmbed = createGiveawayEmbed(giveaway, 'active');
-                const updatedRow = createGiveawayButtons(false);
+                const updatedRow = createGiveawayButtons(false, participants.length);
 
                 await interaction.message.edit({
                     embeds: [updatedEmbed],
@@ -92,6 +92,22 @@ export const giveawayJoinHandler = {
     }
 };
 
+async function canManageGiveaway(client, interaction, giveaway = null) {
+    if (
+        interaction.member?.permissions?.has(PermissionFlagsBits.ManageGuild) ||
+        interaction.member?.permissions?.has(PermissionFlagsBits.Administrator)
+    ) {
+        return true;
+    }
+    if (giveaway?.hostId && String(giveaway.hostId) === String(interaction.user.id)) {
+        return true;
+    }
+    const { getGuildConfig } = await import('../services/config/guildConfig.js');
+    const guildConfig = await getGuildConfig(client, interaction.guildId).catch(() => null);
+    const creatorRoles = Array.isArray(guildConfig?.giveawayCreatorRoles) ? guildConfig.giveawayCreatorRoles : [];
+    return creatorRoles.some((roleId) => interaction.member?.roles?.cache?.has(roleId));
+}
+
 export const giveawayEndHandler = {
     customId: 'giveaway_end',
     async execute(interaction, client) {
@@ -106,10 +122,6 @@ export const giveawayEndHandler = {
                 );
             }
 
-            if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
-                return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need the \'Manage Server\' permission to end a giveaway.' });
-            }
-
             const guildGiveaways = await getGuildGiveaways(client, interaction.guildId);
             const giveaway = guildGiveaways.find(g => g.messageId === interaction.message.id);
 
@@ -120,6 +132,10 @@ export const giveawayEndHandler = {
                     'This giveaway is no longer active.',
                     { messageId: interaction.message.id, guildId: interaction.guildId }
                 );
+            }
+
+            if (!(await canManageGiveaway(client, interaction, giveaway))) {
+                return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need **Manage Server** or a configured **Giveaway Creator** role to end this giveaway.' });
             }
 
             if (giveaway.ended || giveaway.isEnded || isGiveawayEnded(giveaway)) {
@@ -145,7 +161,7 @@ export const giveawayEndHandler = {
             logger.info(`Giveaway ended via button by ${interaction.user.tag}: ${interaction.message.id}`);
 
             const updatedEmbed = createGiveawayEmbed(giveaway, 'ended', winners);
-            const updatedRow = createGiveawayButtons(true);
+            const updatedRow = createGiveawayButtons(true, participants.length);
 
             await interaction.message.edit({
                 content: '🎉 **GIVEAWAY ENDED** 🎉',
@@ -222,10 +238,6 @@ export const giveawayRerollHandler = {
                 );
             }
 
-            if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
-                return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need the \'Manage Server\' permission to reroll a giveaway.' });
-            }
-
             const guildGiveaways = await getGuildGiveaways(client, interaction.guildId);
             const giveaway = guildGiveaways.find(g => g.messageId === interaction.message.id);
 
@@ -233,9 +245,13 @@ export const giveawayRerollHandler = {
                 throw new TitanBotError(
                     'Giveaway not found in database',
                     ErrorTypes.VALIDATION,
-                    'This giveaway is no longer active.',
+                    'This giveaway was not found.',
                     { messageId: interaction.message.id, guildId: interaction.guildId }
                 );
+            }
+
+            if (!(await canManageGiveaway(client, interaction, giveaway))) {
+                return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need **Manage Server** or a configured **Giveaway Creator** role to reroll winners.' });
             }
 
             if (!giveaway.ended && !giveaway.isEnded) {

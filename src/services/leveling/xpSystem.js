@@ -1,11 +1,14 @@
 // xpSystem.js
 
+import { AttachmentBuilder, PermissionFlagsBits } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import { getLevelingConfig, getXpForLevel, getUserLevelData, saveUserLevelData } from './leveling.js';
 import { logEvent, EVENT_TYPES } from '../loggingService.js';
 import { formatLogLine } from '../../utils/logging/logEmbeds.js';
 import { Mutex } from '../../utils/mutex.js';
 import { wrapServiceBoundary } from '../../utils/errorHandler.js';
+import { getGuildChannelLocks } from '../channelLockService.js';
+import { renderLevelUpCard } from '../../utils/canvasCards.js';
 
 /**
  * Award XP to a member. Returns null when XP is skipped (disabled/invalid amount).
@@ -26,9 +29,11 @@ export const addXp = wrapServiceBoundary(async function addXp(client, guild, mem
 
     const levelData = await getUserLevelData(client, guild.id, member.user.id);
 
+    const now = Date.now();
     levelData.xp += xpToAdd;
     levelData.totalXp += xpToAdd;
-    levelData.lastMessage = Date.now();
+    levelData.lastMessage = now;
+    levelData.lastXpAt = now;
 
     let xpNeededForNextLevel = getXpForLevel(levelData.level);
     let didLevelUp = false;
@@ -49,7 +54,7 @@ export const addXp = wrapServiceBoundary(async function addXp(client, guild, mem
 
     if (didLevelUp) {
       if (config.announceLevelUp) {
-        await sendLevelUpAnnouncement(guild, member, levelData, config);
+        await sendLevelUpAnnouncement(client, guild, member, levelData, initialLevel, config);
       }
 
       try {
@@ -109,29 +114,65 @@ async function awardRoleReward(guild, member, roleId, level) {
   }
 }
 
-async function sendLevelUpAnnouncement(guild, member, levelData, config) {
+async function resolveLevelChannel(client, guild, config) {
+  if (config?.levelUpChannel) {
+    const configured = guild.channels.cache.get(config.levelUpChannel)
+      || await guild.channels.fetch(config.levelUpChannel).catch(() => null);
+    if (configured?.isTextBased?.()) return configured;
+  }
+
+  const locks = await getGuildChannelLocks(client, guild.id).catch(() => null);
+  if (locks?.levelChannelId) {
+    const locked = guild.channels.cache.get(locks.levelChannelId)
+      || await guild.channels.fetch(locks.levelChannelId).catch(() => null);
+    if (locked?.isTextBased?.()) return locked;
+  }
+
+  const byName = guild.channels.cache.find(
+    (ch) => ch.isTextBased() && !ch.isThread() && ch.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'level'
+  );
+  if (byName) return byName;
+
+  return guild.systemChannel || null;
+}
+
+async function sendLevelUpAnnouncement(client, guild, member, levelData, oldLevel, config) {
   try {
-    const levelUpChannel = config.levelUpChannel
-      ? guild.channels.cache.get(config.levelUpChannel)
-      : guild.systemChannel;
+    const levelUpChannel = await resolveLevelChannel(client, guild, config);
 
     if (!levelUpChannel || !levelUpChannel.isTextBased()) {
       return;
     }
 
     const permissions = levelUpChannel.permissionsFor(guild.members.me);
-    if (!permissions || !permissions.has(['SendMessages', 'EmbedLinks'])) {
+    if (!permissions || !permissions.has(PermissionFlagsBits.SendMessages)) {
       logger.warn(`Missing permissions to send levelup message in ${levelUpChannel.id}`);
       return;
     }
 
-    const message = config.levelUpMessage
-      .replace(/{user}/g, member.toString())
-      .replace(/{level}/g, levelData.level)
-      .replace(/{xp}/g, levelData.xp)
-      .replace(/{xpNeeded}/g, getXpForLevel(levelData.level + 1));
+    const messageText = `<@${member.id}> has reached level **${levelData.level}**. GG!`;
 
-    await levelUpChannel.send(message).catch(error => {
+    if (permissions.has(PermissionFlagsBits.AttachFiles)) {
+      const cardBuffer = await renderLevelUpCard({
+        username: member.user.username,
+        oldLevel,
+        newLevel: levelData.level,
+        avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 256 }),
+      });
+
+      if (cardBuffer) {
+        const attachment = new AttachmentBuilder(cardBuffer, { name: 'level-up.png' });
+        await levelUpChannel.send({
+          content: messageText,
+          files: [attachment],
+        }).catch((error) => {
+          logger.error(`Failed to send level up card in channel ${levelUpChannel.id}:`, error);
+        });
+        return;
+      }
+    }
+
+    await levelUpChannel.send({ content: messageText }).catch(error => {
       logger.error(`Failed to send level up message in channel ${levelUpChannel.id}:`, error);
     });
   } catch (error) {

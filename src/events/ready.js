@@ -9,6 +9,8 @@ import {
   reconcileReactionRolePanelHealth,
 } from "../services/panelHealthService.js";
 import { reconcileLevelRoles } from "../services/leveling/levelRoleSyncService.js";
+import { reconcileConfiguredGuildsOnStartup } from "../services/channelSetupService.js";
+import { checkGiveaways } from "../services/giveawayService.js";
 import { initRiffyAfterReady } from "../services/music/riffySetup.js";
 
 export default {
@@ -93,6 +95,15 @@ export default {
       startupLog(
         `Level role sync: scanned ${levelRoleSummary.scannedGuilds} guilds, pruned ${levelRoleSummary.prunedRewardEntries} stale rewards, re-awarded ${levelRoleSummary.rolesReAwarded} roles, errors ${levelRoleSummary.errors}`
       );
+
+      const setupSyncSummary = await reconcileConfiguredGuildsOnStartup(client);
+      startupLog(
+        `Setup sync: scanned ${setupSyncSummary.scanned} guilds, synced ${setupSyncSummary.synced}, panelsPosted ${setupSyncSummary.panelsPosted}, errors ${setupSyncSummary.errors}`
+      );
+
+      await checkGiveaways(client).catch((err) => {
+        logger.warn("Startup giveaway recovery check failed:", err?.message || err);
+      });
     } catch (error) {
       logger.error("Error in ready event:", error);
     }

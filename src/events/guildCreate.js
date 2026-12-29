@@ -31,11 +31,12 @@ export default {
       }
 
       const destination = await findGuildWizardDestination(guild);
-      if (destination) {
+      if (destination?.target) {
         await runInteractiveSetupWizard({
           guild,
           client,
-          messageTarget: destination,
+          messageTarget: destination.target,
+          isOwnerDm: Boolean(destination.isDm),
         });
       }
     } catch (error) {

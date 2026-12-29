@@ -1,0 +1,340 @@
+import { logger } from './logger.js';
+
+let cachedCanvasModule = null;
+let canvasLoadAttempted = false;
+
+async function getCanvasModule() {
+  if (canvasLoadAttempted) {
+    return cachedCanvasModule;
+  }
+  canvasLoadAttempted = true;
+  try {
+    cachedCanvasModule = await import('@napi-rs/canvas');
+    return cachedCanvasModule;
+  } catch (error) {
+    logger.warn('@napi-rs/canvas could not be loaded; falling back to text/embed cards:', error?.message);
+    cachedCanvasModule = null;
+    return null;
+  }
+}
+
+function drawRoundedRect(ctx, x, y, width, height, radius) {
+  const r = Math.min(radius, width / 2, height / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  ctx.lineTo(x + r, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function fitText(ctx, text, maxWidth, initialSize, weight = '700', minSize = 18) {
+  let fontSize = initialSize;
+  const safeText = String(text || '').trim();
+  while (fontSize > minSize) {
+    ctx.font = `${weight} ${fontSize}px sans-serif`;
+    if (ctx.measureText(safeText).width <= maxWidth) {
+      return { fontSize, text: safeText };
+    }
+    fontSize -= 2;
+  }
+  ctx.font = `${weight} ${minSize}px sans-serif`;
+  let truncated = safeText;
+  while (truncated.length > 3 && ctx.measureText(`${truncated}...`).width > maxWidth) {
+    truncated = truncated.slice(0, -1);
+  }
+  return {
+    fontSize: minSize,
+    text: truncated === safeText ? safeText : `${truncated}...`,
+  };
+}
+
+async function loadAvatarImage(loadImage, avatarUrl) {
+  if (!avatarUrl || typeof loadImage !== 'function') return null;
+  try {
+    return await loadImage(avatarUrl);
+  } catch {
+    return null;
+  }
+}
+
+export async function renderWelcomeCard({
+  username = 'Member',
+  guildName = 'Fallen Angel Server',
+  memberCount = 1,
+  avatarUrl = null,
+} = {}) {
+  try {
+    const canvasMod = await getCanvasModule();
+    if (!canvasMod?.createCanvas) return null;
+
+    const { createCanvas, loadImage } = canvasMod;
+    const width = 800;
+    const height = 420;
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+
+    // Outer subtle transparent margin with clipped dark rounded card
+    ctx.clearRect(0, 0, width, height);
+
+    ctx.save();
+    drawRoundedRect(ctx, 12, 12, width - 24, height - 24, 28);
+    ctx.clip();
+
+    // Base dark card background
+    ctx.fillStyle = '#232428';
+    ctx.fillRect(12, 12, width - 24, height - 24);
+
+    // Subtle radial depth glow
+    const glowGrad = ctx.createRadialGradient(width / 2, 150, 20, width / 2, 200, 380);
+    glowGrad.addColorStop(0, 'rgba(56, 189, 248, 0.10)');
+    glowGrad.addColorStop(0.5, 'rgba(255, 46, 147, 0.06)');
+    glowGrad.addColorStop(1, 'rgba(35, 36, 40, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.fillRect(12, 12, width - 24, height - 24);
+
+    // Unique offset accent corners (#FF2E93 coral-magenta top-left & #38BDF8 sky-blue bottom-right)
+    ctx.fillStyle = '#FF2E93';
+    ctx.beginPath();
+    ctx.moveTo(12, 12);
+    ctx.lineTo(156, 12);
+    ctx.lineTo(12, 140);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 46, 147, 0.35)';
+    ctx.beginPath();
+    ctx.moveTo(12, 12);
+    ctx.lineTo(192, 12);
+    ctx.lineTo(12, 172);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.moveTo(width - 12, height - 12);
+    ctx.lineTo(width - 156, height - 12);
+    ctx.lineTo(width - 12, height - 140);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.beginPath();
+    ctx.moveTo(width - 12, height - 12);
+    ctx.lineTo(width - 192, height - 12);
+    ctx.lineTo(width - 12, height - 172);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+
+    // Subtle outer border
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, 12, 12, width - 24, height - 24, 28);
+    ctx.stroke();
+
+    // Top pill badge: Member #N
+    const badgeText = `Member #${Number(memberCount) || 1}`;
+    ctx.font = '700 18px sans-serif';
+    const badgeTextWidth = ctx.measureText(badgeText).width;
+    const badgeW = Math.max(150, badgeTextWidth + 44);
+    const badgeH = 36;
+    const badgeX = (width - badgeW) / 2;
+    const badgeY = 34;
+
+    ctx.fillStyle = 'rgba(17, 18, 22, 0.78)';
+    drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 18);
+    ctx.fill();
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.5;
+    drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 18);
+    ctx.stroke();
+
+    ctx.fillStyle = '#E2E8F0';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeText, width / 2, badgeY + badgeH / 2 + 1);
+
+    // Center circular avatar with crisp white ring border
+    const avatarRadius = 74;
+    const avatarX = width / 2;
+    const avatarY = 172;
+
+    const avatarImg = await loadAvatarImage(loadImage, avatarUrl);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(avatarX, avatarY, avatarRadius, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+
+    if (avatarImg) {
+      ctx.drawImage(
+        avatarImg,
+        avatarX - avatarRadius,
+        avatarY - avatarRadius,
+        avatarRadius * 2,
+        avatarRadius * 2
+      );
+    } else {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(
+        avatarX - avatarRadius,
+        avatarY - avatarRadius,
+        avatarRadius * 2,
+        avatarRadius * 2
+      );
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '700 54px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(username || 'U').charAt(0).toUpperCase(), avatarX, avatarY + 2);
+    }
+    ctx.restore();
+
+    // Crisp white ring border
+    ctx.beginPath();
+    ctx.arc(avatarX, avatarY, avatarRadius + 3, 0, Math.PI * 2);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Bold title: Welcome <username>
+    const titleFitted = fitText(ctx, `Welcome ${username}`, width - 110, 42, '700', 22);
+    ctx.font = `700 ${titleFitted.fontSize}px sans-serif`;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(titleFitted.text, width / 2, 304);
+
+    // Subtitle: to <guildName>
+    const subFitted = fitText(ctx, `to ${guildName}`, width - 130, 26, '500', 16);
+    ctx.font = `500 ${subFitted.fontSize}px sans-serif`;
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillText(subFitted.text, width / 2, 344);
+
+    return canvas.toBuffer('image/png');
+  } catch (error) {
+    logger.warn('Failed to render welcome card:', error?.message);
+    return null;
+  }
+}
+
+export async function renderLevelUpCard({
+  username = 'Member',
+  oldLevel = 0,
+  newLevel = 1,
+  avatarUrl = null,
+} = {}) {
+  try {
+    const canvasMod = await getCanvasModule();
+    if (!canvasMod?.createCanvas) return null;
+
+    const { createCanvas, loadImage } = canvasMod;
+    const width = 520;
+    const height = 160;
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+
+    ctx.clearRect(0, 0, width, height);
+
+    ctx.save();
+    drawRoundedRect(ctx, 6, 6, width - 12, height - 12, 22);
+    ctx.clip();
+
+    ctx.fillStyle = '#232428';
+    ctx.fillRect(6, 6, width - 12, height - 12);
+
+    // Accent diagonal strip on left + right edge
+    const edgeGrad = ctx.createLinearGradient(0, 0, 14, height);
+    edgeGrad.addColorStop(0, '#FF2E93');
+    edgeGrad.addColorStop(1, '#38BDF8');
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(6, 6, 8, height - 12);
+
+    const glowGrad = ctx.createLinearGradient(0, 0, width, height);
+    glowGrad.addColorStop(0, 'rgba(255, 46, 147, 0.08)');
+    glowGrad.addColorStop(1, 'rgba(56, 189, 248, 0.12)');
+    ctx.fillStyle = glowGrad;
+    ctx.fillRect(6, 6, width - 12, height - 12);
+
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, 6, 6, width - 12, height - 12, 22);
+    ctx.stroke();
+
+    // Left rounded avatar
+    const avatarRadius = 46;
+    const avatarX = 82;
+    const avatarY = height / 2;
+    const avatarImg = await loadAvatarImage(loadImage, avatarUrl);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(avatarX, avatarY, avatarRadius, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+
+    if (avatarImg) {
+      ctx.drawImage(
+        avatarImg,
+        avatarX - avatarRadius,
+        avatarY - avatarRadius,
+        avatarRadius * 2,
+        avatarRadius * 2
+      );
+    } else {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(
+        avatarX - avatarRadius,
+        avatarY - avatarRadius,
+        avatarRadius * 2,
+        avatarRadius * 2
+      );
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '700 34px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(username || 'U').charAt(0).toUpperCase(), avatarX, avatarY + 2);
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(avatarX, avatarY, avatarRadius + 2.5, 0, Math.PI * 2);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    // Right side: bold "Level-up!" and "<oldLevel> • <newLevel>"
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+
+    const nameFitted = fitText(ctx, username, width - 180, 16, '600', 12);
+    ctx.font = `600 ${nameFitted.fontSize}px sans-serif`;
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillText(nameFitted.text, 156, 46);
+
+    ctx.font = '800 34px sans-serif';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('Level-up!', 156, 86);
+
+    // Level transition pill: oldLevel • newLevel
+    ctx.font = '700 24px sans-serif';
+    ctx.fillStyle = '#38BDF8';
+    const levelLabel = `${Number(oldLevel) || 0}  •  ${Number(newLevel) || 1}`;
+    ctx.fillText(levelLabel, 156, 124);
+
+    return canvas.toBuffer('image/png');
+  } catch (error) {
+    logger.warn('Failed to render level-up card:', error?.message);
+    return null;
+  }
+}

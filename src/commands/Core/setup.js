@@ -2,27 +2,41 @@ import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.
 import { createGameEmbed } from '../Fun/modules/gameUtils.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
+import { getGuildConfig } from '../../services/config/guildConfig.js';
 import {
   getGuildChannelLocks,
+  saveGuildChannelLocks,
   setGuildChannelEnforcement,
 } from '../../services/channelLockService.js';
 import {
   buildQuickStartGuideEmbed,
+  ensureServerRulesPanel,
   removeGuildSetup,
   runInteractiveSetupWizard,
+  syncGuildSetup,
 } from '../../services/channelSetupService.js';
 
 export default {
   slashOnly: true,
   data: new SlashCommandBuilder()
     .setName('setup')
-    .setDescription('Interactive modular server setup wizard, channel locks, and cleanup')
+    .setDescription('Interactive modular server setup wizard, sync, channel locks, and cleanup')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .setDMPermission(false)
     .addSubcommand((subcommand) =>
       subcommand
         .setName('wizard')
         .setDescription('Open the interactive toggle menu to choose categories and build channels'),
+    )
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName('sync')
+        .setDescription('Link existing channels/roles without duplicating and create missing channels & panels'),
+    )
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName('post-rules')
+        .setDescription('Post or refresh the 4-embed Server Rules message in #server-rules'),
     )
     .addSubcommand((subcommand) =>
       subcommand
@@ -90,6 +104,87 @@ export default {
       return;
     }
 
+    if (subcommand === 'sync') {
+      const result = await syncGuildSetup(guild, client);
+      if (!result?.success) {
+        return await replyUserError(interaction, {
+          type: result?.reason === 'missing_permissions' ? ErrorTypes.PERMISSION : ErrorTypes.UNKNOWN,
+          message: result?.message || 'Could not sync server setup.',
+        });
+      }
+
+      const panelStatusLine = [
+        `• Rules: **${result.panelReport?.rules || 'skipped'}**`,
+        `• Reaction Roles: **${result.panelReport?.reactionRoles || 'skipped'}**`,
+        `• Ticket Modal Panel: **${result.panelReport?.ticketPanel || 'skipped'}**`,
+      ].join('\n');
+
+      const createdSummary = result.createdItems?.length > 0
+        ? result.createdItems.slice(0, 15).join(', ')
+        : 'None — all existing channels & categories were linked without duplicating.';
+
+      return await InteractionHelper.safeEditReply(interaction, {
+        embeds: [
+          createGameEmbed({
+            title: '🔄 Server Setup Synced',
+            description: 'Existing roles, categories, and channels were matched by name & linked in PostgreSQL without duplication.',
+            color: 'success',
+            fields: [
+              {
+                name: '✨ Newly Created Items',
+                value: createdSummary,
+                inline: false,
+              },
+              {
+                name: '📌 Auto-Populated Panels',
+                value: panelStatusLine,
+                inline: false,
+              },
+              {
+                name: '🎁 Giveaways & Ping Roles',
+                value: result.locks?.giveawaysChannelId
+                  ? `Giveaway channel: <#${result.locks.giveawaysChannelId}>`
+                  : 'Giveaway channel unavailable',
+                inline: false,
+              },
+            ],
+          }),
+        ],
+      });
+    }
+
+    if (subcommand === 'post-rules') {
+      const locks = await getGuildChannelLocks(client, guild.id);
+      const latestConfig = guildConfig || (await getGuildConfig(client, guild.id));
+      const res = await ensureServerRulesPanel(guild, client, locks, latestConfig, { force: true });
+
+      if (res.status !== 'posted') {
+        return await replyUserError(interaction, {
+          type: res.status === 'missing_permissions' ? ErrorTypes.PERMISSION : ErrorTypes.VALIDATION,
+          message: res.status === 'no_channel' || res.status === 'channel_missing'
+            ? 'No `#server-rules` channel is linked yet. Run `/setup sync` or `/setup wizard` first.'
+            : 'I lack permissions to post embeds in the rules channel.',
+        });
+      }
+
+      if (locks && res.messageId) {
+        await saveGuildChannelLocks(client, guild.id, {
+          ...locks,
+          rulesMessageId: res.messageId,
+        });
+      }
+
+      return await InteractionHelper.safeEditReply(interaction, {
+        embeds: [
+          createGameEmbed({
+            title: '📖 Server Rules Posted',
+            description: `Posted the 4-embed Server Rules stack cleanly in <#${locks.rulesChannelId}>.`,
+            color: 'success',
+          }),
+        ],
+      });
+    }
+
     if (subcommand === 'locks') {
       const enabled = interaction.options.getBoolean('enabled', true);
       const existing = await getGuildChannelLocks(client, guild.id);
@@ -98,7 +193,7 @@ export default {
           embeds: [
             createGameEmbed({
               title: '⚠️ Setup Not Configured',
-              description: 'Run `/setup wizard` first to create and configure your server channels.',
+              description: 'Run `/setup wizard` or `/setup sync` first to create and configure your server channels.',
               color: 'warning',
             }),
           ],
@@ -118,7 +213,7 @@ export default {
           createGameEmbed({
             title: enabled ? '🔒 Channel Locks Enabled' : '🔓 Channel Locks Disabled',
             description: enabled
-              ? 'Economy, Crime, Events, and Mini-Game commands are now restricted to their dedicated channels (wrong-channel notices are private/ephemeral).'
+              ? 'Economy, Crime, Events, Giveaways, Leveling, and Mini-Game commands are now restricted to their dedicated channels (wrong-channel notices are private/ephemeral).'
               : 'Channel locks are disabled. Commands can now be used in any channel.',
             color: enabled ? 'success' : 'warning',
           }),

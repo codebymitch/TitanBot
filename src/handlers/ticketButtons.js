@@ -127,13 +127,13 @@ const createTicketHandler = {
       
       const modal = new ModalBuilder()
         .setCustomId('create_ticket_modal')
-        .setTitle('Create a Ticket');
+        .setTitle('Please fill this out');
 
       const reasonInput = new TextInputBuilder()
         .setCustomId('reason')
         .setLabel('Why are you creating this ticket?')
         .setStyle(TextInputStyle.Paragraph)
-        .setPlaceholder('Describe your issue...')
+        .setPlaceholder('Enter your reason')
         .setRequired(true)
         .setMaxLength(1000);
 
@@ -150,6 +150,11 @@ const createTicketHandler = {
   }
 };
 
+const ticketOpenModalHandler = {
+  name: 'ticket_open_modal',
+  execute: createTicketHandler.execute,
+};
+
 const createTicketModalHandler = {
   name: 'create_ticket_modal',
   async execute(interaction, client) {
@@ -161,7 +166,12 @@ const createTicketModalHandler = {
       
       const reason = interaction.fields.getTextInputValue('reason');
       const config = await getGuildConfig(client, interaction.guildId);
-      const categoryId = config.ticketCategoryId || null;
+      let categoryId = config.ticketCategoryId || null;
+      if (!categoryId) {
+        const { getGuildChannelLocks } = await import('../services/channelLockService.js');
+        const locks = await getGuildChannelLocks(client, interaction.guildId).catch(() => null);
+        categoryId = locks?.createdIds?.categories?.tickets || interaction.channel?.parentId || null;
+      }
       
       const { channel } = await createTicket(
         interaction.guild,
@@ -471,11 +481,50 @@ const deleteTicketHandler = {
   }
 };
 
+const saveTranscriptHandler = {
+  name: 'ticket_save_transcript',
+  async execute(interaction, client) {
+    try {
+      if (!(await ensureGuildContext(interaction))) return;
+
+      await assertTicketPermission(interaction, client, 'save ticket transcripts', { allowTicketCreator: false }, 2000);
+
+      const deferSuccess = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
+      if (!deferSuccess) return;
+
+      const { sendTranscriptToArchive } = await import('../services/ticket.js');
+      const { getTicketData } = await import('../utils/database.js');
+      const ticketData = await getTicketData(interaction.guildId, interaction.channelId);
+
+      const archivedChannelId = await sendTranscriptToArchive(interaction.channel, ticketData, interaction.user);
+      if (!archivedChannelId) {
+        return await replyUserError(interaction, {
+          type: ErrorTypes.CONFIGURATION,
+          message: 'Could not find a `#transcripts` channel. Run `/setup sync` to configure it.',
+        });
+      }
+
+      await interaction.editReply({
+        embeds: [successEmbed('Transcript Saved', `Transcript archived privately in <#${archivedChannelId}>.`)],
+      });
+    } catch (error) {
+      logger.error('Error saving ticket transcript:', error);
+      if (!interaction.replied && !interaction.deferred) {
+        await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'Failed to save ticket transcript.' });
+      } else if (interaction.deferred) {
+        await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'Failed to save ticket transcript.' });
+      }
+    }
+  }
+};
+
 export default createTicketHandler;
 export { 
+  ticketOpenModalHandler,
   createTicketModalHandler, 
   closeTicketModalHandler,
   closeTicketHandler, 
+  saveTranscriptHandler,
   claimTicketHandler, 
   priorityTicketHandler,
   pinTicketHandler,

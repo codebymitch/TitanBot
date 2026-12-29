@@ -13,6 +13,8 @@ import { getGuildConfig } from './config/guildConfig.js';
 import { getTicketData, saveTicketData, deleteTicketData, getOpenTicketCountForUser, incrementTicketCounter, saveTicketTranscript } from '../utils/database.js';
 import { logger } from '../utils/logger.js';
 import { createEmbed, errorEmbed } from '../utils/embeds.js';
+import { createGameEmbed } from '../commands/Fun/modules/gameUtils.js';
+import { getGuildChannelLocks } from './channelLockService.js';
 import { logTicketEvent } from '../utils/ticket/ticketLogging.js';
 import { createError, ErrorTypes } from '../utils/errorHandler.js';
 import { ensureTypedServiceError, wrapServiceBoundary } from '../utils/serviceErrorBoundary.js';
@@ -52,6 +54,16 @@ function rethrowTicketError(error, operation, userMessage, context = {}) {
 function buildTicketControlRow({ claimedBy = null } = {}) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
+      .setCustomId('ticket_close')
+      .setLabel('Close Ticket')
+      .setStyle(ButtonStyle.Danger)
+      .setEmoji('🔒'),
+    new ButtonBuilder()
+      .setCustomId('ticket_save_transcript')
+      .setLabel('Save Transcript')
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('📄'),
+    new ButtonBuilder()
       .setCustomId('ticket_claim')
       .setLabel(claimedBy ? 'Claimed' : 'Claim')
       .setStyle(claimedBy ? ButtonStyle.Secondary : ButtonStyle.Primary)
@@ -62,12 +74,75 @@ function buildTicketControlRow({ claimedBy = null } = {}) {
       .setLabel('Pin')
       .setStyle(ButtonStyle.Secondary)
       .setEmoji('📌'),
-    new ButtonBuilder()
-      .setCustomId('ticket_close')
-      .setLabel('Close')
-      .setStyle(ButtonStyle.Danger)
-      .setEmoji('🔒'),
   );
+}
+
+function resolveTicketRoles(guild, config) {
+  const supportRole =
+    (config?.ticketStaffRoleId && guild.roles.cache.get(config.ticketStaffRoleId)) ||
+    guild.roles.cache.find((r) => r.name.toLowerCase() === 'support staff') ||
+    null;
+
+  const adminRole =
+    (config?.adminRole && guild.roles.cache.get(config.adminRole)) ||
+    guild.roles.cache.find((r) => r.name.toLowerCase() === 'admin') ||
+    null;
+
+  const staffIds = new Set();
+  if (supportRole?.id) staffIds.add(supportRole.id);
+  if (adminRole?.id) staffIds.add(adminRole.id);
+  for (const role of guild.roles.cache.values()) {
+    if (role.id === guild.roles.everyone.id) continue;
+    const lower = role.name.toLowerCase();
+    if (lower === 'support staff' || lower === 'admin' || lower === 'moderator') {
+      staffIds.add(role.id);
+    }
+  }
+
+  return { supportRole, adminRole, staffIds: [...staffIds] };
+}
+
+export async function sendTranscriptToArchive(channel, ticketData, actor = null) {
+  const attachment = await generateTranscript(channel, ticketData).catch(() => null);
+  if (!attachment) return null;
+
+  const guildConfig = await getGuildConfig(channel.client, channel.guild.id).catch(() => ({}));
+  const locks = await getGuildChannelLocks(channel.client, channel.guild.id).catch(() => null);
+
+  let targetChannelId = guildConfig?.ticketTranscriptChannelId || locks?.transcriptsChannelId || null;
+  let transcriptChannel = targetChannelId
+    ? await channel.client.channels.fetch(targetChannelId).catch(() => null)
+    : null;
+
+  if (!transcriptChannel) {
+    transcriptChannel = channel.guild.channels.cache.find(
+      (ch) => ch.isTextBased() && !ch.isThread() && ch.name.toLowerCase().includes('transcript'),
+    ) || null;
+  }
+
+  if (!transcriptChannel || !transcriptChannel.isSendable?.()) {
+    return null;
+  }
+
+  const transcriptEmbed = createGameEmbed({
+    title: '📄 Ticket Transcript',
+    color: 0x3498DB,
+    description: [
+      `**Ticket Channel:** #${channel.name}`,
+      ticketData?.userId ? `**Opened By:** <@${ticketData.userId}>` : null,
+      ticketData?.reason ? `**Reason:** ${ticketData.reason}` : null,
+      actor ? `**Saved / Closed By:** <@${actor.id}>` : null,
+      `**Generated:** <t:${Math.floor(Date.now() / 1000)}:F>`,
+    ].filter(Boolean).join('\n'),
+    footer: `Ticket ID: ${ticketData?.id || channel.id}`,
+  });
+
+  await transcriptChannel.send({
+    embeds: [transcriptEmbed],
+    files: [attachment],
+  });
+
+  return transcriptChannel.id;
 }
 
 export const getUserTicketCount = wrapServiceBoundary(async function getUserTicketCount(guildId, userId) {
@@ -83,6 +158,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
   try {
     const config = await getGuildConfig(guild.client, guild.id);
     const ticketConfig = config.tickets || {};
+    const locks = await getGuildChannelLocks(guild.client, guild.id).catch(() => null);
     
     const maxTicketsPerUser = config.maxTicketsPerUser ?? 3;
     const currentTicketCount = await getUserTicketCount(guild.id, member.id);
@@ -96,16 +172,17 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       );
     }
     
-    let category = categoryId ? 
-      guild.channels.cache.get(categoryId) :
+    const resolvedCategoryId = categoryId || locks?.createdIds?.categories?.tickets || null;
+    let category = resolvedCategoryId ? 
+      guild.channels.cache.get(resolvedCategoryId) :
       guild.channels.cache.find(c => 
         c.type === ChannelType.GuildCategory && 
-        c.name.toLowerCase().includes('tickets')
+        c.name.toLowerCase().includes('ticket')
       );
     
-    if (!category && !categoryId) {
+    if (!category && !resolvedCategoryId) {
       category = await guild.channels.create({
-        name: 'Tickets',
+        name: '🎫 | Ticket',
         type: ChannelType.GuildCategory,
         permissionOverwrites: [
           {
@@ -117,48 +194,78 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     }
     
     const ticketNumber = await getNextTicketNumber(guild.id);
+    const safeUserSlug = String(member.user?.username || 'user')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '')
+      .slice(0, 24) || `${ticketNumber}`;
     
-    let channelName = `ticket-${ticketNumber}`;
+    let channelName = `🎟️・ticket-${safeUserSlug}`;
     
     if (priority !== 'none') {
       const priorityInfo = PRIORITY_MAP[priority];
       if (priorityInfo) {
-        channelName = `${priorityInfo.emoji} ${channelName}`;
+        channelName = `${priorityInfo.emoji}・ticket-${safeUserSlug}`;
       }
+    }
+
+    const { supportRole, staffIds } = resolveTicketRoles(guild, config);
+    const botId = guild.members.me?.id || guild.client.user?.id;
+
+    const permissionOverwrites = [
+      {
+        id: guild.id,
+        deny: [PermissionFlagsBits.ViewChannel],
+      },
+      {
+        id: member.id,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.AttachFiles,
+          PermissionFlagsBits.EmbedLinks,
+          PermissionFlagsBits.ReadMessageHistory,
+        ],
+      },
+    ];
+
+    if (botId) {
+      permissionOverwrites.push({
+        id: botId,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.AttachFiles,
+          PermissionFlagsBits.EmbedLinks,
+          PermissionFlagsBits.ManageMessages,
+          PermissionFlagsBits.ManageChannels,
+          PermissionFlagsBits.ReadMessageHistory,
+        ],
+      });
+    }
+
+    for (const roleId of staffIds) {
+      permissionOverwrites.push({
+        id: roleId,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.AttachFiles,
+          PermissionFlagsBits.EmbedLinks,
+          PermissionFlagsBits.ReadMessageHistory,
+        ],
+      });
     }
     
     const channel = await guild.channels.create({
       name: channelName,
       type: ChannelType.GuildText,
       parent: category?.id,
-      permissionOverwrites: [
-        {
-          id: guild.id,
-          deny: [PermissionFlagsBits.ViewChannel],
-        },
-        {
-          id: member.id,
-          allow: [
-            PermissionFlagsBits.ViewChannel,
-            PermissionFlagsBits.SendMessages,
-            PermissionFlagsBits.AttachFiles,
-            PermissionFlagsBits.ReadMessageHistory,
-          ],
-        },
-        ...(config.ticketStaffRoleId ? [{
-          id: config.ticketStaffRoleId,
-          allow: [
-            PermissionFlagsBits.ViewChannel,
-            PermissionFlagsBits.SendMessages,
-            PermissionFlagsBits.AttachFiles,
-            PermissionFlagsBits.ReadMessageHistory,
-          ],
-        }] : []),
-      ],
+      permissionOverwrites,
     });
     
     const ticketData = {
       id: channel.id,
+      ticketNumber,
       userId: member.id,
       guildId: guild.id,
       createdAt: new Date().toISOString(),
@@ -172,35 +279,32 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     
     const priorityInfo = PRIORITY_MAP[priority] || PRIORITY_MAP.none;
     
-    const embed = createEmbed({
-      title: `Ticket #${ticketNumber}`,
-      description: `${member.toString()}, thanks for creating a ticket!\n\n**Reason:** ${reason}\n**Priority:** ${priorityInfo.emoji} ${priorityInfo.label}`,
-      color: priorityInfo.color,
+    const embed = createGameEmbed({
+      title: `🎟️ Support Ticket #${ticketNumber}`,
+      description: `${member.toString()}, thanks for reaching out! Our team will assist you shortly.\n\n**Submitted Reason:**\n> ${reason}`,
+      color: 0x2ECC71,
       fields: [
-        { name: 'Status', value: '🟢 Open', inline: true },
-        { name: 'Claimed By', value: 'Not claimed', inline: true },
-        { name: 'Created', value: `<t:${Math.floor(Date.now() / 1000)}:R>`, inline: true },
+        { name: '👤 Opened By', value: `${member.toString()} (\`${member.user.tag}\`)`, inline: true },
+        { name: '🟢 Status', value: 'Open', inline: true },
+        { name: '🙋 Claimed By', value: 'Not claimed', inline: true },
+        { name: '⏰ Created', value: `<t:${Math.floor(Date.now() / 1000)}:R>`, inline: true },
       ],
+      footer: 'Fallen Angel • Use Close Ticket or Save Transcript below',
     });
     
     const row = buildTicketControlRow();
     
-    if (ticketConfig.enablePriority) {
+    if (ticketConfig.enablePriority && row.components.length < 5) {
       row.addComponents(
         new ButtonBuilder()
-          .setCustomId('ticket_priority:low')
-          .setLabel('Low')
-          .setStyle(ButtonStyle.Secondary)
-          .setEmoji('🔵'),
-        new ButtonBuilder()
           .setCustomId('ticket_priority:high')
-          .setLabel('High')
+          .setLabel('High Priority')
           .setStyle(ButtonStyle.Danger)
           .setEmoji('🔴')
       );
     }
     
-    const staffMention = config.ticketStaffRoleId ? ` <@&${config.ticketStaffRoleId}>` : '';
+    const staffMention = supportRole ? ` <@&${supportRole.id}>` : '';
     const messageContent = `${member.toString()}${staffMention}`;
     
     const ticketMessage = await channel.send({ 
@@ -249,9 +353,13 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     ticketData.closedBy = closer.id;
     ticketData.closedAt = new Date().toISOString();
     ticketData.closeReason = reason;
+
+    const sentTranscriptChannelId = await sendTranscriptToArchive(channel, ticketData, closer).catch(() => null);
+    if (sentTranscriptChannelId) {
+      ticketData.transcriptSent = true;
+    }
     
     await saveTicketData(channel.guild.id, channel.id, ticketData);
-    await generateTranscript(channel, ticketData).catch(() => null);
 
     if (closedCategoryId && channel.parentId !== closedCategoryId) {
       const closedCategory = channel.guild.channels.cache.get(closedCategoryId)
@@ -347,7 +455,7 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     const messages = await channel.messages.fetch();
     const ticketMessage = messages.find(m => 
       m.embeds.length > 0 && 
-      m.embeds[0].title?.startsWith('Ticket #')
+      m.embeds[0].title?.includes('Ticket #')
     );
     
     if (ticketMessage) {
@@ -761,84 +869,10 @@ export async function deleteTicket(channel, deleter) {
           ticketId: ticketData.id
         });
 
-        let attachment = null;
-        try {
-          attachment = await generateTranscript(channel);
-          if (attachment) {
-            logger.info('Transcript generated successfully, attempting to send', {
-              channelId: channel.id,
-              ticketNumber: ticketData.id
-            });
-          } else {
-            logger.warn('Transcript generation returned null', {
-              channelId: channel.id,
-              ticketNumber: ticketData.id
-            });
-          }
-        } catch (transcriptError) {
-          logger.error('Error during transcript generation', {
-            channelId: channel.id,
-            ticketNumber: ticketData.id,
-            error: transcriptError.message
+        if (!ticketData.transcriptSent) {
+          await sendTranscriptToArchive(channel, ticketData, deleter).catch((err) => {
+            logger.warn('Could not archive transcript before ticket deletion:', err?.message);
           });
-        }
-
-        if (attachment) {
-          try {
-            const guildConfig = await getGuildConfig(channel.client, channel.guild.id);
-            if (!guildConfig.ticketTranscriptChannelId) {
-              logger.warn('No transcript channel configured, skipping transcript send', {
-                channelId: channel.id,
-                ticketNumber: ticketData.id
-              });
-            } else {
-              const transcriptChannel = await channel.client.channels.fetch(guildConfig.ticketTranscriptChannelId).catch(() => null);
-              
-              if (!transcriptChannel) {
-                logger.error('Could not fetch transcript channel', {
-                  channelId: channel.id,
-                  transcriptChannelId: guildConfig.ticketTranscriptChannelId
-                });
-              } else if (!transcriptChannel.isSendable()) {
-                logger.error('Transcript channel exists but is not sendable', {
-                  channelId: channel.id,
-                  transcriptChannelId: transcriptChannel.id
-                });
-              } else {
-                
-                const transcriptEmbed = buildStandardLogEmbed({
-                  color: 0x3498db,
-                  title: 'Ticket Transcript',
-                  description: [
-                    formatLogLine('Ticket', `#${ticketData.id}`),
-                    formatLogLine('Channel', `#${channel.name}`),
-                    formatLogLine('Generated', `<t:${Math.floor(Date.now() / 1000)}:F>`),
-                  ].join('\n'),
-                  footer: deleter?.username
-                    ? { text: `Deleted by ${deleter.username}`, iconURL: deleter.displayAvatarURL?.() }
-                    : undefined,
-                  timestamp: true,
-                });
-
-                await transcriptChannel.send({
-                  embeds: [transcriptEmbed],
-                  files: [attachment]
-                });
-
-                logger.info('✅ Transcript sent successfully', {
-                  channelId: channel.id,
-                  ticketNumber: ticketData.id,
-                  transcriptChannelId: transcriptChannel.id
-                });
-              }
-            }
-          } catch (sendError) {
-            logger.error('Failed to send transcript to channel:', {
-              channelId: channel.id,
-              ticketNumber: ticketData.id,
-              error: sendError.message
-            });
-          }
         }
 
         try {

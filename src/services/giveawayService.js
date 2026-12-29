@@ -1,9 +1,10 @@
 // giveawayService.js
 
-import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { logger } from '../utils/logger.js';
 import { TitanBotError, ErrorTypes } from '../utils/errorHandler.js';
 import { getColor, botConfig } from '../config/bot.js';
+import { createGameEmbed } from '../commands/Fun/modules/gameUtils.js';
 import { getEndedGiveaways, markGiveawayEnded } from '../utils/database.js';
 import { checkRateLimit, getRateLimitStatus } from '../utils/rateLimiter.js';
 import { logEvent, EVENT_TYPES } from './loggingService.js';
@@ -137,30 +138,29 @@ export function createGiveawayEmbed(giveaway, status, winners = []) {
         const statusEmoji = status === 'ended' ? '🎉' : status === 'reroll' ? '🔄' : '🎉';
         const isEnded = status === 'ended' || status === 'reroll';
         const color = isEnded ? getColor('giveaway.ended') : getColor('giveaway.active');
-        
-        const embed = new EmbedBuilder()
-            .setTitle(`${statusEmoji} ${giveaway.prize}`)
-            .setDescription('React with the button below to enter!')
-            .setColor(color)
-            .addFields(
-                { name: '👤 Hosted by', value: `<@${giveaway.hostId}>`, inline: true },
-                { name: '🏆 Winners', value: giveaway.winnerCount.toString(), inline: true },
-                { name: '👥 Entries', value: giveaway.participants?.length?.toString() || '0', inline: true }
-            );
+        const fields = [
+            { name: '👤 Hosted by', value: `<@${giveaway.hostId}>`, inline: true },
+            { name: '🏆 Winners', value: giveaway.winnerCount.toString(), inline: true },
+            { name: '👥 Entries', value: giveaway.participants?.length?.toString() || '0', inline: true },
+        ];
 
         if (isEnded) {
-            const winnerDisplay = winners.length > 0 
+            const winnerDisplay = winners.length > 0
                 ? winners.map(id => `<@${id}>`).join(', ')
                 : 'No valid entries';
-            embed.addFields({ name: '🎯 Winners', value: winnerDisplay, inline: false });
+            fields.push({ name: '🎯 Winners', value: winnerDisplay, inline: false });
         } else {
             const endTime = giveaway.endsAt || giveaway.endTime;
-            embed.addFields({ name: '⏰ Ends', value: `<t:${Math.floor(endTime / 1000)}:R>`, inline: false });
+            fields.push({ name: '⏰ Ends', value: `<t:${Math.floor(endTime / 1000)}:R>`, inline: false });
         }
 
-        embed.setTimestamp();
-        
-        return embed;
+        return createGameEmbed({
+            title: `${statusEmoji} ${giveaway.prize}`,
+            description: isEnded ? 'This giveaway has ended!' : 'Click **🎉 Join Giveaway** below to enter!',
+            color,
+            fields,
+            footer: `Fallen Angel Giveaways • ${isEnded ? 'Ended' : 'Active'}`,
+        });
     } catch (error) {
         logger.error('Error creating giveaway embed:', error);
         throw new TitanBotError(
@@ -172,9 +172,10 @@ export function createGiveawayEmbed(giveaway, status, winners = []) {
     }
 }
 
-export function createGiveawayButtons(ended = false) {
+export function createGiveawayButtons(ended = false, participantCount = 0) {
     try {
         const row = new ActionRowBuilder();
+        const safeCount = Number.isFinite(Number(participantCount)) ? Number(participantCount) : 0;
 
         if (ended) {
             row.addComponents(
@@ -193,7 +194,7 @@ export function createGiveawayButtons(ended = false) {
             row.addComponents(
                 new ButtonBuilder()
                     .setCustomId('giveaway_join')
-                    .setLabel('🎉 Join')
+                    .setLabel(`🎉 Join Giveaway (${safeCount})`)
                     .setStyle(ButtonStyle.Primary)
                     .setDisabled(false),
                 new ButtonBuilder()
@@ -372,8 +373,9 @@ export async function checkGiveaways(client) {
         const endedEmbed = createGiveawayEmbed(giveaway, 'ended', winners);
 
         await message.edit({
+          content: '🎉 **GIVEAWAY ENDED** 🎉',
           embeds: [endedEmbed],
-          components: [createGiveawayButtons(true)]
+          components: [createGiveawayButtons(true, participants.length)]
         });
 
         giveaway.ended = true;
@@ -433,5 +435,18 @@ export async function checkGiveaways(client) {
     }
   } catch (error) {
     logger.error('Error checking giveaways:', error);
+  }
+}
+
+export function scheduleShortGiveawayTimer(client, endsAtMs) {
+  const remaining = Number(endsAtMs) - Date.now();
+  if (!Number.isFinite(remaining) || remaining <= 0 || remaining > 5 * 60 * 1000) {
+    return;
+  }
+  const timer = setTimeout(() => {
+    checkGiveaways(client).catch(() => {});
+  }, remaining + 500);
+  if (typeof timer.unref === 'function') {
+    timer.unref();
   }
 }

@@ -106,6 +106,7 @@ export const tableStatements = [
         level INTEGER DEFAULT 0,
         total_xp BIGINT DEFAULT 0,
         last_message TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        last_xp_at BIGINT DEFAULT 0,
         rank INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -205,6 +206,15 @@ export const tableStatements = [
         member_logs_channel_id VARCHAR(20),
         members_counter_channel_id VARCHAR(20),
         status_channel_id VARCHAR(20),
+        welcome_channel_id VARCHAR(20),
+        rules_channel_id VARCHAR(20),
+        boosts_channel_id VARCHAR(20),
+        level_channel_id VARCHAR(20),
+        selfroles_channel_id VARCHAR(20),
+        rules_message_id VARCHAR(20),
+        selfroles_message_id VARCHAR(20),
+        ticket_panel_message_id VARCHAR(20),
+        ping_role_ids JSONB DEFAULT '{}',
         created_ids JSONB DEFAULT '{}',
         created_channel_ids JSONB DEFAULT '[]',
         created_category_ids JSONB DEFAULT '[]',
@@ -212,6 +222,19 @@ export const tableStatements = [
         enforce_channels BOOLEAN NOT NULL DEFAULT true,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (guild_id) REFERENCES ${t.guilds}(id) ON DELETE CASCADE
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.reaction_roles} (
+        id SERIAL PRIMARY KEY,
+        guild_id VARCHAR(20) NOT NULL,
+        channel_id VARCHAR(20) NOT NULL,
+        message_id VARCHAR(20) NOT NULL,
+        emoji VARCHAR(128) NOT NULL,
+        role_id VARCHAR(20) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(guild_id, message_id, emoji),
         FOREIGN KEY (guild_id) REFERENCES ${t.guilds}(id) ON DELETE CASCADE
     )`,
 ];
@@ -239,6 +262,7 @@ export const indexStatements = [
     `CREATE INDEX IF NOT EXISTS idx_ticket_transcripts_owner ON ${t.ticket_transcripts}(guild_id, owner_user_id, created_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_temp_data_expires_at ON ${t.temp_data}(expires_at)`,
     `CREATE INDEX IF NOT EXISTS idx_cache_data_expires_at ON ${t.cache_data}(expires_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_reaction_roles_guild_message ON ${t.reaction_roles}(guild_id, message_id)`,
 ];
 
 export const UPDATE_TIMESTAMP_FUNCTION = `
@@ -270,4 +294,5 @@ export const triggerDefinitions = [
     { name: 'update_tickets_updated_at', table: t.tickets },
     { name: 'update_afk_status_updated_at', table: t.afk_status },
     { name: 'update_guild_channel_locks_updated_at', table: t.guild_channel_locks },
+    { name: 'update_reaction_roles_updated_at', table: t.reaction_roles },
 ];

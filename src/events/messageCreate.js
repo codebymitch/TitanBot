@@ -155,12 +155,14 @@ async function handlePrefixCommand(message, client, preloadedGuildConfig = null)
       message.guild,
       message.channel.id,
       resolvedCommandName,
+      { member: message.member, guildConfig },
     );
     if (!lockCheck.allowed) {
       const restrictEmbed = buildChannelRestrictionEmbed(
         resolvedCommandName,
         lockCheck.requiredChannelId,
         lockCheck.channelType,
+        { modOnly: Boolean(lockCheck.modOnly) },
       );
       const warnMsg = await message.channel.send({ embeds: [restrictEmbed] }).catch(() => null);
       if (warnMsg?.deletable) {
@@ -273,7 +275,8 @@ async function handleLeveling(message, client) {
 
     const cooldownTime = levelingConfig.xpCooldown || 60;
     const now = Date.now();
-    const timeSinceLastMessage = now - (userData.lastMessage || 0);
+    const lastXpAt = Number(userData.lastXpAt || userData.lastMessage || 0);
+    const timeSinceLastMessage = now - lastXpAt;
 
     if (timeSinceLastMessage < cooldownTime * 1000) {
       return;

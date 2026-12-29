@@ -191,6 +191,18 @@ export const GuildConfigSchema = z
     music: MusicConfigSchema,
     leveling: LevelingConfigSchema,
     economySettings: EconomySettingsSchema,
+    giveawayCreatorRoles: z.array(SnowflakeSchema).max(50).optional(),
+    templates: z.object({
+      welcomeMessage: z.string().max(2000).optional(),
+      boostMessage: z.string().max(2000).optional(),
+      rulesEmbeds: z.array(z.any()).max(10).optional(),
+      ticketPanel: z.object({
+        title: z.string().max(256).optional(),
+        description: z.string().max(4096).optional(),
+        footer: z.string().max(2048).optional(),
+        buttonLabel: z.string().max(80).optional(),
+      }).optional(),
+    }).optional(),
     customCommands: z.array(CustomCommandSchema).max(100).optional(),
   })
   .passthrough();
