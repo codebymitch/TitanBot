@@ -54,7 +54,24 @@ export const tableStatements = [
         id SERIAL PRIMARY KEY,
         guild_id VARCHAR(20),
         message_id VARCHAR(20) NOT NULL,
-        data JSONB NOT NULL,
+        channel_id VARCHAR(20),
+        host_id VARCHAR(20),
+        prize TEXT,
+        winner_count INTEGER DEFAULT 1,
+        economy_amount BIGINT DEFAULT 0,
+        ping_role_id VARCHAR(20),
+        required_role_id VARCHAR(20),
+        required_level INTEGER,
+        extra_entries_role_id VARCHAR(20),
+        extra_entries_bonus INTEGER DEFAULT 0,
+        claim_time BIGINT DEFAULT 0,
+        winner_role_id VARCHAR(20),
+        color VARCHAR(32),
+        end_color VARCHAR(32),
+        image_url TEXT,
+        thumbnail_url TEXT,
+        ended BOOLEAN DEFAULT false,
+        data JSONB NOT NULL DEFAULT '{}',
         ends_at TIMESTAMP,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -252,6 +269,19 @@ export const tableStatements = [
         UNIQUE(guild_id, message_id, emoji),
         FOREIGN KEY (guild_id) REFERENCES ${t.guilds}(id) ON DELETE CASCADE
     )`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.automod_strikes} (
+        guild_id VARCHAR(20) NOT NULL,
+        user_id VARCHAR(20) NOT NULL,
+        strikes INTEGER NOT NULL DEFAULT 0,
+        total_offenses INTEGER NOT NULL DEFAULT 0,
+        last_reason TEXT,
+        last_offense_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (guild_id, user_id),
+        FOREIGN KEY (guild_id) REFERENCES ${t.guilds}(id) ON DELETE CASCADE
+    )`,
 ];
 
 export const indexStatements = [
@@ -278,6 +308,7 @@ export const indexStatements = [
     `CREATE INDEX IF NOT EXISTS idx_temp_data_expires_at ON ${t.temp_data}(expires_at)`,
     `CREATE INDEX IF NOT EXISTS idx_cache_data_expires_at ON ${t.cache_data}(expires_at)`,
     `CREATE INDEX IF NOT EXISTS idx_reaction_roles_guild_message ON ${t.reaction_roles}(guild_id, message_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_automod_strikes_guild_user ON ${t.automod_strikes}(guild_id, user_id)`,
 ];
 
 export const UPDATE_TIMESTAMP_FUNCTION = `
@@ -310,4 +341,5 @@ export const triggerDefinitions = [
     { name: 'update_afk_status_updated_at', table: t.afk_status },
     { name: 'update_guild_channel_locks_updated_at', table: t.guild_channel_locks },
     { name: 'update_reaction_roles_updated_at', table: t.reaction_roles },
+    { name: 'update_automod_strikes_updated_at', table: t.automod_strikes },
 ];

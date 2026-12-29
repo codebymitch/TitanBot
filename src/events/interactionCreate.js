@@ -559,7 +559,8 @@ export default {
         logger.error('Unhandled error in interactionCreate:', {
           event: 'interaction.unhandled_error',
           errorCode: ErrorCodes.INTERACTION_UNHANDLED,
-          error,
+          error: error?.message || String(error),
+          stack: error?.stack,
           traceId: interactionTraceContext.traceId,
           interactionId: interaction.id,
           guildId: interaction.guildId,

@@ -6,7 +6,7 @@ import {
   setEconomyData,
   toDiscordTimestamp,
 } from '../../utils/economy.js';
-import { handleBetAutocomplete, postCasinoWinShowcase } from '../../services/casinoService.js';
+import { handleBetAutocomplete, postCasinoWinShowcase, resolveCasinoWager } from '../../services/casinoService.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
@@ -25,10 +25,10 @@ export default {
     .addIntegerOption((option) =>
       option
         .setName('amount')
-        .setDescription('Amount of cash to gamble')
-        .setRequired(true)
+        .setDescription('Cash wager (defaults to $100 or free starter stake)')
+        .setRequired(false)
         .setAutocomplete(true)
-        .setMinValue(1),
+        .setMinValue(0),
     ),
 
   async autocomplete(interaction, client) {
@@ -42,7 +42,7 @@ export default {
 
       const userId = interaction.user.id;
       const guildId = interaction.guildId;
-      const betAmount = interaction.options.getInteger('amount', true);
+      const requestedAmount = interaction.options.getInteger('amount');
       const now = Date.now();
 
       const userData = await getEconomyData(client, guildId, userId);
@@ -65,14 +65,18 @@ export default {
         );
       }
 
-      if ((userData.wallet || 0) < betAmount) {
+      const wager = await resolveCasinoWager(client, guildId, userId, requestedAmount, { minBet: 1 });
+      if (!wager.ok) {
         throw createError(
           'Insufficient cash for gamble',
           ErrorTypes.VALIDATION,
-          `You only have **$${(userData.wallet || 0).toLocaleString()}** cash, but you tried to bet **$${betAmount.toLocaleString()}**.`,
-          { required: betAmount, current: userData.wallet || 0 },
+          wager.message,
+          { required: requestedAmount, current: userData.wallet || 0 },
         );
       }
+
+      const betAmount = wager.bet;
+      userData.wallet = wager.walletAfterBet;
 
       let winChance = BASE_WIN_CHANCE;
       let perkNote = '';
@@ -88,22 +92,24 @@ export default {
       }
 
       const win = Math.random() < winChance;
-      let cashChange;
+      let netGain;
       let payout = 0;
 
       if (win) {
         payout = Math.floor(betAmount * PAYOUT_MULTIPLIER);
-        cashChange = payout - betAmount;
+        netGain = wager.isStarterStake ? payout : payout - betAmount;
+        userData.wallet = Math.max(0, Math.floor((userData.wallet || 0) + payout));
         incrementEconomyStat(userData, 'gambleWins', 1);
-        incrementEconomyStat(userData, 'gambleWon', cashChange);
+        incrementEconomyStat(userData, 'gambleWon', Math.max(0, netGain));
       } else {
-        cashChange = -betAmount;
+        netGain = wager.isStarterStake ? 0 : -betAmount;
         incrementEconomyStat(userData, 'gambleLosses', 1);
-        incrementEconomyStat(userData, 'gambleLost', betAmount);
+        if (!wager.isStarterStake) {
+          incrementEconomyStat(userData, 'gambleLost', betAmount);
+        }
       }
       incrementEconomyStat(userData, 'gambleWagered', betAmount);
 
-      userData.wallet = Math.max(0, Math.floor((userData.wallet || 0) + cashChange));
       userData.lastGamble = now;
       userData.cooldowns = userData.cooldowns || {};
       userData.cooldowns.gamble = now;
@@ -120,6 +126,7 @@ export default {
           betAmount,
           payout,
           multiplierText: `${PAYOUT_MULTIPLIER}x`,
+          isStarterStake: wager.isStarterStake,
         });
       }
 
@@ -130,13 +137,15 @@ export default {
       const resultEmbed = createGameEmbed({
         title: win ? '🎰 Gamble — You Won!' : '🎰 Gamble — You Lost',
         description: win
-          ? `You bet **$${betAmount.toLocaleString()}** and won **$${payout.toLocaleString()}**!${perkNote}`
-          : `The roll went against you and you lost **$${betAmount.toLocaleString()}** *(kept private)*.${perkNote}`,
+          ? `You bet **$${betAmount.toLocaleString()}**${wager.isStarterStake ? ' *(Starter Stake)*' : ''} and won **$${payout.toLocaleString()}**!${perkNote}`
+          : (wager.isStarterStake
+            ? `The roll went against you — starter stake missed *(no coins deducted)*.${perkNote}`
+            : `The roll went against you and you lost **$${betAmount.toLocaleString()}** *(kept private)*.${perkNote}`),
         color: win ? 0x10B981 : 0xEF4444,
         fields: [
           {
             name: win ? 'Net Gain' : 'Net Loss',
-            value: `${win ? '+' : '-'}$${Math.abs(cashChange).toLocaleString()}`,
+            value: `${win ? '+' : (netGain === 0 ? '' : '-')}$${Math.abs(netGain).toLocaleString()}`,
             inline: true,
           },
           { name: 'Updated Wallet', value: `$${userData.wallet.toLocaleString()}`, inline: true },

@@ -8,9 +8,9 @@ import {
 import { createGameEmbed, disableRows, safeCleanupEdit, sendInitialGameMessage } from '../Fun/modules/gameUtils.js';
 import {
   creditCasinoPayout,
-  deductCasinoWager,
   handleBetAutocomplete,
   postCasinoWinShowcase,
+  resolveCasinoWager,
 } from '../../services/casinoService.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
@@ -72,16 +72,16 @@ export default {
     .addIntegerOption((opt) =>
       opt
         .setName('bet')
-        .setDescription('Amount of cash to wager')
-        .setMinValue(10)
+        .setDescription('Cash wager (defaults to $100 or free starter stake)')
+        .setMinValue(0)
         .setAutocomplete(true)
-        .setRequired(true),
+        .setRequired(false),
     )
     .addStringOption((opt) =>
       opt
         .setName('bet_type')
-        .setDescription('Pick your roulette bet')
-        .setRequired(true)
+        .setDescription('Pick your roulette bet (defaults to Red)')
+        .setRequired(false)
         .addChoices(
           { name: '🔴 Red (2x)', value: 'red' },
           { name: '⚫ Black (2x)', value: 'black' },
@@ -110,8 +110,8 @@ export default {
     const deferred = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
     if (!deferred) return;
 
-    const bet = interaction.options.getInteger('bet', true);
-    let betType = interaction.options.getString('bet_type', true);
+    const requestedBet = interaction.options.getInteger('bet');
+    let betType = interaction.options.getString('bet_type') || 'red';
     const exactNum = interaction.options.getInteger('number');
 
     if (betType === 'exact' && exactNum === null) {
@@ -128,11 +128,11 @@ export default {
 
     let ended = false;
     let spinning = false;
-    let controlRow = buildControls(bet, betType, true);
+    let controlRow = buildControls(Math.max(10, requestedBet || 100), betType, true);
 
     const runSpin = async (targetInteraction = null) => {
       spinning = true;
-      const wager = await deductCasinoWager(client, interaction.guildId, interaction.user.id, bet);
+      const wager = await resolveCasinoWager(client, interaction.guildId, interaction.user.id, requestedBet);
       if (!wager.ok) {
         const failEmbed = createGameEmbed({
           title: '🎡 Roulette — Insufficient Cash',
@@ -140,7 +140,7 @@ export default {
           color: 0xEF4444,
         });
         if (targetInteraction) {
-          await targetInteraction.update({ embeds: [failEmbed], components: disableRows([controlRow]) }).catch(() => null);
+          await targetInteraction.editReply({ embeds: [failEmbed], components: disableRows([controlRow]) }).catch(() => null);
         } else {
           await InteractionHelper.safeEditReply(interaction, { embeds: [failEmbed], components: [] });
         }
@@ -148,12 +148,15 @@ export default {
         return false;
       }
 
+      const bet = wager.bet;
       const landed = Math.floor(Math.random() * 37);
       const colorEmoji = getColorEmoji(landed);
       const betInfo = BET_TYPES[betType];
       const won = betType === 'exact' ? landed === exactNum : betInfo.check(landed);
       const payout = won ? Math.floor(bet * betInfo.multiplier) : 0;
-      const netProfit = won ? payout - bet : -bet;
+      const netProfit = won
+        ? (wager.isStarterStake ? payout : payout - bet)
+        : (wager.isStarterStake ? 0 : -bet);
 
       const updatedData = await creditCasinoPayout(client, interaction.guildId, interaction.user.id, payout, Math.max(0, netProfit));
 
@@ -167,6 +170,7 @@ export default {
           betAmount: bet,
           payout,
           multiplierText: `${betInfo.multiplier}x (${betType === 'exact' ? `#${exactNum}` : betInfo.label})`,
+          isStarterStake: wager.isStarterStake,
         });
       }
 
@@ -178,10 +182,12 @@ export default {
         description: [
           `The ball landed on **${colorEmoji} ${landed}**!`,
           '',
-          `**Your Bet:** ${betLabel} • **Wager:** $${bet.toLocaleString()}`,
+          `**Your Bet:** ${betLabel} • **Wager:** $${bet.toLocaleString()}${wager.isStarterStake ? ' *(Starter)*' : ''}`,
           won
             ? `🎉 You won **$${payout.toLocaleString()}** (**+$${netProfit.toLocaleString()}** net)!`
-            : `💨 You lost **$${bet.toLocaleString()}** *(kept private)*.`,
+            : (wager.isStarterStake
+              ? '💨 Starter stake missed *(no coins deducted from your wallet)*.'
+              : `💨 You lost **$${bet.toLocaleString()}** *(kept private)*.`),
         ].join('\n'),
         color: won ? 0x10B981 : 0xEF4444,
         fields: [
@@ -193,7 +199,7 @@ export default {
 
       spinning = false;
       if (targetInteraction) {
-        await targetInteraction.update({ embeds: [resultEmbed], components: [controlRow] }).catch(() => null);
+        await targetInteraction.editReply({ embeds: [resultEmbed], components: [controlRow] }).catch(() => null);
       } else {
         return await sendInitialGameMessage(interaction, { embeds: [resultEmbed], components: [controlRow] });
       }
@@ -210,8 +216,8 @@ export default {
     });
 
     collector.on('collect', async (btn) => {
+      await btn.deferUpdate().catch(() => null);
       if (ended || spinning) {
-        await btn.deferUpdate().catch(() => null);
         return;
       }
       if (btn.customId === 'game_rl_red') betType = 'red';

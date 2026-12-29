@@ -8,9 +8,9 @@ import {
 import { createGameEmbed, disableRows, safeCleanupEdit, sendInitialGameMessage } from '../Fun/modules/gameUtils.js';
 import {
   creditCasinoPayout,
-  deductCasinoWager,
   handleBetAutocomplete,
   postCasinoWinShowcase,
+  resolveCasinoWager,
 } from '../../services/casinoService.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
@@ -96,10 +96,10 @@ export default {
     .addIntegerOption((opt) =>
       opt
         .setName('bet')
-        .setDescription('Amount of cash to wager')
-        .setMinValue(10)
+        .setDescription('Cash wager (defaults to $100 or free starter stake)')
+        .setMinValue(0)
         .setAutocomplete(true)
-        .setRequired(true),
+        .setRequired(false),
     )
     .addIntegerOption((opt) =>
       opt
@@ -122,10 +122,10 @@ export default {
     const deferred = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
     if (!deferred) return;
 
-    const bet = interaction.options.getInteger('bet', true);
+    const requestedBet = interaction.options.getInteger('bet');
     const minesCount = interaction.options.getInteger('mines_count') || 5;
 
-    const wager = await deductCasinoWager(client, interaction.guildId, interaction.user.id, bet);
+    const wager = await resolveCasinoWager(client, interaction.guildId, interaction.user.id, requestedBet);
     if (!wager.ok) {
       return await InteractionHelper.safeEditReply(interaction, {
         embeds: [
@@ -138,6 +138,7 @@ export default {
       });
     }
 
+    const bet = wager.bet;
     let bombs = createBombSet(minesCount);
     const revealed = new Set();
     let ended = false;
@@ -153,7 +154,7 @@ export default {
         description,
         color,
         fields: [
-          { name: 'Wager', value: `$${bet.toLocaleString()}`, inline: true },
+          { name: 'Wager', value: `$${bet.toLocaleString()}${wager.isStarterStake ? ' (Starter)' : ''}`, inline: true },
           { name: 'Bombs', value: `💣 ${minesCount}`, inline: true },
           { name: 'Current Payout', value: `**$${currentValue.toLocaleString()}** (${mult}x)`, inline: true },
           ...(ended ? [] : [{ name: 'Next Gem Multiplier', value: `${nextMult}x`, inline: true }]),
@@ -169,8 +170,9 @@ export default {
     });
 
     if (!message?.createMessageComponentCollector) {
-      // Refund if message could not attach collector
-      await creditCasinoPayout(client, interaction.guildId, interaction.user.id, bet, 0);
+      if (wager.deducted > 0) {
+        await creditCasinoPayout(client, interaction.guildId, interaction.user.id, wager.deducted, 0);
+      }
       return;
     }
 
@@ -184,7 +186,7 @@ export default {
       ended = true;
       const mult = computeMinesMultiplier(revealed.size, minesCount);
       const payout = Math.floor(bet * mult);
-      const netProfit = Math.max(0, payout - bet);
+      const netProfit = wager.isStarterStake ? payout : Math.max(0, payout - bet);
       const updated = await creditCasinoPayout(client, interaction.guildId, interaction.user.id, payout, netProfit);
 
       await postCasinoWinShowcase({
@@ -196,17 +198,18 @@ export default {
         betAmount: bet,
         payout,
         multiplierText: `${mult}x (${revealed.size} gems, ${minesCount} mines)`,
+        isStarterStake: wager.isStarterStake,
       });
 
       const embed = getStatusEmbed(
         '💰 Mines — Cashed Out!',
-        `You escaped with **$${payout.toLocaleString()}** (**+$${netProfit.toLocaleString()}** profit) at **${mult}x**!\n\nUpdated Wallet: **$${(updated.wallet || 0).toLocaleString()}**`,
+        `You escaped with **$${payout.toLocaleString()}** (**+$${netProfit.toLocaleString()}** profit) at **${mult}x**${wager.isStarterStake ? ' *(House Starter Stake!)*' : ''}!\n\nUpdated Wallet: **$${(updated.wallet || 0).toLocaleString()}**`,
         0x10B981,
       );
       const finalRows = buildMinesComponents(revealed, bombs, true, payout, false);
 
       if (btn) {
-        await btn.update({ embeds: [embed], components: finalRows }).catch(() => null);
+        await btn.editReply({ embeds: [embed], components: finalRows }).catch(() => null);
       } else {
         await safeCleanupEdit(message, interaction, { embeds: [embed], components: finalRows });
       }
@@ -215,11 +218,11 @@ export default {
 
     collector.on('collect', async (btn) => {
       try {
+        await btn.deferUpdate().catch(() => null);
         if (ended) return;
 
         if (btn.customId === 'game_mines_cashout') {
           if (revealed.size === 0) {
-            await btn.deferUpdate().catch(() => null);
             return;
           }
           await cashOutNow(btn);
@@ -228,7 +231,6 @@ export default {
 
         const idx = Number.parseInt(btn.customId.replace('game_mines_', ''), 10);
         if (!Number.isInteger(idx) || idx < 0 || idx >= GRID_SIZE || revealed.has(idx)) {
-          await btn.deferUpdate().catch(() => null);
           return;
         }
 
@@ -239,11 +241,13 @@ export default {
           const updated = await creditCasinoPayout(client, interaction.guildId, interaction.user.id, 0, 0);
           const embed = getStatusEmbed(
             '💥 BOOM — Hit a Mine!',
-            `You struck a hidden bomb and lost your **$${bet.toLocaleString()}** wager *(kept private)*.\n\nUpdated Wallet: **$${(updated.wallet || 0).toLocaleString()}**`,
+            wager.isStarterStake
+              ? `You struck a hidden bomb and lost your starter stake *(no coins deducted from your wallet)*.\n\nUpdated Wallet: **$${(updated.wallet || 0).toLocaleString()}**`
+              : `You struck a hidden bomb and lost your **$${bet.toLocaleString()}** wager *(kept private)*.\n\nUpdated Wallet: **$${(updated.wallet || 0).toLocaleString()}**`,
             0xEF4444,
           );
           const finalRows = buildMinesComponents(revealed, bombs, true, 0, false);
-          await btn.update({ embeds: [embed], components: finalRows }).catch(() => null);
+          await btn.editReply({ embeds: [embed], components: finalRows }).catch(() => null);
           collector.stop('busted');
           return;
         }
@@ -257,7 +261,7 @@ export default {
         const mult = computeMinesMultiplier(revealed.size, minesCount);
         const currentValue = Math.floor(bet * mult);
         const rows = buildMinesComponents(revealed, bombs, false, currentValue, true);
-        await btn.update({
+        await btn.editReply({
           embeds: [
             getStatusEmbed(
               '💎 Safe Gem Found!',
@@ -278,10 +282,18 @@ export default {
           await cashOutNow(null).catch(() => null);
         } else {
           ended = true;
-          await creditCasinoPayout(client, interaction.guildId, interaction.user.id, bet, 0).catch(() => null);
+          if (wager.deducted > 0) {
+            await creditCasinoPayout(client, interaction.guildId, interaction.user.id, wager.deducted, 0).catch(() => null);
+          }
           await safeCleanupEdit(message, interaction, {
             embeds: [
-              getStatusEmbed('⏱️ Mines Timed Out', `Session closed and your **$${bet.toLocaleString()}** wager was refunded.`, 0xF59E0B),
+              getStatusEmbed(
+                '⏱️ Mines Timed Out',
+                wager.deducted > 0
+                  ? `Session closed and your **$${wager.deducted.toLocaleString()}** wager was refunded.`
+                  : 'Session closed due to inactivity.',
+                0xF59E0B,
+              ),
             ],
             components: disableRows(initialComponents),
           });

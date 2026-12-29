@@ -3,8 +3,7 @@ import { logger } from '../utils/logger.js';
 import { getGuildConfig, setGuildConfig } from '../services/config/guildConfig.js';
 import { getGuildChannelLocks } from '../services/channelLockService.js';
 import {
-  findGuildWizardDestination,
-  runInteractiveSetupWizard,
+  sendGuildCreateNotifications,
   suppressDefaultSystemMessages,
 } from '../services/channelSetupService.js';
 
@@ -34,23 +33,15 @@ export default {
           existingLocks.ticketChannelId
         )
       );
-      if (isAlreadyConfigured) {
-        logger.info('Guild already has channel setup configured, skipping guildCreate wizard', {
-          event: 'guild.create.wizard_skipped',
-          guildId: guild.id,
-        });
-        return;
-      }
 
-      const destination = await findGuildWizardDestination(guild);
-      if (destination?.target) {
-        await runInteractiveSetupWizard({
-          guild,
-          client,
-          messageTarget: destination.target,
-          isOwnerDm: Boolean(destination.isDm),
-        });
-      }
+      const notifyRes = await sendGuildCreateNotifications(guild, client, { isAlreadyConfigured });
+      logger.info('Guild join notifications dispatched', {
+        event: 'guild.create.notified',
+        guildId: guild.id,
+        isAlreadyConfigured,
+        dmSent: notifyRes.dmSent,
+        serverChannelId: notifyRes.serverChannelId,
+      });
     } catch (error) {
       logger.error(`Error initializing guild ${guild?.id} on join:`, error);
     }

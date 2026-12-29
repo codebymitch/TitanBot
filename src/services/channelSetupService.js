@@ -300,10 +300,10 @@ export const SETUP_MODULES = {
   },
   lounge: {
     key: 'lounge',
-    label: 'Voice & Activity',
-    emoji: '🔊',
-    categoryName: '🔊 | Voice & Activity',
-    aliases: ['voiceactivity', 'voiceandactivity', 'lounge', 'voicemusicactivity', 'musiclounge'],
+    label: 'Lounge',
+    emoji: '🐚',
+    categoryName: '🐚 | Lounge',
+    aliases: ['lounge', 'voiceactivity', 'voiceandactivity', 'voicemusicactivity', 'musiclounge'],
     summary: '🎵・music-requests, 🎶・Music Lounge, 🎮・Activity & Games, ➕・Join to Create',
     accessMode: 'public',
     channels: [
@@ -1101,8 +1101,8 @@ export function buildDefaultRulesEmbeds(guildConfig = null) {
   }
 
   const embed1 = createGameEmbed({
-    title: '🚨 Roblox & Discord Terms of Service',
-    description: 'Every member must follow both the **Roblox** and **Discord Terms of Service** alongside Community Guidelines at all times.',
+    title: '🚨 Follow Discord Terms of Service & Community Guidelines',
+    description: "All members are required to follow Discord's Terms of Service and Community Guidelines.",
     color: 0xEF4444,
   });
 
@@ -1112,7 +1112,7 @@ export function buildDefaultRulesEmbeds(guildConfig = null) {
     description: [
       '1. **🤝 Be Respectful** — Treat everyone with respect. Harassment, bullying, hate speech, or personal attacks are never welcome.',
       '2. **🔒 Protect Privacy** — Never share personal details, addresses, phone numbers, private DMs, or sensitive information.',
-      '3. **📣 No Unapproved Ads** — Do not promote servers, socials, products, services, or Roblox games without staff permission.',
+      '3. **📣 No Unapproved Ads** — Do not promote servers, social media, products, or services without permission.',
       '4. **⚖️ Zero Discrimination** — Racism, sexism, slurs, and targeted hate will result in immediate moderation action.',
       '5. **🚫 Keep It SFW** — Sexual, graphic, or explicit content is strictly prohibited across all channels.',
       '6. **📢 No Spam or Floods** — Avoid message spam, emoji walls, mass pings, or flooding channels.',
@@ -1201,16 +1201,22 @@ async function replaceAndPinAutoPanelMessage({
 
   const trackedAutoId = autoMap[autoKey] || null;
   let existingAutoMsg = null;
+  const extraLegacyMsgs = [];
 
   if (trackedAutoId) {
     const fetched = await channel.messages.fetch(trackedAutoId).catch(() => null);
     if (fetched && fetched.author?.id === client?.user?.id) {
       existingAutoMsg = fetched;
     }
-  } else if (legacyMsgId) {
-    const fetched = await channel.messages.fetch(legacyMsgId).catch(() => null);
-    if (isKnownAutoPanelMessage(fetched, client, titleHints)) {
-      existingAutoMsg = fetched;
+  }
+  if (legacyMsgId && legacyMsgId !== trackedAutoId) {
+    const fetchedLegacy = await channel.messages.fetch(legacyMsgId).catch(() => null);
+    if (isKnownAutoPanelMessage(fetchedLegacy, client, titleHints)) {
+      if (!existingAutoMsg) {
+        existingAutoMsg = fetchedLegacy;
+      } else {
+        extraLegacyMsgs.push(fetchedLegacy);
+      }
     }
   }
 
@@ -1224,6 +1230,12 @@ async function replaceAndPinAutoPanelMessage({
       await onBeforeReplace(existingAutoMsg.id).catch(() => null);
     }
     await existingAutoMsg.delete().catch(() => null);
+  }
+  for (const oldLegacy of extraLegacyMsgs) {
+    if (typeof onBeforeReplace === 'function') {
+      await onBeforeReplace(oldLegacy.id).catch(() => null);
+    }
+    await oldLegacy.delete().catch(() => null);
   }
 
   const payload = typeof sendPayload === 'function' ? await sendPayload() : sendPayload;
@@ -1258,7 +1270,7 @@ export async function ensureServerRulesPanel(guild, client, locks, guildConfig, 
     locks,
     autoKey: 'rules_auto_msg_id',
     legacyMsgId: locks?.rulesMessageId,
-    titleHints: ['roblox & discord terms of service', 'server rules'],
+    titleHints: ['follow discord terms of service', 'roblox & discord terms of service', 'server rules'],
     force,
     pin: true,
     sendPayload: async () => {
@@ -1826,20 +1838,19 @@ export async function ensureMusicGuidePanel(guild, client, locks, { force = fals
     locks,
     autoKey: 'music_info_auto_msg_id',
     legacyMsgId: locks?.musicGuideMessageId,
-    titleHints: ['music, voice & activities guide', 'voice & activity — music'],
+    titleHints: ['lounge — music', 'music, voice & activities guide', 'voice & activity — music'],
     force,
     pin: true,
     sendPayload: async () => {
       const musicGuideEmbed = createGameEmbed({
-        title: '🔊 Voice & Activity — Music & Lounge Guide',
-        description: 'Queue up tracks, launch voice Activities, or spin up your own personal voice room in one click.',
+        title: '🐚 Lounge — Music, Voice & Activities Guide',
+        description: `1. Join ${musicVoiceRef} voice channel → 2. Type \`/play <song or YouTube/Spotify link>\` right here to stream music together!`,
         color: 0x06B6D4,
         fields: [
           {
             name: '🎵 Music Commands (Run Here)',
             value: [
-              `Join ${musicVoiceRef} first, then control playback right here:`,
-              '• `/play query:<song or URL>` — Play or queue tracks',
+              `1. Join ${musicVoiceRef} voice channel → 2. Type \`/play <song or YouTube/Spotify link>\` right here to stream music together!`,
               '• `/music` — Pause, resume, skip, shuffle, loop, seek, volume, or 24/7 mode',
               '• `/queue` — View the upcoming queue',
               '• `/nowplaying` — Current track & progress bar',
@@ -1863,13 +1874,13 @@ export async function ensureMusicGuidePanel(guild, client, locks, { force = fals
             inline: false,
           },
         ],
-        footer: 'Fallen Angel • Voice & Activity • Auto-Panel',
+        footer: 'Fallen Angel • 🐚 Lounge • Auto-Panel',
       });
 
       const files = [];
       if (perms.has(PermissionFlagsBits.AttachFiles)) {
         const banner = await renderSectionBanner({
-          title: 'VOICE & ACTIVITY LOUNGE',
+          title: 'SHELL LOUNGE & MUSIC',
           subtitle: 'Music requests, voice Activities & Join-to-Create rooms',
           badge: 'LOUNGE GUIDE',
           accentColor: '#06B6D4',
@@ -1959,7 +1970,7 @@ export async function enforceGuildSetupLayout(guild, locks = null) {
 
       const statusEntry = managedCategories.find((m) => m.key === 'status') || null;
       const middleManaged = managedCategories.filter((m) =>
-        ['info', 'events', 'lounge', 'activity', 'economy'].includes(m.key),
+        ['info', 'events', 'activity', 'economy', 'lounge'].includes(m.key),
       );
       const bottomManaged = managedCategories.filter((m) =>
         ['tickets', 'logs'].includes(m.key),
@@ -2038,6 +2049,7 @@ export async function buildSelectedModules(
     syncMode = false,
     allowedFields = null,
     panelSelections = null,
+    forcePanels = false,
   } = {},
 ) {
   if (!guild) {
@@ -2160,6 +2172,9 @@ export async function buildSelectedModules(
 
   const builtModules = [];
   const createdItems = [];
+  const renamedItems = [];
+  let stageFallbackNote = null;
+  const forcePanel = (panelKey) => Boolean(forcePanels || panelSelections?.has(panelKey));
 
   for (const key of validKeys) {
     const mod = SETUP_MODULES[key];
@@ -2200,7 +2215,11 @@ export async function buildSelectedModules(
     if (!category) continue;
 
     if (category.name !== mod.categoryName && hasManageChannelsPermission(guild)) {
-      await category.setName(mod.categoryName, 'FallenAngel Setup Sync — Standardize category name').catch(() => {});
+      const oldCatName = category.name;
+      const renamedCat = await category.setName(mod.categoryName, 'FallenAngel Setup Sync — Standardize category name').catch(() => null);
+      if (renamedCat) {
+        renamedItems.push(`Category **${oldCatName}** → **${mod.categoryName}**`);
+      }
     }
 
     if (mod.pinnedTop && category.position !== 0) {
@@ -2226,6 +2245,10 @@ export async function buildSelectedModules(
         : chDef.name;
       const expectedType = getDefaultChannelTypeForGuild(guild, chDef);
       const acceptTypes = chDef.acceptTypes || [expectedType];
+
+      if (chDef.type === ChannelType.GuildStageVoice && expectedType !== ChannelType.GuildStageVoice) {
+        stageFallbackNote = '🫧・Event uses a Voice channel because Discord Community is not enabled on this server yet (enable Community in Server Settings to use Stage Channels).';
+      }
 
       if (!channel) {
         channel = findMatchingChannelByName(guild, chDef, acceptTypes, category.id, {
@@ -2255,10 +2278,14 @@ export async function buildSelectedModules(
         createdItems.push(`<#${channel.id}>`);
       } else {
         if (channel.name !== channelName && hasManageChannelsPermission(guild)) {
+          const oldName = channel.name;
           const reason = chDef.dynamicMemberName
             ? 'Sync member count channel'
             : 'FallenAngel Setup Sync — Standardize channel name';
-          await channel.setName(channelName, reason).catch(() => {});
+          const renamedCh = await channel.setName(channelName, reason).catch(() => null);
+          if (renamedCh && !chDef.dynamicMemberName) {
+            renamedItems.push(`\`#${oldName}\` → <#${channel.id}>`);
+          }
         }
         if (!chDef.requireSameParent && channel.parentId !== category.id && hasManageChannelsPermission(guild)) {
           await channel.setParent(category.id, { lockPermissions: false }).catch(() => {});
@@ -2319,8 +2346,12 @@ export async function buildSelectedModules(
     try {
       await updateGuildConfig(client, guild.id, {
         logging: {
+          ...(guildConfig?.logging || {}),
           enabled: true,
-          channels: { audit: nextLocks.modLogsChannelId },
+          channels: {
+            ...(guildConfig?.logging?.channels || {}),
+            audit: nextLocks.modLogsChannelId,
+          },
         },
       });
       await updateWelcomeConfig(client, guild.id, {
@@ -2340,14 +2371,14 @@ export async function buildSelectedModules(
     activityInfo: null,
     economyInfo: null,
     musicGuide: null,
+    crimeCasinoPins: 0,
   };
   const shouldPost = (panelKey, defaultActive) => {
     if (!panelSelections) return defaultActive;
     return panelSelections.has(panelKey);
   };
-  const forcePanel = (panelKey) => Boolean(panelSelections?.has(panelKey));
 
-  // Auto-wire ➕・Join to Create inside 🔊 | Voice & Activity
+  // Auto-wire ➕・Join to Create inside 🐚 | Lounge
   if (validKeys.includes('lounge') && nextLocks.jtcChannelId) {
     await ensureLoungeJoinToCreate(
       guild,
@@ -2399,6 +2430,7 @@ export async function buildSelectedModules(
     if (pinRes?.crimeRulesMessageId) nextLocks.crimeRulesMessageId = pinRes.crimeRulesMessageId;
     if (pinRes?.casinoRulesMessageId) nextLocks.casinoRulesMessageId = pinRes.casinoRulesMessageId;
     if (pinRes?.autoPanelMessages) nextLocks.autoPanelMessages = { ...nextLocks.autoPanelMessages, ...pinRes.autoPanelMessages };
+    panelReport.crimeCasinoPins = pinRes?.postedCount || 0;
   }
 
   if (validKeys.includes('lounge') && shouldPost('musicGuide', true)) {
@@ -2422,6 +2454,8 @@ export async function buildSelectedModules(
     roleSetupResult,
     panelReport,
     createdItems,
+    renamedItems,
+    stageFallbackNote,
   };
 }
 
@@ -3283,22 +3317,6 @@ export function buildQuickStartGuideEmbed(locks) {
     fields.push({ name: '👑 Events & Giveaways', value: lines.join('\n'), inline: false });
   }
 
-  if (
-    locks.musicChannelId ||
-    createdChannels.musicVoiceChannelId ||
-    createdChannels.activityVoiceChannelId ||
-    locks.jtcChannelId ||
-    createdChannels.jtcChannelId
-  ) {
-    const lines = [];
-    if (locks.musicChannelId) lines.push(`<#${locks.musicChannelId}> — \`/play\`, \`/music\`, \`/queue\`, \`/nowplaying\` (pinned guide).`);
-    if (createdChannels.musicVoiceChannelId) lines.push(`<#${createdChannels.musicVoiceChannelId}> — Dedicated music listening voice room.`);
-    if (createdChannels.activityVoiceChannelId) lines.push(`<#${createdChannels.activityVoiceChannelId}> — Voice Activities & Streaming enabled.`);
-    const jtcId = locks.jtcChannelId || createdChannels.jtcChannelId;
-    if (jtcId) lines.push(`<#${jtcId}> — Join to auto-create \`🕺・Username's Room\`!`);
-    fields.push({ name: '🔊 Voice & Activity', value: lines.join('\n'), inline: false });
-  }
-
   if (locks.activityInfoChannelId || locks.gamesChannelId || locks.partyChannelId) {
     const lines = [];
     if (locks.activityInfoChannelId) lines.push(`<#${locks.activityInfoChannelId}> — Read-only Activity Hub mini-game guide.`);
@@ -3326,6 +3344,22 @@ export function buildQuickStartGuideEmbed(locks) {
       lines.push(`<#${locks.casinoChannelId}> — \`/roulette\`, \`/slots\`, \`/mines\`, \`/blackjack\`, \`/coinflip\`, \`/gamble\` (ephemeral play, public wins)`);
     }
     fields.push({ name: '💸 Economy, Crime & Casino', value: lines.join('\n'), inline: false });
+  }
+
+  if (
+    locks.musicChannelId ||
+    createdChannels.musicVoiceChannelId ||
+    createdChannels.activityVoiceChannelId ||
+    locks.jtcChannelId ||
+    createdChannels.jtcChannelId
+  ) {
+    const lines = [];
+    if (locks.musicChannelId) lines.push(`<#${locks.musicChannelId}> — \`/play\`, \`/music\`, \`/queue\`, \`/nowplaying\` (pinned guide).`);
+    if (createdChannels.musicVoiceChannelId) lines.push(`<#${createdChannels.musicVoiceChannelId}> — Dedicated music listening voice room.`);
+    if (createdChannels.activityVoiceChannelId) lines.push(`<#${createdChannels.activityVoiceChannelId}> — Voice Activities & Streaming enabled.`);
+    const jtcId = locks.jtcChannelId || createdChannels.jtcChannelId;
+    if (jtcId) lines.push(`<#${jtcId}> — Join to auto-create \`🕺・Username's Room\`!`);
+    fields.push({ name: '🐚 Lounge', value: lines.join('\n'), inline: false });
   }
 
   if (locks.ticketChannelId || locks.transcriptsChannelId || locks.staffChannelId || locks.modLogsChannelId) {
@@ -3674,6 +3708,14 @@ export async function runInteractiveSetupWizard({
           });
         }
 
+        if (buildResult.stageFallbackNote) {
+          summaryFields.push({
+            name: '🫧 Event Stage Note',
+            value: buildResult.stageFallbackNote,
+            inline: false,
+          });
+        }
+
         const replyEmbeds = [
           createGameEmbed({
             title: '✅ Server Setup Complete',
@@ -3735,6 +3777,122 @@ export async function runInteractiveSetupWizard({
     }
     collector.removeAllListeners();
   });
+}
+
+export async function findFirstWritableTextChannel(guild) {
+  if (!guild) return null;
+  await guild.channels.fetch().catch(() => {});
+  const botMember = guild.members?.me;
+  if (!botMember) return null;
+
+  const isWritable = (ch) => {
+    if (!ch || (ch.type !== ChannelType.GuildText && ch.type !== ChannelType.GuildAnnouncement)) {
+      return false;
+    }
+    const perms = ch.permissionsFor(botMember);
+    return Boolean(
+      perms?.has([
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.EmbedLinks,
+      ]),
+    );
+  };
+
+  if (guild.systemChannel && isWritable(guild.systemChannel)) {
+    return guild.systemChannel;
+  }
+
+  const textChannels = [...guild.channels.cache.values()]
+    .filter(isWritable)
+    .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0));
+
+  return textChannels[0] || null;
+}
+
+export function buildServerWelcomeSetupCard(guild, { isAlreadyConfigured = false } = {}) {
+  const embed = createGameEmbed({
+    title: `🪽 Welcome to Fallen Angel — ${guild.name}`,
+    description: [
+      `Thanks for adding **Fallen Angel** to **${guild.name}**!`,
+      '',
+      isAlreadyConfigured
+        ? 'Your server already has Fallen Angel setup data. Use the controls below to **Re-Sync** channels/panels or customize modules anytime.'
+        : 'Get your server organized in seconds with automated Roles, Server Status counters, Activity Hub, Economy/Crime/Casino, **🐚 | Lounge** (Music + Activities + Join-to-Create), Tickets, and Medium-Mode Auto-Moderation.',
+      '',
+      '**Quick Commands**',
+      '• `/setup wizard` — Choose modules & build your server layout',
+      '• `/setup sync` — Link/rename existing channels & refresh pinned panels',
+      '• `/help` — Explore all bot commands & features',
+    ].join('\n'),
+    color: 0x8B5CF6,
+    thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
+    footer: 'Setup buttons below are locked to the Server Owner & Administrators.',
+  });
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`setup_open_wizard:${guild.id}`)
+      .setLabel('Open Setup Wizard')
+      .setEmoji('🛠️')
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId(`setup_quick_sync:${guild.id}`)
+      .setLabel('Sync Server Now')
+      .setEmoji('🔄')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId(`setup_card_dismiss:${guild.id}`)
+      .setLabel('Dismiss')
+      .setEmoji('✖️')
+      .setStyle(ButtonStyle.Secondary),
+  );
+
+  return { embeds: [embed], components: [row] };
+}
+
+export async function sendGuildCreateNotifications(guild, client, { isAlreadyConfigured = false } = {}) {
+  const results = { dmSent: false, serverChannelId: null };
+  if (!guild) return results;
+
+  // 1. Send a clean, well-spaced DM to the Server Owner
+  try {
+    const owner = await guild.fetchOwner().catch(() => null);
+    const dmChannel = owner ? await owner.createDM().catch(() => null) : null;
+    if (dmChannel) {
+      if (!isAlreadyConfigured) {
+        await runInteractiveSetupWizard({
+          guild,
+          client,
+          messageTarget: dmChannel,
+          isOwnerDm: true,
+        });
+        results.dmSent = true;
+      } else {
+        const ownerCard = buildServerWelcomeSetupCard(guild, { isAlreadyConfigured: true });
+        const sentDm = await dmChannel.send(ownerCard).catch(() => null);
+        results.dmSent = Boolean(sentDm);
+      }
+    }
+  } catch (err) {
+    logger.debug(`Could not send owner DM on guildCreate for ${guild.id}:`, err?.message || err);
+  }
+
+  // 2. Send a clean Server Welcome & Setup Card in the server's first writable text channel
+  try {
+    const firstChannel = await findFirstWritableTextChannel(guild);
+    if (firstChannel) {
+      const serverCard = buildServerWelcomeSetupCard(guild, { isAlreadyConfigured });
+      const sentCard = await firstChannel.send(serverCard).catch(() => null);
+      if (sentCard) {
+        results.serverChannelId = firstChannel.id;
+      }
+    }
+  } catch (err) {
+    logger.debug(`Could not send server welcome card on guildCreate for ${guild.id}:`, err?.message || err);
+  }
+
+  return results;
 }
 
 export async function findGuildWizardDestination(guild) {

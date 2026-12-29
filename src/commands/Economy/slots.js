@@ -8,9 +8,9 @@ import {
 import { createGameEmbed, disableRows, safeCleanupEdit, sendInitialGameMessage } from '../Fun/modules/gameUtils.js';
 import {
   creditCasinoPayout,
-  deductCasinoWager,
   handleBetAutocomplete,
   postCasinoWinShowcase,
+  resolveCasinoWager,
 } from '../../services/casinoService.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
@@ -58,10 +58,10 @@ export default {
     .addIntegerOption((opt) =>
       opt
         .setName('bet')
-        .setDescription('Amount of cash to bet')
-        .setMinValue(10)
+        .setDescription('Cash wager (defaults to $100 or free starter stake)')
+        .setMinValue(0)
         .setAutocomplete(true)
-        .setRequired(true),
+        .setRequired(false),
     ),
 
   async autocomplete(interaction, client) {
@@ -72,14 +72,14 @@ export default {
     const deferred = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
     if (!deferred) return;
 
-    const bet = interaction.options.getInteger('bet', true);
+    const requestedBet = interaction.options.getInteger('bet');
     let ended = false;
     let spinning = false;
-    let controlRow = buildSpinRow(bet, false);
+    let controlRow = buildSpinRow(Math.max(10, requestedBet || 100), false);
 
     const spinOnce = async (targetInteraction = null) => {
       spinning = true;
-      const wager = await deductCasinoWager(client, interaction.guildId, interaction.user.id, bet);
+      const wager = await resolveCasinoWager(client, interaction.guildId, interaction.user.id, requestedBet);
       if (!wager.ok) {
         const failEmbed = createGameEmbed({
           title: '🎰 Slots — Insufficient Cash',
@@ -87,7 +87,7 @@ export default {
           color: 0xEF4444,
         });
         if (targetInteraction) {
-          await targetInteraction.update({ embeds: [failEmbed], components: disableRows([controlRow]) }).catch(() => null);
+          await targetInteraction.editReply({ embeds: [failEmbed], components: disableRows([controlRow]) }).catch(() => null);
         } else {
           await InteractionHelper.safeEditReply(interaction, { embeds: [failEmbed], components: [] });
         }
@@ -95,6 +95,7 @@ export default {
         return null;
       }
 
+      const bet = wager.bet;
       const [r1, r2, r3] = [pickSymbol(), pickSymbol(), pickSymbol()];
       let multiplier = 0;
       let headline = 'No match — better luck next spin!';
@@ -108,7 +109,9 @@ export default {
       }
 
       const payout = multiplier > 0 ? Math.floor(bet * multiplier) : 0;
-      const netProfit = payout > 0 ? payout - bet : -bet;
+      const netProfit = payout > 0
+        ? (wager.isStarterStake ? payout : payout - bet)
+        : (wager.isStarterStake ? 0 : -bet);
       const updated = await creditCasinoPayout(client, interaction.guildId, interaction.user.id, payout, Math.max(0, netProfit));
 
       if (payout > 0) {
@@ -121,6 +124,7 @@ export default {
           betAmount: bet,
           payout,
           multiplierText: `${multiplier}x (${r1.emoji} ${r2.emoji} ${r3.emoji})`,
+          isStarterStake: wager.isStarterStake,
         });
       }
 
@@ -133,12 +137,14 @@ export default {
         description: [
           `\`\`\`\n${reelDisplay}\n\`\`\``,
           won
-            ? `🎉 Won **$${payout.toLocaleString()}** (**+$${netProfit.toLocaleString()}** profit)!`
-            : `💨 Lost **$${bet.toLocaleString()}** *(kept private)*.`,
+            ? `🎉 Won **$${payout.toLocaleString()}** (**+$${netProfit.toLocaleString()}** profit)${wager.isStarterStake ? ' *(House Starter Stake!)*' : ''}!`
+            : (wager.isStarterStake
+              ? '💨 Starter stake missed *(no coins deducted from your wallet)*.'
+              : `💨 Lost **$${bet.toLocaleString()}** *(kept private)*.`),
         ].join('\n'),
         color: won ? 0x10B981 : 0xEF4444,
         fields: [
-          { name: 'Wager', value: `$${bet.toLocaleString()}`, inline: true },
+          { name: 'Wager', value: `$${bet.toLocaleString()}${wager.isStarterStake ? ' (Starter)' : ''}`, inline: true },
           { name: 'Updated Wallet', value: `$${(updated.wallet || 0).toLocaleString()}`, inline: true },
         ],
         footer: '7️⃣=20x · 💎=12x · 🔔=8x · 🍇=5x · 🍋=4x · 🍒=3x · 2-Match=1.5x',
@@ -146,7 +152,7 @@ export default {
 
       spinning = false;
       if (targetInteraction) {
-        await targetInteraction.update({ embeds: [embed], components: [controlRow] }).catch(() => null);
+        await targetInteraction.editReply({ embeds: [embed], components: [controlRow] }).catch(() => null);
         return true;
       }
       return await sendInitialGameMessage(interaction, { embeds: [embed], components: [controlRow] });
@@ -162,8 +168,8 @@ export default {
     });
 
     collector.on('collect', async (btn) => {
+      await btn.deferUpdate().catch(() => null);
       if (ended || spinning) {
-        await btn.deferUpdate().catch(() => null);
         return;
       }
       const ok = await spinOnce(btn);

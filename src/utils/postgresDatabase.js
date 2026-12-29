@@ -726,7 +726,7 @@ class PostgreSQLDatabase {
                     if (row.data && typeof row.data === 'object' && Object.keys(row.data).length > 0) {
                         return row.data;
                     }
-                    return { wallet: row.balance ?? 0, bank: row.bank ?? 0 };
+                    return { wallet: Number(row.balance ?? 0) || 0, bank: Number(row.bank ?? 0) || 0 };
                 }
                 
                 case 'afk_status': {
@@ -804,31 +804,99 @@ class PostgreSQLDatabase {
                     }
                     return true;
                 
-                case 'guild_giveaways':
+                case 'guild_giveaways': {
                     await this._query(
                         `INSERT INTO ${pgConfig.tables.guilds} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
                         [parsedKey.guildId]
                     );
-                    
-                    await this._query(`DELETE FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1`, [parsedKey.guildId]);
 
                     const giveaways = Array.isArray(value)
                         ? value
                         : (value && typeof value === 'object' ? Object.values(value) : []);
 
-                    for (const giveaway of giveaways) {
-                        if (!giveaway?.messageId) {
-                            continue;
+                    const runGiveawayWrite = async () => {
+                        await this._query(`DELETE FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1`, [parsedKey.guildId]);
+
+                        for (const giveaway of giveaways) {
+                            if (!giveaway?.messageId) {
+                                continue;
+                            }
+                            const endsAtMs = giveaway.endsAt || giveaway.endTime || null;
+                            const endsAtDate = endsAtMs ? normalizeTimestampInput(endsAtMs, null) : null;
+                            await this._query(
+                                `INSERT INTO ${pgConfig.tables.giveaways} (
+                                    guild_id, message_id, channel_id, host_id, prize, winner_count,
+                                    economy_amount, ping_role_id, required_role_id, required_level,
+                                    extra_entries_role_id, extra_entries_bonus, claim_time, winner_role_id,
+                                    color, end_color, image_url, thumbnail_url, ended, data, ends_at
+                                ) VALUES (
+                                    $1, $2, $3, $4, $5, $6,
+                                    $7, $8, $9, $10,
+                                    $11, $12, $13, $14,
+                                    $15, $16, $17, $18, $19, $20, $21
+                                )
+                                ON CONFLICT (guild_id, message_id) DO UPDATE SET
+                                    channel_id = EXCLUDED.channel_id,
+                                    host_id = EXCLUDED.host_id,
+                                    prize = EXCLUDED.prize,
+                                    winner_count = EXCLUDED.winner_count,
+                                    economy_amount = EXCLUDED.economy_amount,
+                                    ping_role_id = EXCLUDED.ping_role_id,
+                                    required_role_id = EXCLUDED.required_role_id,
+                                    required_level = EXCLUDED.required_level,
+                                    extra_entries_role_id = EXCLUDED.extra_entries_role_id,
+                                    extra_entries_bonus = EXCLUDED.extra_entries_bonus,
+                                    claim_time = EXCLUDED.claim_time,
+                                    winner_role_id = EXCLUDED.winner_role_id,
+                                    color = EXCLUDED.color,
+                                    end_color = EXCLUDED.end_color,
+                                    image_url = EXCLUDED.image_url,
+                                    thumbnail_url = EXCLUDED.thumbnail_url,
+                                    ended = EXCLUDED.ended,
+                                    data = EXCLUDED.data,
+                                    ends_at = EXCLUDED.ends_at,
+                                    updated_at = CURRENT_TIMESTAMP`,
+                                [
+                                    parsedKey.guildId,
+                                    String(giveaway.messageId),
+                                    giveaway.channelId || null,
+                                    giveaway.hostId || null,
+                                    giveaway.prize || null,
+                                    Number(giveaway.winnerCount) || 1,
+                                    Math.max(0, Math.floor(Number(giveaway.economyAmount) || 0)),
+                                    giveaway.pingRoleId || null,
+                                    giveaway.requiredRoleId || null,
+                                    giveaway.requiredLevel ? Number(giveaway.requiredLevel) : null,
+                                    giveaway.extraEntriesRoleId || null,
+                                    Number(giveaway.extraEntriesBonus) || 0,
+                                    Math.max(0, Math.floor(Number(giveaway.claimTimeMs ?? giveaway.claimTime) || 0)),
+                                    giveaway.winnerRoleId || null,
+                                    giveaway.color || null,
+                                    giveaway.endColor || null,
+                                    giveaway.imageUrl || null,
+                                    giveaway.thumbnailUrl || null,
+                                    Boolean(giveaway.ended || giveaway.isEnded),
+                                    giveaway,
+                                    endsAtDate,
+                                ]
+                            );
                         }
-                        await this._query(
-                            `INSERT INTO ${pgConfig.tables.giveaways} (guild_id, message_id, data, ends_at) 
-                             VALUES ($1, $2, $3, $4)`,
-                            [parsedKey.guildId, giveaway.messageId, giveaway, giveaway.endsAt ? new Date(giveaway.endsAt) : null]
-                        );
+                    };
+
+                    try {
+                        await runGiveawayWrite();
+                    } catch (gwErr) {
+                        if (gwErr?.code === '42P01' || gwErr?.code === '42703') {
+                            await this.ensureGiveawaysTable();
+                            await runGiveawayWrite();
+                        } else {
+                            throw gwErr;
+                        }
                     }
                     return true;
+                }
                 
                 case 'welcome_config':
                     await this._query(
@@ -1244,6 +1312,182 @@ class PostgreSQLDatabase {
             `ALTER TABLE ${pgConfig.tables.user_levels} ADD COLUMN IF NOT EXISTS last_xp_at BIGINT DEFAULT 0`
         );
         return true;
+    }
+
+    async ensureGiveawaysTable() {
+        if (!this.isAvailable()) {
+            return false;
+        }
+        const table = pgConfig.tables.giveaways;
+        await this._query(`
+            CREATE TABLE IF NOT EXISTS ${table} (
+                id SERIAL PRIMARY KEY,
+                guild_id VARCHAR(20),
+                message_id VARCHAR(20) NOT NULL,
+                channel_id VARCHAR(20),
+                host_id VARCHAR(20),
+                prize TEXT,
+                winner_count INTEGER DEFAULT 1,
+                economy_amount BIGINT DEFAULT 0,
+                ping_role_id VARCHAR(20),
+                required_role_id VARCHAR(20),
+                required_level INTEGER,
+                extra_entries_role_id VARCHAR(20),
+                extra_entries_bonus INTEGER DEFAULT 0,
+                claim_time BIGINT DEFAULT 0,
+                winner_role_id VARCHAR(20),
+                color VARCHAR(32),
+                end_color VARCHAR(32),
+                image_url TEXT,
+                thumbnail_url TEXT,
+                ended BOOLEAN DEFAULT false,
+                data JSONB NOT NULL DEFAULT '{}',
+                ends_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (guild_id) REFERENCES ${pgConfig.tables.guilds}(id) ON DELETE CASCADE,
+                UNIQUE(guild_id, message_id)
+            )
+        `);
+        const extraColumns = [
+            'channel_id VARCHAR(20)',
+            'host_id VARCHAR(20)',
+            'prize TEXT',
+            'winner_count INTEGER DEFAULT 1',
+            'economy_amount BIGINT DEFAULT 0',
+            'ping_role_id VARCHAR(20)',
+            'required_role_id VARCHAR(20)',
+            'required_level INTEGER',
+            'extra_entries_role_id VARCHAR(20)',
+            'extra_entries_bonus INTEGER DEFAULT 0',
+            'claim_time BIGINT DEFAULT 0',
+            'winner_role_id VARCHAR(20)',
+            'color VARCHAR(32)',
+            'end_color VARCHAR(32)',
+            'image_url TEXT',
+            'thumbnail_url TEXT',
+            'ended BOOLEAN DEFAULT false',
+            "data JSONB NOT NULL DEFAULT '{}'",
+            'ends_at TIMESTAMP',
+        ];
+        for (const colDef of extraColumns) {
+            await this._query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${colDef}`);
+        }
+        return true;
+    }
+
+    async ensureAutomodStrikesTable() {
+        if (!this.isAvailable()) {
+            return false;
+        }
+        const table = pgConfig.tables.automod_strikes;
+        await this._query(`
+            CREATE TABLE IF NOT EXISTS ${table} (
+                guild_id VARCHAR(20) NOT NULL,
+                user_id VARCHAR(20) NOT NULL,
+                strikes INTEGER NOT NULL DEFAULT 0,
+                total_offenses INTEGER NOT NULL DEFAULT 0,
+                last_reason TEXT,
+                last_offense_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (guild_id, user_id),
+                FOREIGN KEY (guild_id) REFERENCES ${pgConfig.tables.guilds}(id) ON DELETE CASCADE
+            )
+        `);
+        const extraColumns = [
+            'strikes INTEGER NOT NULL DEFAULT 0',
+            'total_offenses INTEGER NOT NULL DEFAULT 0',
+            'last_reason TEXT',
+            'last_offense_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+        ];
+        for (const colDef of extraColumns) {
+            await this._query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${colDef}`);
+        }
+        await this._query(
+            `CREATE INDEX IF NOT EXISTS idx_automod_strikes_guild_user ON ${table}(guild_id, user_id)`
+        );
+        return true;
+    }
+
+    async incrementAutomodStrike(guildId, userId, reason = 'Violation') {
+        if (!this.isAvailable() || !guildId || !userId) {
+            return null;
+        }
+        const runUpsert = async () => {
+            await this._query(
+                `INSERT INTO ${pgConfig.tables.guilds} (id, created_at)
+                 VALUES ($1, CURRENT_TIMESTAMP)
+                 ON CONFLICT (id) DO NOTHING`,
+                [guildId]
+            );
+            const res = await this._query(
+                `INSERT INTO ${pgConfig.tables.automod_strikes}
+                    (guild_id, user_id, strikes, total_offenses, last_reason, last_offense_at, updated_at)
+                 VALUES ($1, $2, 1, 1, $3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                 ON CONFLICT (guild_id, user_id) DO UPDATE SET
+                    strikes = ${pgConfig.tables.automod_strikes}.strikes + 1,
+                    total_offenses = ${pgConfig.tables.automod_strikes}.total_offenses + 1,
+                    last_reason = EXCLUDED.last_reason,
+                    last_offense_at = CURRENT_TIMESTAMP,
+                    updated_at = CURRENT_TIMESTAMP
+                 RETURNING strikes, total_offenses, last_reason, last_offense_at`,
+                [guildId, userId, reason]
+            );
+            return res.rows[0] || null;
+        };
+        try {
+            return await runUpsert();
+        } catch (error) {
+            if (error?.code === '42P01' || error?.code === '42703') {
+                await this.ensureAutomodStrikesTable();
+                return await runUpsert();
+            }
+            logger.error(`Error incrementing automod strike for ${guildId}/${userId}:`, error);
+            return null;
+        }
+    }
+
+    async getAutomodStrikes(guildId, userId) {
+        if (!this.isAvailable() || !guildId || !userId) {
+            return null;
+        }
+        try {
+            const res = await this._query(
+                `SELECT strikes, total_offenses, last_reason, last_offense_at
+                 FROM ${pgConfig.tables.automod_strikes}
+                 WHERE guild_id = $1 AND user_id = $2
+                 LIMIT 1`,
+                [guildId, userId]
+            );
+            return res.rows[0] || null;
+        } catch (error) {
+            if (error?.code === '42P01' || error?.code === '42703') {
+                await this.ensureAutomodStrikesTable();
+                return null;
+            }
+            logger.error(`Error fetching automod strikes for ${guildId}/${userId}:`, error);
+            return null;
+        }
+    }
+
+    async resetAutomodStrikes(guildId, userId) {
+        if (!this.isAvailable() || !guildId || !userId) {
+            return false;
+        }
+        try {
+            await this._query(
+                `UPDATE ${pgConfig.tables.automod_strikes}
+                 SET strikes = 0, updated_at = CURRENT_TIMESTAMP
+                 WHERE guild_id = $1 AND user_id = $2`,
+                [guildId, userId]
+            );
+            return true;
+        } catch (error) {
+            if (error?.code === '42P01') return true;
+            logger.error(`Error resetting automod strikes for ${guildId}/${userId}:`, error);
+            return false;
+        }
     }
 
     async ensureReactionRolesTable() {

@@ -69,7 +69,11 @@ export async function saveGiveaway(client, guildId, giveawayData) {
         const giveawayMap = arrayToGiveawayMap(giveaways);
         giveawayMap[giveawayData.messageId] = giveawayData;
         
-        await client.db.set(key, giveawayMap);
+        const ok = await client.db.set(key, giveawayMap);
+        if (!ok) {
+            logger.error(`Failed saving giveaway ${giveawayData.messageId} in guild ${guildId}: db.set returned false`);
+            return false;
+        }
         
         logger.debug(`Saved giveaway ${giveawayData.messageId} in guild ${guildId}`);
         return true;

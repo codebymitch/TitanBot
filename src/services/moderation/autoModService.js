@@ -1,14 +1,49 @@
-// autoModService.js — live message & anti-raid protection synced with guilds.config.automod
+// autoModService.js — balanced Medium-Mode Auto-Moderation synced with guilds.config.automod & PostgreSQL strikes
 
-import { PermissionFlagsBits } from 'discord.js';
+import { EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { logger } from '../../utils/logger.js';
+import { pgDb } from '../../utils/postgresDatabase.js';
 import { WarningService } from './warningService.js';
 import { logModerationAction } from '../../utils/moderation.js';
-import { logEvent, EVENT_TYPES } from '../loggingService.js';
+import { getGuildChannelLocks } from '../channelLockService.js';
+import { logEvent, resolveLogChannel, EVENT_TYPES } from '../loggingService.js';
 
 const spamTracker = new Map();
 const raidJoinTracker = new Map();
+const fallbackStrikeTracker = new Map();
 const MAX_TRACKED_KEYS = 10_000;
+
+const MOD_ROLE_NAME_PATTERN = /^(?:moderator|mod|admin|administrator|staff|head\s*mod|sr\.?\s*mod)$/i;
+
+export const DEFAULT_MEDIUM_BAD_WORDS = [
+  'fuck',
+  'fucking',
+  'fucker',
+  'fucked',
+  'fucks',
+  'motherfucker',
+  'shit',
+  'shitty',
+  'bullshit',
+  'bitch',
+  'bitches',
+  'asshole',
+  'cunt',
+  'dick',
+  'dickhead',
+  'cock',
+  'pussy',
+  'whore',
+  'slut',
+  'bastard',
+  'nigger',
+  'nigga',
+  'faggot',
+  'fag',
+  'retard',
+  'retarded',
+  'kys',
+];
 
 export function clearAutoModTrackers(guildId) {
   if (!guildId) return;
@@ -19,18 +54,78 @@ export function clearAutoModTrackers(guildId) {
       spamTracker.delete(key);
     }
   }
+  for (const key of fallbackStrikeTracker.keys()) {
+    if (key.startsWith(prefix)) {
+      fallbackStrikeTracker.delete(key);
+    }
+  }
 }
 
-function isExemptMember(member, channelId, automod) {
+export function resolveEffectiveAutoModConfig(guildConfig) {
+  const raw = guildConfig?.automod;
+  if (raw?.mode === 'off') {
+    return { ...raw, enabled: false };
+  }
+
+  const isLegacyUnconfigured =
+    raw?.enabled === false
+    && !raw?.configuredInDashboard
+    && raw?.mode !== 'custom'
+    && !raw?.spamEnabled
+    && !raw?.badWordsEnabled
+    && !raw?.mentionsEnabled
+    && !raw?.linksEnabled
+    && !raw?.invitesBlocked
+    && !raw?.capsEnabled;
+
+  if (!raw || isLegacyUnconfigured) {
+    return {
+      ...(raw || {}),
+      enabled: true,
+      mode: 'medium',
+      spamEnabled: true,
+      spamThreshold: raw?.spamThreshold || 6,
+      spamWindowSec: raw?.spamWindowSec || 5,
+      repeatSpamThreshold: raw?.repeatSpamThreshold || 4,
+      repeatSpamWindowSec: raw?.repeatSpamWindowSec || 8,
+      badWordsEnabled: true,
+      badWords: Array.isArray(raw?.badWords) ? raw.badWords : [],
+      punishment: raw?.punishment && raw.punishment !== 'delete' ? raw.punishment : 'escalate',
+    };
+  }
+
+  return {
+    ...raw,
+    enabled: raw.enabled !== false,
+    mode: raw.mode || 'medium',
+    spamEnabled: raw.spamEnabled ?? true,
+    spamThreshold: Math.max(2, Number(raw.spamThreshold) || 6),
+    spamWindowSec: Math.max(2, Number(raw.spamWindowSec) || 5),
+    repeatSpamThreshold: Math.max(2, Number(raw.repeatSpamThreshold) || 4),
+    repeatSpamWindowSec: Math.max(2, Number(raw.repeatSpamWindowSec) || 8),
+    badWordsEnabled: raw.badWordsEnabled ?? true,
+    badWords: Array.isArray(raw.badWords) ? raw.badWords : [],
+    punishment: raw.punishment || 'escalate',
+  };
+}
+
+export function isExemptMember(member, channelId, automod) {
   if (!member || member.user?.bot) return true;
   if (member.guild?.ownerId === member.id) return true;
-  if (member.permissions?.has(PermissionFlagsBits.Administrator) || member.permissions?.has(PermissionFlagsBits.ManageGuild)) {
+  if (
+    member.permissions?.has(PermissionFlagsBits.Administrator)
+    || member.permissions?.has(PermissionFlagsBits.ManageGuild)
+    || member.permissions?.has(PermissionFlagsBits.ModerateMembers)
+  ) {
     return true;
   }
-  if (channelId && Array.isArray(automod.ignoredChannelIds) && automod.ignoredChannelIds.includes(channelId)) {
+  if (member.roles?.cache?.some((role) => MOD_ROLE_NAME_PATTERN.test(String(role.name || '').trim()))) {
     return true;
   }
-  if (Array.isArray(automod.ignoredRoleIds) && automod.ignoredRoleIds.length > 0) {
+  if (channelId && Array.isArray(automod?.ignoredChannelIds) && automod.ignoredChannelIds.includes(channelId)) {
+    return true;
+  }
+  if (Array.isArray(automod?.ignoredRoleIds) && automod.ignoredRoleIds.length > 0) {
     if (member.roles?.cache?.some((r) => automod.ignoredRoleIds.includes(r.id))) {
       return true;
     }
@@ -38,22 +133,28 @@ function isExemptMember(member, channelId, automod) {
   return false;
 }
 
-function normalizeTextForMatch(text) {
+export function normalizeTextForMatch(text) {
   return String(text || '').slice(0, 2000).normalize('NFKC').toLowerCase();
 }
 
-function detectBadWord(content, badWords = []) {
-  if (!Array.isArray(badWords) || badWords.length === 0) return null;
-  const normalized = normalizeTextForMatch(content);
-  const tokens = normalized.split(/[\s.,!?;:'"()[\]{}<>/\\|`~@#$%^&*+=_-]+/).filter(Boolean);
-  const tokenSet = new Set(tokens);
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
-  for (const rawWord of badWords) {
+export function detectBadWord(content, customBadWords = []) {
+  const combined = [...DEFAULT_MEDIUM_BAD_WORDS, ...(Array.isArray(customBadWords) ? customBadWords : [])];
+  if (combined.length === 0) return null;
+
+  const normalized = normalizeTextForMatch(content);
+  if (!normalized.trim()) return null;
+
+  for (const rawWord of combined) {
     const word = normalizeTextForMatch(rawWord).trim();
     if (!word || word.length > 64) continue;
-    if (word.includes(' ')) {
-      if (normalized.includes(word)) return word;
-    } else if (tokenSet.has(word)) {
+
+    // Whole-word / boundary matching only — avoids false positives on substrings like "class" or "hello"
+    const boundaryPattern = new RegExp(`(?:^|[^\\p{L}\\p{N}_])${escapeRegex(word)}(?=$|[^\\p{L}\\p{N}_])`, 'u');
+    if (boundaryPattern.test(normalized)) {
       return word;
     }
   }
@@ -77,15 +178,19 @@ function extractDomains(content) {
 function hasDiscordInvite(content) {
   const text = normalizeTextForMatch(content);
   return (
-    text.includes('discord.gg/') ||
-    text.includes('discord.com/invite/') ||
-    text.includes('discordapp.com/invite/')
+    text.includes('discord.gg/')
+    || text.includes('discord.com/invite/')
+    || text.includes('discordapp.com/invite/')
   );
 }
 
 function detectLinkViolation(content, automod) {
   if (automod.invitesBlocked && hasDiscordInvite(content)) {
-    return 'Discord invite link detected';
+    return {
+      category: 'Discord Invite',
+      reason: 'Discord invite link detected',
+      offendingMessageIds: [],
+    };
   }
   if (!automod.linksEnabled) return null;
 
@@ -103,32 +208,69 @@ function detectLinkViolation(content, automod) {
       (allow) => domain === allow || domain.endsWith(`.${allow}`)
     );
     if (!allowed) {
-      return `Blocked external link (${domain})`;
+      return {
+        category: 'External Link',
+        reason: `Blocked external link (${domain})`,
+        offendingMessageIds: [],
+      };
     }
   }
   return null;
 }
 
-function detectSpamViolation(guildId, userId, automod) {
+export function detectSpamViolation(guildId, userId, channelId, messageId, content, automod, now = Date.now()) {
   if (!automod.spamEnabled) return null;
-  const threshold = Math.max(2, Number(automod.spamThreshold) || 5);
-  const windowMs = Math.max(2, Number(automod.spamWindowSec) || 5) * 1000;
-  const key = `${guildId}:${userId}`;
-  const now = Date.now();
 
+  const floodThreshold = Math.max(2, Number(automod.spamThreshold) || 6);
+  const floodWindowMs = Math.max(2, Number(automod.spamWindowSec) || 5) * 1000;
+  const repeatThreshold = Math.max(2, Number(automod.repeatSpamThreshold) || 4);
+  const repeatWindowMs = Math.max(2, Number(automod.repeatSpamWindowSec) || 8) * 1000;
+  const maxWindowMs = Math.max(floodWindowMs, repeatWindowMs);
+
+  const key = `${guildId}:${userId}`;
   if (spamTracker.size > MAX_TRACKED_KEYS && !spamTracker.has(key)) {
     const first = spamTracker.keys().next().value;
     if (first) spamTracker.delete(first);
   }
 
-  const timestamps = (spamTracker.get(key) || []).filter((ts) => now - ts <= windowMs);
-  timestamps.push(now);
-  spamTracker.set(key, timestamps);
-
-  if (timestamps.length >= threshold) {
-    spamTracker.set(key, []);
-    return `Message spam (${timestamps.length} messages in ${Math.round(windowMs / 1000)}s)`;
+  const normContent = normalizeTextForMatch(content).replace(/\s+/g, ' ').trim();
+  const entries = (spamTracker.get(key) || []).filter((entry) => now - entry.ts <= maxWindowMs);
+  entries.push({
+    id: messageId,
+    channelId,
+    norm: normContent,
+    ts: now,
+  });
+  if (entries.length > 30) {
+    entries.splice(0, entries.length - 30);
   }
+  spamTracker.set(key, entries);
+
+  if (normContent.length > 0) {
+    const repeatMatches = entries.filter(
+      (entry) => now - entry.ts <= repeatWindowMs && entry.norm === normContent
+    );
+    if (repeatMatches.length >= repeatThreshold) {
+      const remaining = entries.filter((entry) => entry.norm !== normContent);
+      spamTracker.set(key, remaining);
+      return {
+        category: 'Spam',
+        reason: `Repeated message spam (${repeatMatches.length}x in ${Math.round(repeatWindowMs / 1000)}s)`,
+        offendingMessageIds: repeatMatches.filter((e) => e.channelId === channelId).map((e) => e.id).filter(Boolean),
+      };
+    }
+  }
+
+  const floodMatches = entries.filter((entry) => now - entry.ts <= floodWindowMs);
+  if (floodMatches.length >= floodThreshold) {
+    spamTracker.set(key, []);
+    return {
+      category: 'Spam',
+      reason: `Message flood (${floodMatches.length} messages in ${Math.round(floodWindowMs / 1000)}s)`,
+      offendingMessageIds: floodMatches.filter((e) => e.channelId === channelId).map((e) => e.id).filter(Boolean),
+    };
+  }
+
   return null;
 }
 
@@ -140,7 +282,11 @@ function detectMentionViolation(message, automod) {
   const everyonePenalty = message.mentions?.everyone ? 5 : 0;
   const total = userMentions + roleMentions + everyonePenalty;
   if (total > maxMentions) {
-    return `Mass mentions (${total} > ${maxMentions})`;
+    return {
+      category: 'Mass Mentions',
+      reason: `Mass mentions (${total} > ${maxMentions})`,
+      offendingMessageIds: [],
+    };
   }
   return null;
 }
@@ -152,28 +298,195 @@ function detectCapsViolation(content, automod) {
   const upper = letters.replace(/[^A-Z]/g, '').length;
   const ratio = Math.round((upper / letters.length) * 100);
   if (ratio >= (Number(automod.capsPercent) || 80)) {
-    return `Excessive caps (${ratio}%)`;
+    return {
+      category: 'Excessive Caps',
+      reason: `Excessive caps (${ratio}%)`,
+      offendingMessageIds: [],
+    };
   }
   return null;
 }
 
-async function applyAutoModPunishment(message, client, guildConfig, reason) {
-  const automod = guildConfig.automod || {};
-  const guild = message.guild;
-  const member = message.member;
+async function recordAutomodStrike(guildId, userId, reason) {
+  if (pgDb.isAvailable()) {
+    try {
+      return await pgDb.incrementAutomodStrike(guildId, userId, reason);
+    } catch (err) {
+      logger.warn('AutoMod strike PG write failed, using memory fallback:', err?.message || err);
+    }
+  }
+
+  const key = `${guildId}:${userId}`;
+  const current = fallbackStrikeTracker.get(key) || { strikes: 0, lastStrikeAt: null, lastReason: null };
+  const next = {
+    strikes: (current.strikes || 0) + 1,
+    lastStrikeAt: new Date().toISOString(),
+    lastReason: reason,
+  };
+  fallbackStrikeTracker.set(key, next);
+  return next;
+}
+
+async function resetAutomodStrikeCounter(guildId, userId) {
+  fallbackStrikeTracker.delete(`${guildId}:${userId}`);
+  if (pgDb.isAvailable()) {
+    await pgDb.resetAutomodStrikes(guildId, userId).catch(() => false);
+  }
+}
+
+async function sendAutoModDmNotice(member, guild, { strikeCount, category, actionLabel, extraNote }) {
+  try {
+    const embed = new EmbedBuilder()
+      .setColor(strikeCount >= 3 ? 0xEF4444 : 0xF59E0B)
+      .setTitle(`🛡️ Auto-Mod Notice — ${guild.name}`)
+      .setDescription(
+        [
+          `Your recent message was removed under **${category}**.`,
+          '',
+          `**Action Taken:** ${actionLabel}`,
+          `**Strike Count:** #${strikeCount} of 4`,
+          extraNote,
+        ].filter(Boolean).join('\n')
+      )
+      .setTimestamp();
+    await member.user.send({ embeds: [embed] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function sendAutoModServerLog(guild, client, guildConfig, { member, channel, category, detail, strikeCount, actionTaken }) {
+  try {
+    const configuredAuditId = resolveLogChannel(guildConfig, 'audit');
+    const locks = await getGuildChannelLocks(client, guild.id).catch(() => null);
+    const modLogsId = locks?.modLogsChannelId || configuredAuditId;
+
+    let logChannel = modLogsId ? (guild.channels.cache.get(modLogsId) || await guild.channels.fetch(modLogsId).catch(() => null)) : null;
+    if (!logChannel) {
+      logChannel = guild.channels.cache.find((ch) => ch.isTextBased?.() && /server-?logs/i.test(ch.name || '')) || null;
+    }
+    if (!logChannel?.isTextBased?.()) return;
+
+    const embed = new EmbedBuilder()
+      .setColor(strikeCount >= 4 ? 0xDC2626 : (strikeCount >= 2 ? 0xF97316 : 0xF59E0B))
+      .setTitle(`🛡️ Auto-Mod Action • Strike #${strikeCount}`)
+      .addFields(
+        { name: 'Member', value: `<@${member.id}> (\`${member.user?.tag || member.id}\`)`, inline: true },
+        { name: 'Channel', value: channel ? `<#${channel.id}>` : 'Unknown', inline: true },
+        { name: 'Offense', value: `${category}\n${detail}`, inline: false },
+        { name: 'Escalation Action', value: actionTaken, inline: false },
+      )
+      .setTimestamp();
+
+    await logChannel.send({ embeds: [embed] });
+  } catch (err) {
+    logger.debug('Failed to send Auto-Mod log to #server-logs:', err?.message || err);
+  }
+}
+
+async function deleteOffendingMessages(message, offendingMessageIds = []) {
+  const uniqueIds = [...new Set([message.id, ...offendingMessageIds].filter(Boolean))];
+  if (uniqueIds.length <= 1) {
+    await message.delete().catch(() => {});
+    return;
+  }
+
+  try {
+    if (message.channel?.bulkDelete) {
+      await message.channel.bulkDelete(uniqueIds, true);
+      return;
+    }
+  } catch {
+    // Fall back to individual deletion below
+  }
 
   await message.delete().catch(() => {});
+  for (const id of uniqueIds) {
+    if (id === message.id) continue;
+    await message.channel?.messages?.delete?.(id).catch(() => {});
+  }
+}
 
+async function applyAutoModPunishment(message, client, guildConfig, automod, violation) {
+  const guild = message.guild;
+  const member = message.member;
+  const reason = violation.detail || violation.reason || 'Rule violation';
+  const category = violation.category || 'Rule Violation';
+
+  await deleteOffendingMessages(message, violation.offendingMessageIds);
+
+  const punishment = automod.punishment || 'escalate';
+  const botId = client.user?.id || 'automod';
+  const botTag = client.user?.tag || 'FallenAngel Auto-Mod';
+
+  if (punishment === 'escalate') {
+    const strikeData = await recordAutomodStrike(guild.id, message.author.id, `${category}: ${reason}`);
+    const strikeCount = Math.max(1, Number(strikeData?.strikes) || 1);
+
+    let actionLabel = 'Message Deleted + Polite DM Warning (1st Offense)';
+    let extraNote = 'Please avoid spam and keep language appropriate. Repeated violations lead to timeouts or removal.';
+
+    if (strikeCount === 1) {
+      await WarningService.addWarning({
+        guildId: guild.id,
+        userId: message.author.id,
+        moderatorId: botId,
+        reason: `[Auto-Mod Strike #1] ${category}: ${reason}`,
+        timestamp: Date.now(),
+      }).catch(() => {});
+      await sendAutoModDmNotice(member, guild, { strikeCount, category, actionLabel, extraNote });
+    } else if (strikeCount === 2) {
+      actionLabel = '5-Minute Timeout + DM Warning (2nd Offense)';
+      extraNote = 'Further violations will trigger a 30-minute timeout and then a kick from the server.';
+      if (member?.moderatable) {
+        await member.timeout(5 * 60_000, `[Auto-Mod Strike #2] ${category}: ${reason}`).catch(() => {});
+      }
+      await sendAutoModDmNotice(member, guild, { strikeCount, category, actionLabel, extraNote });
+    } else if (strikeCount === 3) {
+      actionLabel = '30-Minute Timeout + Final DM Warning (3rd Offense)';
+      extraNote = '**Final Warning:** A 4th violation will result in an automatic kick from the server.';
+      if (member?.moderatable) {
+        await member.timeout(30 * 60_000, `[Auto-Mod Strike #3] ${category}: ${reason}`).catch(() => {});
+      }
+      await sendAutoModDmNotice(member, guild, { strikeCount, category, actionLabel, extraNote });
+    } else {
+      actionLabel = 'Kicked from Server (4th Offense)';
+      extraNote = 'You reached 4 Auto-Mod strikes for repeated spam or inappropriate language violations.';
+      await sendAutoModDmNotice(member, guild, { strikeCount, category, actionLabel, extraNote });
+      if (member?.kickable) {
+        await member.kick('Auto-Mod: Repeated spam/language violations').catch(() => {});
+        await resetAutomodStrikeCounter(guild.id, message.author.id);
+      }
+    }
+
+    const notice = await message.channel
+      .send({
+        content: `🛡️ <@${message.author.id}>, your message was removed for **${category}** (**Strike #${strikeCount}/4** — ${actionLabel}).`,
+      })
+      .catch(() => null);
+    if (notice) {
+      setTimeout(() => notice.delete().catch(() => {}), 5000).unref?.();
+    }
+
+    await sendAutoModServerLog(guild, client, guildConfig, {
+      member,
+      channel: message.channel,
+      category,
+      detail: reason,
+      strikeCount,
+      actionTaken: actionLabel,
+    });
+    return;
+  }
+
+  // Legacy / custom non-escalating modes
   const notice = await message.channel
     .send({ content: `⚠️ <@${message.author.id}>, your message was removed by Auto-Mod (${reason}).` })
     .catch(() => null);
   if (notice) {
     setTimeout(() => notice.delete().catch(() => {}), 5000).unref?.();
   }
-
-  const punishment = automod.punishment || 'delete';
-  const botId = client.user?.id || 'automod';
-  const botTag = client.user?.tag || 'FallenAngel Auto-Mod';
 
   if (punishment === 'warn' || punishment === 'timeout') {
     try {
@@ -201,18 +514,6 @@ async function applyAutoModPunishment(message, client, guildConfig, reason) {
           },
         },
       });
-
-      const esc = automod.warnEscalation;
-      if (esc?.enabled && totalCount >= (esc.threshold || 3) && member?.moderatable) {
-        if (esc.action === 'kick' && member.kickable) {
-          await member.kick(`[Auto-Mod Escalation] Reached ${totalCount} warnings`).catch(() => {});
-        } else if (esc.action === 'ban' && member.bannable) {
-          await member.ban({ reason: `[Auto-Mod Escalation] Reached ${totalCount} warnings` }).catch(() => {});
-        } else {
-          const durationMs = Math.max(1, Number(esc.durationMinutes) || 30) * 60 * 1000;
-          await member.timeout(durationMs, `[Auto-Mod Escalation] Reached ${totalCount} warnings`).catch(() => {});
-        }
-      }
     } catch (error) {
       logger.debug('Auto-mod warn error:', error?.message);
     }
@@ -222,49 +523,55 @@ async function applyAutoModPunishment(message, client, guildConfig, reason) {
     const minutes = Math.max(1, Number(automod.timeoutMinutes) || 5);
     if (member.moderatable) {
       await member.timeout(minutes * 60 * 1000, `[Auto-Mod] ${reason}`).catch(() => {});
-    } else if (automod.mutedRoleId) {
-      const muteRole = guild.roles.cache.get(automod.mutedRoleId);
-      const botHighest = guild.members.me?.roles?.highest;
-      if (muteRole && botHighest && muteRole.position < botHighest.position) {
-        await member.roles.add(muteRole, `[Auto-Mod] ${reason}`).catch(() => {});
-      }
     }
-
-    await logModerationAction({
-      client,
-      guild,
-      event: {
-        action: 'Member Timed Out',
-        target: `${message.author.tag} (${message.author.id})`,
-        executor: `${botTag} (${botId})`,
-        reason: `[Auto-Mod] ${reason}`,
-        duration: `${minutes}m`,
-        metadata: { userId: message.author.id, moderatorId: botId, automod: true },
-      },
-    }).catch(() => {});
   }
+
+  await sendAutoModServerLog(guild, client, guildConfig, {
+    member,
+    channel: message.channel,
+    category,
+    detail: reason,
+    strikeCount: 1,
+    actionTaken: punishment,
+  });
 }
 
 export async function evaluateMessageAutoMod(message, client, guildConfig) {
   try {
-    const automod = guildConfig?.automod;
-    if (!automod?.enabled) return false;
+    if (!message?.guild || !message?.author) return false;
+    const automod = resolveEffectiveAutoModConfig(guildConfig);
+    if (!automod.enabled) return false;
     if (isExemptMember(message.member, message.channel.id, automod)) return false;
 
+    const spamViolation = detectSpamViolation(
+      message.guild.id,
+      message.author.id,
+      message.channel.id,
+      message.id,
+      message.content,
+      automod,
+    );
+
+    const badWordMatch = automod.badWordsEnabled
+      ? detectBadWord(message.content, automod.badWords)
+      : null;
+
     const violation =
-      detectSpamViolation(message.guild.id, message.author.id, automod) ||
-      detectMentionViolation(message, automod) ||
-      detectLinkViolation(message.content, automod) ||
-      (() => {
-        if (!automod.badWordsEnabled) return null;
-        const word = detectBadWord(message.content, automod.badWords);
-        return word ? 'Prohibited word/phrase' : null;
-      })() ||
-      detectCapsViolation(message.content, automod);
+      spamViolation
+      || (badWordMatch
+        ? {
+            category: 'Inappropriate Language',
+            detail: 'Severe profanity / prohibited word matched',
+            offendingMessageIds: [],
+          }
+        : null)
+      || detectMentionViolation(message, automod)
+      || detectLinkViolation(message.content, automod)
+      || detectCapsViolation(message.content, automod);
 
     if (!violation) return false;
 
-    await applyAutoModPunishment(message, client, guildConfig, violation);
+    await applyAutoModPunishment(message, client, guildConfig, automod, violation);
     return true;
   } catch (error) {
     logger.error('Error in evaluateMessageAutoMod:', error);

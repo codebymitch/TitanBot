@@ -13,9 +13,9 @@ import {
 } from './modules/gameUtils.js';
 import {
   creditCasinoPayout,
-  deductCasinoWager,
   handleBetAutocomplete,
   postCasinoWinShowcase,
+  resolveCasinoWager,
 } from '../../services/casinoService.js';
 
 const FLIP_ANIMATION_MS = 650;
@@ -42,7 +42,7 @@ export default {
   deferEphemeral: true,
   data: new SlashCommandBuilder()
     .setName('coinflip')
-    .setDescription('Call Heads or Tails privately (optional wager showcased in #🎰・casino).')
+    .setDescription('Call Heads or Tails privately (wins showcased in #🎰・casino).')
     .addStringOption((option) =>
       option
         .setName('side')
@@ -56,7 +56,7 @@ export default {
     .addIntegerOption((option) =>
       option
         .setName('bet')
-        .setDescription('Optional cash wager (default: 0 for free play)')
+        .setDescription('Cash wager (defaults to $100 or free starter stake)')
         .setMinValue(0)
         .setAutocomplete(true)
         .setRequired(false),
@@ -64,28 +64,28 @@ export default {
   category: 'Fun',
 
   async autocomplete(interaction, client) {
-    return await handleBetAutocomplete(interaction, client, { includeZeroFreePlay: true });
+    return await handleBetAutocomplete(interaction, client);
   },
 
   async execute(interaction, _config, client) {
     const pickedSide = interaction.options.getString('side', true);
-    const bet = Math.max(0, interaction.options.getInteger('bet') || 0);
+    const requestedBet = interaction.options.getInteger('bet');
+    let activeWager = { ok: true, bet: Math.max(0, requestedBet || 0), deducted: 0, isStarterStake: false };
     let wins = 0;
     let losses = 0;
     let streak = 0;
     let flipTimer = null;
     let isFlipping = true;
     let ended = false;
-    let controlRow = buildFlipRow(pickedSide, bet, true);
 
-    if (bet > 0 && interaction.guildId) {
-      const initialWager = await deductCasinoWager(client, interaction.guildId, interaction.user.id, bet);
-      if (!initialWager.ok) {
+    if (interaction.guildId) {
+      activeWager = await resolveCasinoWager(client, interaction.guildId, interaction.user.id, requestedBet);
+      if (!activeWager.ok) {
         return await sendInitialGameMessage(interaction, {
           embeds: [
             createGameEmbed({
               title: '🪙 Coinflip — Insufficient Cash',
-              description: initialWager.message,
+              description: activeWager.message,
               color: 0xEF4444,
             }),
           ],
@@ -93,10 +93,13 @@ export default {
         });
       }
     }
+    let controlRow = buildFlipRow(pickedSide, activeWager.bet, true);
 
     const buildSpinEmbed = () =>
       createGameEmbed({
-        title: bet > 0 ? `🪙 Coinflip ($${bet.toLocaleString()}) — Tossing...` : '🪙 Coinflip — Tossing...',
+        title: activeWager.bet > 0
+          ? `🪙 Coinflip ($${activeWager.bet.toLocaleString()}${activeWager.isStarterStake ? ' Starter' : ''}) — Tossing...`
+          : '🪙 Coinflip — Tossing...',
         description: `**Your Call:** ${pickedSide}\n\n✨ *The coin spins through the air...*`,
         color: 0x06B6D4,
       });
@@ -148,33 +151,38 @@ export default {
         flipTimer = null;
       }
 
-      if (targetInteraction && bet > 0 && interaction.guildId) {
-        const wager = await deductCasinoWager(client, interaction.guildId, interaction.user.id, bet);
-        if (!wager.ok) {
-          ended = true;
-          await targetInteraction.update({
-            embeds: [
-              createGameEmbed({
-                title: '🪙 Coinflip — Insufficient Cash',
-                description: wager.message,
-                color: 0xEF4444,
-              }),
-            ],
-            components: disableRows([controlRow]),
-          }).catch(() => null);
-          collector.stop('out_of_funds');
-          return;
+      if (targetInteraction) {
+        await targetInteraction.deferUpdate().catch(() => null);
+        if (interaction.guildId) {
+          activeWager = await resolveCasinoWager(client, interaction.guildId, interaction.user.id, requestedBet);
+          if (!activeWager.ok) {
+            ended = true;
+            await targetInteraction.editReply({
+              embeds: [
+                createGameEmbed({
+                  title: '🪙 Coinflip — Insufficient Cash',
+                  description: activeWager.message,
+                  color: 0xEF4444,
+                }),
+              ],
+              components: disableRows([controlRow]),
+            }).catch(() => null);
+            collector.stop('out_of_funds');
+            return;
+          }
         }
       }
 
+      const roundWager = { ...activeWager };
+      const bet = roundWager.bet;
       isFlipping = true;
       controlRow = buildFlipRow(pickedSide, bet, true);
 
       if (targetInteraction) {
-        await targetInteraction.update({
+        await targetInteraction.editReply({
           embeds: [buildSpinEmbed()],
           components: [controlRow],
-        });
+        }).catch(() => null);
       }
 
       flipTimer = setTimeout(async () => {
@@ -190,8 +198,9 @@ export default {
           streak += 1;
           if (bet > 0 && interaction.guildId) {
             const payout = bet * 2;
-            const updated = await creditCasinoPayout(client, interaction.guildId, interaction.user.id, payout, bet);
-            payoutNote = `\n💰 Won **$${payout.toLocaleString()}** (Wallet: $${(updated.wallet || 0).toLocaleString()})`;
+            const netProfit = roundWager.isStarterStake ? payout : bet;
+            const updated = await creditCasinoPayout(client, interaction.guildId, interaction.user.id, payout, netProfit);
+            payoutNote = `\n💰 Won **$${payout.toLocaleString()}**${roundWager.isStarterStake ? ' *(House Starter Stake!)*' : ''} (Wallet: $${(updated.wallet || 0).toLocaleString()})`;
             await postCasinoWinShowcase({
               client,
               guild: interaction.guild,
@@ -201,6 +210,7 @@ export default {
               betAmount: bet,
               payout,
               multiplierText: `2x (${pickedSide})`,
+              isStarterStake: roundWager.isStarterStake,
             });
           }
         } else {
@@ -208,7 +218,9 @@ export default {
           streak = 0;
           if (bet > 0 && interaction.guildId) {
             await creditCasinoPayout(client, interaction.guildId, interaction.user.id, 0, 0);
-            payoutNote = `\n💸 Lost **$${bet.toLocaleString()}** *(kept private)*`;
+            payoutNote = roundWager.isStarterStake
+              ? '\n💨 Starter stake lost *(no coins deducted from your wallet)*'
+              : `\n💸 Lost **$${bet.toLocaleString()}** *(kept private)*`;
           }
         }
 

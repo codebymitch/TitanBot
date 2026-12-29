@@ -38,8 +38,33 @@ export default function ModerationPanel({ serverId, bundle, patchConfig, runActi
     setCasesPage(res);
   }
 
+  const isLegacyUnconfigured =
+    automod.enabled === false
+    && !automod.configuredInDashboard
+    && automod.mode !== 'off'
+    && !automod.spamEnabled
+    && !automod.badWordsEnabled;
+
+  const effectiveAutoModEnabled = automod.mode !== 'off' && (isLegacyUnconfigured || automod.enabled !== false);
+  const effectiveSpamEnabled = isLegacyUnconfigured ? true : Boolean(automod.spamEnabled);
+  const effectiveBadWordsEnabled = isLegacyUnconfigured ? true : Boolean(automod.badWordsEnabled);
+
   function updateAutoMod(partial, message) {
-    patchConfig('automod', { automod: { ...automod, ...partial } }, message);
+    const nextEnabled = partial.enabled !== undefined ? partial.enabled : effectiveAutoModEnabled;
+    const nextMode = partial.mode !== undefined
+      ? partial.mode
+      : (!nextEnabled ? 'off' : (automod.mode === 'off' ? 'medium' : (automod.mode || 'medium')));
+    patchConfig('automod', {
+      automod: {
+        ...automod,
+        enabled: nextEnabled,
+        mode: nextMode,
+        configuredInDashboard: true,
+        spamEnabled: partial.spamEnabled !== undefined ? partial.spamEnabled : effectiveSpamEnabled,
+        badWordsEnabled: partial.badWordsEnabled !== undefined ? partial.badWordsEnabled : effectiveBadWordsEnabled,
+        ...partial,
+      },
+    }, message);
   }
 
   async function submitModAction(e) {
@@ -108,8 +133,8 @@ export default function ModerationPanel({ serverId, bundle, patchConfig, runActi
             <span><ShieldCheck size={18} /> Auto-Mod Master Switch</span>
             <ToggleSwitch
               label="Auto-Mod Master Switch"
-              checked={automod.enabled}
-              onChange={(val) => updateAutoMod({ enabled: val }, `Auto-Mod ${val ? 'enabled' : 'disabled'}`)}
+              checked={effectiveAutoModEnabled}
+              onChange={(val) => updateAutoMod({ enabled: val, mode: val ? 'medium' : 'off' }, `Auto-Mod ${val ? 'enabled' : 'disabled'}`)}
             />
           </div>
 
@@ -117,11 +142,11 @@ export default function ModerationPanel({ serverId, bundle, patchConfig, runActi
             <div className="setting">
               <div>
                 <b>Anti-Spam &amp; Flood</b>
-                <p>Delete and punish users sending {automod.spamThreshold || 5}+ messages within {automod.spamWindowSec || 5}s.</p>
+                <p>Delete and punish users sending {automod.repeatSpamThreshold || 4}+ repeated in {automod.repeatSpamWindowSec || 8}s or {automod.spamThreshold || 6}+ flood messages in {automod.spamWindowSec || 5}s.</p>
               </div>
               <ToggleSwitch
                 label="Anti-Spam"
-                checked={automod.spamEnabled}
+                checked={effectiveSpamEnabled}
                 onChange={(val) => updateAutoMod({ spamEnabled: val }, `Anti-Spam ${val ? 'enabled' : 'disabled'}`)}
               />
             </div>
@@ -164,12 +189,12 @@ export default function ModerationPanel({ serverId, bundle, patchConfig, runActi
 
             <div className="setting">
               <div>
-                <b>Bad Words Filter</b>
-                <p>Match NFKC-normalized prohibited words and phrases in real time.</p>
+                <b>Bad Words Filter (Medium-Mode)</b>
+                <p>Whole-word boundary filter for severe slurs/explicit profanity and custom blocked words.</p>
               </div>
               <ToggleSwitch
                 label="Bad Words"
-                checked={automod.badWordsEnabled}
+                checked={effectiveBadWordsEnabled}
                 onChange={(val) => updateAutoMod({ badWordsEnabled: val }, `Bad words filter ${val ? 'enabled' : 'disabled'}`)}
               />
             </div>
@@ -194,9 +219,10 @@ export default function ModerationPanel({ serverId, bundle, patchConfig, runActi
                 <label>Violation Punishment</label>
                 <select
                   className="fa-select"
-                  value={automod.punishment || 'delete'}
+                  value={automod.punishment || 'escalate'}
                   onChange={(e) => updateAutoMod({ punishment: e.target.value }, 'Auto-Mod punishment updated')}
                 >
+                  <option value="escalate">Medium-Mode Escalation (DM Warn → 5m → 30m → Kick)</option>
                   <option value="delete">Delete message only</option>
                   <option value="warn">Delete + Issue Warning</option>
                   <option value="timeout">Delete + Warn + Timeout</option>

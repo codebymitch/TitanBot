@@ -86,10 +86,19 @@ const LOG_SCHEMA_DEFAULTS = Object.freeze({
   traceId: null,
 });
 
-const logFormat = printf(({ level, message, timestamp, stack, displayLevel }) => {
+const logFormat = printf(({ level, message, timestamp, stack, displayLevel, traceId, errorCode, error, command, guildId }) => {
   const visibleLevel = displayLevel || level;
-  const logMessage = `[${timestamp}] [${visibleLevel}]: ${stack || message}`;
-  return logMessage;
+  const resolvedStack = stack || (error instanceof Error ? error.stack : error?.stack) || null;
+  const metaParts = [];
+  if (errorCode) metaParts.push(errorCode);
+  if (traceId) metaParts.push(traceId);
+  if (command) metaParts.push(`cmd=${command}`);
+  if (guildId) metaParts.push(`guild=${guildId}`);
+  const metaPrefix = metaParts.length > 0 ? ` (${metaParts.join(' | ')})` : '';
+  const body = resolvedStack && message && !String(resolvedStack).includes(String(message))
+    ? `${message}\n${resolvedStack}`
+    : (resolvedStack || message);
+  return `[${timestamp}] [${visibleLevel}]${metaPrefix}: ${body}`;
 });
 
 const attachTraceContext = format((info) => {

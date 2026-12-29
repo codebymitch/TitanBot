@@ -10,8 +10,9 @@ import {
   TextInputBuilder,
   TextInputStyle,
 } from 'discord.js';
-import { createGameEmbed } from '../Fun/modules/gameUtils.js';
+import { createGameEmbed, sendInitialGameMessage } from '../Fun/modules/gameUtils.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { handleInteractionError } from '../../utils/errorHandler.js';
 import { logger } from '../../utils/logger.js';
 import { getGuildConfig, updateGuildConfig } from '../../services/config/guildConfig.js';
 import { getGuildChannelLocks } from '../../services/channelLockService.js';
@@ -447,15 +448,16 @@ export default {
 
       const sessionId = `${interaction.user.id}_${Date.now().toString(36)}`;
 
-      const previewMessage = await InteractionHelper.safeEditReply(interaction, {
+      const previewMessage = await sendInitialGameMessage(interaction, {
         content:
           "Review your giveaway and click **Start** to publish it. This preview expires in 15 minutes.\n" +
           `**Target Channel:** <#${targetChannel.id}>${pingRoleId ? ` • **Ping:** <@&${pingRoleId}>` : ''}`,
         embeds: [createGiveawayEmbed(draftGiveaway, 'preview')],
         components: [createGiveawayPreviewButtons(sessionId)],
+        flags: MessageFlags.Ephemeral,
       });
 
-      if (!previewMessage) return;
+      if (!previewMessage?.createMessageComponentCollector) return;
 
       const collector = previewMessage.createMessageComponentCollector({
         time: 15 * 60 * 1000,
@@ -466,11 +468,19 @@ export default {
         try {
           if (btnInt.customId === `gw_preview_cancel:${sessionId}`) {
             await btnInt.deferUpdate();
-            await interaction.editReply({
-              content: 'Giveaway creation cancelled.',
-              embeds: [],
-              components: [],
-            });
+            await btnInt
+              .editReply({
+                content: 'Giveaway creation cancelled.',
+                embeds: [],
+                components: [],
+              })
+              .catch(() =>
+                interaction.editReply({
+                  content: 'Giveaway creation cancelled.',
+                  embeds: [],
+                  components: [],
+                }),
+              );
             collector.stop('cancelled');
             return;
           }
@@ -542,13 +552,23 @@ export default {
               draftGiveaway.winnerCount = editedWinners;
               draftGiveaway.economyAmount = Number.isInteger(editedEcon) && editedEcon > 0 ? editedEcon : 0;
 
-              await interaction.editReply({
-                content:
-                  "Preview updated. Click **Start** when you're ready to launch.\n" +
-                  `**Target Channel:** <#${targetChannel.id}>${pingRoleId ? ` • **Ping:** <@&${pingRoleId}>` : ''}`,
-                embeds: [createGiveawayEmbed(draftGiveaway, 'preview')],
-                components: [createGiveawayPreviewButtons(sessionId)],
-              });
+              await submitted
+                .editReply({
+                  content:
+                    "Preview updated. Click **Start** when you're ready to launch.\n" +
+                    `**Target Channel:** <#${targetChannel.id}>${pingRoleId ? ` • **Ping:** <@&${pingRoleId}>` : ''}`,
+                  embeds: [createGiveawayEmbed(draftGiveaway, 'preview')],
+                  components: [createGiveawayPreviewButtons(sessionId)],
+                })
+                .catch(() =>
+                  interaction.editReply({
+                    content:
+                      "Preview updated. Click **Start** when you're ready to launch.\n" +
+                      `**Target Channel:** <#${targetChannel.id}>${pingRoleId ? ` • **Ping:** <@&${pingRoleId}>` : ''}`,
+                    embeds: [createGiveawayEmbed(draftGiveaway, 'preview')],
+                    components: [createGiveawayPreviewButtons(sessionId)],
+                  }),
+                );
             } catch (editErr) {
               await submitted
                 .followUp({
@@ -578,9 +598,11 @@ export default {
               return;
             }
 
+            const endTime = Date.now() + draftGiveaway.durationMs;
             const finalGiveaway = {
               ...draftGiveaway,
-              endTime: Date.now() + draftGiveaway.durationMs,
+              endTime,
+              endsAt: endTime,
               createdAt: new Date().toISOString(),
             };
 
@@ -592,7 +614,16 @@ export default {
             });
 
             finalGiveaway.messageId = sentMsg.id;
-            await saveGiveaway(client, interaction.guildId, finalGiveaway);
+            const saved = await saveGiveaway(client, interaction.guildId, finalGiveaway);
+            if (!saved) {
+              throw new Error(`Failed to persist giveaway ${sentMsg.id} to PostgreSQL.`);
+            }
+
+            await sentMsg
+              .edit({
+                embeds: [createGiveawayEmbed(finalGiveaway, 'active')],
+              })
+              .catch(() => {});
 
             if (finalGiveaway.endTime - Date.now() <= 65 * 1000) {
               scheduleShortGiveawayTimer(client, finalGiveaway.endTime);
@@ -601,7 +632,7 @@ export default {
             await logEvent({
               client,
               guildId: interaction.guildId,
-              eventType: EVENT_TYPES.GIVEAWAY_START,
+              eventType: EVENT_TYPES.GIVEAWAY_CREATE || 'giveaway.create',
               data: {
                 description: `Giveaway started: ${finalGiveaway.prize}`,
                 fields: [
@@ -612,15 +643,34 @@ export default {
               },
             }).catch(() => {});
 
-            await interaction.editReply({
-              content: `Successfully started that giveaway! [Jump to Giveaway](${sentMsg.url})`,
-              embeds: [],
-              components: [],
-            });
+            await btnInt
+              .editReply({
+                content: `✅ Successfully started that giveaway! [Jump to Giveaway](${sentMsg.url})`,
+                embeds: [],
+                components: [],
+              })
+              .catch(() =>
+                interaction.editReply({
+                  content: `✅ Successfully started that giveaway! [Jump to Giveaway](${sentMsg.url})`,
+                  embeds: [],
+                  components: [],
+                }),
+              );
             collector.stop('started');
           }
         } catch (err) {
-          logger.error('Error in giveaway preview collector:', err);
+          logger.error('Error in giveaway preview collector:', {
+            error: err?.message || String(err),
+            stack: err?.stack,
+            customId: btnInt?.customId,
+            guildId: interaction.guildId,
+            userId: interaction.user?.id,
+          });
+          await handleInteractionError(btnInt, err, {
+            source: 'giveaway.preview_collector',
+            customId: btnInt?.customId,
+            commandName: 'giveaway',
+          }).catch(() => {});
         }
       });
 

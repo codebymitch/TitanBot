@@ -3,19 +3,21 @@ import { getEconomyData, incrementEconomyStat, setEconomyData } from '../utils/e
 import { getGuildChannelLocks } from './channelLockService.js';
 
 export const CASINO_BET_PRESETS = [100, 250, 500, 1000, 2500, 5000, 10000, 25000];
+export const DEFAULT_CASINO_BET = 100;
+export const MIN_CASINO_BET = 10;
 
-export async function handleBetAutocomplete(interaction, client, { includeZeroFreePlay = false } = {}) {
+export async function handleBetAutocomplete(interaction, client) {
   const focused = String(interaction.options.getFocused() || '').trim();
   const choices = [];
-
-  if (includeZeroFreePlay) {
-    choices.push({ name: 'Free Play (0 coins)', value: 0 });
-  }
 
   let wallet = 0;
   if (interaction.guildId && interaction.user?.id) {
     const userData = await getEconomyData(client, interaction.guildId, interaction.user.id).catch(() => null);
     wallet = Math.max(0, Math.floor(Number(userData?.wallet) || 0));
+  }
+
+  if (wallet < MIN_CASINO_BET) {
+    choices.push({ name: `Starter Stake ($${DEFAULT_CASINO_BET} house-sponsored)`, value: 0 });
   }
 
   for (const amount of CASINO_BET_PRESETS) {
@@ -48,28 +50,88 @@ export async function handleBetAutocomplete(interaction, client, { includeZeroFr
   await interaction.respond(filtered.slice(0, 25)).catch(() => {});
 }
 
-export async function deductCasinoWager(client, guildId, userId, betAmount) {
-  const bet = Math.max(0, Math.floor(Number(betAmount) || 0));
+export async function resolveCasinoWager(
+  client,
+  guildId,
+  userId,
+  requestedBet = null,
+  { defaultBet = DEFAULT_CASINO_BET, minBet = MIN_CASINO_BET } = {},
+) {
+  const parsed = requestedBet === null || requestedBet === undefined
+    ? 0
+    : Math.max(0, Math.floor(Number(requestedBet) || 0));
+
+  if (!guildId) {
+    const bet = parsed > 0 ? parsed : defaultBet;
+    return {
+      ok: true,
+      bet,
+      deducted: 0,
+      isStarterStake: true,
+      walletAfterBet: 0,
+      userData: null,
+    };
+  }
+
   const userData = await getEconomyData(client, guildId, userId);
   if (!userData) {
     return { ok: false, reason: 'db_error', message: 'Failed to load your economy wallet.' };
   }
 
   const wallet = Math.max(0, Math.floor(Number(userData.wallet) || 0));
-  if (wallet < bet) {
+
+  // Explicit bet requested by user
+  if (parsed > 0) {
+    if (wallet < parsed) {
+      return {
+        ok: false,
+        reason: 'insufficient_funds',
+        wallet,
+        message: `You need **$${parsed.toLocaleString()}** cash in your wallet, but you only have **$${wallet.toLocaleString()}**.`,
+      };
+    }
+    userData.wallet = wallet - parsed;
+    incrementEconomyStat(userData, 'gambleWagered', parsed);
+    await setEconomyData(client, guildId, userId, userData);
     return {
-      ok: false,
-      reason: 'insufficient_funds',
-      wallet,
-      message: `You need **$${bet.toLocaleString()}** cash in your wallet, but you only have **$${wallet.toLocaleString()}**.`,
+      ok: true,
+      bet: parsed,
+      deducted: parsed,
+      isStarterStake: false,
+      userData,
+      walletAfterBet: userData.wallet,
     };
   }
 
-  userData.wallet = wallet - bet;
-  incrementEconomyStat(userData, 'gambleWagered', bet);
-  await setEconomyData(client, guildId, userId, userData);
+  // Omitted or 0 bet: default to smart minimum (100 coins from wallet, remaining wallet >= minBet, or house starter stake if broke)
+  if (wallet >= minBet) {
+    const bet = wallet >= defaultBet ? defaultBet : wallet;
+    userData.wallet = wallet - bet;
+    incrementEconomyStat(userData, 'gambleWagered', bet);
+    await setEconomyData(client, guildId, userId, userData);
+    return {
+      ok: true,
+      bet,
+      deducted: bet,
+      isStarterStake: false,
+      userData,
+      walletAfterBet: userData.wallet,
+    };
+  }
 
-  return { ok: true, userData, walletAfterBet: userData.wallet };
+  // New / $0 balance user: free house-sponsored starter stake so they can play & win real coins immediately
+  return {
+    ok: true,
+    bet: defaultBet,
+    deducted: 0,
+    isStarterStake: true,
+    userData,
+    walletAfterBet: wallet,
+  };
+}
+
+export async function deductCasinoWager(client, guildId, userId, betAmount) {
+  return await resolveCasinoWager(client, guildId, userId, betAmount);
 }
 
 export async function creditCasinoPayout(client, guildId, userId, payoutAmount, netProfit = 0) {
@@ -97,6 +159,7 @@ export async function postCasinoWinShowcase({
   betAmount = 0,
   payout = 0,
   multiplierText = null,
+  isStarterStake = false,
 } = {}) {
   if (!guild?.id || !user || payout <= 0) return null;
 
@@ -112,13 +175,17 @@ export async function postCasinoWinShowcase({
   }
   if (!targetChannel) return null;
 
-  const netProfit = Math.max(0, payout - betAmount);
+  const netProfit = isStarterStake ? payout : Math.max(0, payout - betAmount);
   const embed = createGameEmbed({
     title: `🏆 Casino Winner — ${gameName}`,
-    description: `<@${user.id}> just won **$${payout.toLocaleString()}** playing **${gameName}**!`,
+    description: `<@${user.id}> won **${payout.toLocaleString()} coins** in **${gameName}**!`,
     color: 0x10B981,
     fields: [
-      { name: '💵 Wager', value: `$${betAmount.toLocaleString()}`, inline: true },
+      {
+        name: isStarterStake ? '🎁 Starter Stake' : '💵 Wager',
+        value: `$${betAmount.toLocaleString()}`,
+        inline: true,
+      },
       { name: '💰 Payout', value: `**$${payout.toLocaleString()}**`, inline: true },
       {
         name: multiplierText ? '✨ Multiplier' : '📈 Net Profit',

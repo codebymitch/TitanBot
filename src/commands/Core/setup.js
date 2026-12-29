@@ -10,10 +10,11 @@ import {
 } from '../../services/channelLockService.js';
 import {
   buildQuickStartGuideEmbed,
+  CURRENT_SETUP_VERSION,
   ensureServerRulesPanel,
   removeGuildSetup,
   runInteractiveSetupWizard,
-  sendInteractiveSyncPrompt,
+  syncGuildSetup,
 } from '../../services/channelSetupService.js';
 
 export default {
@@ -31,7 +32,7 @@ export default {
     .addSubcommand((subcommand) =>
       subcommand
         .setName('sync')
-        .setDescription('Link existing channels/roles without duplicating and create missing channels & panels'),
+        .setDescription('Link & rename existing channels, create missing ones, sort layout, and refresh pinned panels'),
     )
     .addSubcommand((subcommand) =>
       subcommand
@@ -105,13 +106,51 @@ export default {
     }
 
     if (subcommand === 'sync') {
-      await sendInteractiveSyncPrompt({
-        guild,
-        client,
-        interaction,
-        isOwnerDm: false,
+      const result = await syncGuildSetup(guild, client, { forcePanels: true });
+      if (!result?.success) {
+        return await replyUserError(interaction, {
+          type: result?.reason === 'missing_permissions' ? ErrorTypes.PERMISSION : ErrorTypes.UNKNOWN,
+          message: result?.message || 'Could not complete server sync.',
+        });
+      }
+
+      const createdLines = (result.createdItems || []).length > 0
+        ? result.createdItems.slice(0, 15).map((item) => `• ${item}`).join('\n')
+        : '• All required categories and channels are present.';
+      const renamedLines = (result.renamedItems || []).length > 0
+        ? result.renamedItems.slice(0, 15).map((item) => `• ${item}`).join('\n')
+        : '• All category and channel names already matched the latest layout.';
+
+      const panelStatus = [];
+      if (result.panelReport?.rules) panelStatus.push(`• **Server Rules:** ${result.panelReport.rules} (pinned)`);
+      if (result.panelReport?.reactionRoles) panelStatus.push(`• **Reaction Roles:** ${result.panelReport.reactionRoles} (pinned)`);
+      if (result.panelReport?.ticketPanel) panelStatus.push(`• **Ticket Panel:** ${result.panelReport.ticketPanel} (pinned)`);
+      if (result.panelReport?.activityInfo) panelStatus.push(`• **Activity Info:** ${result.panelReport.activityInfo} (pinned)`);
+      if (result.panelReport?.economyInfo) panelStatus.push(`• **Economy/Crime Info & Most Wanted:** ${result.panelReport.economyInfo}`);
+      if (result.panelReport?.crimeCasinoPins > 0) panelStatus.push(`• **Crime & Casino Pins:** ${result.panelReport.crimeCasinoPins} refreshed`);
+      if (result.panelReport?.musicGuide) panelStatus.push(`• **🐚 Lounge Music Guide:** ${result.panelReport.musicGuide} (pinned)`);
+
+      const fields = [
+        { name: '✏️ Renamed in Place', value: renamedLines.slice(0, 1024), inline: false },
+        { name: '📂 Created / Linked Channels', value: createdLines.slice(0, 1024), inline: false },
+      ];
+      if (panelStatus.length > 0) {
+        fields.push({ name: '📌 Refreshed & Pinned Auto-Panels', value: panelStatus.join('\n').slice(0, 1024), inline: false });
+      }
+      if (result.stageFallbackNote) {
+        fields.push({ name: '🫧 Event Stage Note', value: result.stageFallbackNote, inline: false });
+      }
+
+      return await InteractionHelper.safeEditReply(interaction, {
+        embeds: [
+          createGameEmbed({
+            title: `✅ Full Sync Complete — ${guild.name}`,
+            description: `Reconciled all categories, channels, roles, layout order, and auto-panels to Setup **v${CURRENT_SETUP_VERSION}**.`,
+            color: 'success',
+            fields,
+          }),
+        ],
       });
-      return;
     }
 
     if (subcommand === 'post-rules') {

@@ -325,6 +325,155 @@ const syncCancelHandler = {
   },
 };
 
+const setupOpenWizardHandler = {
+  name: 'setup_open_wizard',
+  async execute(interaction, client, args) {
+    try {
+      const guildId = args?.[0] || interaction.guildId;
+      const guild = guildId
+        ? client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null))
+        : interaction.guild;
+
+      if (!guild) {
+        await interaction.reply({
+          content: 'Could not resolve that server. Please run `/setup wizard` directly inside your server.',
+          flags: MessageFlags.Ephemeral,
+        }).catch(() => null);
+        return;
+      }
+
+      const member = await guild.members.fetch(interaction.user.id).catch(() => null);
+      const isAuthorized =
+        interaction.user.id === guild.ownerId ||
+        Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
+
+      if (!isAuthorized) {
+        await interaction.reply({
+          content: '⛔ Only the **Server Owner** or an **Administrator** can open the Fallen Angel setup wizard.',
+          flags: MessageFlags.Ephemeral,
+        }).catch(() => null);
+        return;
+      }
+
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await runInteractiveSetupWizard({
+        guild,
+        client,
+        interaction,
+        isOwnerDm: !interaction.guild,
+      });
+    } catch (error) {
+      logger.warn('Error in setup_open_wizard button:', error?.message || error);
+    }
+  },
+};
+
+const setupQuickSyncHandler = {
+  name: 'setup_quick_sync',
+  async execute(interaction, client, args) {
+    try {
+      const guildId = args?.[0] || interaction.guildId;
+      const guild = guildId
+        ? client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null))
+        : interaction.guild;
+
+      if (!guild) {
+        await interaction.reply({
+          content: 'Could not resolve that server. Please run `/setup sync` directly inside your server.',
+          flags: MessageFlags.Ephemeral,
+        }).catch(() => null);
+        return;
+      }
+
+      const member = await guild.members.fetch(interaction.user.id).catch(() => null);
+      const isAuthorized =
+        interaction.user.id === guild.ownerId ||
+        Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
+
+      if (!isAuthorized) {
+        await interaction.reply({
+          content: '⛔ Only the **Server Owner** or an **Administrator** can run server sync.',
+          flags: MessageFlags.Ephemeral,
+        }).catch(() => null);
+        return;
+      }
+
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const { CURRENT_SETUP_VERSION, syncGuildSetup } = await import('../../../services/channelSetupService.js');
+      const result = await syncGuildSetup(guild, client, { forcePanels: true });
+
+      if (!result?.success) {
+        await interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '❌ Sync Failed',
+              description: result?.message || 'Could not complete server sync.',
+              color: 0xEF4444,
+            }),
+          ],
+        }).catch(() => null);
+        return;
+      }
+
+      const fields = [];
+      if ((result.renamedItems || []).length > 0) {
+        fields.push({ name: '✏️ Renamed', value: result.renamedItems.slice(0, 12).map((x) => `• ${x}`).join('\n').slice(0, 1024), inline: false });
+      }
+      if ((result.createdItems || []).length > 0) {
+        fields.push({ name: '📂 Created', value: result.createdItems.slice(0, 12).map((x) => `• ${x}`).join('\n').slice(0, 1024), inline: false });
+      }
+      if (result.stageFallbackNote) {
+        fields.push({ name: '🫧 Event Stage Note', value: result.stageFallbackNote, inline: false });
+      }
+
+      await interaction.editReply({
+        embeds: [
+          createGameEmbed({
+            title: `✅ Sync Complete — ${guild.name}`,
+            description: `Reconciled channels, roles, layout order, and pinned auto-panels (Setup **v${CURRENT_SETUP_VERSION}**).`,
+            color: 0x10B981,
+            fields,
+          }),
+        ],
+      }).catch(() => null);
+    } catch (error) {
+      logger.warn('Error in setup_quick_sync button:', error?.message || error);
+    }
+  },
+};
+
+const setupCardDismissHandler = {
+  name: 'setup_card_dismiss',
+  async execute(interaction, client, args) {
+    try {
+      const guildId = args?.[0] || interaction.guildId;
+      const guild = guildId
+        ? client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null))
+        : interaction.guild;
+
+      if (guild) {
+        const member = await guild.members.fetch(interaction.user.id).catch(() => null);
+        const isAuthorized =
+          interaction.user.id === guild.ownerId ||
+          Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
+
+        if (!isAuthorized) {
+          await interaction.reply({
+            content: '⛔ Only the **Server Owner** or an **Administrator** can dismiss this setup card.',
+            flags: MessageFlags.Ephemeral,
+          }).catch(() => null);
+          return;
+        }
+      }
+
+      await interaction.deferUpdate().catch(() => null);
+      await interaction.message?.delete?.().catch(() => null);
+    } catch (error) {
+      logger.debug('Error dismissing setup card:', error?.message || error);
+    }
+  },
+};
+
 export function buildAutoSyncActionRow(guildId) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -352,5 +501,8 @@ export default [
   syncApplyHandler,
   syncSkipHandler,
   syncCancelHandler,
+  setupOpenWizardHandler,
+  setupQuickSyncHandler,
+  setupCardDismissHandler,
 ];
 

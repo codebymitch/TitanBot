@@ -21,6 +21,7 @@ const configuredTables = {
     cache_data: 'cache_data',
     guild_channel_locks: 'guild_channel_locks',
     reaction_roles: 'reaction_roles',
+    automod_strikes: 'automod_strikes',
 };
 
 const allowedTableIdentifiers = new Set([
@@ -43,6 +44,7 @@ const allowedTableIdentifiers = new Set([
     'cache_data',
     'guild_channel_locks',
     'reaction_roles',
+    'automod_strikes',
 ]);
 
 const validatedTables = Object.fromEntries(

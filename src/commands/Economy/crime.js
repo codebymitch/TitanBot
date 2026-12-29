@@ -333,7 +333,7 @@ export default {
         const payload = { embeds: [resultEmbed], components: [disabledRow] };
 
         if (buttonInteraction) {
-          await buttonInteraction.update(payload);
+          await buttonInteraction.editReply(payload);
         } else {
           await InteractionHelper.safeEditReply(interaction, payload);
         }
@@ -363,6 +363,7 @@ export default {
           }
 
           resolved = true;
+          await i.deferUpdate();
           const mode = i.customId === 'crime_risky' ? 'risky' : 'safe';
           await resolveCrime(mode, i);
           collector.stop('resolved');

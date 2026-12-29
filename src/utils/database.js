@@ -316,9 +316,9 @@ export async function markGiveawayEnded(client, giveawayId, endedData) {
 
             await wrapper.db.pool.query(
                 `UPDATE ${pgConfig.tables.giveaways} 
-                 SET data = $1, updated_at = NOW() 
-                 WHERE id = $2`,
-                [endedData, giveawayId],
+                 SET data = $1, ended = true, updated_at = NOW() 
+                 WHERE message_id = $2::text OR id::text = $2::text`,
+                [endedData, String(giveawayId)],
             );
 
             return true;

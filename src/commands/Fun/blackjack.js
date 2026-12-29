@@ -13,9 +13,9 @@ import {
 } from './modules/gameUtils.js';
 import {
   creditCasinoPayout,
-  deductCasinoWager,
   handleBetAutocomplete,
   postCasinoWinShowcase,
+  resolveCasinoWager,
 } from '../../services/casinoService.js';
 
 const SUITS = ['♠️', '♥️', '♦️', '♣️'];
@@ -89,11 +89,11 @@ export default {
   deferEphemeral: true,
   data: new SlashCommandBuilder()
     .setName('blackjack')
-    .setDescription('Play Blackjack privately against Fallen Angel (optional wager showcased in #🎰・casino).')
+    .setDescription('Play Blackjack privately against Fallen Angel (wins showcased in #🎰・casino).')
     .addIntegerOption((opt) =>
       opt
         .setName('bet')
-        .setDescription('Optional cash wager (default: 0 for free play)')
+        .setDescription('Cash wager (defaults to $100 or free starter stake)')
         .setMinValue(0)
         .setAutocomplete(true)
         .setRequired(false),
@@ -101,13 +101,14 @@ export default {
   category: 'Fun',
 
   async autocomplete(interaction, client) {
-    return await handleBetAutocomplete(interaction, client, { includeZeroFreePlay: true });
+    return await handleBetAutocomplete(interaction, client);
   },
 
   async execute(interaction, _config, client) {
-    const bet = Math.max(0, interaction.options.getInteger('bet') || 0);
-    if (bet > 0 && interaction.guildId) {
-      const wager = await deductCasinoWager(client, interaction.guildId, interaction.user.id, bet);
+    const requestedBet = interaction.options.getInteger('bet');
+    let wager = { ok: true, bet: Math.max(0, requestedBet || 0), deducted: 0, isStarterStake: false };
+    if (interaction.guildId) {
+      wager = await resolveCasinoWager(client, interaction.guildId, interaction.user.id, requestedBet);
       if (!wager.ok) {
         return await sendInitialGameMessage(interaction, {
           embeds: [
@@ -121,6 +122,7 @@ export default {
         });
       }
     }
+    const bet = wager.bet;
 
     let deck = createShuffledDeck();
     let playerHand = [deck.pop(), deck.pop()];
@@ -132,8 +134,8 @@ export default {
       if (bet <= 0 || !interaction.guildId) return '';
       if (outcome === 'win') {
         const payout = Math.floor(bet * multiplier);
-        const net = payout - bet;
-        const updated = await creditCasinoPayout(client, interaction.guildId, interaction.user.id, payout, net);
+        const net = wager.isStarterStake ? payout : payout - bet;
+        const updated = await creditCasinoPayout(client, interaction.guildId, interaction.user.id, payout, Math.max(0, net));
         await postCasinoWinShowcase({
           client,
           guild: interaction.guild,
@@ -143,15 +145,21 @@ export default {
           betAmount: bet,
           payout,
           multiplierText: `${multiplier}x`,
+          isStarterStake: wager.isStarterStake,
         });
-        return `\n💰 Won **$${payout.toLocaleString()}** (Wallet: $${(updated.wallet || 0).toLocaleString()})`;
+        return `\n💰 Won **$${payout.toLocaleString()}**${wager.isStarterStake ? ' *(House Starter Stake!)*' : ''} (Wallet: $${(updated.wallet || 0).toLocaleString()})`;
       }
       if (outcome === 'push') {
-        const updated = await creditCasinoPayout(client, interaction.guildId, interaction.user.id, bet, 0);
-        return `\n🤝 Wager refunded (Wallet: $${(updated.wallet || 0).toLocaleString()})`;
+        if (wager.deducted > 0) {
+          const updated = await creditCasinoPayout(client, interaction.guildId, interaction.user.id, wager.deducted, 0);
+          return `\n🤝 Wager refunded (Wallet: $${(updated.wallet || 0).toLocaleString()})`;
+        }
+        return '\n🤝 Starter stake returned to the house.';
       }
       await creditCasinoPayout(client, interaction.guildId, interaction.user.id, 0, 0);
-      return `\n💸 Lost **$${bet.toLocaleString()}** wager *(kept private)*.`;
+      return wager.isStarterStake
+        ? '\n💨 Starter stake lost *(no coins deducted from your wallet)*.'
+        : `\n💸 Lost **$${bet.toLocaleString()}** wager *(kept private)*.`;
     };
 
     const buildEmbed = ({ revealDealer = false, status = 'Choose **Hit** to draw or **Stand** to hold.', color = 0x8B5CF6, footer = 'Game times out after 45s of inactivity.' } = {}) => {
@@ -160,7 +168,7 @@ export default {
       const dealerTotal = revealDealer ? calculateHandValue(dealerHand) : `${dealerUpValue} + ?`;
 
       return createGameEmbed({
-        title: bet > 0 ? `🃏 Blackjack — Wager $${bet.toLocaleString()}` : '🃏 Blackjack — vs Fallen Angel',
+        title: bet > 0 ? `🃏 Blackjack — Wager $${bet.toLocaleString()}${wager.isStarterStake ? ' (Starter)' : ''}` : '🃏 Blackjack — vs Fallen Angel',
         description: status,
         color,
         fields: [
@@ -218,8 +226,8 @@ export default {
     });
 
     if (!message?.createMessageComponentCollector) {
-      if (bet > 0 && interaction.guildId) {
-        await creditCasinoPayout(client, interaction.guildId, interaction.user.id, bet, 0);
+      if (wager.deducted > 0 && interaction.guildId) {
+        await creditCasinoPayout(client, interaction.guildId, interaction.user.id, wager.deducted, 0);
       }
       deck = null;
       playerHand = null;
@@ -245,6 +253,8 @@ export default {
           return;
         }
 
+        await i.deferUpdate();
+
         if (i.customId === 'game_bj_hit') {
           playerHand.push(deck.pop());
           const playerTotal = calculateHandValue(playerHand);
@@ -253,7 +263,7 @@ export default {
             finished = true;
             actionRow = buildActionRow(true);
             const note = await settleWager('loss');
-            await i.update({
+            await i.editReply({
               embeds: [
                 buildEmbed({
                   revealDealer: true,
@@ -292,7 +302,7 @@ export default {
               color = 0x10B981;
             }
 
-            await i.update({
+            await i.editReply({
               embeds: [buildEmbed({ revealDealer: true, status, color, footer: 'Game Over' })],
               components: [actionRow],
             });
@@ -300,7 +310,7 @@ export default {
             return;
           }
 
-          await i.update({
+          await i.editReply({
             embeds: [buildEmbed()],
             components: [actionRow],
           });
@@ -337,7 +347,7 @@ export default {
             color = 0xF59E0B;
           }
 
-          await i.update({
+          await i.editReply({
             embeds: [buildEmbed({ revealDealer: true, status, color, footer: 'Game Over' })],
             components: [actionRow],
           });
@@ -350,15 +360,15 @@ export default {
 
     collector.on('end', async () => {
       if (!finished && deck) {
-        if (bet > 0 && interaction.guildId) {
-          await creditCasinoPayout(client, interaction.guildId, interaction.user.id, bet, 0).catch(() => null);
+        if (wager.deducted > 0 && interaction.guildId) {
+          await creditCasinoPayout(client, interaction.guildId, interaction.user.id, wager.deducted, 0).catch(() => null);
         }
         const disabledRows = disableRows([actionRow]);
         await safeCleanupEdit(message, interaction, {
           embeds: [
             buildEmbed({
               revealDealer: true,
-              status: `⏱️ Blackjack timed out due to inactivity.${bet > 0 ? ' Wager refunded.' : ''}`,
+              status: `⏱️ Blackjack timed out due to inactivity.${wager.deducted > 0 ? ' Wager refunded.' : ''}`,
               color: 0x06B6D4,
               footer: 'Game Closed',
             }),
