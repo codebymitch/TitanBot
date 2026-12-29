@@ -21,7 +21,11 @@ export const giveawayJoinHandler = {
     customId: 'giveaway_join',
     async execute(interaction, client) {
         try {
-            
+            if (!interaction.deferred && !interaction.replied) {
+                const ack = await interaction.deferUpdate().then(() => true).catch(() => false);
+                if (!ack) return;
+            }
+
             if (isUserRateLimited(interaction.user.id, interaction.message.id)) {
                 return replyUserError(interaction, { type: ErrorTypes.RATE_LIMIT, message: 'Please wait a moment before interacting with this giveaway again.' });
             }
@@ -71,7 +75,7 @@ export const giveawayJoinHandler = {
                     components: [updatedRow]
                 });
 
-                await interaction.reply({
+                await interaction.followUp({
                     embeds: [
                         successEmbed(
                             'Success! You have entered the giveaway! 🎉',
@@ -112,7 +116,11 @@ export const giveawayEndHandler = {
     customId: 'giveaway_end',
     async execute(interaction, client) {
         try {
-            
+            if (!interaction.deferred && !interaction.replied) {
+                const ack = await interaction.deferUpdate().then(() => true).catch(() => false);
+                if (!ack) return;
+            }
+
             if (!interaction.inGuild()) {
                 throw new TitanBotError(
                     'Button used outside guild',
@@ -203,7 +211,7 @@ export const giveawayEndHandler = {
                 logger.debug('Error logging giveaway end event:', logError);
             }
 
-            await interaction.reply({
+            await interaction.followUp({
                 embeds: [
                     successEmbed(
                         `Giveaway Ended ✅`,
@@ -228,7 +236,11 @@ export const giveawayRerollHandler = {
     customId: 'giveaway_reroll',
     async execute(interaction, client) {
         try {
-            
+            if (!interaction.deferred && !interaction.replied) {
+                const ack = await interaction.deferUpdate().then(() => true).catch(() => false);
+                if (!ack) return;
+            }
+
             if (!interaction.inGuild()) {
                 throw new TitanBotError(
                     'Button used outside guild',
@@ -285,7 +297,7 @@ export const giveawayRerollHandler = {
             logger.info(`Giveaway rerolled via button by ${interaction.user.tag}: ${interaction.message.id}`);
 
             const updatedEmbed = createGiveawayEmbed(giveaway, 'reroll', newWinners);
-            const updatedRow = createGiveawayButtons(true);
+            const updatedRow = createGiveawayButtons(true, participants.length);
 
             await interaction.message.edit({
                 content: '🔄 **GIVEAWAY REROLLED** 🔄',
@@ -325,7 +337,7 @@ export const giveawayRerollHandler = {
                 logger.debug('Error logging giveaway reroll event:', logError);
             }
 
-            await interaction.reply({
+            await interaction.followUp({
                 embeds: [
                     successEmbed(
                         'Giveaway Rerolled ✅',
@@ -350,6 +362,11 @@ export const giveawayViewHandler = {
     customId: 'giveaway_view',
     async execute(interaction, client) {
         try {
+            if (!interaction.deferred && !interaction.replied) {
+                const ack = await interaction.deferReply({ flags: MessageFlags.Ephemeral }).then(() => true).catch(() => false);
+                if (!ack) return;
+            }
+
             if (!interaction.inGuild()) {
                 throw new TitanBotError(
                     'Button used outside guild',
@@ -380,14 +397,13 @@ export const giveawayViewHandler = {
                 ? winnerIds.map(id => `<@${id}>`).join(', ')
                 : 'No valid winners were selected for this giveaway.';
 
-            await interaction.reply({
+            await interaction.editReply({
                 embeds: [
                     successEmbed(
                         `Winners for ${giveaway.prize || 'this giveaway'} 🎉`,
                         winnerMentions
                     )
-                ],
-                flags: MessageFlags.Ephemeral
+                ]
             });
         } catch (error) {
             logger.error('Error in giveaway view handler:', error);

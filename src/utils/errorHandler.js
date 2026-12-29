@@ -424,6 +424,11 @@ async function sendErrorResponse(interaction, embed, context = {}) {
         if (interaction.replied) {
             // A visible reply already exists; don't overwrite it — follow up ephemerally.
             await interaction.followUp({ ...errorMessage, flags: MessageFlags.Ephemeral });
+        } else if (interaction.isMessageComponent?.() && interaction.deferred) {
+            // Component handlers typically call deferUpdate(); followUp keeps the panel intact.
+            await interaction.followUp({ ...errorMessage, flags: MessageFlags.Ephemeral }).catch(async () => {
+                await interaction.editReply(errorMessage);
+            });
         } else if (interaction.deferred) {
             await interaction.editReply(errorMessage);
         } else {

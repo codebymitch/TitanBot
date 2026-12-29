@@ -14,7 +14,7 @@ import { InteractionHelper } from '../utils/interactionHelper.js';
 import { createInteractionTraceContext, runWithTraceContext } from '../utils/logger.js';
 import { validateChatInputPayloadOrThrow } from '../utils/commandInputValidation.js';
 import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abuseProtection.js';
-import { isCommandEnabled, isCommandAllowedForContext } from '../services/commandAccessService.js';
+import { isCommandEnabledInConfig, isCommandAllowedForContext } from '../services/commandAccessService.js';
 import { resolveSlashAccessKey } from '../utils/messageAdapter.js';
 import { isCollectorManagedComponent } from '../utils/collectorComponents.js';
 import { ResponseCoordinator } from '../utils/responseCoordinator.js';
@@ -23,6 +23,30 @@ import {
   buildChannelRestrictionEmbed,
   checkCommandChannelLock,
 } from '../services/channelLockService.js';
+
+const MODAL_OPENING_COMMANDS = new Set(['jointocreate', 'apply', 'app-admin']);
+const EPHEMERAL_DEFER_COMMANDS = new Set([
+  'setup',
+  'role',
+  'giveaway',
+  'commands',
+  'configwizard',
+  'economy',
+  'shop-config',
+  'wipedata',
+  'report',
+  'count',
+  'greet',
+  'logging',
+  'serverstats',
+  'verify',
+  'autoverify',
+  'birthday',
+  'verification',
+  'warnings',
+  'cases',
+  'usernotes',
+]);
 
 const COMMAND_ERROR_SUBTYPES = {
   warn: 'warn_failed',
@@ -107,6 +131,16 @@ export default {
               );
             }
 
+            const cmdLower = String(interaction.commandName || '').toLowerCase();
+            const isModalOpener = MODAL_OPENING_COMMANDS.has(cmdLower);
+            const isEphemeralCmd = Boolean(command.deferEphemeral) || EPHEMERAL_DEFER_COMMANDS.has(cmdLower);
+
+            // Acknowledge Discord immediately (<50ms) for ephemeral commands before any DB/permission awaits
+            if (!isModalOpener && isEphemeralCmd && !interaction.deferred && !interaction.replied) {
+              const acked = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
+              if (!acked) return;
+            }
+
             const defaultCooldownSec = Number(botConfig.commands?.defaultCooldown) || 0;
             if (defaultCooldownSec > 0 && !isBotOwner(interaction.user.id)) {
               const cooldownKey = `${interaction.user.id}:${interaction.commandName}`;
@@ -144,10 +178,25 @@ export default {
             }
 
             let guildConfig = null;
+            let lockCheck = { allowed: true };
+
             if (interaction.guild) {
-              guildConfig = await getGuildConfig(client, interaction.guild.id, interactionTraceContext);
               const accessKey = resolveSlashAccessKey(interaction);
-              if (!(await isCommandEnabled(client, interaction.guild.id, accessKey, command.category))) {
+              const [loadedConfig, prelimLockCheck] = await Promise.all([
+                getGuildConfig(client, interaction.guild.id, interactionTraceContext),
+                checkCommandChannelLock(
+                  client,
+                  interaction.guild,
+                  interaction.channelId,
+                  interaction.commandName,
+                  { member: interaction.member, guildConfig: null },
+                ),
+              ]);
+
+              guildConfig = loadedConfig;
+              lockCheck = prelimLockCheck;
+
+              if (!isCommandEnabledInConfig(guildConfig, accessKey, command.category || 'Core')) {
                 throw createError(
                   `Command ${accessKey} is disabled in this guild`,
                   ErrorTypes.CONFIGURATION,
@@ -155,6 +204,7 @@ export default {
                   withTraceContext({ commandName: accessKey, guildId: interaction.guild.id }, interactionTraceContext)
                 );
               }
+
               const accessCheck = isCommandAllowedForContext(guildConfig, accessKey, {
                 member: interaction.member,
                 channelId: interaction.channelId,
@@ -177,14 +227,17 @@ export default {
               return;
             }
 
-            if (interaction.guild) {
-              const lockCheck = await checkCommandChannelLock(
-                client,
-                interaction.guild,
-                interaction.channelId,
-                interaction.commandName,
-                { member: interaction.member, guildConfig },
-              );
+            if (interaction.guild && !lockCheck.allowed) {
+              // Re-check with guildConfig for configured custom modRole/adminRole
+              if (lockCheck.modOnly) {
+                lockCheck = await checkCommandChannelLock(
+                  client,
+                  interaction.guild,
+                  interaction.channelId,
+                  interaction.commandName,
+                  { member: interaction.member, guildConfig },
+                );
+              }
               if (!lockCheck.allowed) {
                 const restrictEmbed = buildChannelRestrictionEmbed(
                   interaction.commandName,
@@ -198,6 +251,12 @@ export default {
                 });
                 return;
               }
+            }
+
+            // Guarantee all remaining non-modal public commands are acknowledged before execute()
+            if (!isModalOpener && !interaction.deferred && !interaction.replied) {
+              const acked = await InteractionHelper.safeDefer(interaction);
+              if (!acked) return;
             }
 
             await command.execute(interaction, guildConfig, client);

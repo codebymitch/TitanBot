@@ -22,7 +22,16 @@ export default {
       await setGuildConfig(client, guild.id, config);
 
       const existingLocks = await getGuildChannelLocks(client, guild.id);
-      if (existingLocks) {
+      const isAlreadyConfigured = Boolean(
+        existingLocks && (
+          existingLocks.lastSyncedVersion > 0 ||
+          existingLocks.economyChannelId ||
+          existingLocks.gamesChannelId ||
+          existingLocks.rulesChannelId ||
+          existingLocks.ticketChannelId
+        )
+      );
+      if (isAlreadyConfigured) {
         logger.info('Guild already has channel setup configured, skipping guildCreate wizard', {
           event: 'guild.create.wizard_skipped',
           guildId: guild.id,

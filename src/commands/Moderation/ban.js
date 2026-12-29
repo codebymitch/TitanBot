@@ -21,6 +21,7 @@ export default {
     category: "moderation",
 
     async execute(interaction, config, client) {
+        await InteractionHelper.safeDefer(interaction);
         const user = interaction.options.getUser("target");
         const reason = interaction.options.getString("reason") || "No reason provided";
 

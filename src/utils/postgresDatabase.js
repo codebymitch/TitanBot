@@ -1373,6 +1373,9 @@ class PostgreSQLDatabase {
                 created_channel_ids JSONB DEFAULT '[]',
                 created_category_ids JSONB DEFAULT '[]',
                 created_role_ids JSONB DEFAULT '[]',
+                last_synced_version INTEGER NOT NULL DEFAULT 0,
+                last_setup_dm_id VARCHAR(20),
+                last_setup_channel_id VARCHAR(20),
                 enforce_channels BOOLEAN NOT NULL DEFAULT true,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -1403,6 +1406,9 @@ class PostgreSQLDatabase {
             "created_channel_ids JSONB DEFAULT '[]'",
             "created_category_ids JSONB DEFAULT '[]'",
             "created_role_ids JSONB DEFAULT '[]'",
+            'last_synced_version INTEGER NOT NULL DEFAULT 0',
+            'last_setup_dm_id VARCHAR(20)',
+            'last_setup_channel_id VARCHAR(20)',
         ];
         for (const colDef of extraColumns) {
             await this.pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${colDef}`);
@@ -1441,6 +1447,9 @@ class PostgreSQLDatabase {
             createdChannelIds: Array.isArray(row.created_channel_ids) ? row.created_channel_ids : [],
             createdCategoryIds: Array.isArray(row.created_category_ids) ? row.created_category_ids : [],
             createdRoleIds: Array.isArray(row.created_role_ids) ? row.created_role_ids : [],
+            lastSyncedVersion: Number(row.last_synced_version) || 0,
+            lastSetupDmId: row.last_setup_dm_id || null,
+            lastSetupChannelId: row.last_setup_channel_id || null,
             enforceChannels: row.enforce_channels !== false,
             createdAt: row.created_at || null,
             updatedAt: row.updated_at || null,
@@ -1459,6 +1468,7 @@ class PostgreSQLDatabase {
                    welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
                    rules_message_id, selfroles_message_id, ticket_panel_message_id, ping_role_ids,
                    created_ids, created_channel_ids, created_category_ids, created_role_ids,
+                   last_synced_version, last_setup_dm_id, last_setup_channel_id,
                    enforce_channels, created_at, updated_at
             FROM ${pgConfig.tables.guild_channel_locks}
             WHERE guild_id = $1
@@ -1498,8 +1508,9 @@ class PostgreSQLDatabase {
                      welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
                      rules_message_id, selfroles_message_id, ticket_panel_message_id, ping_role_ids,
                      created_ids, created_channel_ids, created_category_ids, created_role_ids,
+                     last_synced_version, last_setup_dm_id, last_setup_channel_id,
                      enforce_channels, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, CURRENT_TIMESTAMP)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, CURRENT_TIMESTAMP)
                  ON CONFLICT (guild_id) DO UPDATE SET
                     category_id = EXCLUDED.category_id,
                     economy_channel_id = EXCLUDED.economy_channel_id,
@@ -1528,6 +1539,9 @@ class PostgreSQLDatabase {
                     created_channel_ids = EXCLUDED.created_channel_ids,
                     created_category_ids = EXCLUDED.created_category_ids,
                     created_role_ids = EXCLUDED.created_role_ids,
+                    last_synced_version = EXCLUDED.last_synced_version,
+                    last_setup_dm_id = EXCLUDED.last_setup_dm_id,
+                    last_setup_channel_id = EXCLUDED.last_setup_channel_id,
                     enforce_channels = EXCLUDED.enforce_channels,
                     updated_at = CURRENT_TIMESTAMP
                  RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
@@ -1537,6 +1551,7 @@ class PostgreSQLDatabase {
                            welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
                            rules_message_id, selfroles_message_id, ticket_panel_message_id, ping_role_ids,
                            created_ids, created_channel_ids, created_category_ids, created_role_ids,
+                           last_synced_version, last_setup_dm_id, last_setup_channel_id,
                            enforce_channels, created_at, updated_at`,
                 [
                     guildId,
@@ -1567,6 +1582,9 @@ class PostgreSQLDatabase {
                     JSON.stringify(Array.isArray(lockData.createdChannelIds) ? lockData.createdChannelIds : []),
                     JSON.stringify(Array.isArray(lockData.createdCategoryIds) ? lockData.createdCategoryIds : []),
                     JSON.stringify(Array.isArray(lockData.createdRoleIds) ? lockData.createdRoleIds : []),
+                    Number(lockData.lastSyncedVersion) || 0,
+                    lockData.lastSetupDmId ?? null,
+                    lockData.lastSetupChannelId ?? null,
                     lockData.enforceChannels !== false,
                 ]
             );
@@ -1601,6 +1619,7 @@ class PostgreSQLDatabase {
                            welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
                            rules_message_id, selfroles_message_id, ticket_panel_message_id, ping_role_ids,
                            created_ids, created_channel_ids, created_category_ids, created_role_ids,
+                           last_synced_version, last_setup_dm_id, last_setup_channel_id,
                            enforce_channels, created_at, updated_at`,
                 [guildId, Boolean(enforceChannels)]
             );

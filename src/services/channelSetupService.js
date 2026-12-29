@@ -20,8 +20,35 @@ import {
   saveGuildChannelLocks,
 } from './channelLockService.js';
 
+export const CURRENT_SETUP_VERSION = 2;
+
 const MEMBER_COUNTER_COOLDOWN_MS = 6 * 60 * 1000; // 6 minutes (Discord voice rename rate-limit guard)
 const memberCounterState = new Map();
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function deleteSetupMessageByRef(client, channelId, messageId) {
+  if (!client || !channelId || !messageId) return false;
+  try {
+    const channel =
+      client.channels?.cache?.get(channelId) ||
+      (await client.channels?.fetch?.(channelId).catch(() => null));
+    if (!channel?.messages?.fetch) return false;
+    const msg = await channel.messages.fetch(messageId).catch(() => null);
+    if (!msg || typeof msg.delete !== 'function') return false;
+    await msg.delete().catch(() => null);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function cleanupPreviousSetupMessage(client, locks) {
+  if (!locks?.lastSetupDmId || !locks?.lastSetupChannelId) return false;
+  return await deleteSetupMessageByRef(client, locks.lastSetupChannelId, locks.lastSetupDmId);
+}
 
 export const ROLE_SUITE_DEFINITIONS = [
   {
@@ -1153,6 +1180,9 @@ export async function buildSelectedModules(
     createdChannelIds: [...trackedChannels],
     createdCategoryIds: [...trackedCategories],
     createdRoleIds: [...trackedRoles],
+    lastSyncedVersion: CURRENT_SETUP_VERSION,
+    lastSetupDmId: existingLocks.lastSetupDmId || null,
+    lastSetupChannelId: existingLocks.lastSetupChannelId || null,
     enforceChannels: existingLocks.enforceChannels ?? true,
   };
 
@@ -1364,31 +1394,178 @@ export async function syncGuildSetup(guild, client, { forcePanels = false } = {}
   return result;
 }
 
+function hasDetectedSetupChannels(guild) {
+  if (!guild?.channels?.cache) return false;
+  const markers = new Set(['serverrules', 'supportticket', 'minigames', 'bank', 'bankandwork', 'crime', 'crimeandrob']);
+  let hits = 0;
+  for (const ch of guild.channels.cache.values()) {
+    if (markers.has(normalizeSetupName(ch.name))) {
+      hits += 1;
+      if (hits >= 2) return true;
+    }
+  }
+  return false;
+}
+
+async function sendOwnerAutoSyncSummaryDm(client, guild, existingLocks, syncResult) {
+  try {
+    const owner = await guild.fetchOwner().catch(() => null);
+    if (!owner) return null;
+
+    const dmChannel = await owner.createDM().catch(() => null);
+    if (!dmChannel) return null;
+
+    // Delete any previous Setup / Auto-Sync DM so the owner only sees the latest clean summary
+    await cleanupPreviousSetupMessage(client, existingLocks);
+
+    const createdRoles = (syncResult.roleSetupResult?.roles || [])
+      .filter((r) => r.status === 'created')
+      .map((r) => `• **${r.name}** (<@&${r.id}>)`);
+
+    const panelLines = [];
+    if (syncResult.panelReport?.rules === 'posted') panelLines.push('• **Server Rules** posted in `#📖・server-rules`');
+    if (syncResult.panelReport?.reactionRoles === 'posted') panelLines.push('• **Reaction Roles** posted in `#🪸・self-roles`');
+    if (syncResult.panelReport?.ticketPanel === 'posted') panelLines.push('• **Ticket Modal Panel** posted in `#🎟️・support_ticket`');
+
+    const createdChannelsList = (syncResult.createdItems || []).map((item) => `• ${item}`);
+
+    const fields = [];
+    if (createdChannelsList.length > 0) {
+      fields.push({
+        name: '✨ Newly Added Channels & Categories',
+        value: createdChannelsList.slice(0, 12).join('\n') + '\n\u200B',
+        inline: false,
+      });
+    } else {
+      fields.push({
+        name: '🔗 Existing Channels Linked',
+        value: 'All existing categories and channels were detected by name and linked without duplicating anything.\n\u200B',
+        inline: false,
+      });
+    }
+
+    if (createdRoles.length > 0) {
+      fields.push({
+        name: '🛡️ Newly Created Roles',
+        value: createdRoles.slice(0, 12).join('\n') + '\n\u200B',
+        inline: false,
+      });
+    }
+
+    if (panelLines.length > 0) {
+      fields.push({
+        name: '📌 Auto-Posted Panels',
+        value: panelLines.join('\n') + '\n\u200B',
+        inline: false,
+      });
+    }
+
+    const embed = createGameEmbed({
+      title: `🔄 Auto-Sync Complete — ${guild.name}`,
+      description: [
+        `Fallen Angel started up and automatically synced **${guild.name}** to Setup **v${CURRENT_SETUP_VERSION}**.`,
+        '━━━━━━━━━━━━━━━━━━━━',
+        'Existing channels, categories, and roles were **never duplicated** — only missing additions or panels were synced.',
+        '━━━━━━━━━━━━━━━━━━━━',
+      ].join('\n\n'),
+      color: 'success',
+      fields,
+      footer: `Setup v${CURRENT_SETUP_VERSION} • Use the buttons below to customize or unlink anytime`,
+    });
+
+    const actionRow = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`autosync_customize:${guild.id}`)
+        .setLabel('Customize Setup')
+        .setEmoji('🛠️')
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId(`autosync_remove:${guild.id}`)
+        .setLabel('Unlink Setup')
+        .setEmoji('🧹')
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`autosync_dismiss:${guild.id}`)
+        .setLabel('Dismiss')
+        .setEmoji('✖️')
+        .setStyle(ButtonStyle.Danger),
+    );
+
+    const dmMsg = await dmChannel.send({ embeds: [embed], components: [actionRow] }).catch(() => null);
+    if (!dmMsg) return null;
+
+    return { dmMessageId: dmMsg.id, dmChannelId: dmMsg.channelId };
+  } catch (error) {
+    logger.debug(`Could not send Auto-Sync Summary DM for guild ${guild?.id}:`, error?.message || error);
+    return null;
+  }
+}
+
 export async function reconcileConfiguredGuildsOnStartup(client) {
-  const summary = { scanned: 0, synced: 0, panelsPosted: 0, errors: 0 };
+  const summary = { scanned: 0, synced: 0, panelsPosted: 0, dmsSent: 0, errors: 0 };
   if (!client?.guilds?.cache) return summary;
 
-  for (const guild of client.guilds.cache.values()) {
+  const guilds = [...client.guilds.cache.values()];
+
+  for (let idx = 0; idx < guilds.length; idx++) {
+    const guild = guilds[idx];
     summary.scanned += 1;
+
+    if (idx > 0) {
+      await sleep(450); // Staggered delay to respect Discord API rate limits on multi-guild startup
+    }
+
     try {
+      // Pre-warm guildConfig & guildChannelLocks caches so slash commands respond in <50ms
+      await getGuildConfig(client, guild.id).catch(() => null);
       const existing = await getGuildChannelLocks(client, guild.id);
-      if (!existing) continue;
+      const prevVersion = existing ? (Number(existing.lastSyncedVersion) || 0) : 0;
+      const detectedExisting = !existing && hasDetectedSetupChannels(guild);
 
-      const needsGiveaway = !existing.giveawaysChannelId;
-      const needsPingRoles = !existing.pingRoleIds || Object.keys(existing.pingRoleIds).length < PING_ROLE_DEFINITIONS.length;
-      const needsPanels = !existing.rulesMessageId || !existing.selfrolesMessageId || !existing.ticketPanelMessageId;
+      if (!existing && !detectedExisting) {
+        continue;
+      }
 
-      if (!needsGiveaway && !needsPingRoles && !needsPanels) continue;
+      const needsVersionSync = prevVersion < CURRENT_SETUP_VERSION;
+      const needsGiveaway = !existing?.giveawaysChannelId;
+      const needsPingRoles = !existing?.pingRoleIds || Object.keys(existing.pingRoleIds).length < PING_ROLE_DEFINITIONS.length;
+      const needsPanels = !existing?.rulesMessageId || !existing?.selfrolesMessageId || !existing?.ticketPanelMessageId;
+
+      if (!detectedExisting && !needsVersionSync && !needsGiveaway && !needsPingRoles && !needsPanels) {
+        continue;
+      }
 
       const res = await syncGuildSetup(guild, client);
-      if (res?.success) {
-        summary.synced += 1;
-        if (
-          res.panelReport?.rules === 'posted' ||
-          res.panelReport?.reactionRoles === 'posted' ||
-          res.panelReport?.ticketPanel === 'posted'
-        ) {
-          summary.panelsPosted += 1;
+      if (!res?.success) {
+        continue;
+      }
+
+      summary.synced += 1;
+      const didPostPanel =
+        res.panelReport?.rules === 'posted' ||
+        res.panelReport?.reactionRoles === 'posted' ||
+        res.panelReport?.ticketPanel === 'posted';
+      if (didPostPanel) {
+        summary.panelsPosted += 1;
+      }
+
+      const createdRoleCount = (res.roleSetupResult?.roles || []).filter((r) => r.status === 'created').length;
+      const hasChanges =
+        needsVersionSync ||
+        (res.createdItems?.length || 0) > 0 ||
+        createdRoleCount > 0 ||
+        didPostPanel;
+
+      if (hasChanges) {
+        const dmRef = await sendOwnerAutoSyncSummaryDm(client, guild, existing || res.locks, res);
+        if (dmRef) {
+          summary.dmsSent += 1;
+          await saveGuildChannelLocks(client, guild.id, {
+            ...(res.locks || {}),
+            lastSyncedVersion: CURRENT_SETUP_VERSION,
+            lastSetupDmId: dmRef.dmMessageId,
+            lastSetupChannelId: dmRef.dmChannelId,
+          }).catch(() => null);
         }
       }
     } catch (error) {
@@ -1864,6 +2041,8 @@ export async function runInteractiveSetupWizard({
     return;
   }
 
+  const existingLocks = await getGuildChannelLocks(client, guild.id).catch(() => null);
+
   let selectedKeys = [...ALL_MODULE_KEYS];
   let hardenEveryone = true;
   let finished = false;
@@ -1880,12 +2059,47 @@ export async function runInteractiveSetupWizard({
       wizardMessage = await interaction.fetchReply().catch(() => null);
     }
   } else if (messageTarget) {
+    await cleanupPreviousSetupMessage(client, existingLocks);
     wizardMessage = await messageTarget.send(initialPayload).catch(() => null);
+    if (wizardMessage?.id && wizardMessage?.channelId) {
+      await saveGuildChannelLocks(client, guild.id, {
+        ...(existingLocks || {}),
+        lastSyncedVersion: existingLocks?.lastSyncedVersion || 0,
+        lastSetupDmId: wizardMessage.id,
+        lastSetupChannelId: wizardMessage.channelId,
+        enforceChannels: existingLocks ? existingLocks.enforceChannels : true,
+      }).catch(() => null);
+    }
   }
 
   if (!wizardMessage?.createMessageComponentCollector) {
     return;
   }
+
+  const deleteWizardPrompt = async (componentInteraction, fallbackEmbed = null) => {
+    let deleted = false;
+    if (!interaction && typeof wizardMessage.delete === 'function') {
+      deleted = await wizardMessage.delete().then(() => true).catch(() => false);
+    }
+    if (!deleted && typeof componentInteraction?.deleteReply === 'function') {
+      deleted = await componentInteraction.deleteReply().then(() => true).catch(() => false);
+    }
+    if (!deleted && typeof wizardMessage.delete === 'function') {
+      deleted = await wizardMessage.delete().then(() => true).catch(() => false);
+    }
+    if (!deleted) {
+      await componentInteraction?.editReply?.({
+        embeds: fallbackEmbed ? [fallbackEmbed] : [],
+        components: disableRows(buildWizardComponents(selectedKeys, hardenEveryone, true)),
+      }).catch(() => null);
+      const timer = setTimeout(() => {
+        componentInteraction?.deleteReply?.().catch(() => {
+          wizardMessage?.delete?.().catch(() => null);
+        });
+      }, 5000);
+      if (typeof timer.unref === 'function') timer.unref();
+    }
+  };
 
   const collector = wizardMessage.createMessageComponentCollector({
     filter: (i) => i.customId.startsWith('setup_wizard_'),
@@ -1895,6 +2109,7 @@ export async function runInteractiveSetupWizard({
 
   collector.on('collect', async (i) => {
     try {
+      await i.deferUpdate().catch(() => null);
       if (finished) return;
 
       const member = await guild.members.fetch(i.user.id).catch(() => null);
@@ -1903,16 +2118,16 @@ export async function runInteractiveSetupWizard({
         Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
 
       if (!isAuthorized) {
-        await i.reply({
+        await i.followUp({
           content: '⛔ Only the **Server Owner** or an **Administrator** can use the Fallen Angel setup wizard.',
           flags: MessageFlags.Ephemeral,
-        });
+        }).catch(() => null);
         return;
       }
 
       if (i.customId === 'setup_wizard_select') {
         selectedKeys = ALL_MODULE_KEYS.filter((k) => i.values.includes(k));
-        await i.update({
+        await i.editReply({
           embeds: [buildWizardEmbed(guild, selectedKeys, hardenEveryone, { isOwnerDm })],
           components: buildWizardComponents(selectedKeys, hardenEveryone, false),
         });
@@ -1921,7 +2136,7 @@ export async function runInteractiveSetupWizard({
 
       if (i.customId === 'setup_wizard_everyone') {
         hardenEveryone = !hardenEveryone;
-        await i.update({
+        await i.editReply({
           embeds: [buildWizardEmbed(guild, selectedKeys, hardenEveryone, { isOwnerDm })],
           components: buildWizardComponents(selectedKeys, hardenEveryone, false),
         });
@@ -1930,7 +2145,7 @@ export async function runInteractiveSetupWizard({
 
       if (i.customId === 'setup_wizard_all') {
         selectedKeys = [...ALL_MODULE_KEYS];
-        await i.update({
+        await i.editReply({
           embeds: [buildWizardEmbed(guild, selectedKeys, hardenEveryone, { isOwnerDm })],
           components: buildWizardComponents(selectedKeys, hardenEveryone, false),
         });
@@ -1939,23 +2154,28 @@ export async function runInteractiveSetupWizard({
 
       if (i.customId === 'setup_wizard_cancel') {
         finished = true;
-        await i.update({
-          embeds: [
-            createGameEmbed({
-              title: 'Setup Wizard Cancelled',
-              description: 'No roles, categories, or channels were modified. Run `/setup wizard` or `/setup sync` anytime inside your server.',
-              color: 'secondary',
-            }),
-          ],
-          components: disableRows(buildWizardComponents(selectedKeys, hardenEveryone, true)),
-        });
         collector.stop('cancelled');
+
+        const cancelEmbed = createGameEmbed({
+          title: 'Setup Wizard Cancelled',
+          description: 'No roles, categories, or channels were modified. Run `/setup wizard` or `/setup sync` anytime inside your server.',
+          color: 'secondary',
+        });
+
+        await deleteWizardPrompt(i, cancelEmbed);
+        if (interaction) {
+          await i.followUp({ embeds: [cancelEmbed], flags: MessageFlags.Ephemeral }).catch(() => null);
+        } else if (messageTarget) {
+          const sentCancel = await messageTarget.send({ embeds: [cancelEmbed] }).catch(() => null);
+          if (sentCancel) {
+            setTimeout(() => sentCancel.delete().catch(() => null), 10_000).unref();
+          }
+        }
         return;
       }
 
       if (i.customId === 'setup_wizard_build') {
         finished = true;
-        await i.deferUpdate();
 
         const buildResult = await buildSelectedModules(guild, client, selectedKeys, { hardenEveryone });
         if (!buildResult.success) {
@@ -2001,19 +2221,36 @@ export async function runInteractiveSetupWizard({
           replyEmbeds.push(buildRoleAnnouncementEmbed(buildResult.roleSetupResult));
         }
 
-        await i.editReply({
-          embeds: replyEmbeds,
-          components: disableRows(buildWizardComponents(selectedKeys, hardenEveryone, true)),
-        });
+        collector.stop('built');
 
-        if (!guideChannelId && !isOwnerDm) {
+        const transientEmbed = createGameEmbed({
+          title: '✅ Setup Built — Cleaning Up Menu...',
+          description: 'Posting your final summary now.',
+          color: 'success',
+        });
+        await deleteWizardPrompt(i, transientEmbed);
+
+        if (messageTarget && !interaction) {
+          const summaryMsg = await messageTarget.send({ embeds: replyEmbeds }).catch(() => null);
+          await saveGuildChannelLocks(client, guild.id, {
+            ...(buildResult.locks || {}),
+            lastSyncedVersion: CURRENT_SETUP_VERSION,
+            lastSetupDmId: summaryMsg?.id || null,
+            lastSetupChannelId: summaryMsg?.channelId || null,
+          }).catch(() => null);
+        } else {
           await i.followUp({
-            embeds: [buildQuickStartGuideEmbed(buildResult.locks)],
+            embeds: replyEmbeds,
             flags: MessageFlags.Ephemeral,
           }).catch(() => {});
-        }
 
-        collector.stop('built');
+          if (!guideChannelId && !isOwnerDm) {
+            await i.followUp({
+              embeds: [buildQuickStartGuideEmbed(buildResult.locks)],
+              flags: MessageFlags.Ephemeral,
+            }).catch(() => {});
+          }
+        }
       }
     } catch (error) {
       logger.error('Error in setup wizard collector:', error);

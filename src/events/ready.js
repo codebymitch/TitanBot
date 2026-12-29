@@ -98,7 +98,7 @@ export default {
 
       const setupSyncSummary = await reconcileConfiguredGuildsOnStartup(client);
       startupLog(
-        `Setup sync: scanned ${setupSyncSummary.scanned} guilds, synced ${setupSyncSummary.synced}, panelsPosted ${setupSyncSummary.panelsPosted}, errors ${setupSyncSummary.errors}`
+        `Setup sync: scanned ${setupSyncSummary.scanned} guilds, synced ${setupSyncSummary.synced}, panelsPosted ${setupSyncSummary.panelsPosted}, dmsSent ${setupSyncSummary.dmsSent || 0}, errors ${setupSyncSummary.errors}`
       );
 
       await checkGiveaways(client).catch((err) => {
