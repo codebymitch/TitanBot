@@ -56,8 +56,9 @@ export const commandAliases = {
     'bday': 'birthday',
     'b': 'birthday',
 
-    'flip': 'flip',
-    'coin': 'flip',
+    'flip': 'coinflip',
+    'coin': 'coinflip',
+    'cf': 'coinflip',
     'roll': 'roll',
     'dice': 'roll',
     'fight': 'fight',
