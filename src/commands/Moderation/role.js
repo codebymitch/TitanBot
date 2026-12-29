@@ -299,7 +299,7 @@ export default {
       try {
         const createdRole = await guild.roles.create({
           name,
-          color: colorInt ?? undefined,
+          colors: colorInt !== null ? { primaryColor: colorInt } : undefined,
           hoist,
           permissions: preset.perms,
           reason: `Created via /role create by ${interaction.user.tag}`,

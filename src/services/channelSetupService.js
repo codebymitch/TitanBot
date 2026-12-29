@@ -13,7 +13,13 @@ import {
 import { createGameEmbed, disableRows } from '../commands/Fun/modules/gameUtils.js';
 import { logger } from '../utils/logger.js';
 import { getGuildConfig, updateGuildConfig } from './config/guildConfig.js';
-import { getWelcomeConfig, updateWelcomeConfig } from '../utils/database.js';
+import {
+  getJoinToCreateConfig,
+  getWelcomeConfig,
+  removeJoinToCreateTrigger,
+  saveJoinToCreateConfig,
+  updateWelcomeConfig,
+} from '../utils/database.js';
 import { getReactionRoleKey } from '../utils/database/keys.js';
 import { pgDb } from '../utils/postgresDatabase.js';
 import { renderSectionBanner } from '../utils/canvasCards.js';
@@ -23,7 +29,7 @@ import {
   saveGuildChannelLocks,
 } from './channelLockService.js';
 
-export const CURRENT_SETUP_VERSION = 3;
+export const CURRENT_SETUP_VERSION = 4;
 
 const MEMBER_COUNTER_COOLDOWN_MS = 6 * 60 * 1000; // 6 minutes (Discord voice rename rate-limit guard)
 const memberCounterState = new Map();
@@ -353,6 +359,45 @@ export const SETUP_MODULES = {
       },
     ],
   },
+  lounge: {
+    key: 'lounge',
+    label: 'Voice, Music & Activity',
+    emoji: '🐚',
+    categoryName: '🐚 | Lounge',
+    aliases: ['lounge', 'voicemusicactivity', 'musiclounge'],
+    summary: '🎵・music, 🎶・Music Lounge, 🎮・Activity & Games, ➕・Join to Create',
+    accessMode: 'public',
+    channels: [
+      {
+        field: 'musicChannelId',
+        name: '🎵・music',
+        aliases: ['music', 'musicrequests', 'musiccommands'],
+        type: ChannelType.GuildText,
+        topic: 'Music requests (/play, /music, /queue, /nowplaying) & Voice Activities guide',
+      },
+      {
+        field: 'musicVoiceChannelId',
+        name: '🎶・Music Lounge',
+        aliases: ['musiclounge', 'musicvoice'],
+        type: ChannelType.GuildVoice,
+        channelMode: 'lounge_music_voice',
+      },
+      {
+        field: 'activityVoiceChannelId',
+        name: '🎮・Activity & Games',
+        aliases: ['activitygames', 'activityvoice', 'voicegames'],
+        type: ChannelType.GuildVoice,
+        channelMode: 'lounge_activity_voice',
+      },
+      {
+        field: 'jtcChannelId',
+        name: '➕・Join to Create',
+        aliases: ['jointocreate', 'jtc'],
+        type: ChannelType.GuildVoice,
+        channelMode: 'lounge_music_voice',
+      },
+    ],
+  },
   tickets: {
     key: 'tickets',
     label: 'Ticket Support',
@@ -657,6 +702,65 @@ function buildOverwritesForMode(mode, guild, guildConfig, clientId, resolvedRole
     return overwrites;
   }
 
+  if (mode === 'lounge_music_voice') {
+    const overwrites = [
+      {
+        id: everyoneId,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.Connect,
+          PermissionFlagsBits.Speak,
+          PermissionFlagsBits.UseVAD,
+        ],
+      },
+    ];
+    if (botId) {
+      overwrites.push({
+        id: botId,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.Connect,
+          PermissionFlagsBits.Speak,
+          PermissionFlagsBits.MoveMembers,
+          PermissionFlagsBits.ManageChannels,
+          PermissionFlagsBits.PrioritySpeaker,
+        ],
+      });
+    }
+    return overwrites;
+  }
+
+  if (mode === 'lounge_activity_voice') {
+    const overwrites = [
+      {
+        id: everyoneId,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.Connect,
+          PermissionFlagsBits.Speak,
+          PermissionFlagsBits.Stream,
+          PermissionFlagsBits.UseEmbeddedActivities,
+          PermissionFlagsBits.UseVAD,
+        ],
+      },
+    ];
+    if (botId) {
+      overwrites.push({
+        id: botId,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.Connect,
+          PermissionFlagsBits.Speak,
+          PermissionFlagsBits.Stream,
+          PermissionFlagsBits.UseEmbeddedActivities,
+          PermissionFlagsBits.MoveMembers,
+          PermissionFlagsBits.ManageChannels,
+        ],
+      });
+    }
+    return overwrites;
+  }
+
   return undefined;
 }
 
@@ -797,7 +901,7 @@ export async function ensurePingRoles(guild) {
     try {
       const created = await guild.roles.create({
         name: def.name,
-        color: def.color,
+        colors: { primaryColor: def.color },
         mentionable: true,
         permissions: [],
         reason: 'FallenAngel Setup — Ping Roles for Self-Roles & Giveaways',
@@ -858,7 +962,7 @@ async function setupServerRoles(guild, client, { hardenEveryone = true } = {}) {
     try {
       const created = await guild.roles.create({
         name: def.name,
-        color: def.color,
+        colors: { primaryColor: def.color },
         hoist: def.hoist,
         permissions: safePerms,
         reason: 'FallenAngel Modular Setup — Default Role Suite',
@@ -1528,6 +1632,122 @@ export async function ensureCrimeAndCasinoPinnedRules(guild, client, locks, { fo
   return result;
 }
 
+export async function ensureMusicGuidePanel(guild, client, locks, { force = false } = {}) {
+  const chId = locks?.musicChannelId || locks?.createdIds?.channels?.musicChannelId;
+  if (!chId) return { status: 'no_channel', messageId: null };
+
+  const channel = await resolveExistingChannel(guild, chId);
+  if (!channel?.isTextBased?.()) return { status: 'channel_missing', messageId: null };
+
+  const botMember = guild.members.me;
+  const perms = botMember ? channel.permissionsFor(botMember) : null;
+  if (!perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+    return { status: 'missing_permissions', messageId: locks?.musicGuideMessageId || null };
+  }
+
+  if (!force && locks?.musicGuideMessageId) {
+    const existing = await channel.messages.fetch(locks.musicGuideMessageId).catch(() => null);
+    if (existing) return { status: 'exists', messageId: existing.id };
+  }
+
+  const createdChannels = locks?.createdIds?.channels || {};
+  const musicVoiceRef = createdChannels.musicVoiceChannelId
+    ? `<#${createdChannels.musicVoiceChannelId}>`
+    : '**🎶・Music Lounge**';
+  const activityVoiceRef = createdChannels.activityVoiceChannelId
+    ? `<#${createdChannels.activityVoiceChannelId}>`
+    : '**🎮・Activity & Games**';
+  const jtcRef = locks?.jtcChannelId || createdChannels.jtcChannelId
+    ? `<#${locks?.jtcChannelId || createdChannels.jtcChannelId}>`
+    : '**➕・Join to Create**';
+
+  const musicGuideEmbed = createGameEmbed({
+    title: '🐚 Lounge — Music, Voice & Activities Guide',
+    description: 'Welcome to the **🐚 | Lounge**! Queue up music, launch voice Activities, or spin up your own private voice room in one click.',
+    color: 0x06B6D4,
+    fields: [
+      {
+        name: '🎵 Music Commands (Run Here)',
+        value: [
+          `Join ${musicVoiceRef} first, then control playback right here:`,
+          '• `/play query:<song or URL>` — Play or add tracks to the queue',
+          '• `/music` — Pause, resume, skip, shuffle, loop, seek, volume, or 24/7 mode',
+          '• `/queue` — View the upcoming track queue',
+          '• `/nowplaying` — See the current track & progress bar',
+        ].join('\n'),
+        inline: false,
+      },
+      {
+        name: '🎮 Voice Activities & Mini-Games',
+        value: [
+          `Hop into ${activityVoiceRef} — **Streaming** and **Voice Activities** are enabled for everyone!`,
+          '• Click the **Rocket / Activities** button inside the voice channel to launch Discord Activities or Fallen Angel web mini-games.',
+        ].join('\n'),
+        inline: false,
+      },
+      {
+        name: '➕ Personal Join-to-Create Rooms',
+        value: [
+          `Join ${jtcRef} to automatically create your own **` + "🕺・YourName's Room" + `** voice channel!`,
+          '• You are moved in automatically, and the room deletes cleanly the moment everyone leaves.',
+        ].join('\n'),
+        inline: false,
+      },
+    ],
+    footer: 'Fallen Angel • Music & Voice Lounge',
+  });
+
+  const files = [];
+  if (perms.has(PermissionFlagsBits.AttachFiles)) {
+    const banner = await renderSectionBanner({
+      title: 'MUSIC & VOICE LOUNGE',
+      subtitle: 'Music requests, voice Activities & Join-to-Create rooms',
+      badge: 'LOUNGE GUIDE',
+      accentColor: '#06B6D4',
+      secondaryColor: '#8B5CF6',
+    }).catch(() => null);
+    if (banner) {
+      files.push(new AttachmentBuilder(banner, { name: 'lounge-music-banner.png' }));
+    }
+  }
+
+  const sent = await channel.send({ embeds: [musicGuideEmbed], files });
+  if (perms.has(PermissionFlagsBits.ManageMessages)) {
+    await sent.pin().catch(() => null);
+  }
+  return { status: 'posted', messageId: sent.id };
+}
+
+export async function ensureLoungeJoinToCreate(guild, client, jtcChannelId, categoryId = null) {
+  if (!guild?.id || !client?.db || !jtcChannelId) return false;
+  try {
+    const config = await getJoinToCreateConfig(client, guild.id);
+    const triggers = new Set(Array.isArray(config.triggerChannels) ? config.triggerChannels : []);
+    triggers.add(jtcChannelId);
+
+    const channelOptions = { ...(config.channelOptions || {}) };
+    const prevOpts = channelOptions[jtcChannelId] || {};
+    channelOptions[jtcChannelId] = {
+      nameTemplate: prevOpts.nameTemplate || "🕺・{username}'s Room",
+      userLimit: prevOpts.userLimit !== undefined ? prevOpts.userLimit : (config.userLimit ?? 0),
+      bitrate: prevOpts.bitrate || config.bitrate || 64000,
+      categoryId: categoryId || prevOpts.categoryId || null,
+      createdAt: prevOpts.createdAt || Date.now(),
+    };
+
+    await saveJoinToCreateConfig(client, guild.id, {
+      ...config,
+      enabled: true,
+      triggerChannels: [...triggers],
+      channelOptions,
+    });
+    return true;
+  } catch (error) {
+    logger.warn(`Could not register Lounge Join-to-Create channel ${jtcChannelId} in guild ${guild.id}:`, error?.message || error);
+    return false;
+  }
+}
+
 function getDefaultChannelTypeForGuild(guild, chDef) {
   const preferred = chDef.type ?? ChannelType.GuildText;
   if (preferred === ChannelType.GuildStageVoice && !guild?.features?.includes('COMMUNITY')) {
@@ -1628,6 +1848,8 @@ export async function buildSelectedModules(
     activityInfoChannelId: existingLocks.activityInfoChannelId || createdIds.channels.activityInfoChannelId || null,
     economyInfoChannelId: existingLocks.economyInfoChannelId || createdIds.channels.economyInfoChannelId || null,
     casinoChannelId: existingLocks.casinoChannelId || createdIds.channels.casinoChannelId || null,
+    musicChannelId: existingLocks.musicChannelId || createdIds.channels.musicChannelId || null,
+    jtcChannelId: existingLocks.jtcChannelId || createdIds.channels.jtcChannelId || null,
     rulesMessageId: existingLocks.rulesMessageId || null,
     selfrolesMessageId: existingLocks.selfrolesMessageId || null,
     ticketPanelMessageId: existingLocks.ticketPanelMessageId || null,
@@ -1636,6 +1858,7 @@ export async function buildSelectedModules(
     casinoRulesMessageId: existingLocks.casinoRulesMessageId || null,
     activityInfoMessageId: existingLocks.activityInfoMessageId || null,
     economyInfoMessageId: existingLocks.economyInfoMessageId || null,
+    musicGuideMessageId: existingLocks.musicGuideMessageId || null,
     pingRoleIds: { ...(existingLocks.pingRoleIds || {}), ...(roleSetupResult?.pingRoleIds || {}) },
     createdIds,
     createdChannelIds: [...trackedChannels],
@@ -1815,12 +2038,29 @@ export async function buildSelectedModules(
   }
 
   // Post missing / selected panels
-  const panelReport = { rules: null, reactionRoles: null, ticketPanel: null, activityInfo: null, economyInfo: null };
+  const panelReport = {
+    rules: null,
+    reactionRoles: null,
+    ticketPanel: null,
+    activityInfo: null,
+    economyInfo: null,
+    musicGuide: null,
+  };
   const shouldPost = (panelKey, defaultActive) => {
     if (!panelSelections) return defaultActive;
     return panelSelections.has(panelKey);
   };
   const forcePanel = (panelKey) => Boolean(panelSelections?.has(panelKey));
+
+  // Auto-wire ➕・Join to Create inside 🐚 | Lounge
+  if (validKeys.includes('lounge') && nextLocks.jtcChannelId) {
+    await ensureLoungeJoinToCreate(
+      guild,
+      client,
+      nextLocks.jtcChannelId,
+      createdIds.categories.lounge || null,
+    );
+  }
 
   if (validKeys.includes('info')) {
     if (shouldPost('rules', true)) {
@@ -1858,6 +2098,12 @@ export async function buildSelectedModules(
     const pinRes = await ensureCrimeAndCasinoPinnedRules(guild, client, nextLocks, { force: forcePanel('infoGuides') }).catch(() => null);
     if (pinRes?.crimeRulesMessageId) nextLocks.crimeRulesMessageId = pinRes.crimeRulesMessageId;
     if (pinRes?.casinoRulesMessageId) nextLocks.casinoRulesMessageId = pinRes.casinoRulesMessageId;
+  }
+
+  if (validKeys.includes('lounge') && shouldPost('musicGuide', true)) {
+    const musicRes = await ensureMusicGuidePanel(guild, client, nextLocks, { force: forcePanel('musicGuide') }).catch(() => null);
+    if (musicRes?.messageId) nextLocks.musicGuideMessageId = musicRes.messageId;
+    panelReport.musicGuide = musicRes?.status || null;
   }
 
   nextLocks.createdChannelIds = [...trackedChannels];
@@ -1913,6 +2159,8 @@ export async function linkExistingGuildChannelsWithoutCreating(guild, client) {
     activityInfoChannelId: existingLocks.activityInfoChannelId || createdIds.channels.activityInfoChannelId || null,
     economyInfoChannelId: existingLocks.economyInfoChannelId || createdIds.channels.economyInfoChannelId || null,
     casinoChannelId: existingLocks.casinoChannelId || createdIds.channels.casinoChannelId || null,
+    musicChannelId: existingLocks.musicChannelId || createdIds.channels.musicChannelId || null,
+    jtcChannelId: existingLocks.jtcChannelId || createdIds.channels.jtcChannelId || null,
     rulesMessageId: existingLocks.rulesMessageId || null,
     selfrolesMessageId: existingLocks.selfrolesMessageId || null,
     ticketPanelMessageId: existingLocks.ticketPanelMessageId || null,
@@ -1921,6 +2169,7 @@ export async function linkExistingGuildChannelsWithoutCreating(guild, client) {
     casinoRulesMessageId: existingLocks.casinoRulesMessageId || null,
     activityInfoMessageId: existingLocks.activityInfoMessageId || null,
     economyInfoMessageId: existingLocks.economyInfoMessageId || null,
+    musicGuideMessageId: existingLocks.musicGuideMessageId || null,
     pingRoleIds: { ...(existingLocks.pingRoleIds || {}) },
     createdIds,
     createdChannelIds: [...(existingLocks.createdChannelIds || [])],
@@ -2058,6 +2307,12 @@ export async function inspectGuildSyncDiff(guild, client) {
         (await checkMsgExists(locks.activityInfoChannelId, locks.activityInfoMessageId)) &&
         (await checkMsgExists(locks.economyInfoChannelId, locks.economyInfoMessageId))
       ),
+    },
+    {
+      key: 'musicGuide',
+      label: 'Lounge Music & Voice Activities Guide',
+      description: 'Post & pin #🎵・music command and Activities guide',
+      posted: await checkMsgExists(locks.musicChannelId, locks.musicGuideMessageId),
     },
   ];
 
@@ -2223,6 +2478,9 @@ export async function applySelectedSyncPlan(guild, client, plan) {
     selectedModules.add('activity');
     selectedModules.add('economy');
   }
+  if (selectedPanelKeys.has('musicGuide')) {
+    selectedModules.add('lounge');
+  }
 
   if (selectedModules.size === 0) {
     const saved = await saveGuildChannelLocks(client, guild.id, {
@@ -2314,6 +2572,9 @@ export async function syncGuildSetup(guild, client, { forcePanels = false } = {}
     const pinRes = await ensureCrimeAndCasinoPinnedRules(guild, client, updatedLocks, { force: true }).catch(() => null);
     if (pinRes?.crimeRulesMessageId) updatedLocks.crimeRulesMessageId = pinRes.crimeRulesMessageId;
     if (pinRes?.casinoRulesMessageId) updatedLocks.casinoRulesMessageId = pinRes.casinoRulesMessageId;
+
+    const musicRes = await ensureMusicGuidePanel(guild, client, updatedLocks, { force: true }).catch(() => null);
+    if (musicRes?.messageId) updatedLocks.musicGuideMessageId = musicRes.messageId;
 
     result.locks = await saveGuildChannelLocks(client, guild.id, updatedLocks);
   }
@@ -2431,6 +2692,10 @@ export async function removeGuildSetup(
     const trackedChannelIds = new Set(
       Array.isArray(existing.createdChannelIds) ? existing.createdChannelIds : [],
     );
+
+    if (existing.jtcChannelId && trackedChannelIds.has(existing.jtcChannelId)) {
+      await removeJoinToCreateTrigger(client, guild.id, existing.jtcChannelId).catch(() => {});
+    }
 
     for (const channelId of trackedChannelIds) {
       const ch = await resolveExistingChannel(guild, channelId);
@@ -2695,6 +2960,22 @@ export function buildQuickStartGuideEmbed(locks) {
     if (locks.giveawaysChannelId) lines.push(`<#${locks.giveawaysChannelId}> — \`/giveaway create\`, \`/giveaway end\`, \`/giveaway reroll\``);
     if (createdChannels.eventVoiceChannelId) lines.push(`<#${createdChannels.eventVoiceChannelId}> — Event Stage / Voice room.`);
     fields.push({ name: '👑 Events & Giveaways', value: lines.join('\n'), inline: false });
+  }
+
+  if (
+    locks.musicChannelId ||
+    createdChannels.musicVoiceChannelId ||
+    createdChannels.activityVoiceChannelId ||
+    locks.jtcChannelId ||
+    createdChannels.jtcChannelId
+  ) {
+    const lines = [];
+    if (locks.musicChannelId) lines.push(`<#${locks.musicChannelId}> — \`/play\`, \`/music\`, \`/queue\`, \`/nowplaying\` (pinned guide).`);
+    if (createdChannels.musicVoiceChannelId) lines.push(`<#${createdChannels.musicVoiceChannelId}> — Dedicated music listening voice room.`);
+    if (createdChannels.activityVoiceChannelId) lines.push(`<#${createdChannels.activityVoiceChannelId}> — Voice Activities & Streaming enabled.`);
+    const jtcId = locks.jtcChannelId || createdChannels.jtcChannelId;
+    if (jtcId) lines.push(`<#${jtcId}> — Join to auto-create \`🕺・Username's Room\`!`);
+    fields.push({ name: '🐚 Lounge (Voice, Music & Activity)', value: lines.join('\n'), inline: false });
   }
 
   if (locks.ticketChannelId || locks.transcriptsChannelId || locks.staffChannelId || locks.modLogsChannelId) {

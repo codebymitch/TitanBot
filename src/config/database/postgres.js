@@ -85,12 +85,12 @@ export function resolvePostgresPoolConfig() {
     const sharedOptions = {
         max: parseInt(process.env.POSTGRES_MAX_CONNECTIONS) || 20,
         min: parseInt(process.env.POSTGRES_MIN_CONNECTIONS) || 2,
-        idleTimeoutMillis: parseInt(process.env.POSTGRES_IDLE_TIMEOUT) || 30000,
-        connectionTimeoutMillis: parseInt(process.env.POSTGRES_CONNECTION_TIMEOUT) || 10000,
+        idleTimeoutMillis: parseInt(process.env.POSTGRES_IDLE_TIMEOUT) || 20000,
+        connectionTimeoutMillis: parseInt(process.env.POSTGRES_CONNECTION_TIMEOUT) || 20000,
         application_name: 'titanbot',
         statement_timeout: process.env.NODE_ENV === 'production' ? 30000 : 0,
-        keepalives: 1,
-        keepalives_idle: 30,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10000,
         ssl,
     };
 

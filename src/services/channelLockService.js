@@ -74,6 +74,14 @@ export const GIVEAWAYS_LOCKED_COMMANDS = new Set([
   'greroll',
 ]);
 
+export const MUSIC_LOCKED_COMMANDS = new Set([
+  'play',
+  'music',
+  'join',
+  'queue',
+  'nowplaying',
+]);
+
 export const MODERATION_LOCKED_COMMANDS = new Set([
   'ban',
   'cases',
@@ -105,6 +113,7 @@ export function getRequiredChannelType(commandName) {
   if (LEVEL_LOCKED_COMMANDS.has(normalized)) return 'level';
   if (EVENTS_LOCKED_COMMANDS.has(normalized)) return 'events';
   if (GIVEAWAYS_LOCKED_COMMANDS.has(normalized)) return 'giveaways';
+  if (MUSIC_LOCKED_COMMANDS.has(normalized)) return 'music';
   if (MODERATION_LOCKED_COMMANDS.has(normalized)) return 'moderation';
   return null;
 }
@@ -218,6 +227,8 @@ export async function saveGuildChannelLocks(client, guildId, lockData) {
       activityInfoChannelId: lockData.activityInfoChannelId ?? null,
       economyInfoChannelId: lockData.economyInfoChannelId ?? null,
       casinoChannelId: lockData.casinoChannelId ?? null,
+      musicChannelId: lockData.musicChannelId ?? null,
+      jtcChannelId: lockData.jtcChannelId ?? null,
       rulesMessageId: lockData.rulesMessageId ?? null,
       selfrolesMessageId: lockData.selfrolesMessageId ?? null,
       ticketPanelMessageId: lockData.ticketPanelMessageId ?? null,
@@ -226,6 +237,7 @@ export async function saveGuildChannelLocks(client, guildId, lockData) {
       casinoRulesMessageId: lockData.casinoRulesMessageId ?? null,
       activityInfoMessageId: lockData.activityInfoMessageId ?? null,
       economyInfoMessageId: lockData.economyInfoMessageId ?? null,
+      musicGuideMessageId: lockData.musicGuideMessageId ?? null,
       pingRoleIds: lockData.pingRoleIds && typeof lockData.pingRoleIds === 'object' ? lockData.pingRoleIds : {},
       createdIds: lockData.createdIds && typeof lockData.createdIds === 'object' ? lockData.createdIds : {},
       createdChannelIds: Array.isArray(lockData.createdChannelIds) ? lockData.createdChannelIds : [],
@@ -335,6 +347,7 @@ export async function checkCommandChannelLock(
     level: locks.levelChannelId || locks.createdIds?.channels?.levelChannelId || locks.gamesChannelId,
     events: locks.eventsChannelId,
     giveaways: locks.giveawaysChannelId || locks.eventsChannelId,
+    music: locks.musicChannelId || locks.createdIds?.channels?.musicChannelId,
   };
 
   const requiredChannelId = fieldMap[channelType];
@@ -380,6 +393,7 @@ export function buildChannelRestrictionEmbed(commandName, requiredChannelId, cha
     level: 'Leveling & Rank',
     events: 'Events & Polls',
     giveaways: 'Giveaways',
+    music: 'Music & Lounge',
   };
   const label = labelMap[channelType] || 'Activity';
 

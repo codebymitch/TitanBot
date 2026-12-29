@@ -24,7 +24,7 @@ export async function ensureCriminalRole(guild) {
     try {
       role = await guild.roles.create({
         name: CRIMINAL_ROLE_NAME,
-        color: CRIMINAL_ROLE_COLOR,
+        colors: { primaryColor: CRIMINAL_ROLE_COLOR },
         hoist: false,
         mentionable: false,
         reason: 'FallenAngel Crime System — Assigned when busted committing a crime',

@@ -1260,22 +1260,29 @@ export async function getTemporaryChannelInfo(client, guildId, channelId) {
 }
 
 export function formatChannelName(template, variables) {
-    let formatted = template;
+    let formatted = String(template || "{username}'s Room");
     
     const replacements = {
         '{username}': variables.username || 'User',
         '{user_tag}': variables.userTag || 'User#0000',
-        '{display_name}': variables.displayName || 'User',
+        '{displayName}': variables.displayName || variables.username || 'User',
+        '{display_name}': variables.displayName || variables.username || 'User',
+        '{guildName}': variables.guildName || 'Server',
         '{guild_name}': variables.guildName || 'Server',
+        '{channelName}': variables.channelName || 'Voice Channel',
         '{channel_name}': variables.channelName || 'Voice Channel'
     };
     
     for (const [placeholder, value] of Object.entries(replacements)) {
-        formatted = formatted.replace(new RegExp(placeholder.replace(/[{}]/g, '\\$&'), 'g'), value);
+        const safeVal = String(value).replace(/[@#:`\x00-\x1F\x7F\u200B-\u200D\uFEFF\r\n\t]/g, '').trim();
+        formatted = formatted.replace(new RegExp(placeholder.replace(/[{}]/g, '\\$&'), 'g'), safeVal);
     }
     
-    formatted = formatted.replace(/[^\w\s-]/g, '').trim();
-formatted = formatted.substring(0, 100);
+    formatted = formatted
+        .replace(/[@#:`\x00-\x1F\x7F\u200B-\u200D\uFEFF\r\n\t]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .substring(0, 100);
     
     return formatted || 'Voice Channel';
 }

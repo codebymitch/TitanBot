@@ -71,10 +71,16 @@ class PostgreSQLDatabase {
             try {
                 await new Promise(resolve => setTimeout(resolve, 100));
 
-                this.pool = new pg.Pool(resolvePostgresPoolConfig());
+                this.pool = new pg.Pool({
+                    ...resolvePostgresPoolConfig(),
+                    connectionTimeoutMillis: 20000,
+                    idleTimeoutMillis: 20000,
+                    keepAlive: true,
+                    keepAliveInitialDelayMillis: 10000,
+                });
 
-                this.pool.on('error', (error, client) => {
-                    logger.error('PostgreSQL pool error:', error);
+                this.pool.on('error', (err) => {
+                    logger.warn('Idle PG client reset (auto-recovering):', err?.message || String(err));
                 });
 
                 const client = await this.pool.connect();
@@ -195,6 +201,32 @@ class PostgreSQLDatabase {
 
     isAvailable() {
         return this.isConnected && this.pool;
+    }
+
+    _isTransientPgError(error) {
+        if (!error) return false;
+        const code = String(error.code || '');
+        const msg = String(error.message || '');
+        return (
+            code === 'ECONNRESET' ||
+            code === 'ETIMEDOUT' ||
+            code === 'EPIPE' ||
+            code === '57P01' ||
+            /ECONNRESET|Connection terminated unexpectedly|57P01|Client has encountered a connection error/i.test(msg)
+        );
+    }
+
+    async _query(sql, params) {
+        try {
+            return await this.pool.query(sql, params);
+        } catch (error) {
+            if (this.pool && this._isTransientPgError(error)) {
+                logger.warn(`Transient PostgreSQL error (${error.code || error.message}); retrying query once...`);
+                await new Promise((resolve) => setTimeout(resolve, 150));
+                return await this.pool.query(sql, params);
+            }
+            throw error;
+        }
     }
 
     getLastFailure() {
@@ -350,7 +382,7 @@ class PostgreSQLDatabase {
     }
 
     async _getTempValue(key, defaultValue = null) {
-        const result = await this.pool.query(
+        const result = await this._query(
             `SELECT value FROM ${pgConfig.tables.temp_data} WHERE key = $1 AND (expires_at IS NULL OR expires_at > NOW())`,
             [key],
         );
@@ -393,7 +425,7 @@ class PostgreSQLDatabase {
             }
 
             if (parsedKey.type === 'cache') {
-                const result = await this.pool.query(
+                const result = await this._query(
                     `SELECT value FROM ${pgConfig.tables.cache_data} WHERE key = $1 AND (expires_at IS NULL OR expires_at > NOW())`,
                     [parsedKey.fullKey],
                 );
@@ -432,7 +464,7 @@ class PostgreSQLDatabase {
             const jsonValue = JSON.stringify(value ?? null);
 
             if (parsedKey.type === 'temp' || isTempBackedType(parsedKey.type)) {
-                await this.pool.query(
+                await this._query(
                     `INSERT INTO ${pgConfig.tables.temp_data} (key, value, expires_at)
                      VALUES ($1, $2, $3)
                      ON CONFLICT (key) DO UPDATE SET value = $2, expires_at = $3`,
@@ -442,7 +474,7 @@ class PostgreSQLDatabase {
             }
 
             if (parsedKey.type === 'cache') {
-                await this.pool.query(
+                await this._query(
                     `INSERT INTO ${pgConfig.tables.cache_data} (key, value, expires_at)
                      VALUES ($1, $2, $3)
                      ON CONFLICT (key) DO UPDATE SET value = $2, expires_at = $3`,
@@ -470,21 +502,21 @@ class PostgreSQLDatabase {
             let deleted = false;
 
             if (parsedKey.type === 'temp' || isTempBackedType(parsedKey.type)) {
-                await this.pool.query(`DELETE FROM ${pgConfig.tables.temp_data} WHERE key = $1`, [parsedKey.fullKey]);
+                await this._query(`DELETE FROM ${pgConfig.tables.temp_data} WHERE key = $1`, [parsedKey.fullKey]);
                 deleted = true;
             } else if (parsedKey.type === 'cache') {
-                await this.pool.query(`DELETE FROM ${pgConfig.tables.cache_data} WHERE key = $1`, [parsedKey.fullKey]);
+                await this._query(`DELETE FROM ${pgConfig.tables.cache_data} WHERE key = $1`, [parsedKey.fullKey]);
                 deleted = true;
             } else {
                 deleted = await this.deleteStructuredData(parsedKey);
             }
 
             for (const legacyKey of getLegacyVariantsForCanonical(canonicalKey)) {
-                await this.pool.query(`DELETE FROM ${pgConfig.tables.temp_data} WHERE key = $1`, [legacyKey]);
+                await this._query(`DELETE FROM ${pgConfig.tables.temp_data} WHERE key = $1`, [legacyKey]);
             }
 
             if (key !== canonicalKey) {
-                await this.pool.query(`DELETE FROM ${pgConfig.tables.temp_data} WHERE key = $1`, [key]);
+                await this._query(`DELETE FROM ${pgConfig.tables.temp_data} WHERE key = $1`, [key]);
             }
 
             return deleted;
@@ -506,7 +538,7 @@ class PostgreSQLDatabase {
             const tempPrefixes = plan.tempPrefixes ?? [prefix];
 
             for (const tempPrefix of tempPrefixes) {
-                const tempResult = await this.pool.query(
+                const tempResult = await this._query(
                     `SELECT key FROM ${pgConfig.tables.temp_data} WHERE key LIKE $1 AND (expires_at IS NULL OR expires_at > NOW())`,
                     [`${tempPrefix}%`],
                 );
@@ -515,7 +547,7 @@ class PostgreSQLDatabase {
                 }
             }
 
-            const cacheResult = await this.pool.query(
+            const cacheResult = await this._query(
                 `SELECT key FROM ${pgConfig.tables.cache_data} WHERE key LIKE $1 AND (expires_at IS NULL OR expires_at > NOW())`,
                 [`${prefix}%`],
             );
@@ -524,7 +556,7 @@ class PostgreSQLDatabase {
             }
 
             for (const query of plan.queries) {
-                const result = await this.pool.query(query.sql, query.params);
+                const result = await this._query(query.sql, query.params);
                 for (const row of result.rows) {
                     keys.add(query.mapKey(row));
                 }
@@ -562,7 +594,7 @@ class PostgreSQLDatabase {
 
             const timestamp = createdAt instanceof Date ? createdAt : new Date(createdAt);
 
-            await this.pool.query(
+            await this._query(
                 `INSERT INTO ${pgConfig.tables.verification_audit} (guild_id, user_id, action, source, moderator_id, metadata, created_at)
                  VALUES ($1, $2, $3, $4, $5, $6, $7)`,
                 [guildId, userId, action, source, moderatorId, metadata, timestamp]
@@ -625,14 +657,14 @@ class PostgreSQLDatabase {
         try {
             switch (parsedKey.type) {
                 case 'guild_config':
-                    const guildResult = await this.pool.query(
+                    const guildResult = await this._query(
                         `SELECT config FROM ${pgConfig.tables.guilds} WHERE id = $1`,
                         [parsedKey.guildId]
                     );
                     return guildResult.rows.length > 0 ? guildResult.rows[0].config : defaultValue;
                 
                 case 'guild_birthdays':
-                    const birthdayResult = await this.pool.query(
+                    const birthdayResult = await this._query(
                         `SELECT user_id, month, day FROM ${pgConfig.tables.birthdays} WHERE guild_id = $1`,
                         [parsedKey.guildId]
                     );
@@ -643,28 +675,28 @@ class PostgreSQLDatabase {
                     return birthdays;
                 
                 case 'guild_giveaways':
-                    const giveawayResult = await this.pool.query(
+                    const giveawayResult = await this._query(
                         `SELECT data FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1`,
                         [parsedKey.guildId]
                     );
                     return giveawayResult.rows.map(row => row.data);
                 
                 case 'welcome_config':
-                    const welcomeResult = await this.pool.query(
+                    const welcomeResult = await this._query(
                         `SELECT config FROM ${pgConfig.tables.welcome_configs} WHERE guild_id = $1`,
                         [parsedKey.guildId]
                     );
                     return welcomeResult.rows.length > 0 ? welcomeResult.rows[0].config : defaultValue;
                 
                 case 'leveling_config':
-                    const levelingConfigResult = await this.pool.query(
+                    const levelingConfigResult = await this._query(
                         `SELECT config FROM ${pgConfig.tables.leveling_configs} WHERE guild_id = $1`,
                         [parsedKey.guildId]
                     );
                     return levelingConfigResult.rows.length > 0 ? levelingConfigResult.rows[0].config : defaultValue;
                 
                 case 'user_level': {
-                    const userLevelResult = await this.pool.query(
+                    const userLevelResult = await this._query(
                         `SELECT xp, level, total_xp, last_message, COALESCE(last_xp_at, 0) AS last_xp_at, rank FROM ${pgConfig.tables.user_levels} WHERE guild_id = $1 AND user_id = $2`,
                         [parsedKey.guildId, parsedKey.userId]
                     );
@@ -684,7 +716,7 @@ class PostgreSQLDatabase {
                 }
                 
                 case 'economy': {
-                    const economyResult = await this.pool.query(
+                    const economyResult = await this._query(
                         `SELECT balance, bank, data FROM ${pgConfig.tables.economy} WHERE guild_id = $1 AND user_id = $2`,
                         [parsedKey.guildId, parsedKey.userId]
                     );
@@ -698,7 +730,7 @@ class PostgreSQLDatabase {
                 }
                 
                 case 'afk_status': {
-                    const afkResult = await this.pool.query(
+                    const afkResult = await this._query(
                         `SELECT reason, status_at, expires_at FROM ${pgConfig.tables.afk_status} WHERE guild_id = $1 AND user_id = $2`,
                         [parsedKey.guildId, parsedKey.userId],
                     );
@@ -712,14 +744,14 @@ class PostgreSQLDatabase {
                 }
                 
                 case 'ticket':
-                    const ticketResult = await this.pool.query(
+                    const ticketResult = await this._query(
                         `SELECT data FROM ${pgConfig.tables.tickets} WHERE guild_id = $1 AND channel_id = $2`,
                         [parsedKey.guildId, parsedKey.channelId]
                     );
                     return ticketResult.rows.length > 0 ? ticketResult.rows[0].data : defaultValue;
                 
                 case 'counters':
-                    const counterResult = await this.pool.query(
+                    const counterResult = await this._query(
                         `SELECT counters FROM ${pgConfig.tables.guilds} WHERE id = $1`,
                         [parsedKey.guildId]
                     );
@@ -738,7 +770,7 @@ class PostgreSQLDatabase {
         try {
             switch (parsedKey.type) {
                 case 'guild_config':
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.guilds} (id, config, updated_at) 
                          VALUES ($1, $2, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO UPDATE SET config = $2, updated_at = CURRENT_TIMESTAMP`,
@@ -747,24 +779,24 @@ class PostgreSQLDatabase {
                     return true;
                 
                 case 'guild_birthdays':
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.guilds} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
                         [parsedKey.guildId]
                     );
                     
-                    await this.pool.query(`DELETE FROM ${pgConfig.tables.birthdays} WHERE guild_id = $1`, [parsedKey.guildId]);
+                    await this._query(`DELETE FROM ${pgConfig.tables.birthdays} WHERE guild_id = $1`, [parsedKey.guildId]);
                     
                     for (const [userId, birthday] of Object.entries(value)) {
-                        await this.pool.query(
+                        await this._query(
                             `INSERT INTO ${pgConfig.tables.users} (id, created_at) 
                              VALUES ($1, CURRENT_TIMESTAMP) 
                              ON CONFLICT (id) DO NOTHING`,
                             [userId]
                         );
                         
-                        await this.pool.query(
+                        await this._query(
                             `INSERT INTO ${pgConfig.tables.birthdays} (guild_id, user_id, month, day) 
                              VALUES ($1, $2, $3, $4)`,
                             [parsedKey.guildId, userId, birthday.month, birthday.day]
@@ -773,14 +805,14 @@ class PostgreSQLDatabase {
                     return true;
                 
                 case 'guild_giveaways':
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.guilds} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
                         [parsedKey.guildId]
                     );
                     
-                    await this.pool.query(`DELETE FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1`, [parsedKey.guildId]);
+                    await this._query(`DELETE FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1`, [parsedKey.guildId]);
 
                     const giveaways = Array.isArray(value)
                         ? value
@@ -790,7 +822,7 @@ class PostgreSQLDatabase {
                         if (!giveaway?.messageId) {
                             continue;
                         }
-                        await this.pool.query(
+                        await this._query(
                             `INSERT INTO ${pgConfig.tables.giveaways} (guild_id, message_id, data, ends_at) 
                              VALUES ($1, $2, $3, $4)`,
                             [parsedKey.guildId, giveaway.messageId, giveaway, giveaway.endsAt ? new Date(giveaway.endsAt) : null]
@@ -799,14 +831,14 @@ class PostgreSQLDatabase {
                     return true;
                 
                 case 'welcome_config':
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.guilds} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
                         [parsedKey.guildId]
                     );
                     
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.welcome_configs} (guild_id, config, updated_at) 
                          VALUES ($1, $2, CURRENT_TIMESTAMP) 
                          ON CONFLICT (guild_id) DO UPDATE SET config = $2, updated_at = CURRENT_TIMESTAMP`,
@@ -815,14 +847,14 @@ class PostgreSQLDatabase {
                     return true;
                 
                 case 'leveling_config':
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.guilds} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
                         [parsedKey.guildId]
                     );
                     
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.leveling_configs} (guild_id, config, updated_at) 
                          VALUES ($1, $2, CURRENT_TIMESTAMP) 
                          ON CONFLICT (guild_id) DO UPDATE SET config = $2, updated_at = CURRENT_TIMESTAMP`,
@@ -831,14 +863,14 @@ class PostgreSQLDatabase {
                     return true;
                 
                 case 'user_level':
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.guilds} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
                         [parsedKey.guildId]
                     );
                     
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.users} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
@@ -849,7 +881,7 @@ class PostgreSQLDatabase {
                     const normalizedLastMessage = normalizeTimestampInput(lastMessageValue, new Date());
                     const lastXpAtValue = Number(value?.lastXpAt ?? value?.last_xp_at ?? (typeof lastMessageValue === 'number' ? lastMessageValue : normalizedLastMessage.getTime())) || 0;
                     
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.user_levels} (guild_id, user_id, xp, level, total_xp, last_message, last_xp_at, rank, updated_at) 
                          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP) 
                          ON CONFLICT (guild_id, user_id) DO UPDATE SET 
@@ -859,21 +891,21 @@ class PostgreSQLDatabase {
                     return true;
                 
                 case 'economy':
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.guilds} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
                         [parsedKey.guildId]
                     );
                     
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.users} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
                         [parsedKey.userId]
                     );
                     
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.economy} (guild_id, user_id, balance, bank, data, updated_at) 
                          VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP) 
                          ON CONFLICT (guild_id, user_id) DO UPDATE SET 
@@ -883,21 +915,21 @@ class PostgreSQLDatabase {
                     return true;
                 
                 case 'afk_status':
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.guilds} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
                         [parsedKey.guildId]
                     );
                     
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.users} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
                         [parsedKey.userId]
                     );
                     
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.afk_status} (guild_id, user_id, reason, expires_at) 
                          VALUES ($1, $2, $3, $4) 
                          ON CONFLICT (guild_id, user_id) DO UPDATE SET 
@@ -907,14 +939,14 @@ class PostgreSQLDatabase {
                     return true;
                 
                 case 'ticket':
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.guilds} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
                         [parsedKey.guildId]
                     );
                     
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.tickets} (guild_id, channel_id, data, expires_at) 
                          VALUES ($1, $2, $3, $4) 
                          ON CONFLICT (channel_id) DO UPDATE SET 
@@ -924,14 +956,14 @@ class PostgreSQLDatabase {
                     return true;
                 
                 case 'counters':
-                    await this.pool.query(
+                    await this._query(
                         `INSERT INTO ${pgConfig.tables.guilds} (id, created_at) 
                          VALUES ($1, CURRENT_TIMESTAMP) 
                          ON CONFLICT (id) DO NOTHING`,
                         [parsedKey.guildId]
                     );
                     
-                    const columnCheck = await this.pool.query(`
+                    const columnCheck = await this._query(`
                         SELECT column_name 
                         FROM information_schema.columns 
                         WHERE table_name = '${pgConfig.tables.guilds}' AND column_name = 'counters'
@@ -940,7 +972,7 @@ class PostgreSQLDatabase {
                     if (columnCheck.rows.length === 0) {
                         logger.warn('Counters column does not exist, attempting to add it...');
                         try {
-                            await this.pool.query(`
+                            await this._query(`
                                 ALTER TABLE ${pgConfig.tables.guilds} 
                                 ADD COLUMN counters JSONB DEFAULT '[]'
                             `);
@@ -957,7 +989,7 @@ class PostgreSQLDatabase {
                     const jsonString = JSON.stringify(normalizedCounters);
 
                     try {
-                        await this.pool.query(
+                        await this._query(
                             `INSERT INTO ${pgConfig.tables.guilds} (id, counters, updated_at) 
                              VALUES ($1, $2::jsonb, CURRENT_TIMESTAMP) 
                              ON CONFLICT (id) DO UPDATE SET counters = $2::jsonb, updated_at = CURRENT_TIMESTAMP`,
@@ -982,43 +1014,43 @@ class PostgreSQLDatabase {
         try {
             switch (parsedKey.type) {
                 case 'guild_config':
-                    await this.pool.query(`DELETE FROM ${pgConfig.tables.guilds} WHERE id = $1`, [parsedKey.guildId]);
+                    await this._query(`DELETE FROM ${pgConfig.tables.guilds} WHERE id = $1`, [parsedKey.guildId]);
                     return true;
                 
                 case 'guild_birthdays':
-                    await this.pool.query(`DELETE FROM ${pgConfig.tables.birthdays} WHERE guild_id = $1`, [parsedKey.guildId]);
+                    await this._query(`DELETE FROM ${pgConfig.tables.birthdays} WHERE guild_id = $1`, [parsedKey.guildId]);
                     return true;
                 
                 case 'guild_giveaways':
-                    await this.pool.query(`DELETE FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1`, [parsedKey.guildId]);
+                    await this._query(`DELETE FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1`, [parsedKey.guildId]);
                     return true;
                 
                 case 'welcome_config':
-                    await this.pool.query(`DELETE FROM ${pgConfig.tables.welcome_configs} WHERE guild_id = $1`, [parsedKey.guildId]);
+                    await this._query(`DELETE FROM ${pgConfig.tables.welcome_configs} WHERE guild_id = $1`, [parsedKey.guildId]);
                     return true;
                 
                 case 'leveling_config':
-                    await this.pool.query(`DELETE FROM ${pgConfig.tables.leveling_configs} WHERE guild_id = $1`, [parsedKey.guildId]);
+                    await this._query(`DELETE FROM ${pgConfig.tables.leveling_configs} WHERE guild_id = $1`, [parsedKey.guildId]);
                     return true;
                 
                 case 'user_level':
-                    await this.pool.query(`DELETE FROM ${pgConfig.tables.user_levels} WHERE guild_id = $1 AND user_id = $2`, [parsedKey.guildId, parsedKey.userId]);
+                    await this._query(`DELETE FROM ${pgConfig.tables.user_levels} WHERE guild_id = $1 AND user_id = $2`, [parsedKey.guildId, parsedKey.userId]);
                     return true;
                 
                 case 'economy':
-                    await this.pool.query(`DELETE FROM ${pgConfig.tables.economy} WHERE guild_id = $1 AND user_id = $2`, [parsedKey.guildId, parsedKey.userId]);
+                    await this._query(`DELETE FROM ${pgConfig.tables.economy} WHERE guild_id = $1 AND user_id = $2`, [parsedKey.guildId, parsedKey.userId]);
                     return true;
                 
                 case 'afk_status':
-                    await this.pool.query(`DELETE FROM ${pgConfig.tables.afk_status} WHERE guild_id = $1 AND user_id = $2`, [parsedKey.guildId, parsedKey.userId]);
+                    await this._query(`DELETE FROM ${pgConfig.tables.afk_status} WHERE guild_id = $1 AND user_id = $2`, [parsedKey.guildId, parsedKey.userId]);
                     return true;
                 
                 case 'ticket':
-                    await this.pool.query(`DELETE FROM ${pgConfig.tables.tickets} WHERE guild_id = $1 AND channel_id = $2`, [parsedKey.guildId, parsedKey.channelId]);
+                    await this._query(`DELETE FROM ${pgConfig.tables.tickets} WHERE guild_id = $1 AND channel_id = $2`, [parsedKey.guildId, parsedKey.channelId]);
                     return true;
 
                 case 'counters':
-                    await this.pool.query(
+                    await this._query(
                         `UPDATE ${pgConfig.tables.guilds} SET counters = '[]'::jsonb, updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
                         [parsedKey.guildId],
                     );
@@ -1061,7 +1093,7 @@ class PostgreSQLDatabase {
                 messageCount = 0,
             } = record;
 
-            await this.pool.query(
+            await this._query(
                 `INSERT INTO ${pgConfig.tables.ticket_transcripts}
                  (guild_id, channel_id, ticket_number, channel_name, owner_user_id, closed_by_id, html_content, text_content, message_count)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -1091,7 +1123,7 @@ class PostgreSQLDatabase {
             const safeOffset = Math.max(Number(offset) || 0, 0);
 
             if (ownerUserId) {
-                const res = await this.pool.query(
+                const res = await this._query(
                     `SELECT id, guild_id, channel_id, ticket_number, channel_name, owner_user_id, closed_by_id, message_count, created_at
                      FROM ${pgConfig.tables.ticket_transcripts}
                      WHERE guild_id = $1 AND owner_user_id = $2
@@ -1102,7 +1134,7 @@ class PostgreSQLDatabase {
                 return res.rows;
             }
 
-            const res = await this.pool.query(
+            const res = await this._query(
                 `SELECT id, guild_id, channel_id, ticket_number, channel_name, owner_user_id, closed_by_id, message_count, created_at
                  FROM ${pgConfig.tables.ticket_transcripts}
                  WHERE guild_id = $1
@@ -1123,7 +1155,7 @@ class PostgreSQLDatabase {
                 return null;
             }
             if (ownerUserId) {
-                const res = await this.pool.query(
+                const res = await this._query(
                     `SELECT * FROM ${pgConfig.tables.ticket_transcripts}
                      WHERE guild_id = $1 AND channel_id = $2 AND owner_user_id = $3
                      LIMIT 1`,
@@ -1131,7 +1163,7 @@ class PostgreSQLDatabase {
                 );
                 return res.rows[0] || null;
             }
-            const res = await this.pool.query(
+            const res = await this._query(
                 `SELECT * FROM ${pgConfig.tables.ticket_transcripts}
                  WHERE guild_id = $1 AND channel_id = $2
                  LIMIT 1`,
@@ -1150,7 +1182,7 @@ class PostgreSQLDatabase {
                 return null;
             }
             const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
-            const res = await this.pool.query(
+            const res = await this._query(
                 `SELECT user_id, xp, level, total_xp, last_message, rank
                  FROM ${pgConfig.tables.user_levels}
                  WHERE guild_id = $1 AND (total_xp > 0 OR level > 0)
@@ -1178,7 +1210,7 @@ class PostgreSQLDatabase {
                 return null;
             }
             const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
-            const res = await this.pool.query(
+            const res = await this._query(
                 `SELECT user_id, balance, bank, data
                  FROM ${pgConfig.tables.economy}
                  WHERE guild_id = $1
@@ -1208,7 +1240,7 @@ class PostgreSQLDatabase {
         if (!this.isAvailable()) {
             return false;
         }
-        await this.pool.query(
+        await this._query(
             `ALTER TABLE ${pgConfig.tables.user_levels} ADD COLUMN IF NOT EXISTS last_xp_at BIGINT DEFAULT 0`
         );
         return true;
@@ -1219,7 +1251,7 @@ class PostgreSQLDatabase {
             return false;
         }
         const table = pgConfig.tables.reaction_roles;
-        await this.pool.query(`
+        await this._query(`
             CREATE TABLE IF NOT EXISTS ${table} (
                 id SERIAL PRIMARY KEY,
                 guild_id VARCHAR(20) NOT NULL,
@@ -1233,7 +1265,7 @@ class PostgreSQLDatabase {
                 FOREIGN KEY (guild_id) REFERENCES ${pgConfig.tables.guilds}(id) ON DELETE CASCADE
             )
         `);
-        await this.pool.query(
+        await this._query(
             `CREATE INDEX IF NOT EXISTS idx_reaction_roles_guild_message ON ${table}(guild_id, message_id)`
         );
         return true;
@@ -1244,13 +1276,13 @@ class PostgreSQLDatabase {
             return null;
         }
         const runQuery = async () => {
-            await this.pool.query(
+            await this._query(
                 `INSERT INTO ${pgConfig.tables.guilds} (id, created_at)
                  VALUES ($1, CURRENT_TIMESTAMP)
                  ON CONFLICT (id) DO NOTHING`,
                 [guildId]
             );
-            const res = await this.pool.query(
+            const res = await this._query(
                 `INSERT INTO ${pgConfig.tables.reaction_roles} (guild_id, channel_id, message_id, emoji, role_id, updated_at)
                  VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
                  ON CONFLICT (guild_id, message_id, emoji) DO UPDATE SET
@@ -1279,7 +1311,7 @@ class PostgreSQLDatabase {
             return [];
         }
         const runQuery = async () => {
-            const res = await this.pool.query(
+            const res = await this._query(
                 `SELECT id, guild_id, channel_id, message_id, emoji, role_id
                  FROM ${pgConfig.tables.reaction_roles}
                  WHERE guild_id = $1 AND message_id = $2`,
@@ -1304,7 +1336,7 @@ class PostgreSQLDatabase {
             return [];
         }
         try {
-            const res = await this.pool.query(
+            const res = await this._query(
                 `SELECT id, guild_id, channel_id, message_id, emoji, role_id
                  FROM ${pgConfig.tables.reaction_roles}
                  WHERE guild_id = $1`,
@@ -1326,7 +1358,7 @@ class PostgreSQLDatabase {
             return false;
         }
         try {
-            await this.pool.query(
+            await this._query(
                 `DELETE FROM ${pgConfig.tables.reaction_roles} WHERE guild_id = $1 AND message_id = $2`,
                 [guildId, messageId]
             );
@@ -1343,7 +1375,7 @@ class PostgreSQLDatabase {
             return false;
         }
         const table = pgConfig.tables.guild_channel_locks;
-        await this.pool.query(`
+        await this._query(`
             CREATE TABLE IF NOT EXISTS ${table} (
                 guild_id VARCHAR(20) PRIMARY KEY,
                 category_id VARCHAR(20),
@@ -1368,6 +1400,8 @@ class PostgreSQLDatabase {
                 activity_info_channel_id VARCHAR(20),
                 economy_info_channel_id VARCHAR(20),
                 casino_channel_id VARCHAR(20),
+                music_channel_id VARCHAR(20),
+                jtc_channel_id VARCHAR(20),
                 rules_message_id VARCHAR(20),
                 selfroles_message_id VARCHAR(20),
                 ticket_panel_message_id VARCHAR(20),
@@ -1376,6 +1410,7 @@ class PostgreSQLDatabase {
                 casino_rules_message_id VARCHAR(20),
                 activity_info_message_id VARCHAR(20),
                 economy_info_message_id VARCHAR(20),
+                music_guide_message_id VARCHAR(20),
                 ping_role_ids JSONB DEFAULT '{}',
                 created_ids JSONB DEFAULT '{}',
                 created_channel_ids JSONB DEFAULT '[]',
@@ -1409,6 +1444,8 @@ class PostgreSQLDatabase {
             'activity_info_channel_id VARCHAR(20)',
             'economy_info_channel_id VARCHAR(20)',
             'casino_channel_id VARCHAR(20)',
+            'music_channel_id VARCHAR(20)',
+            'jtc_channel_id VARCHAR(20)',
             'rules_message_id VARCHAR(20)',
             'selfroles_message_id VARCHAR(20)',
             'ticket_panel_message_id VARCHAR(20)',
@@ -1417,6 +1454,7 @@ class PostgreSQLDatabase {
             'casino_rules_message_id VARCHAR(20)',
             'activity_info_message_id VARCHAR(20)',
             'economy_info_message_id VARCHAR(20)',
+            'music_guide_message_id VARCHAR(20)',
             "ping_role_ids JSONB DEFAULT '{}'",
             "created_ids JSONB DEFAULT '{}'",
             "created_channel_ids JSONB DEFAULT '[]'",
@@ -1427,7 +1465,7 @@ class PostgreSQLDatabase {
             'last_setup_channel_id VARCHAR(20)',
         ];
         for (const colDef of extraColumns) {
-            await this.pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${colDef}`);
+            await this._query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${colDef}`);
         }
         return true;
     }
@@ -1458,6 +1496,8 @@ class PostgreSQLDatabase {
             activityInfoChannelId: row.activity_info_channel_id || null,
             economyInfoChannelId: row.economy_info_channel_id || null,
             casinoChannelId: row.casino_channel_id || null,
+            musicChannelId: row.music_channel_id || null,
+            jtcChannelId: row.jtc_channel_id || null,
             rulesMessageId: row.rules_message_id || null,
             selfrolesMessageId: row.selfroles_message_id || null,
             ticketPanelMessageId: row.ticket_panel_message_id || null,
@@ -1466,6 +1506,7 @@ class PostgreSQLDatabase {
             casinoRulesMessageId: row.casino_rules_message_id || null,
             activityInfoMessageId: row.activity_info_message_id || null,
             economyInfoMessageId: row.economy_info_message_id || null,
+            musicGuideMessageId: row.music_guide_message_id || null,
             pingRoleIds: row.ping_role_ids && typeof row.ping_role_ids === 'object' ? row.ping_role_ids : {},
             createdIds: row.created_ids && typeof row.created_ids === 'object' ? row.created_ids : {},
             createdChannelIds: Array.isArray(row.created_channel_ids) ? row.created_channel_ids : [],
@@ -1490,10 +1531,10 @@ class PostgreSQLDatabase {
                    transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
                    members_counter_channel_id, status_channel_id,
                    welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
-                   activity_info_channel_id, economy_info_channel_id, casino_channel_id,
+                   activity_info_channel_id, economy_info_channel_id, casino_channel_id, music_channel_id, jtc_channel_id,
                    rules_message_id, selfroles_message_id, ticket_panel_message_id,
                    wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
-                   activity_info_message_id, economy_info_message_id,
+                   activity_info_message_id, economy_info_message_id, music_guide_message_id,
                    ping_role_ids, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                    last_synced_version, last_setup_dm_id, last_setup_channel_id,
                    enforce_channels, created_at, updated_at
@@ -1502,12 +1543,12 @@ class PostgreSQLDatabase {
             LIMIT 1
         `;
         try {
-            const res = await this.pool.query(query, [guildId]);
+            const res = await this._query(query, [guildId]);
             return res.rows.length > 0 ? this._mapGuildChannelLockRow(res.rows[0]) : null;
         } catch (error) {
             if (error?.code === '42P01' || error?.code === '42703') {
                 await this.ensureGuildChannelLocksTable();
-                const retry = await this.pool.query(query, [guildId]);
+                const retry = await this._query(query, [guildId]);
                 return retry.rows.length > 0 ? this._mapGuildChannelLockRow(retry.rows[0]) : null;
             }
             logger.error(`Error fetching guild_channel_locks for ${guildId}:`, error);
@@ -1520,27 +1561,27 @@ class PostgreSQLDatabase {
             return null;
         }
         const runUpsert = async () => {
-            await this.pool.query(
+            await this._query(
                 `INSERT INTO ${pgConfig.tables.guilds} (id, created_at)
                  VALUES ($1, CURRENT_TIMESTAMP)
                  ON CONFLICT (id) DO NOTHING`,
                 [guildId]
             );
-            const res = await this.pool.query(
+            const res = await this._query(
                 `INSERT INTO ${pgConfig.tables.guild_channel_locks}
                     (guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
                      party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
                      transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
                      members_counter_channel_id, status_channel_id,
                      welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
-                     activity_info_channel_id, economy_info_channel_id, casino_channel_id,
+                     activity_info_channel_id, economy_info_channel_id, casino_channel_id, music_channel_id, jtc_channel_id,
                      rules_message_id, selfroles_message_id, ticket_panel_message_id,
                      wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
-                     activity_info_message_id, economy_info_message_id,
+                     activity_info_message_id, economy_info_message_id, music_guide_message_id,
                      ping_role_ids, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                      last_synced_version, last_setup_dm_id, last_setup_channel_id,
                      enforce_channels, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, CURRENT_TIMESTAMP)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, CURRENT_TIMESTAMP)
                  ON CONFLICT (guild_id) DO UPDATE SET
                     category_id = EXCLUDED.category_id,
                     economy_channel_id = EXCLUDED.economy_channel_id,
@@ -1564,6 +1605,8 @@ class PostgreSQLDatabase {
                     activity_info_channel_id = EXCLUDED.activity_info_channel_id,
                     economy_info_channel_id = EXCLUDED.economy_info_channel_id,
                     casino_channel_id = EXCLUDED.casino_channel_id,
+                    music_channel_id = EXCLUDED.music_channel_id,
+                    jtc_channel_id = EXCLUDED.jtc_channel_id,
                     rules_message_id = EXCLUDED.rules_message_id,
                     selfroles_message_id = EXCLUDED.selfroles_message_id,
                     ticket_panel_message_id = EXCLUDED.ticket_panel_message_id,
@@ -1572,6 +1615,7 @@ class PostgreSQLDatabase {
                     casino_rules_message_id = EXCLUDED.casino_rules_message_id,
                     activity_info_message_id = EXCLUDED.activity_info_message_id,
                     economy_info_message_id = EXCLUDED.economy_info_message_id,
+                    music_guide_message_id = EXCLUDED.music_guide_message_id,
                     ping_role_ids = EXCLUDED.ping_role_ids,
                     created_ids = EXCLUDED.created_ids,
                     created_channel_ids = EXCLUDED.created_channel_ids,
@@ -1587,10 +1631,10 @@ class PostgreSQLDatabase {
                            transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
                            members_counter_channel_id, status_channel_id,
                            welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
-                           activity_info_channel_id, economy_info_channel_id, casino_channel_id,
+                           activity_info_channel_id, economy_info_channel_id, casino_channel_id, music_channel_id, jtc_channel_id,
                            rules_message_id, selfroles_message_id, ticket_panel_message_id,
                            wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
-                           activity_info_message_id, economy_info_message_id,
+                           activity_info_message_id, economy_info_message_id, music_guide_message_id,
                            ping_role_ids, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                            last_synced_version, last_setup_dm_id, last_setup_channel_id,
                            enforce_channels, created_at, updated_at`,
@@ -1618,6 +1662,8 @@ class PostgreSQLDatabase {
                     lockData.activityInfoChannelId ?? null,
                     lockData.economyInfoChannelId ?? null,
                     lockData.casinoChannelId ?? null,
+                    lockData.musicChannelId ?? null,
+                    lockData.jtcChannelId ?? null,
                     lockData.rulesMessageId ?? null,
                     lockData.selfrolesMessageId ?? null,
                     lockData.ticketPanelMessageId ?? null,
@@ -1626,6 +1672,7 @@ class PostgreSQLDatabase {
                     lockData.casinoRulesMessageId ?? null,
                     lockData.activityInfoMessageId ?? null,
                     lockData.economyInfoMessageId ?? null,
+                    lockData.musicGuideMessageId ?? null,
                     lockData.pingRoleIds && typeof lockData.pingRoleIds === 'object' ? lockData.pingRoleIds : {},
                     lockData.createdIds && typeof lockData.createdIds === 'object' ? lockData.createdIds : {},
                     JSON.stringify(Array.isArray(lockData.createdChannelIds) ? lockData.createdChannelIds : []),
@@ -1657,7 +1704,7 @@ class PostgreSQLDatabase {
             return null;
         }
         try {
-            const res = await this.pool.query(
+            const res = await this._query(
                 `UPDATE ${pgConfig.tables.guild_channel_locks}
                  SET enforce_channels = $2, updated_at = CURRENT_TIMESTAMP
                  WHERE guild_id = $1
@@ -1666,10 +1713,10 @@ class PostgreSQLDatabase {
                            transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
                            members_counter_channel_id, status_channel_id,
                            welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
-                           activity_info_channel_id, economy_info_channel_id, casino_channel_id,
+                           activity_info_channel_id, economy_info_channel_id, casino_channel_id, music_channel_id, jtc_channel_id,
                            rules_message_id, selfroles_message_id, ticket_panel_message_id,
                            wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
-                           activity_info_message_id, economy_info_message_id,
+                           activity_info_message_id, economy_info_message_id, music_guide_message_id,
                            ping_role_ids, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                            last_synced_version, last_setup_dm_id, last_setup_channel_id,
                            enforce_channels, created_at, updated_at`,
@@ -1691,7 +1738,7 @@ class PostgreSQLDatabase {
             return false;
         }
         try {
-            await this.pool.query(
+            await this._query(
                 `DELETE FROM ${pgConfig.tables.guild_channel_locks} WHERE guild_id = $1`,
                 [guildId]
             );
@@ -1711,7 +1758,7 @@ class PostgreSQLDatabase {
         }
         const safeLimit = Math.min(Math.max(Number(limit) || 25, 1), 100);
         try {
-            const res = await this.pool.query(
+            const res = await this._query(
                 `SELECT user_id, balance, bank, data
                  FROM ${pgConfig.tables.economy}
                  WHERE guild_id = $1
@@ -1748,7 +1795,7 @@ class PostgreSQLDatabase {
                 return null;
             }
 
-            const result = await this.pool.query('SELECT version()');
+            const result = await this._query('SELECT version()');
             return {
                 version: result.rows[0].version,
                 connected: this.isConnected,
