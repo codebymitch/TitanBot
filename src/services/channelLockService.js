@@ -30,7 +30,6 @@ export const CRIME_LOCKED_COMMANDS = new Set([
   'gamble',
   'slots',
   'bet',
-  'slut',
 ]);
 
 export const GAMES_LOCKED_COMMANDS = new Set([

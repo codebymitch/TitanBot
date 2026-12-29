@@ -301,7 +301,7 @@ export const SETUP_MODULES = {
         name: '🔫・crime-and-rob',
         aliases: ['crimeandrob', 'crime'],
         type: ChannelType.GuildText,
-        topic: 'Crime & Gambling: /crime, /rob, /gamble, /slut',
+        topic: 'Crime & Gambling: /crime, /rob, /gamble, /slots, /bet',
       },
     ],
   },
@@ -1849,7 +1849,7 @@ export function buildQuickStartGuideEmbed(locks) {
       lines.push(`<#${locks.economyChannelId}> — \`/balance\`, \`/work\`, \`/daily\`, \`/deposit\`, \`/withdraw\`, \`/shop\`, \`/buy\`, \`/pay\`, \`/fish\`, \`/mine\`, \`/beg\``);
     }
     if (locks.crimeChannelId) {
-      lines.push(`<#${locks.crimeChannelId}> — \`/crime\`, \`/rob\`, \`/gamble\`, \`/slut\``);
+      lines.push(`<#${locks.crimeChannelId}> — \`/crime\`, \`/rob\`, \`/gamble\`, \`/slots\`, \`/bet\``);
     }
     fields.push({ name: '💸 Economy & Crime', value: lines.join('\n'), inline: false });
   }

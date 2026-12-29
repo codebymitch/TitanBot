@@ -56,10 +56,18 @@ class TitanBot extends Client {
     this.modals = new Collection();
     this.cooldowns = new Collection();
     this.db = null;
+    this._started = false;
+    this._handlersLoaded = false;
     this.rest = new REST({ version: '10' }).setToken(config.bot.token);
   }
 
     async start() {
+    if (this._started) {
+      logger.debug('TitanBot.start() already called; skipping duplicate startup');
+      return;
+    }
+    this._started = true;
+
     try {
       startupLog('Starting TitanBot...');
       await new Promise(resolve => setTimeout(resolve, 1000));
@@ -90,7 +98,6 @@ class TitanBot extends Client {
       await loadCommands(this);
       startupLog(`Commands loaded: ${this.commands.size}`);
       
-      startupLog('Loading handlers...');
       await this.loadHandlers();
       startupLog('Handlers loaded');
 
@@ -318,6 +325,12 @@ class TitanBot extends Client {
   }
 
   async loadHandlers() {
+    if (this._handlersLoaded) {
+      logger.debug('Handlers already loaded; skipping duplicate loadHandlers() call');
+      return;
+    }
+    this._handlersLoaded = true;
+
     startupLog('Loading handlers...');
     const handlers = [
       { path: 'events', type: 'default', required: true },

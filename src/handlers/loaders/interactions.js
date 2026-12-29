@@ -26,6 +26,12 @@ async function getAllInteractionFiles(directory, fileList = []) {
 }
 
 export default async (client) => {
+  if (client._interactionsLoaded) {
+    logger.debug('Interactions already loaded; skipping duplicate interaction load');
+    return;
+  }
+  client._interactionsLoaded = true;
+
   try {
     const interactionsPath = join(__dirname, '../../interactions');
 

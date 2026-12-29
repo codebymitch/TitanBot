@@ -226,22 +226,53 @@ function validateCommands(commands) {
     }
 }
 
-function prepareCommandsForRegistration(commands) {
+function prepareCommandsForRegistration(commands, maxLimit = MAX_COMMANDS) {
+    const effectiveLimit = Math.max(0, Math.min(MAX_COMMANDS, maxLimit));
+
     if (commands.length >= COMMAND_COUNT_WARN_THRESHOLD) {
-        logger.warn(`Command count (${commands.length}) is near Discord's ${MAX_COMMANDS} global command limit`);
+        logger.warn(`Command count (${commands.length}) is near Discord's ${MAX_COMMANDS} global command limit (available slash slots: ${effectiveLimit})`);
     }
 
-    if (commands.length <= MAX_COMMANDS) {
+    if (commands.length <= effectiveLimit) {
         return commands;
     }
 
-    logger.warn(`Command count (${commands.length}) exceeds Discord limit (${MAX_COMMANDS}), truncating...`);
-    const truncated = commands.slice(0, MAX_COMMANDS);
+    logger.warn(`Command count (${commands.length}) exceeds available limit (${effectiveLimit}), truncating...`);
+    const truncated = commands.slice(0, effectiveLimit);
     logger.info(`Truncated to ${truncated.length} commands for registration`);
     return truncated;
 }
 
 let activeRegistrationPromise = null;
+
+async function clearStaleGuildDuplicateCommands(client, applicationId) {
+    const guilds = Array.from(client.guilds?.cache?.values() || []);
+    if (guilds.length === 0) {
+        return;
+    }
+
+    for (const guild of guilds) {
+        try {
+            const existingGuildCommands = await client.rest.get(
+                Routes.applicationGuildCommands(applicationId, guild.id)
+            );
+            // type 4 (PRIMARY_ENTRY_POINT) commands belong ONLY to global applicationCommands.
+            const nonEntryPointGuildCommands = Array.isArray(existingGuildCommands)
+                ? existingGuildCommands.filter((cmd) => cmd?.type !== 4)
+                : [];
+
+            if (nonEntryPointGuildCommands.length > 0) {
+                await client.rest.put(
+                    Routes.applicationGuildCommands(applicationId, guild.id),
+                    { body: [] }
+                );
+                logger.info(`Cleared ${nonEntryPointGuildCommands.length} stale guild-only duplicate command(s) in guild ${guild.id}`);
+            }
+        } catch (error) {
+            logger.warn(`Could not check/clear guild commands for guild ${guild.id}:`, error?.message || error);
+        }
+    }
+}
 
 async function registerGlobalCommands(client, clientId, commands, totalSubcommands) {
     const applicationId = client.user?.id || clientId;
@@ -258,20 +289,40 @@ async function registerGlobalCommands(client, clientId, commands, totalSubcomman
     validateCommands(commands);
     logger.info('Command validation passed');
 
-    const commandsToRegister = prepareCommandsForRegistration(commands);
-
-    if (botConfig.commands?.deleteCommands) {
-        logger.info('Clearing existing global commands before registration...');
-        await client.rest.put(Routes.applicationCommands(applicationId), { body: [] });
+    // Fetch existing global commands so any Discord Activity Entry Point (type === 4) command is preserved.
+    let entryPointCommands = [];
+    try {
+        const existingGlobalCommands = await client.rest.get(Routes.applicationCommands(applicationId));
+        entryPointCommands = Array.isArray(existingGlobalCommands)
+            ? existingGlobalCommands.filter((cmd) => cmd?.type === 4)
+            : [];
+        if (entryPointCommands.length > 0) {
+            logger.info(`Preserving ${entryPointCommands.length} global Entry Point command(s) (type 4): [${entryPointCommands.map((c) => c.name).join(', ')}]`);
+        }
+    } catch (fetchError) {
+        logger.warn('Failed to fetch existing global commands before registration:', fetchError?.message || fetchError);
     }
 
-    logger.info(`Registering ${commandsToRegister.length} global commands for application ${applicationId}...`);
-    const registeredResponse = await client.rest.put(Routes.applicationCommands(applicationId), { body: commandsToRegister });
+    const entryPointNames = new Set(entryPointCommands.map((cmd) => cmd.name));
+    const filteredSlashCommands = commands.filter((cmd) => !entryPointNames.has(cmd.name));
+    const availableSlashCapacity = Math.max(0, MAX_COMMANDS - entryPointCommands.length);
+    const commandsToRegister = prepareCommandsForRegistration(filteredSlashCommands, availableSlashCapacity);
+
+    if (botConfig.commands?.deleteCommands) {
+        logger.info('Clearing existing global slash commands while preserving Entry Point commands...');
+        await client.rest.put(Routes.applicationCommands(applicationId), { body: entryPointCommands });
+    }
+
+    const body = [...commandsToRegister, ...entryPointCommands];
+    logger.info(`Registering ${commandsToRegister.length} global slash commands (+ ${entryPointCommands.length} Entry Point = ${body.length}/${MAX_COMMANDS}) for application ${applicationId}...`);
+    const registeredResponse = await client.rest.put(Routes.applicationCommands(applicationId), { body });
     const registeredNames = Array.isArray(registeredResponse)
-        ? registeredResponse.map((cmd) => cmd.name).sort((a, b) => a.localeCompare(b))
+        ? registeredResponse.filter((cmd) => cmd?.type !== 4).map((cmd) => cmd.name).sort((a, b) => a.localeCompare(b))
         : commandsToRegister.map((cmd) => cmd.name).sort((a, b) => a.localeCompare(b));
-    logger.info(`Successfully registered ${registeredNames.length} global commands: [${registeredNames.join(', ')}]`);
+    logger.info(`Successfully registered ${registeredNames.length} global slash commands: [${registeredNames.join(', ')}]`);
     logger.info('Global commands may take up to an hour to appear in all servers on first deploy');
+
+    await clearStaleGuildDuplicateCommands(client, applicationId);
 }
 
 export async function registerCommands(client, options = {}) {
