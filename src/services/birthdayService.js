@@ -245,8 +245,14 @@ export async function getTodaysBirthdays(client, guildId) {
   try {
     const birthdays = await getGuildBirthdays(client, guildId);
     const today = new Date();
-    const currentMonth = today.getUTCMonth() + 1;
-    const currentDay = today.getUTCDate();
+const indiaDate = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    month: 'numeric',
+    day: 'numeric'
+}).formatToParts(today);
+
+const currentMonth = Number(indiaDate.find(part => part.type === 'month').value);
+const currentDay = Number(indiaDate.find(part => part.type === 'day').value);
 
     const todaysBirthdays = [];
 
@@ -273,12 +279,18 @@ export async function getTodaysBirthdays(client, guildId) {
 
 export async function checkBirthdays(client) {
   const today = new Date();
-  const currentMonth = today.getUTCMonth() + 1;
-  const currentDay = today.getUTCDate();
+const indiaDate = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    month: 'numeric',
+    day: 'numeric'
+}).formatToParts(today);
 
-  if (process.env.NODE_ENV !== 'production') {
-    logger.debug(`🎂 Running daily birthday check for UTC: ${currentMonth}/${currentDay}.`);
-  }
+const currentMonth = Number(indiaDate.find(part => part.type === 'month').value);
+const currentDay = Number(indiaDate.find(part => part.type === 'day').value);
+
+if (process.env.NODE_ENV !== 'production') {
+    logger.debug(`🎂 Running daily birthday check for IST: ${currentMonth}/${currentDay}.`);
+}
 
   for (const [guildId, guild] of client.guilds.cache) {
     try {
