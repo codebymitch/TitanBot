@@ -7,6 +7,7 @@ import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
 import { setBirthday as dbSetBirthday } from '../utils/database.js';
 import { evaluateMemberJoinAutoMod } from '../services/moderation/autoModService.js';
+import { scheduleSetupMemberCountUpdate } from '../services/channelSetupService.js';
 import { logger } from '../utils/logger.js';
 
 export async function sendWelcomeMessageForMember(member, welcomeConfig, { isTest = false } = {}) {
@@ -151,6 +152,7 @@ export default {
                     await updateCounter(member.client, guild, counter);
                 }
             }
+            await scheduleSetupMemberCountUpdate(member.client, guild);
         } catch (error) {
             logger.debug('Error updating counters on member join:', error);
         }
@@ -211,6 +213,10 @@ async function assignRoleSafely(member, role) {
     try {
         await member.roles.add(role);
     } catch (error) {
+        if (error?.code === 10011) {
+            logger.debug(`Skipped deleted auto-role ${role.id} for member ${member.id}`);
+            return;
+        }
         logger.warn(`Failed to assign role ${role.id} to member ${member.id}:`, error);
     }
 }

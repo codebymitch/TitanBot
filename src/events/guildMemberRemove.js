@@ -6,6 +6,7 @@ import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
 import { getGuildBirthdays, deleteBirthday } from '../utils/database.js';
 import { deleteUserLevelData } from '../services/leveling/leveling.js';
+import { scheduleSetupMemberCountUpdate } from '../services/channelSetupService.js';
 import { logger } from '../utils/logger.js';
 
 export default {
@@ -107,6 +108,7 @@ export default {
                     await updateCounter(member.client, guild, counter);
                 }
             }
+            await scheduleSetupMemberCountUpdate(member.client, guild);
         } catch (error) {
             logger.debug('Error updating counters on member leave:', error);
         }

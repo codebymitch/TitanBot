@@ -1210,10 +1210,16 @@ class PostgreSQLDatabase {
                 events_channel_id VARCHAR(20),
                 giveaways_channel_id VARCHAR(20),
                 ticket_channel_id VARCHAR(20),
+                transcripts_channel_id VARCHAR(20),
                 staff_channel_id VARCHAR(20),
                 mod_logs_channel_id VARCHAR(20),
                 member_logs_channel_id VARCHAR(20),
+                members_counter_channel_id VARCHAR(20),
+                status_channel_id VARCHAR(20),
                 created_ids JSONB DEFAULT '{}',
+                created_channel_ids JSONB DEFAULT '[]',
+                created_category_ids JSONB DEFAULT '[]',
+                created_role_ids JSONB DEFAULT '[]',
                 enforce_channels BOOLEAN NOT NULL DEFAULT true,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -1225,10 +1231,16 @@ class PostgreSQLDatabase {
             'events_channel_id VARCHAR(20)',
             'giveaways_channel_id VARCHAR(20)',
             'ticket_channel_id VARCHAR(20)',
+            'transcripts_channel_id VARCHAR(20)',
             'staff_channel_id VARCHAR(20)',
             'mod_logs_channel_id VARCHAR(20)',
             'member_logs_channel_id VARCHAR(20)',
+            'members_counter_channel_id VARCHAR(20)',
+            'status_channel_id VARCHAR(20)',
             "created_ids JSONB DEFAULT '{}'",
+            "created_channel_ids JSONB DEFAULT '[]'",
+            "created_category_ids JSONB DEFAULT '[]'",
+            "created_role_ids JSONB DEFAULT '[]'",
         ];
         for (const colDef of extraColumns) {
             await this.pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${colDef}`);
@@ -1248,10 +1260,16 @@ class PostgreSQLDatabase {
             eventsChannelId: row.events_channel_id || null,
             giveawaysChannelId: row.giveaways_channel_id || null,
             ticketChannelId: row.ticket_channel_id || null,
+            transcriptsChannelId: row.transcripts_channel_id || null,
             staffChannelId: row.staff_channel_id || null,
             modLogsChannelId: row.mod_logs_channel_id || null,
             memberLogsChannelId: row.member_logs_channel_id || null,
+            membersCounterChannelId: row.members_counter_channel_id || null,
+            statusChannelId: row.status_channel_id || null,
             createdIds: row.created_ids && typeof row.created_ids === 'object' ? row.created_ids : {},
+            createdChannelIds: Array.isArray(row.created_channel_ids) ? row.created_channel_ids : [],
+            createdCategoryIds: Array.isArray(row.created_category_ids) ? row.created_category_ids : [],
+            createdRoleIds: Array.isArray(row.created_role_ids) ? row.created_role_ids : [],
             enforceChannels: row.enforce_channels !== false,
             createdAt: row.created_at || null,
             updatedAt: row.updated_at || null,
@@ -1265,7 +1283,9 @@ class PostgreSQLDatabase {
         const query = `
             SELECT guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
                    party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
-                   staff_channel_id, mod_logs_channel_id, member_logs_channel_id, created_ids,
+                   transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
+                   members_counter_channel_id, status_channel_id, created_ids,
+                   created_channel_ids, created_category_ids, created_role_ids,
                    enforce_channels, created_at, updated_at
             FROM ${pgConfig.tables.guild_channel_locks}
             WHERE guild_id = $1
@@ -1300,9 +1320,11 @@ class PostgreSQLDatabase {
                 `INSERT INTO ${pgConfig.tables.guild_channel_locks}
                     (guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
                      party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
-                     staff_channel_id, mod_logs_channel_id, member_logs_channel_id, created_ids,
+                     transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
+                     members_counter_channel_id, status_channel_id, created_ids,
+                     created_channel_ids, created_category_ids, created_role_ids,
                      enforce_channels, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CURRENT_TIMESTAMP)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, CURRENT_TIMESTAMP)
                  ON CONFLICT (guild_id) DO UPDATE SET
                     category_id = EXCLUDED.category_id,
                     economy_channel_id = EXCLUDED.economy_channel_id,
@@ -1312,15 +1334,23 @@ class PostgreSQLDatabase {
                     events_channel_id = EXCLUDED.events_channel_id,
                     giveaways_channel_id = EXCLUDED.giveaways_channel_id,
                     ticket_channel_id = EXCLUDED.ticket_channel_id,
+                    transcripts_channel_id = EXCLUDED.transcripts_channel_id,
                     staff_channel_id = EXCLUDED.staff_channel_id,
                     mod_logs_channel_id = EXCLUDED.mod_logs_channel_id,
                     member_logs_channel_id = EXCLUDED.member_logs_channel_id,
+                    members_counter_channel_id = EXCLUDED.members_counter_channel_id,
+                    status_channel_id = EXCLUDED.status_channel_id,
                     created_ids = EXCLUDED.created_ids,
+                    created_channel_ids = EXCLUDED.created_channel_ids,
+                    created_category_ids = EXCLUDED.created_category_ids,
+                    created_role_ids = EXCLUDED.created_role_ids,
                     enforce_channels = EXCLUDED.enforce_channels,
                     updated_at = CURRENT_TIMESTAMP
                  RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
                            party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
-                           staff_channel_id, mod_logs_channel_id, member_logs_channel_id, created_ids,
+                           transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
+                           members_counter_channel_id, status_channel_id, created_ids,
+                           created_channel_ids, created_category_ids, created_role_ids,
                            enforce_channels, created_at, updated_at`,
                 [
                     guildId,
@@ -1332,10 +1362,16 @@ class PostgreSQLDatabase {
                     lockData.eventsChannelId ?? null,
                     lockData.giveawaysChannelId ?? null,
                     lockData.ticketChannelId ?? null,
+                    lockData.transcriptsChannelId ?? null,
                     lockData.staffChannelId ?? null,
                     lockData.modLogsChannelId ?? null,
                     lockData.memberLogsChannelId ?? null,
+                    lockData.membersCounterChannelId ?? null,
+                    lockData.statusChannelId ?? null,
                     lockData.createdIds && typeof lockData.createdIds === 'object' ? lockData.createdIds : {},
+                    JSON.stringify(Array.isArray(lockData.createdChannelIds) ? lockData.createdChannelIds : []),
+                    JSON.stringify(Array.isArray(lockData.createdCategoryIds) ? lockData.createdCategoryIds : []),
+                    JSON.stringify(Array.isArray(lockData.createdRoleIds) ? lockData.createdRoleIds : []),
                     lockData.enforceChannels !== false,
                 ]
             );
@@ -1365,7 +1401,9 @@ class PostgreSQLDatabase {
                  WHERE guild_id = $1
                  RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
                            party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
-                           staff_channel_id, mod_logs_channel_id, member_logs_channel_id, created_ids,
+                           transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
+                           members_counter_channel_id, status_channel_id, created_ids,
+                           created_channel_ids, created_category_ids, created_role_ids,
                            enforce_channels, created_at, updated_at`,
                 [guildId, Boolean(enforceChannels)]
             );
