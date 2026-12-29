@@ -46,6 +46,15 @@ const EPHEMERAL_DEFER_COMMANDS = new Set([
   'warnings',
   'cases',
   'usernotes',
+  'crime',
+  'rob',
+  'bail',
+  'gamble',
+  'roulette',
+  'slots',
+  'mines',
+  'blackjack',
+  'coinflip',
 ]);
 
 const COMMAND_ERROR_SUBTYPES = {

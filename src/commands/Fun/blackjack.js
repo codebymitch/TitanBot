@@ -11,6 +11,12 @@ import {
   safeCleanupEdit,
   sendInitialGameMessage,
 } from './modules/gameUtils.js';
+import {
+  creditCasinoPayout,
+  deductCasinoWager,
+  handleBetAutocomplete,
+  postCasinoWinShowcase,
+} from '../../services/casinoService.js';
 
 const SUITS = ['♠️', '♥️', '♦️', '♣️'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -80,25 +86,81 @@ function buildActionRow(disabled = false) {
 
 export default {
   slashOnly: true,
+  deferEphemeral: true,
   data: new SlashCommandBuilder()
     .setName('blackjack')
-    .setDescription('Play a solo game of Blackjack against Fallen Angel.'),
+    .setDescription('Play Blackjack privately against Fallen Angel (optional wager showcased in #🎰・casino).')
+    .addIntegerOption((opt) =>
+      opt
+        .setName('bet')
+        .setDescription('Optional cash wager (default: 0 for free play)')
+        .setMinValue(0)
+        .setAutocomplete(true)
+        .setRequired(false),
+    ),
   category: 'Fun',
 
-  async execute(interaction) {
+  async autocomplete(interaction, client) {
+    return await handleBetAutocomplete(interaction, client, { includeZeroFreePlay: true });
+  },
+
+  async execute(interaction, _config, client) {
+    const bet = Math.max(0, interaction.options.getInteger('bet') || 0);
+    if (bet > 0 && interaction.guildId) {
+      const wager = await deductCasinoWager(client, interaction.guildId, interaction.user.id, bet);
+      if (!wager.ok) {
+        return await sendInitialGameMessage(interaction, {
+          embeds: [
+            createGameEmbed({
+              title: '🃏 Blackjack — Insufficient Cash',
+              description: wager.message,
+              color: 0xEF4444,
+            }),
+          ],
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+    }
+
     let deck = createShuffledDeck();
     let playerHand = [deck.pop(), deck.pop()];
     let dealerHand = [deck.pop(), deck.pop()];
     let finished = false;
     let actionRow = buildActionRow(false);
 
-    const buildEmbed = ({ revealDealer = false, status = 'Choose **Hit** to draw or **Stand** to hold.', color = 'primary', footer = 'Game times out after 45s of inactivity.' } = {}) => {
+    const settleWager = async (outcome, multiplier = 2) => {
+      if (bet <= 0 || !interaction.guildId) return '';
+      if (outcome === 'win') {
+        const payout = Math.floor(bet * multiplier);
+        const net = payout - bet;
+        const updated = await creditCasinoPayout(client, interaction.guildId, interaction.user.id, payout, net);
+        await postCasinoWinShowcase({
+          client,
+          guild: interaction.guild,
+          fallbackChannel: interaction.channel,
+          user: interaction.user,
+          gameName: 'Blackjack',
+          betAmount: bet,
+          payout,
+          multiplierText: `${multiplier}x`,
+        });
+        return `\n💰 Won **$${payout.toLocaleString()}** (Wallet: $${(updated.wallet || 0).toLocaleString()})`;
+      }
+      if (outcome === 'push') {
+        const updated = await creditCasinoPayout(client, interaction.guildId, interaction.user.id, bet, 0);
+        return `\n🤝 Wager refunded (Wallet: $${(updated.wallet || 0).toLocaleString()})`;
+      }
+      await creditCasinoPayout(client, interaction.guildId, interaction.user.id, 0, 0);
+      return `\n💸 Lost **$${bet.toLocaleString()}** wager *(kept private)*.`;
+    };
+
+    const buildEmbed = ({ revealDealer = false, status = 'Choose **Hit** to draw or **Stand** to hold.', color = 0x8B5CF6, footer = 'Game times out after 45s of inactivity.' } = {}) => {
       const playerTotal = calculateHandValue(playerHand);
       const dealerUpValue = calculateHandValue([dealerHand[0]]);
       const dealerTotal = revealDealer ? calculateHandValue(dealerHand) : `${dealerUpValue} + ?`;
 
       return createGameEmbed({
-        title: '🃏 Blackjack — vs Fallen Angel',
+        title: bet > 0 ? `🃏 Blackjack — Wager $${bet.toLocaleString()}` : '🃏 Blackjack — vs Fallen Angel',
         description: status,
         color,
         fields: [
@@ -124,20 +186,24 @@ export default {
       let resultText;
       let color;
       if (playerInitial === 21 && dealerInitial === 21) {
-        resultText = '🤝 **Push!** Both you and Fallen Angel hit natural Blackjack (21)!';
-        color = 'warning';
+        const note = await settleWager('push');
+        resultText = `🤝 **Push!** Both you and Fallen Angel hit natural Blackjack (21)!${note}`;
+        color = 0xF59E0B;
       } else if (playerInitial === 21) {
-        resultText = '🎉 **Blackjack!** You hit 21 on the deal and beat Fallen Angel!';
-        color = 'success';
+        const note = await settleWager('win', 2.5);
+        resultText = `🎉 **Natural Blackjack!** You hit 21 on the deal and beat Fallen Angel!${note}`;
+        color = 0x10B981;
       } else {
-        resultText = '💀 **Fallen Angel wins!** Dealer revealed a natural Blackjack (21).';
-        color = 'error';
+        const note = await settleWager('loss');
+        resultText = `💀 **Fallen Angel wins!** Dealer revealed a natural Blackjack (21).${note}`;
+        color = 0xEF4444;
       }
 
       const disabledRow = buildActionRow(true);
       await sendInitialGameMessage(interaction, {
         embeds: [buildEmbed({ revealDealer: true, status: resultText, color, footer: 'Game Over' })],
         components: [disabledRow],
+        flags: MessageFlags.Ephemeral,
       });
       deck = null;
       playerHand = null;
@@ -148,9 +214,13 @@ export default {
     const message = await sendInitialGameMessage(interaction, {
       embeds: [buildEmbed()],
       components: [actionRow],
+      flags: MessageFlags.Ephemeral,
     });
 
     if (!message?.createMessageComponentCollector) {
+      if (bet > 0 && interaction.guildId) {
+        await creditCasinoPayout(client, interaction.guildId, interaction.user.id, bet, 0);
+      }
       deck = null;
       playerHand = null;
       dealerHand = null;
@@ -182,12 +252,13 @@ export default {
           if (playerTotal > 21) {
             finished = true;
             actionRow = buildActionRow(true);
+            const note = await settleWager('loss');
             await i.update({
               embeds: [
                 buildEmbed({
                   revealDealer: true,
-                  status: `💥 **Bust!** You went over 21 (${playerTotal}). Fallen Angel wins!`,
-                  color: 'error',
+                  status: `💥 **Bust!** You went over 21 (${playerTotal}). Fallen Angel wins!${note}`,
+                  color: 0xEF4444,
                   footer: 'Game Over',
                 }),
               ],
@@ -198,7 +269,6 @@ export default {
           }
 
           if (playerTotal === 21) {
-            // Auto-stand on 21 and resolve dealer
             while (calculateHandValue(dealerHand) < 17 && deck.length > 0) {
               dealerHand.push(deck.pop());
             }
@@ -209,14 +279,17 @@ export default {
             let status;
             let color;
             if (dealerTotal > 21) {
-              status = `🎉 **You win!** You hit 21 and Fallen Angel busted with ${dealerTotal}!`;
-              color = 'success';
+              const note = await settleWager('win', 2);
+              status = `🎉 **You win!** You hit 21 and Fallen Angel busted with ${dealerTotal}!${note}`;
+              color = 0x10B981;
             } else if (dealerTotal === 21) {
-              status = '🤝 **Push!** Both you and Fallen Angel finished at 21.';
-              color = 'warning';
+              const note = await settleWager('push');
+              status = `🤝 **Push!** Both you and Fallen Angel finished at 21.${note}`;
+              color = 0xF59E0B;
             } else {
-              status = `🎉 **You win!** Your 21 beats Fallen Angel's ${dealerTotal}!`;
-              color = 'success';
+              const note = await settleWager('win', 2);
+              status = `🎉 **You win!** Your 21 beats Fallen Angel's ${dealerTotal}!${note}`;
+              color = 0x10B981;
             }
 
             await i.update({
@@ -247,17 +320,21 @@ export default {
           let status;
           let color;
           if (dealerTotal > 21) {
-            status = `🎉 **You win!** Fallen Angel busted with ${dealerTotal}!`;
-            color = 'success';
+            const note = await settleWager('win', 2);
+            status = `🎉 **You win!** Fallen Angel busted with ${dealerTotal}!${note}`;
+            color = 0x10B981;
           } else if (playerTotal > dealerTotal) {
-            status = `🎉 **You win!** Your ${playerTotal} beats Fallen Angel's ${dealerTotal}!`;
-            color = 'success';
+            const note = await settleWager('win', 2);
+            status = `🎉 **You win!** Your ${playerTotal} beats Fallen Angel's ${dealerTotal}!${note}`;
+            color = 0x10B981;
           } else if (playerTotal < dealerTotal) {
-            status = `💀 **Fallen Angel wins!** Dealer's ${dealerTotal} beats your ${playerTotal}.`;
-            color = 'error';
+            const note = await settleWager('loss');
+            status = `💀 **Fallen Angel wins!** Dealer's ${dealerTotal} beats your ${playerTotal}.${note}`;
+            color = 0xEF4444;
           } else {
-            status = `🤝 **Push!** You both tied at ${playerTotal}.`;
-            color = 'warning';
+            const note = await settleWager('push');
+            status = `🤝 **Push!** You both tied at ${playerTotal}.${note}`;
+            color = 0xF59E0B;
           }
 
           await i.update({
@@ -273,13 +350,16 @@ export default {
 
     collector.on('end', async () => {
       if (!finished && deck) {
+        if (bet > 0 && interaction.guildId) {
+          await creditCasinoPayout(client, interaction.guildId, interaction.user.id, bet, 0).catch(() => null);
+        }
         const disabledRows = disableRows([actionRow]);
         await safeCleanupEdit(message, interaction, {
           embeds: [
             buildEmbed({
               revealDealer: true,
-              status: '⏱️ Blackjack timed out due to inactivity.',
-              color: 'secondary',
+              status: `⏱️ Blackjack timed out due to inactivity.${bet > 0 ? ' Wager refunded.' : ''}`,
+              color: 0x06B6D4,
               footer: 'Game Closed',
             }),
           ],
@@ -295,3 +375,4 @@ export default {
     });
   },
 };
+

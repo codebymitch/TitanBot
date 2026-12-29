@@ -5,6 +5,7 @@ import { getGuildChannelLocks } from '../services/channelLockService.js';
 import {
   findGuildWizardDestination,
   runInteractiveSetupWizard,
+  suppressDefaultSystemMessages,
 } from '../services/channelSetupService.js';
 
 export default {
@@ -17,6 +18,8 @@ export default {
         guildName: guild.name,
         memberCount: guild.memberCount,
       });
+
+      await suppressDefaultSystemMessages(guild);
 
       const config = await getGuildConfig(client, guild.id);
       await setGuildConfig(client, guild.id, config);

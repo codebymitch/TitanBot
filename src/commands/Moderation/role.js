@@ -108,9 +108,10 @@ export default {
         .addStringOption((option) =>
           option
             .setName('color')
-            .setDescription('Optional hex color (e.g. #1ABC9C)')
+            .setDescription('Choose a preset hex color or enter custom #RRGGBB')
             .setRequired(false)
-            .setMaxLength(7),
+            .setMaxLength(7)
+            .setAutocomplete(true),
         )
         .addBooleanOption((option) =>
           option
@@ -201,6 +202,32 @@ export default {
         ),
     ),
   category: 'Moderation',
+
+  async autocomplete(interaction) {
+    const focused = String(interaction.options.getFocused() || '').trim().toLowerCase();
+    const presets = [
+      { name: '❤️ Crimson Red (#EF4444)', value: '#EF4444' },
+      { name: '💚 Emerald Green (#10B981)', value: '#10B981' },
+      { name: '💛 Royal Gold (#F59E0B)', value: '#F59E0B' },
+      { name: '💜 Electric Violet (#8B5CF6)', value: '#8B5CF6' },
+      { name: '🩵 Neon Cyan (#06B6D4)', value: '#06B6D4' },
+      { name: '🩷 Coral Magenta (#FF2E93)', value: '#FF2E93' },
+      { name: '💙 Sky Blue (#38BDF8)', value: '#38BDF8' },
+      { name: '🛡️ Admin Red (#E74C3C)', value: '#E74C3C' },
+      { name: '🔮 Moderator Purple (#9B59B6)', value: '#9B59B6' },
+      { name: '🤍 Crisp White (#FFFFFF)', value: '#FFFFFF' },
+    ];
+    const filtered = presets.filter(
+      (p) => !focused || p.name.toLowerCase().includes(focused) || p.value.toLowerCase().includes(focused),
+    );
+    if (/^#?[0-9a-f]{6}$/i.test(focused)) {
+      const hex = focused.startsWith('#') ? focused.toUpperCase() : `#${focused.toUpperCase()}`;
+      if (!filtered.some((p) => p.value === hex)) {
+        filtered.unshift({ name: `🎨 Custom Color (${hex})`, value: hex });
+      }
+    }
+    await interaction.respond(filtered.slice(0, 25)).catch(() => {});
+  },
 
   async execute(interaction, guildConfig, client) {
     const deferred = await InteractionHelper.safeDefer(interaction, {

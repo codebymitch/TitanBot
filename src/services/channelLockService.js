@@ -27,20 +27,26 @@ export const ECONOMY_LOCKED_COMMANDS = new Set([
 export const CRIME_LOCKED_COMMANDS = new Set([
   'crime',
   'rob',
-  'gamble',
-  'slots',
+  'bail',
   'bet',
+]);
+
+export const CASINO_LOCKED_COMMANDS = new Set([
+  'blackjack',
+  'gamble',
+  'coinflip',
+  'roulette',
+  'slots',
+  'mines',
 ]);
 
 export const GAMES_LOCKED_COMMANDS = new Set([
   'tictactoe',
   'connect4',
-  'blackjack',
   'wordle',
   'memory',
   'rps',
   'guessnumber',
-  'coinflip',
 ]);
 
 export const PARTY_LOCKED_COMMANDS = new Set([
@@ -93,6 +99,7 @@ export function getRequiredChannelType(commandName) {
   if (!normalized) return null;
   if (ECONOMY_LOCKED_COMMANDS.has(normalized)) return 'economy';
   if (CRIME_LOCKED_COMMANDS.has(normalized)) return 'crime';
+  if (CASINO_LOCKED_COMMANDS.has(normalized)) return 'casino';
   if (GAMES_LOCKED_COMMANDS.has(normalized)) return 'games';
   if (PARTY_LOCKED_COMMANDS.has(normalized)) return 'party';
   if (LEVEL_LOCKED_COMMANDS.has(normalized)) return 'level';
@@ -208,9 +215,17 @@ export async function saveGuildChannelLocks(client, guildId, lockData) {
       boostsChannelId: lockData.boostsChannelId ?? null,
       levelChannelId: lockData.levelChannelId ?? null,
       selfrolesChannelId: lockData.selfrolesChannelId ?? null,
+      activityInfoChannelId: lockData.activityInfoChannelId ?? null,
+      economyInfoChannelId: lockData.economyInfoChannelId ?? null,
+      casinoChannelId: lockData.casinoChannelId ?? null,
       rulesMessageId: lockData.rulesMessageId ?? null,
       selfrolesMessageId: lockData.selfrolesMessageId ?? null,
       ticketPanelMessageId: lockData.ticketPanelMessageId ?? null,
+      wantedBoardMessageId: lockData.wantedBoardMessageId ?? null,
+      crimeRulesMessageId: lockData.crimeRulesMessageId ?? null,
+      casinoRulesMessageId: lockData.casinoRulesMessageId ?? null,
+      activityInfoMessageId: lockData.activityInfoMessageId ?? null,
+      economyInfoMessageId: lockData.economyInfoMessageId ?? null,
       pingRoleIds: lockData.pingRoleIds && typeof lockData.pingRoleIds === 'object' ? lockData.pingRoleIds : {},
       createdIds: lockData.createdIds && typeof lockData.createdIds === 'object' ? lockData.createdIds : {},
       createdChannelIds: Array.isArray(lockData.createdChannelIds) ? lockData.createdChannelIds : [],
@@ -314,6 +329,7 @@ export async function checkCommandChannelLock(
   const fieldMap = {
     economy: locks.economyChannelId,
     crime: locks.crimeChannelId,
+    casino: locks.casinoChannelId || locks.createdIds?.channels?.casinoChannelId || locks.crimeChannelId,
     games: locks.gamesChannelId,
     party: locks.partyChannelId || locks.gamesChannelId,
     level: locks.levelChannelId || locks.createdIds?.channels?.levelChannelId || locks.gamesChannelId,
@@ -349,15 +365,16 @@ export async function checkCommandChannelLock(
 export function buildChannelRestrictionEmbed(commandName, requiredChannelId, channelType, { modOnly = false } = {}) {
   if (modOnly) {
     return createGameEmbed({
-      title: '🛡️ Moderator Only Command',
-      description: `\`/${commandName}\` is restricted to **Moderators** and **Administrators**.\n\nRegular members cannot run moderation commands here.`,
-      color: 'warning',
+      title: '🛡️ Staff Only Command',
+      description: `\`/${commandName}\` is reserved for **Moderators** and **Administrators**.`,
+      color: 0xEF4444,
     });
   }
 
   const labelMap = {
     economy: 'Economy & Banking',
-    crime: 'Crime & Gambling',
+    crime: 'Crime & Bail',
+    casino: 'Casino Floor',
     games: 'Mini-Games',
     party: 'Party & Trivia',
     level: 'Leveling & Rank',
@@ -368,7 +385,7 @@ export function buildChannelRestrictionEmbed(commandName, requiredChannelId, cha
 
   return createGameEmbed({
     title: '📍 Wrong Channel',
-    description: `**${label}** commands like \`/${commandName}\` belong in <#${requiredChannelId}>.\n\nClick <#${requiredChannelId}> to jump there right away.`,
-    color: 'warning',
+    description: `**${label}** commands like \`/${commandName}\` belong in <#${requiredChannelId}>.\n\nJump to <#${requiredChannelId}> to run it there!`,
+    color: 0xF59E0B,
   });
 }

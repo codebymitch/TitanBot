@@ -1365,9 +1365,17 @@ class PostgreSQLDatabase {
                 boosts_channel_id VARCHAR(20),
                 level_channel_id VARCHAR(20),
                 selfroles_channel_id VARCHAR(20),
+                activity_info_channel_id VARCHAR(20),
+                economy_info_channel_id VARCHAR(20),
+                casino_channel_id VARCHAR(20),
                 rules_message_id VARCHAR(20),
                 selfroles_message_id VARCHAR(20),
                 ticket_panel_message_id VARCHAR(20),
+                wanted_board_message_id VARCHAR(20),
+                crime_rules_message_id VARCHAR(20),
+                casino_rules_message_id VARCHAR(20),
+                activity_info_message_id VARCHAR(20),
+                economy_info_message_id VARCHAR(20),
                 ping_role_ids JSONB DEFAULT '{}',
                 created_ids JSONB DEFAULT '{}',
                 created_channel_ids JSONB DEFAULT '[]',
@@ -1398,9 +1406,17 @@ class PostgreSQLDatabase {
             'boosts_channel_id VARCHAR(20)',
             'level_channel_id VARCHAR(20)',
             'selfroles_channel_id VARCHAR(20)',
+            'activity_info_channel_id VARCHAR(20)',
+            'economy_info_channel_id VARCHAR(20)',
+            'casino_channel_id VARCHAR(20)',
             'rules_message_id VARCHAR(20)',
             'selfroles_message_id VARCHAR(20)',
             'ticket_panel_message_id VARCHAR(20)',
+            'wanted_board_message_id VARCHAR(20)',
+            'crime_rules_message_id VARCHAR(20)',
+            'casino_rules_message_id VARCHAR(20)',
+            'activity_info_message_id VARCHAR(20)',
+            'economy_info_message_id VARCHAR(20)',
             "ping_role_ids JSONB DEFAULT '{}'",
             "created_ids JSONB DEFAULT '{}'",
             "created_channel_ids JSONB DEFAULT '[]'",
@@ -1439,9 +1455,17 @@ class PostgreSQLDatabase {
             boostsChannelId: row.boosts_channel_id || null,
             levelChannelId: row.level_channel_id || null,
             selfrolesChannelId: row.selfroles_channel_id || null,
+            activityInfoChannelId: row.activity_info_channel_id || null,
+            economyInfoChannelId: row.economy_info_channel_id || null,
+            casinoChannelId: row.casino_channel_id || null,
             rulesMessageId: row.rules_message_id || null,
             selfrolesMessageId: row.selfroles_message_id || null,
             ticketPanelMessageId: row.ticket_panel_message_id || null,
+            wantedBoardMessageId: row.wanted_board_message_id || null,
+            crimeRulesMessageId: row.crime_rules_message_id || null,
+            casinoRulesMessageId: row.casino_rules_message_id || null,
+            activityInfoMessageId: row.activity_info_message_id || null,
+            economyInfoMessageId: row.economy_info_message_id || null,
             pingRoleIds: row.ping_role_ids && typeof row.ping_role_ids === 'object' ? row.ping_role_ids : {},
             createdIds: row.created_ids && typeof row.created_ids === 'object' ? row.created_ids : {},
             createdChannelIds: Array.isArray(row.created_channel_ids) ? row.created_channel_ids : [],
@@ -1466,8 +1490,11 @@ class PostgreSQLDatabase {
                    transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
                    members_counter_channel_id, status_channel_id,
                    welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
-                   rules_message_id, selfroles_message_id, ticket_panel_message_id, ping_role_ids,
-                   created_ids, created_channel_ids, created_category_ids, created_role_ids,
+                   activity_info_channel_id, economy_info_channel_id, casino_channel_id,
+                   rules_message_id, selfroles_message_id, ticket_panel_message_id,
+                   wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
+                   activity_info_message_id, economy_info_message_id,
+                   ping_role_ids, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                    last_synced_version, last_setup_dm_id, last_setup_channel_id,
                    enforce_channels, created_at, updated_at
             FROM ${pgConfig.tables.guild_channel_locks}
@@ -1506,11 +1533,14 @@ class PostgreSQLDatabase {
                      transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
                      members_counter_channel_id, status_channel_id,
                      welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
-                     rules_message_id, selfroles_message_id, ticket_panel_message_id, ping_role_ids,
-                     created_ids, created_channel_ids, created_category_ids, created_role_ids,
+                     activity_info_channel_id, economy_info_channel_id, casino_channel_id,
+                     rules_message_id, selfroles_message_id, ticket_panel_message_id,
+                     wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
+                     activity_info_message_id, economy_info_message_id,
+                     ping_role_ids, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                      last_synced_version, last_setup_dm_id, last_setup_channel_id,
                      enforce_channels, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, CURRENT_TIMESTAMP)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, CURRENT_TIMESTAMP)
                  ON CONFLICT (guild_id) DO UPDATE SET
                     category_id = EXCLUDED.category_id,
                     economy_channel_id = EXCLUDED.economy_channel_id,
@@ -1531,9 +1561,17 @@ class PostgreSQLDatabase {
                     boosts_channel_id = EXCLUDED.boosts_channel_id,
                     level_channel_id = EXCLUDED.level_channel_id,
                     selfroles_channel_id = EXCLUDED.selfroles_channel_id,
+                    activity_info_channel_id = EXCLUDED.activity_info_channel_id,
+                    economy_info_channel_id = EXCLUDED.economy_info_channel_id,
+                    casino_channel_id = EXCLUDED.casino_channel_id,
                     rules_message_id = EXCLUDED.rules_message_id,
                     selfroles_message_id = EXCLUDED.selfroles_message_id,
                     ticket_panel_message_id = EXCLUDED.ticket_panel_message_id,
+                    wanted_board_message_id = EXCLUDED.wanted_board_message_id,
+                    crime_rules_message_id = EXCLUDED.crime_rules_message_id,
+                    casino_rules_message_id = EXCLUDED.casino_rules_message_id,
+                    activity_info_message_id = EXCLUDED.activity_info_message_id,
+                    economy_info_message_id = EXCLUDED.economy_info_message_id,
                     ping_role_ids = EXCLUDED.ping_role_ids,
                     created_ids = EXCLUDED.created_ids,
                     created_channel_ids = EXCLUDED.created_channel_ids,
@@ -1549,8 +1587,11 @@ class PostgreSQLDatabase {
                            transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
                            members_counter_channel_id, status_channel_id,
                            welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
-                           rules_message_id, selfroles_message_id, ticket_panel_message_id, ping_role_ids,
-                           created_ids, created_channel_ids, created_category_ids, created_role_ids,
+                           activity_info_channel_id, economy_info_channel_id, casino_channel_id,
+                           rules_message_id, selfroles_message_id, ticket_panel_message_id,
+                           wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
+                           activity_info_message_id, economy_info_message_id,
+                           ping_role_ids, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                            last_synced_version, last_setup_dm_id, last_setup_channel_id,
                            enforce_channels, created_at, updated_at`,
                 [
@@ -1574,9 +1615,17 @@ class PostgreSQLDatabase {
                     lockData.boostsChannelId ?? null,
                     lockData.levelChannelId ?? null,
                     lockData.selfrolesChannelId ?? null,
+                    lockData.activityInfoChannelId ?? null,
+                    lockData.economyInfoChannelId ?? null,
+                    lockData.casinoChannelId ?? null,
                     lockData.rulesMessageId ?? null,
                     lockData.selfrolesMessageId ?? null,
                     lockData.ticketPanelMessageId ?? null,
+                    lockData.wantedBoardMessageId ?? null,
+                    lockData.crimeRulesMessageId ?? null,
+                    lockData.casinoRulesMessageId ?? null,
+                    lockData.activityInfoMessageId ?? null,
+                    lockData.economyInfoMessageId ?? null,
                     lockData.pingRoleIds && typeof lockData.pingRoleIds === 'object' ? lockData.pingRoleIds : {},
                     lockData.createdIds && typeof lockData.createdIds === 'object' ? lockData.createdIds : {},
                     JSON.stringify(Array.isArray(lockData.createdChannelIds) ? lockData.createdChannelIds : []),
@@ -1617,8 +1666,11 @@ class PostgreSQLDatabase {
                            transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
                            members_counter_channel_id, status_channel_id,
                            welcome_channel_id, rules_channel_id, boosts_channel_id, level_channel_id, selfroles_channel_id,
-                           rules_message_id, selfroles_message_id, ticket_panel_message_id, ping_role_ids,
-                           created_ids, created_channel_ids, created_category_ids, created_role_ids,
+                           activity_info_channel_id, economy_info_channel_id, casino_channel_id,
+                           rules_message_id, selfroles_message_id, ticket_panel_message_id,
+                           wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
+                           activity_info_message_id, economy_info_message_id,
+                           ping_role_ids, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                            last_synced_version, last_setup_dm_id, last_setup_channel_id,
                            enforce_channels, created_at, updated_at`,
                 [guildId, Boolean(enforceChannels)]
@@ -1650,6 +1702,43 @@ class PostgreSQLDatabase {
             }
             logger.error(`Error deleting guild_channel_locks for ${guildId}:`, error);
             return false;
+        }
+    }
+
+    async getGuildCriminals(guildId, limit = 25) {
+        if (!this.isAvailable() || !guildId) {
+            return [];
+        }
+        const safeLimit = Math.min(Math.max(Number(limit) || 25, 1), 100);
+        try {
+            const res = await this.pool.query(
+                `SELECT user_id, balance, bank, data
+                 FROM ${pgConfig.tables.economy}
+                 WHERE guild_id = $1
+                   AND (
+                     COALESCE((data->>'criminalRecord')::int, 0) > 0
+                     OR COALESCE((data->>'jailedUntil')::bigint, 0) > $2
+                   )
+                 ORDER BY
+                   CASE WHEN COALESCE((data->>'jailedUntil')::bigint, 0) > $2 THEN 0 ELSE 1 END,
+                   COALESCE((data->>'criminalRecord')::int, 0) DESC,
+                   COALESCE((data->>'bailAmount')::bigint, 0) DESC
+                 LIMIT $3`,
+                [guildId, Date.now(), safeLimit]
+            );
+            return res.rows.map((row) => ({
+                userId: row.user_id,
+                wallet: Number(row.data?.wallet ?? row.balance ?? 0) || 0,
+                bank: Number(row.data?.bank ?? row.bank ?? 0) || 0,
+                criminalRecord: Number(row.data?.criminalRecord ?? 0) || 0,
+                jailedUntil: Number(row.data?.jailedUntil ?? 0) || 0,
+                bailAmount: Number(row.data?.bailAmount ?? 0) || 0,
+                lastCrimeType: row.data?.lastCrimeType || null,
+                lastBustedAt: Number(row.data?.lastBustedAt ?? 0) || 0,
+            }));
+        } catch (error) {
+            logger.warn(`Error fetching guild criminals for ${guildId}:`, error?.message || error);
+            return [];
         }
     }
 

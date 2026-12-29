@@ -5,7 +5,7 @@ import {
   MessageFlags,
   SlashCommandBuilder,
 } from 'discord.js';
-import { createEmbed, successEmbed, warningEmbed } from '../../utils/embeds.js';
+import { createGameEmbed } from '../Fun/modules/gameUtils.js';
 import {
   assertNotJailed,
   getEconomyData,
@@ -13,6 +13,7 @@ import {
   setEconomyData,
   toDiscordTimestamp,
 } from '../../utils/economy.js';
+import { applyCrimeBustConsequences } from '../../services/crimeConsequenceService.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { logger } from '../../utils/logger.js';
@@ -134,9 +135,10 @@ function buildApproachRow(scenario, disabled = false) {
 
 export default {
   slashOnly: true,
+  deferEphemeral: true,
   data: new SlashCommandBuilder()
     .setName('crime')
-    .setDescription('Commit a risky multi-stage crime for high rewards or jail time')
+    .setDescription('Attempt a stealth crime — getaways stay secret, busts trigger real timeout & bail!')
     .setDMPermission(false)
     .addStringOption((option) =>
       option
@@ -144,17 +146,17 @@ export default {
         .setDescription('Type of crime to commit')
         .setRequired(true)
         .addChoices(
-          { name: 'Pickpocketing', value: 'pickpocketing' },
-          { name: 'Burglary', value: 'burglary' },
-          { name: 'Bank Heist', value: 'bank-heist' },
-          { name: 'Art Theft', value: 'art-theft' },
-          { name: 'Cybercrime', value: 'cybercrime' },
+          { name: 'Pickpocketing ($150–$600)', value: 'pickpocketing' },
+          { name: 'Burglary ($400–$1,400)', value: 'burglary' },
+          { name: 'Bank Heist ($1,200–$4,500)', value: 'bank-heist' },
+          { name: 'Art Theft ($2,200–$8,000)', value: 'art-theft' },
+          { name: 'Cybercrime ($4,000–$14,000)', value: 'cybercrime' },
         ),
     ),
 
   execute: withErrorHandling(
     async (interaction, config, client) => {
-      const deferred = await InteractionHelper.safeDefer(interaction);
+      const deferred = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
       if (!deferred) return;
 
       const userId = interaction.user.id;
@@ -205,22 +207,23 @@ export default {
       userData.cooldowns.crime = now;
       await setEconomyData(client, guildId, userId, userData);
 
-      const stage1Embed = createEmbed({
-        title: `Crime in Progress: ${scenario.name}`,
-        description: `${scenario.stage1Prompt}\n\nChoose your approach below within 30 seconds.`,
-        color: 'warning',
-      }).addFields(
-        {
-          name: 'Potential Haul',
-          value: `$${scenario.min.toLocaleString()} - $${Math.floor(scenario.max * 1.75).toLocaleString()}`,
-          inline: true,
-        },
-        {
-          name: 'Current Wallet',
-          value: `$${(userData.wallet || 0).toLocaleString()}`,
-          inline: true,
-        },
-      );
+      const stage1Embed = createGameEmbed({
+        title: `🕵️ Stealth Crime: ${scenario.name}`,
+        description: `${scenario.stage1Prompt}\n\n*This attempt is completely private unless you get busted!*\nChoose your approach below within 30 seconds:`,
+        color: 0xF59E0B,
+        fields: [
+          {
+            name: 'Potential Haul',
+            value: `$${scenario.min.toLocaleString()} – $${Math.floor(scenario.max * 1.75).toLocaleString()}`,
+            inline: true,
+          },
+          {
+            name: 'Current Wallet',
+            value: `$${(userData.wallet || 0).toLocaleString()}`,
+            inline: true,
+          },
+        ],
+      });
 
       const activeRow = buildApproachRow(scenario, false);
       const replyMessage = await interaction.editReply({
@@ -258,15 +261,17 @@ export default {
           const wins = latestData.stats?.crimeSuccess || 0;
           const fails = latestData.stats?.crimeFail || 0;
 
-          resultEmbed = successEmbed(
-            `${scenario.name} Successful`,
-            `${line}\n\nApproach: **${isRisky ? scenario.riskyLabel : scenario.safeLabel}**`,
-          ).addFields(
-            { name: 'Coins Gained', value: `+$${earned.toLocaleString()}`, inline: true },
-            { name: 'Updated Wallet', value: `$${latestData.wallet.toLocaleString()}`, inline: true },
-            { name: 'Crime Record', value: `${wins}W / ${fails}L`, inline: true },
-            { name: 'Next Crime', value: toDiscordTimestamp(nextCrimeAt, 'R'), inline: true },
-          );
+          resultEmbed = createGameEmbed({
+            title: `🕶️ ${scenario.name} — Clean Getaway!`,
+            description: `${line}\n\nApproach: **${isRisky ? scenario.riskyLabel : scenario.safeLabel}**\n*100% stealth — nobody saw a thing!*`,
+            color: 0x10B981,
+            fields: [
+              { name: 'Coins Gained', value: `+$${earned.toLocaleString()}`, inline: true },
+              { name: 'Updated Wallet', value: `$${latestData.wallet.toLocaleString()}`, inline: true },
+              { name: 'Crime Record', value: `${wins}W / ${fails}L`, inline: true },
+              { name: 'Next Crime', value: toDiscordTimestamp(nextCrimeAt, 'R'), inline: true },
+            ],
+          });
         } else {
           const currentWallet = Math.max(0, Math.floor(latestData.wallet || 0));
           const finePercent = isRisky ? 0.35 : 0.2;
@@ -278,28 +283,40 @@ export default {
           const jailDuration = isRisky
             ? Math.min(2 * 60 * 60 * 1000, Math.floor(scenario.jailMs * 1.2))
             : scenario.jailMs;
-          const jailedUntil = resolveNow + jailDuration;
 
           latestData.wallet = Math.max(0, currentWallet - fine);
-          latestData.jailedUntil = jailedUntil;
           incrementEconomyStat(latestData, 'crimeFail', 1);
           incrementEconomyStat(latestData, 'crimeFined', fine);
 
           await setEconomyData(client, guildId, userId, latestData);
 
           const line = scenario.failLines[Math.floor(Math.random() * scenario.failLines.length)];
-          const wins = latestData.stats?.crimeSuccess || 0;
-          const fails = latestData.stats?.crimeFail || 0;
+          const stolenValueAttempted = isRisky ? Math.floor(scenario.max * 1.75) : scenario.max;
 
-          resultEmbed = warningEmbed(
-            `${scenario.name} Failed - Busted!`,
-            `${line}\n\nYou were locked up and blocked from \`/crime\`, \`/rob\`, and \`/work\` until release.`,
-          ).addFields(
-            { name: 'Fine Paid', value: `-$${fine.toLocaleString()}`, inline: true },
-            { name: 'Updated Wallet', value: `$${latestData.wallet.toLocaleString()}`, inline: true },
-            { name: 'Crime Record', value: `${wins}W / ${fails}L`, inline: true },
-            { name: 'Jail Release', value: toDiscordTimestamp(jailedUntil, 'R'), inline: true },
-          );
+          const bust = await applyCrimeBustConsequences({
+            client,
+            guild: interaction.guild,
+            member: interaction.member,
+            user: interaction.user,
+            fallbackChannel: interaction.channel,
+            scenarioName: scenario.name,
+            stolenValueAttempted,
+            fine,
+            jailDurationMs: jailDuration,
+            detailLine: line,
+          });
+
+          resultEmbed = createGameEmbed({
+            title: `🚔 ${scenario.name} — BUSTED!`,
+            description: `${line}\n\nYour cover was blown — a public arrest alert was posted, **@Criminal** was assigned, and you are locked up until ${toDiscordTimestamp(bust.jailedUntil, 'R')}.`,
+            color: 0xEF4444,
+            fields: [
+              { name: 'Fine Paid', value: `-$${fine.toLocaleString()}`, inline: true },
+              { name: 'Heavy Bail Cost', value: `$${bust.bailAmount.toLocaleString()}`, inline: true },
+              { name: 'Felony Record', value: `${bust.strikes} / 15`, inline: true },
+              { name: 'Updated Wallet', value: `$${latestData.wallet.toLocaleString()}`, inline: true },
+            ],
+          });
         }
 
         logger.info('[ECONOMY_TRANSACTION] Crime resolved', {

@@ -1,5 +1,5 @@
-import { SlashCommandBuilder } from 'discord.js';
-import { successEmbed, warningEmbed, buildUserErrorEmbed } from '../../utils/embeds.js';
+import { MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { createGameEmbed } from '../Fun/modules/gameUtils.js';
 import {
   assertNotJailed,
   getEconomyData,
@@ -7,6 +7,7 @@ import {
   setEconomyData,
   toDiscordTimestamp,
 } from '../../utils/economy.js';
+import { applyCrimeBustConsequences } from '../../services/crimeConsequenceService.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { BotConfig } from '../../config/bot.js';
@@ -15,11 +16,13 @@ const ROB_COOLDOWN = BotConfig.economy?.cooldowns?.rob ?? 4 * 60 * 60 * 1000;
 const BASE_ROB_SUCCESS_CHANCE = BotConfig.economy?.robSuccessRate ?? 0.4;
 const ROB_PERCENTAGE = 0.2;
 const FINE_PERCENTAGE = 0.15;
+const ROB_JAIL_MS = 60 * 60 * 1000; // 1 hour timeout/jail on busted rob
 
 export default {
+  deferEphemeral: true,
   data: new SlashCommandBuilder()
     .setName('rob')
-    .setDescription('Attempt to rob another user (very risky)')
+    .setDescription('Stealthily rob another user — secret if you succeed, real jail & bail if busted!')
     .setDMPermission(false)
     .addUserOption((option) =>
       option.setName('user').setDescription('User to rob').setRequired(true),
@@ -27,7 +30,7 @@ export default {
 
   execute: withErrorHandling(
     async (interaction, config, client) => {
-      const deferred = await InteractionHelper.safeDefer(interaction);
+      const deferred = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
       if (!deferred) return;
 
       const robberId = interaction.user.id;
@@ -36,21 +39,11 @@ export default {
       const now = Date.now();
 
       if (robberId === victimUser.id) {
-        throw createError(
-          'Cannot rob self',
-          ErrorTypes.VALIDATION,
-          'You cannot rob yourself.',
-          { robberId, victimId: victimUser.id },
-        );
+        throw createError('Cannot rob self', ErrorTypes.VALIDATION, 'You cannot rob yourself.');
       }
 
       if (victimUser.bot) {
-        throw createError(
-          'Cannot rob bot',
-          ErrorTypes.VALIDATION,
-          'You cannot rob a bot.',
-          { victimId: victimUser.id, isBot: true },
-        );
+        throw createError('Cannot rob bot', ErrorTypes.VALIDATION, 'You cannot rob a bot.');
       }
 
       const [robberData, victimData] = await Promise.all([
@@ -59,12 +52,7 @@ export default {
       ]);
 
       if (!robberData || !victimData) {
-        throw createError(
-          'Failed to load economy data',
-          ErrorTypes.DATABASE,
-          'Failed to load economy data. Please try again later.',
-          { robberId: !!robberData, victimId: !!victimData, guildId },
-        );
+        throw createError('Failed to load economy data', ErrorTypes.DATABASE, 'Failed to load economy data. Please try again later.');
       }
 
       assertNotJailed(robberData, 'rob anyone', now);
@@ -84,8 +72,7 @@ export default {
         throw createError(
           'Victim too poor',
           ErrorTypes.VALIDATION,
-          `${victimUser.username} is too poor. They need at least $500 cash in their wallet to be worth robbing.`,
-          { victimWallet: victimData.wallet, required: 500 },
+          `${victimUser.username} only has $${(victimData.wallet || 0).toLocaleString()} cash. They need at least $500 in cash to rob.`,
         );
       }
 
@@ -99,81 +86,100 @@ export default {
         incrementEconomyStat(robberData, 'robFail', 1);
         await setEconomyData(client, guildId, robberId, robberData);
 
-        const safeEmbed = warningEmbed(
-          'Robbery Blocked',
-          `${victimUser.username} was prepared! Your attempt failed because they own a **Personal Safe**.`,
-        ).addFields(
-          { name: 'Your Wallet', value: `$${(robberData.wallet || 0).toLocaleString()}`, inline: true },
-          { name: 'Next Robbery', value: toDiscordTimestamp(nextRobAt, 'R'), inline: true },
-        );
+        const bust = await applyCrimeBustConsequences({
+          client,
+          guild: interaction.guild,
+          member: interaction.member,
+          user: interaction.user,
+          fallbackChannel: interaction.channel,
+          scenarioName: `Robbery (${victimUser.username}'s Safe)`,
+          stolenValueAttempted: Math.floor((victimData.wallet || 0) * ROB_PERCENTAGE),
+          fine: 0,
+          jailDurationMs: ROB_JAIL_MS,
+          detailLine: `${victimUser.username}'s Personal Safe tripped a silent alarm during the attempt!`,
+        });
+
+        const safeEmbed = createGameEmbed({
+          title: '🔒 Robbery Blocked & Busted!',
+          description: `${victimUser.username} owns a **Personal Safe** that locked down on your hand!\n\nA public arrest alert was posted and you are locked up until ${toDiscordTimestamp(bust.jailedUntil, 'R')}.`,
+          color: 0xEF4444,
+          fields: [
+            { name: 'Heavy Bail Cost', value: `$${bust.bailAmount.toLocaleString()}`, inline: true },
+            { name: 'Felony Record', value: `${bust.strikes} / 15`, inline: true },
+            { name: 'Next Robbery', value: toDiscordTimestamp(nextRobAt, 'R'), inline: true },
+          ],
+        });
 
         return await InteractionHelper.safeEditReply(interaction, { embeds: [safeEmbed] });
       }
 
       const isSuccessful = Math.random() < BASE_ROB_SUCCESS_CHANCE;
+      const attemptedStolen = Math.max(1, Math.min(victimData.wallet, Math.floor(victimData.wallet * ROB_PERCENTAGE)));
       let resultEmbed;
 
       if (isSuccessful) {
-        const amountStolen = Math.max(1, Math.min(victimData.wallet, Math.floor(victimData.wallet * ROB_PERCENTAGE)));
-
-        robberData.wallet = Math.max(0, Math.floor((robberData.wallet || 0) + amountStolen));
-        victimData.wallet = Math.max(0, Math.floor((victimData.wallet || 0) - amountStolen));
+        robberData.wallet = Math.max(0, Math.floor((robberData.wallet || 0) + attemptedStolen));
+        victimData.wallet = Math.max(0, Math.floor((victimData.wallet || 0) - attemptedStolen));
         incrementEconomyStat(robberData, 'robSuccess', 1);
-        incrementEconomyStat(robberData, 'robStolen', amountStolen);
+        incrementEconomyStat(robberData, 'robStolen', attemptedStolen);
 
-        resultEmbed = successEmbed(
-          'Robbery Successful',
-          `You successfully stole **$${amountStolen.toLocaleString()}** from **${victimUser.username}**!`,
-        ).addFields({
-          name: 'Coins Stolen',
-          value: `+$${amountStolen.toLocaleString()}`,
-          inline: true,
+        robberData.lastRob = now;
+        robberData.cooldowns = robberData.cooldowns || {};
+        robberData.cooldowns.rob = now;
+
+        await Promise.all([
+          setEconomyData(client, guildId, robberId, robberData),
+          setEconomyData(client, guildId, victimUser.id, victimData),
+        ]);
+
+        resultEmbed = createGameEmbed({
+          title: '🕶️ Stealth Robbery Successful!',
+          description: `You slipped away with **$${attemptedStolen.toLocaleString()}** from **${victimUser.username}**!\n\n*100% stealth — nothing was posted publicly.*`,
+          color: 0x10B981,
+          fields: [
+            { name: 'Coins Stolen', value: `+$${attemptedStolen.toLocaleString()}`, inline: true },
+            { name: 'Your Wallet', value: `$${robberData.wallet.toLocaleString()}`, inline: true },
+            { name: 'Next Robbery', value: toDiscordTimestamp(nextRobAt, 'R'), inline: true },
+          ],
         });
       } else {
         const currentWallet = Math.max(0, Math.floor(robberData.wallet || 0));
         const fineAmount = Math.min(currentWallet, Math.max(100, Math.floor(currentWallet * FINE_PERCENTAGE)));
 
         robberData.wallet = Math.max(0, currentWallet - fineAmount);
+        robberData.lastRob = now;
+        robberData.cooldowns = robberData.cooldowns || {};
+        robberData.cooldowns.rob = now;
         incrementEconomyStat(robberData, 'robFail', 1);
         incrementEconomyStat(robberData, 'robFined', fineAmount);
 
-        resultEmbed = buildUserErrorEmbed(
-          'unknown',
-          `You failed the robbery and were caught! You paid a **$${fineAmount.toLocaleString()}** fine.`,
-          { titleOverride: 'Robbery Failed' },
-        ).addFields({
-          name: 'Fine Paid',
-          value: `-$${fineAmount.toLocaleString()}`,
-          inline: true,
+        await setEconomyData(client, guildId, robberId, robberData);
+
+        const bust = await applyCrimeBustConsequences({
+          client,
+          guild: interaction.guild,
+          member: interaction.member,
+          user: interaction.user,
+          fallbackChannel: interaction.channel,
+          scenarioName: `Robbery against ${victimUser.username}`,
+          stolenValueAttempted: attemptedStolen,
+          fine: fineAmount,
+          jailDurationMs: ROB_JAIL_MS,
+          detailLine: `Got caught trying to pickpocket ${victimUser.username}!`,
+        });
+
+        resultEmbed = createGameEmbed({
+          title: '🚔 Robbery Failed — BUSTED!',
+          description: `You got caught trying to rob **${victimUser.username}**!\n\nA public arrest alert was posted and you are locked up until ${toDiscordTimestamp(bust.jailedUntil, 'R')}.`,
+          color: 0xEF4444,
+          fields: [
+            { name: 'Fine Paid', value: `-$${fineAmount.toLocaleString()}`, inline: true },
+            { name: 'Heavy Bail Cost', value: `$${bust.bailAmount.toLocaleString()}`, inline: true },
+            { name: 'Felony Record', value: `${bust.strikes} / 15`, inline: true },
+            { name: 'Your Wallet', value: `$${robberData.wallet.toLocaleString()}`, inline: true },
+          ],
         });
       }
-
-      robberData.lastRob = now;
-      robberData.cooldowns = robberData.cooldowns || {};
-      robberData.cooldowns.rob = now;
-
-      await Promise.all([
-        setEconomyData(client, guildId, robberId, robberData),
-        setEconomyData(client, guildId, victimUser.id, victimData),
-      ]);
-
-      resultEmbed.addFields(
-        {
-          name: `Your Wallet (${interaction.user.username})`,
-          value: `$${robberData.wallet.toLocaleString()}`,
-          inline: true,
-        },
-        {
-          name: `${victimUser.username}'s Wallet`,
-          value: `$${victimData.wallet.toLocaleString()}`,
-          inline: true,
-        },
-        {
-          name: 'Next Robbery',
-          value: toDiscordTimestamp(nextRobAt, 'R'),
-          inline: true,
-        },
-      );
 
       await InteractionHelper.safeEditReply(interaction, { embeds: [resultEmbed] });
     },

@@ -1,417 +1,692 @@
-import { MessageFlags, PermissionFlagsBits } from 'discord.js';
-import { successEmbed } from '../utils/embeds.js';
+// giveawayButtons.js
+
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  MessageFlags,
+  ModalBuilder,
+  PermissionFlagsBits,
+  StringSelectMenuBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+} from 'discord.js';
 import { logger } from '../utils/logger.js';
-import { TitanBotError, ErrorTypes, handleInteractionError, replyUserError } from '../utils/errorHandler.js';
-import { 
-    getGuildGiveaways, 
-    saveGiveaway, 
-    isGiveawayEnded 
-} from '../utils/giveaways.js';
-import { Mutex } from '../utils/mutex.js';
-import { 
-    selectWinners,
-    isUserRateLimited,
-    recordUserInteraction,
-    createGiveawayEmbed,
-    createGiveawayButtons
+import { createGameEmbed } from '../commands/Fun/modules/gameUtils.js';
+import { getGuildGiveaways, saveGiveaway, isGiveawayEnded } from '../utils/giveaways.js';
+import { getUserLevelData } from '../services/leveling/leveling.js';
+import {
+  createGiveawayButtons,
+  createGiveawayEmbed,
+  deliverGiveawayRewards,
+  endGiveaway,
+  getParticipantEntryCount,
+  getTotalEntryCount,
+  getUserEntries,
+  isUserRateLimited,
+  recordUserInteraction,
+  selectWinners,
 } from '../services/giveawayService.js';
-import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 
-export const giveawayJoinHandler = {
-    customId: 'giveaway_join',
-    async execute(interaction, client) {
-        try {
-            if (!interaction.deferred && !interaction.replied) {
-                const ack = await interaction.deferUpdate().then(() => true).catch(() => false);
-                if (!ack) return;
-            }
+const PAGE_SIZE = 10;
 
-            if (isUserRateLimited(interaction.user.id, interaction.message.id)) {
-                return replyUserError(interaction, { type: ErrorTypes.RATE_LIMIT, message: 'Please wait a moment before interacting with this giveaway again.' });
-            }
-
-            await recordUserInteraction(interaction.user.id, interaction.message.id);
-
-            const lockKey = `giveaway:${interaction.message.id}`;
-            await Mutex.runExclusive(lockKey, async () => {
-                const guildGiveaways = await getGuildGiveaways(client, interaction.guildId);
-                const giveaway = guildGiveaways.find(g => g.messageId === interaction.message.id);
-
-                if (!giveaway) {
-                    throw new TitanBotError(
-                        'Giveaway not found in database',
-                        ErrorTypes.VALIDATION,
-                        'This giveaway is no longer active.',
-                        { messageId: interaction.message.id, guildId: interaction.guildId }
-                    );
-                }
-
-                const endedByTime = isGiveawayEnded(giveaway);
-                const endedByFlag = giveaway.ended || giveaway.isEnded;
-
-                if (endedByTime || endedByFlag) {
-                    return replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'This giveaway has already ended.' });
-                }
-
-                const participants = giveaway.participants || [];
-                const userId = interaction.user.id;
-
-                if (participants.includes(userId)) {
-                    return replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'You have already entered this giveaway! 🎉' });
-                }
-
-                participants.push(userId);
-                giveaway.participants = participants;
-
-                await saveGiveaway(client, interaction.guildId, giveaway);
-
-                logger.debug(`User ${interaction.user.tag} joined giveaway ${interaction.message.id}`);
-
-                const updatedEmbed = createGiveawayEmbed(giveaway, 'active');
-                const updatedRow = createGiveawayButtons(false, participants.length);
-
-                await interaction.message.edit({
-                    embeds: [updatedEmbed],
-                    components: [updatedRow]
-                });
-
-                await interaction.followUp({
-                    embeds: [
-                        successEmbed(
-                            'Success! You have entered the giveaway! 🎉',
-                            `Good luck! There are now ${participants.length} entry/entries.`
-                        )
-                    ],
-                    flags: MessageFlags.Ephemeral
-                });
-            });
-        } catch (error) {
-            logger.error('Error in giveaway join handler:', error);
-            await handleInteractionError(interaction, error, {
-                type: 'button',
-                customId: 'giveaway_join',
-                handler: 'giveaway'
-            });
-        }
-    }
-};
-
-async function canManageGiveaway(client, interaction, giveaway = null) {
-    if (
-        interaction.member?.permissions?.has(PermissionFlagsBits.ManageGuild) ||
-        interaction.member?.permissions?.has(PermissionFlagsBits.Administrator)
-    ) {
-        return true;
-    }
-    if (giveaway?.hostId && String(giveaway.hostId) === String(interaction.user.id)) {
-        return true;
-    }
-    const { getGuildConfig } = await import('../services/config/guildConfig.js');
-    const guildConfig = await getGuildConfig(client, interaction.guildId).catch(() => null);
-    const creatorRoles = Array.isArray(guildConfig?.giveawayCreatorRoles) ? guildConfig.giveawayCreatorRoles : [];
-    return creatorRoles.some((roleId) => interaction.member?.roles?.cache?.has(roleId));
+function isGiveawayManager(member, giveaway) {
+  if (!member) return false;
+  if (giveaway?.hostId && member.id === giveaway.hostId) return true;
+  return (
+    member.permissions?.has(PermissionFlagsBits.Administrator) ||
+    member.permissions?.has(PermissionFlagsBits.ManageGuild) ||
+    member.permissions?.has(PermissionFlagsBits.ManageEvents)
+  );
 }
 
-export const giveawayEndHandler = {
-    customId: 'giveaway_end',
-    async execute(interaction, client) {
-        try {
-            if (!interaction.deferred && !interaction.replied) {
-                const ack = await interaction.deferUpdate().then(() => true).catch(() => false);
-                if (!ack) return;
-            }
+export function buildParticipantsPagePayload(giveaway, viewerId, member, requestedPage = 1) {
+  const participants = Array.isArray(giveaway?.participants) ? giveaway.participants : [];
+  const totalParticipants = participants.length;
+  const totalPages = Math.max(1, Math.ceil(totalParticipants / PAGE_SIZE));
+  const page = Math.min(Math.max(1, Number(requestedPage) || 1), totalPages);
+  const startIdx = (page - 1) * PAGE_SIZE;
+  const slice = participants.slice(startIdx, startIdx + PAGE_SIZE);
 
-            if (!interaction.inGuild()) {
-                throw new TitanBotError(
-                    'Button used outside guild',
-                    ErrorTypes.VALIDATION,
-                    'This button can only be used in a server.',
-                    { userId: interaction.user.id }
-                );
-            }
+  const totalEntries = getTotalEntryCount(giveaway);
+  const yourEntries = getUserEntries(giveaway, viewerId);
+  const chancePct =
+    totalEntries > 0 && yourEntries > 0
+      ? ((yourEntries / totalEntries) * 100).toFixed(yourEntries === totalEntries ? 0 : 1)
+      : '0';
 
-            const guildGiveaways = await getGuildGiveaways(client, interaction.guildId);
-            const giveaway = guildGiveaways.find(g => g.messageId === interaction.message.id);
+  const listLines =
+    slice.length > 0
+      ? slice.map((uid, idx) => {
+          const rank = startIdx + idx + 1;
+          const entries = getUserEntries(giveaway, uid);
+          const suffix = entries > 1 ? ` *(+${entries - 1} bonus • ${entries} entries)*` : '';
+          return `**${rank}.** <@${uid}>${suffix}`;
+        })
+      : ['*No participants have joined yet.*'];
 
-            if (!giveaway) {
-                throw new TitanBotError(
-                    'Giveaway not found in database',
-                    ErrorTypes.VALIDATION,
-                    'This giveaway is no longer active.',
-                    { messageId: interaction.message.id, guildId: interaction.guildId }
-                );
-            }
+  const embed = createGameEmbed({
+    title: `👥 Giveaway Participants (Page ${page}/${totalPages})`,
+    description: [
+      `🎁 **Prize:** **${giveaway.prize}**`,
+      '',
+      ...listLines,
+      '',
+      '━━━━━━━━━━━━━━━━━━━━',
+      `• **Total Participants:** ${totalParticipants}`,
+      `• **Total Entries:** ${totalEntries}`,
+      `• **Your Entries:** ${yourEntries}`,
+      `• **Your Chance of Winning:** ${chancePct}%`,
+    ].join('\n'),
+    color: 0x8b5cf6,
+    footer: `Giveaway ID: ${giveaway.messageId}`,
+  });
 
-            if (!(await canManageGiveaway(client, interaction, giveaway))) {
-                return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need **Manage Server** or a configured **Giveaway Creator** role to end this giveaway.' });
-            }
+  const navRow = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`gw_part_prev:${giveaway.messageId}:${page}`)
+      .setEmoji('◀️')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(page <= 1),
+    new ButtonBuilder()
+      .setCustomId(`gw_part_goto:${giveaway.messageId}`)
+      .setLabel('Go To Page')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(totalPages <= 1),
+    new ButtonBuilder()
+      .setCustomId(`gw_part_next:${giveaway.messageId}:${page}`)
+      .setEmoji('▶️')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(page >= totalPages),
+  );
 
-            if (giveaway.ended || giveaway.isEnded || isGiveawayEnded(giveaway)) {
-                throw new TitanBotError(
-                    'Giveaway already ended',
-                    ErrorTypes.VALIDATION,
-                    'This giveaway has already ended.',
-                    { messageId: interaction.message.id }
-                );
-            }
+  const components = [navRow];
 
-            const participants = giveaway.participants || [];
-            const winners = selectWinners(participants, giveaway.winnerCount);
+  if (isGiveawayManager(member, giveaway) && totalParticipants > 0 && !giveaway.ended && !giveaway.isEnded) {
+    components.push(
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`gw_part_remove:${giveaway.messageId}`)
+          .setLabel('Remove A Participant')
+          .setEmoji('🗑️')
+          .setStyle(ButtonStyle.Danger),
+      ),
+    );
+  }
 
-            giveaway.ended = true;
-            giveaway.isEnded = true;
-            giveaway.winnerIds = winners;
-            giveaway.endedAt = new Date().toISOString();
-            giveaway.endedBy = interaction.user.id;
+  return { embeds: [embed], components };
+}
 
-            await saveGiveaway(client, interaction.guildId, giveaway);
+async function refreshGiveawayMessage(guild, giveaway) {
+  if (!guild || !giveaway?.channelId || !giveaway?.messageId) return;
+  const channel =
+    guild.channels.cache.get(giveaway.channelId) ||
+    (await guild.channels.fetch(giveaway.channelId).catch(() => null));
+  if (!channel?.isTextBased?.()) return;
 
-            logger.info(`Giveaway ended via button by ${interaction.user.tag}: ${interaction.message.id}`);
+  const message = await channel.messages.fetch(giveaway.messageId).catch(() => null);
+  if (!message) return;
 
-            const updatedEmbed = createGiveawayEmbed(giveaway, 'ended', winners);
-            const updatedRow = createGiveawayButtons(true, participants.length);
+  const ended = Boolean(giveaway.ended || giveaway.isEnded || isGiveawayEnded(giveaway));
+  const participantCount = Array.isArray(giveaway.participants) ? giveaway.participants.length : 0;
 
-            await interaction.message.edit({
-                content: '🎉 **GIVEAWAY ENDED** 🎉',
-                embeds: [updatedEmbed],
-                components: [updatedRow]
-            });
+  await message
+    .edit({
+      embeds: [createGiveawayEmbed(giveaway, ended ? 'ended' : 'active', giveaway.winners || [])],
+      components: [
+        createGiveawayButtons(ended, participantCount, {
+          guildId: guild.id,
+          channelId: giveaway.channelId,
+          messageId: giveaway.messageId,
+        }),
+      ],
+    })
+    .catch((err) => logger.debug(`Could not refresh giveaway message ${giveaway.messageId}: ${err?.message}`));
+}
 
-            try {
-                await logEvent({
-                    client,
-                    guildId: interaction.guildId,
-                    eventType: EVENT_TYPES.GIVEAWAY_WINNER,
-                    data: {
-                        description: `Giveaway ended with ${winners.length} winner(s)`,
-                        channelId: interaction.channelId,
-                        userId: interaction.user.id,
-                        fields: [
-                            {
-                                name: '🎁 Prize',
-                                value: giveaway.prize || 'Mystery Prize!',
-                                inline: true
-                            },
-                            {
-                                name: '🏆 Winners',
-                                value: winners.length > 0 
-                                    ? winners.map(id => `<@${id}>`).join(', ')
-                                    : 'No valid entries',
-                                inline: false
-                            },
-                            {
-                                name: '👥 Total Entries',
-                                value: participants.length.toString(),
-                                inline: true
-                            }
-                        ]
-                    }
-                });
-            } catch (logError) {
-                logger.debug('Error logging giveaway end event:', logError);
-            }
+export const giveawayJoinHandler = {
+  customId: 'giveaway_join',
 
-            await interaction.followUp({
-                embeds: [
-                    successEmbed(
-                        `Giveaway Ended ✅`,
-                        `The giveaway has been ended and ${winners.length} winner(s) have been selected!`
-                    )
-                ],
-                flags: MessageFlags.Ephemeral
-            });
+  async execute(interaction, client) {
+    try {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-        } catch (error) {
-            logger.error('Error in giveaway end handler:', error);
-            await handleInteractionError(interaction, error, {
-                type: 'button',
-                customId: 'giveaway_end',
-                handler: 'giveaway'
-            });
+      const giveawayId = interaction.message.id;
+      const userId = interaction.user.id;
+
+      if (isUserRateLimited(userId, giveawayId)) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '⏳ Slow Down',
+              description: 'Please wait a moment before clicking again.',
+              color: 0xf59e0b,
+            }),
+          ],
+        });
+      }
+      await recordUserInteraction(userId, giveawayId);
+
+      const giveaways = await getGuildGiveaways(client, interaction.guildId);
+      const giveaway = giveaways.find((g) => g.messageId === giveawayId);
+
+      if (!giveaway) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '❌ Giveaway Not Found',
+              description: 'This giveaway is no longer active in the database.',
+              color: 0xef4444,
+            }),
+          ],
+        });
+      }
+
+      if (giveaway.ended || giveaway.isEnded || isGiveawayEnded(giveaway)) {
+        if (!giveaway.ended && !giveaway.isEnded) {
+          await endGiveaway(client, giveaway, interaction.guildId, 'auto');
         }
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '🏁 Giveaway Already Ended',
+              description: `The giveaway for **${giveaway.prize}** has already ended!`,
+              color: 0xf59e0b,
+            }),
+          ],
+        });
+      }
+
+      if (giveaway.requiredRoleId && !interaction.member?.roles?.cache?.has(giveaway.requiredRoleId)) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '🎭 Role Requirement Not Met',
+              description: `You need the <@&${giveaway.requiredRoleId}> role to enter **${giveaway.prize}**.`,
+              color: 0xef4444,
+            }),
+          ],
+        });
+      }
+
+      if (Number(giveaway.requiredLevel) > 0) {
+        const levelData = await getUserLevelData(client, interaction.guildId, userId).catch(() => null);
+        const currentLevel = Number(levelData?.level || 0);
+        if (currentLevel < Number(giveaway.requiredLevel)) {
+          return interaction.editReply({
+            embeds: [
+              createGameEmbed({
+                title: '🔥 Level Requirement Not Met',
+                description: `You need to be at least **Level ${giveaway.requiredLevel}** to enter **${giveaway.prize}** (you are currently **Level ${currentLevel}**).`,
+                color: 0xef4444,
+              }),
+            ],
+          });
+        }
+      }
+
+      if (!Array.isArray(giveaway.participants)) giveaway.participants = [];
+      if (!giveaway.participantEntries || typeof giveaway.participantEntries !== 'object') {
+        giveaway.participantEntries = {};
+      }
+
+      const leaveRow = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`gw_leave:${giveaway.messageId}`)
+          .setLabel('Leave Giveaway')
+          .setEmoji('🚪')
+          .setStyle(ButtonStyle.Danger),
+      );
+
+      if (giveaway.participants.includes(userId)) {
+        const entries = getUserEntries(giveaway, userId);
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '✅ Already Entered!',
+              description: [
+                `You are already entered in the giveaway for **${giveaway.prize}**!`,
+                '',
+                `🎟️ **Your Entries:** **${entries}**`,
+              ].join('\n'),
+              color: 0x10b981,
+            }),
+          ],
+          components: [leaveRow],
+        });
+      }
+
+      const entries = getParticipantEntryCount(giveaway, interaction.member);
+      giveaway.participants.push(userId);
+      giveaway.participantEntries[userId] = entries;
+
+      await saveGiveaway(client, interaction.guildId, giveaway);
+      await refreshGiveawayMessage(interaction.guild, giveaway);
+
+      return interaction.editReply({
+        embeds: [
+          createGameEmbed({
+            title: 'Entry Confirmed!',
+            description: [
+              `Your entry for the giveaway of **${giveaway.prize}** is confirmed!`,
+              entries > 1 ? `\n✨ Bonus perk applied: you have **${entries} entries**!` : '',
+            ]
+              .filter(Boolean)
+              .join('\n'),
+            color: 0x10b981,
+          }),
+        ],
+        components: [leaveRow],
+      });
+    } catch (error) {
+      logger.error('Error in giveaway_join handler:', error);
+      await interaction
+        .editReply({
+          embeds: [
+            createGameEmbed({
+              title: '❌ Error Joining Giveaway',
+              description: 'Something went wrong while entering this giveaway. Please try again.',
+              color: 0xef4444,
+            }),
+          ],
+        })
+        .catch(() => {});
     }
+  },
+};
+
+export const giveawayLeaveHandler = {
+  customId: 'gw_leave',
+
+  async execute(interaction, client, args) {
+    try {
+      await interaction.deferUpdate();
+      const messageId = args?.[0];
+      if (!messageId) return;
+
+      const giveaways = await getGuildGiveaways(client, interaction.guildId);
+      const giveaway = giveaways.find((g) => g.messageId === messageId);
+      if (!giveaway || giveaway.ended || giveaway.isEnded) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '🏁 Giveaway Unavailable',
+              description: 'This giveaway has already ended or was removed.',
+              color: 0xf59e0b,
+            }),
+          ],
+          components: [],
+        });
+      }
+
+      giveaway.participants = (giveaway.participants || []).filter((id) => id !== interaction.user.id);
+      if (giveaway.participantEntries) {
+        delete giveaway.participantEntries[interaction.user.id];
+      }
+
+      await saveGiveaway(client, interaction.guildId, giveaway);
+      await refreshGiveawayMessage(interaction.guild, giveaway);
+
+      await interaction.editReply({
+        embeds: [
+          createGameEmbed({
+            title: '👋 Entry Removed',
+            description: `You have been removed from the giveaway for **${giveaway.prize}**.`,
+            color: 0xf59e0b,
+          }),
+        ],
+        components: [],
+      });
+    } catch (error) {
+      logger.error('Error in gw_leave handler:', error);
+    }
+  },
+};
+
+export const giveawayParticipantsHandler = {
+  customId: 'giveaway_participants',
+
+  async execute(interaction, client) {
+    try {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const giveaways = await getGuildGiveaways(client, interaction.guildId);
+      const giveaway = giveaways.find((g) => g.messageId === interaction.message.id);
+
+      if (!giveaway) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '❌ Giveaway Not Found',
+              description: 'Could not find participant data for this giveaway.',
+              color: 0xef4444,
+            }),
+          ],
+        });
+      }
+
+      const payload = buildParticipantsPagePayload(giveaway, interaction.user.id, interaction.member, 1);
+      await interaction.editReply(payload);
+    } catch (error) {
+      logger.error('Error in giveaway_participants handler:', error);
+    }
+  },
+};
+
+export const giveawayParticipantsPrevHandler = {
+  customId: 'gw_part_prev',
+
+  async execute(interaction, client, args) {
+    try {
+      await interaction.deferUpdate();
+      const [messageId, pageStr] = args || [];
+      const currentPage = parseInt(pageStr || '1', 10) || 1;
+      const giveaways = await getGuildGiveaways(client, interaction.guildId);
+      const giveaway = giveaways.find((g) => g.messageId === messageId);
+      if (!giveaway) return;
+
+      await interaction.editReply(
+        buildParticipantsPagePayload(giveaway, interaction.user.id, interaction.member, currentPage - 1),
+      );
+    } catch (error) {
+      logger.error('Error in gw_part_prev handler:', error);
+    }
+  },
+};
+
+export const giveawayParticipantsNextHandler = {
+  customId: 'gw_part_next',
+
+  async execute(interaction, client, args) {
+    try {
+      await interaction.deferUpdate();
+      const [messageId, pageStr] = args || [];
+      const currentPage = parseInt(pageStr || '1', 10) || 1;
+      const giveaways = await getGuildGiveaways(client, interaction.guildId);
+      const giveaway = giveaways.find((g) => g.messageId === messageId);
+      if (!giveaway) return;
+
+      await interaction.editReply(
+        buildParticipantsPagePayload(giveaway, interaction.user.id, interaction.member, currentPage + 1),
+      );
+    } catch (error) {
+      logger.error('Error in gw_part_next handler:', error);
+    }
+  },
+};
+
+export const giveawayParticipantsGotoHandler = {
+  customId: 'gw_part_goto',
+
+  async execute(interaction, client, args) {
+    try {
+      const [messageId] = args || [];
+      if (!messageId) return;
+
+      const modal = new ModalBuilder()
+        .setCustomId(`gw_part_goto_modal:${messageId}`)
+        .setTitle('Go To Page')
+        .addComponents(
+          new ActionRowBuilder().addComponents(
+            new TextInputBuilder()
+              .setCustomId('page_number')
+              .setLabel('Enter Page Number')
+              .setPlaceholder('e.g. 2')
+              .setStyle(TextInputStyle.Short)
+              .setRequired(true)
+              .setMaxLength(5),
+          ),
+        );
+
+      await interaction.showModal(modal);
+    } catch (error) {
+      logger.error('Error in gw_part_goto handler:', error);
+    }
+  },
+};
+
+export const giveawayParticipantsRemoveHandler = {
+  customId: 'gw_part_remove',
+
+  async execute(interaction, client, args) {
+    try {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const [messageId] = args || [];
+      const giveaways = await getGuildGiveaways(client, interaction.guildId);
+      const giveaway = giveaways.find((g) => g.messageId === messageId);
+
+      if (!giveaway) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '❌ Giveaway Not Found',
+              description: 'That giveaway no longer exists.',
+              color: 0xef4444,
+            }),
+          ],
+        });
+      }
+
+      if (!isGiveawayManager(interaction.member, giveaway)) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '⛔ Permission Required',
+              description: 'Only the giveaway host or server staff can remove participants.',
+              color: 0xef4444,
+            }),
+          ],
+        });
+      }
+
+      const participants = Array.isArray(giveaway.participants) ? giveaway.participants : [];
+      if (participants.length === 0) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '👥 No Participants',
+              description: 'There are currently no participants to remove.',
+              color: 0xf59e0b,
+            }),
+          ],
+        });
+      }
+
+      const sampleIds = participants.slice(0, 25);
+      const options = await Promise.all(
+        sampleIds.map(async (uid, index) => {
+          const member =
+            interaction.guild.members.cache.get(uid) ||
+            (await interaction.guild.members.fetch(uid).catch(() => null));
+          const label = member ? `${index + 1}. ${member.user.username}` : `${index + 1}. User ${uid}`;
+          const entries = getUserEntries(giveaway, uid);
+          return {
+            label: label.slice(0, 100),
+            description: `ID: ${uid} • ${entries} entry/entries`.slice(0, 100),
+            value: uid,
+          };
+        }),
+      );
+
+      const selectRow = new ActionRowBuilder().addComponents(
+        new StringSelectMenuBuilder()
+          .setCustomId(`gw_part_remove_select:${messageId}`)
+          .setPlaceholder('Select a participant to remove from this giveaway')
+          .addOptions(options),
+      );
+
+      await interaction.editReply({
+        embeds: [
+          createGameEmbed({
+            title: '🗑️ Remove A Participant',
+            description: `Choose a participant below to remove them from **${giveaway.prize}**.`,
+            color: 0xef4444,
+          }),
+        ],
+        components: [selectRow],
+      });
+    } catch (error) {
+      logger.error('Error in gw_part_remove handler:', error);
+    }
+  },
+};
+
+export const giveawayEndHandler = {
+  customId: 'giveaway_end',
+
+  async execute(interaction, client) {
+    try {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+      const giveaways = await getGuildGiveaways(client, interaction.guildId);
+      const giveaway = giveaways.find((g) => g.messageId === interaction.message.id);
+      if (!giveaway) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '❌ Giveaway Not Found',
+              description: 'Could not find this giveaway.',
+              color: 0xef4444,
+            }),
+          ],
+        });
+      }
+
+      if (!isGiveawayManager(interaction.member, giveaway)) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '⛔ Permission Required',
+              description: 'Only the giveaway host or administrators can end this giveaway early.',
+              color: 0xef4444,
+            }),
+          ],
+        });
+      }
+
+      if (giveaway.ended || giveaway.isEnded) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '🏁 Already Ended',
+              description: 'This giveaway has already ended.',
+              color: 0xf59e0b,
+            }),
+          ],
+        });
+      }
+
+      const winners = await endGiveaway(client, giveaway, interaction.guildId, interaction.user.id);
+      return interaction.editReply({
+        embeds: [
+          createGameEmbed({
+            title: '✅ Giveaway Ended',
+            description:
+              winners.length > 0
+                ? `Ended **${giveaway.prize}** early! Winner(s): ${winners.map((id) => `<@${id}>`).join(', ')}`
+                : `Ended **${giveaway.prize}** early — no valid entries were recorded.`,
+            color: 0x10b981,
+          }),
+        ],
+      });
+    } catch (error) {
+      logger.error('Error in giveaway_end handler:', error);
+    }
+  },
 };
 
 export const giveawayRerollHandler = {
-    customId: 'giveaway_reroll',
-    async execute(interaction, client) {
-        try {
-            if (!interaction.deferred && !interaction.replied) {
-                const ack = await interaction.deferUpdate().then(() => true).catch(() => false);
-                if (!ack) return;
-            }
+  customId: 'giveaway_reroll',
 
-            if (!interaction.inGuild()) {
-                throw new TitanBotError(
-                    'Button used outside guild',
-                    ErrorTypes.VALIDATION,
-                    'This button can only be used in a server.',
-                    { userId: interaction.user.id }
-                );
-            }
+  async execute(interaction, client) {
+    try {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-            const guildGiveaways = await getGuildGiveaways(client, interaction.guildId);
-            const giveaway = guildGiveaways.find(g => g.messageId === interaction.message.id);
+      const giveaways = await getGuildGiveaways(client, interaction.guildId);
+      const giveaway = giveaways.find((g) => g.messageId === interaction.message.id);
+      if (!giveaway) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '❌ Giveaway Not Found',
+              description: 'Could not find this giveaway.',
+              color: 0xef4444,
+            }),
+          ],
+        });
+      }
 
-            if (!giveaway) {
-                throw new TitanBotError(
-                    'Giveaway not found in database',
-                    ErrorTypes.VALIDATION,
-                    'This giveaway was not found.',
-                    { messageId: interaction.message.id, guildId: interaction.guildId }
-                );
-            }
+      if (!isGiveawayManager(interaction.member, giveaway)) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '⛔ Permission Required',
+              description: 'Only the giveaway host or administrators can reroll winners.',
+              color: 0xef4444,
+            }),
+          ],
+        });
+      }
 
-            if (!(await canManageGiveaway(client, interaction, giveaway))) {
-                return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need **Manage Server** or a configured **Giveaway Creator** role to reroll winners.' });
-            }
+      if (!giveaway.ended && !giveaway.isEnded && !isGiveawayEnded(giveaway)) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '⏳ Giveaway Still Active',
+              description: 'Wait until the giveaway finishes (or end it first) before rerolling.',
+              color: 0xf59e0b,
+            }),
+          ],
+        });
+      }
 
-            if (!giveaway.ended && !giveaway.isEnded) {
-                throw new TitanBotError(
-                    'Giveaway still active',
-                    ErrorTypes.VALIDATION,
-                    'This giveaway has not ended yet. Please end it first.',
-                    { messageId: interaction.message.id }
-                );
-            }
+      const participants = Array.isArray(giveaway.participants) ? giveaway.participants : [];
+      if (participants.length === 0) {
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: '👥 No Participants',
+              description: 'There are no participants to reroll from.',
+              color: 0xf59e0b,
+            }),
+          ],
+        });
+      }
 
-            const participants = giveaway.participants || [];
-            
-            if (participants.length === 0) {
-                throw new TitanBotError(
-                    'No participants to reroll',
-                    ErrorTypes.VALIDATION,
-                    'There are no entries to reroll from.',
-                    { messageId: interaction.message.id }
-                );
-            }
+      const newWinners = selectWinners(participants, giveaway.winnerCount || 1, giveaway.participantEntries);
+      giveaway.winners = newWinners;
+      giveaway.rerolledAt = Date.now();
+      giveaway.rerolledBy = interaction.user.id;
+      await saveGiveaway(client, interaction.guildId, giveaway);
+      await refreshGiveawayMessage(interaction.guild, giveaway);
 
-            const newWinners = selectWinners(participants, giveaway.winnerCount);
+      await deliverGiveawayRewards({
+        client,
+        guild: interaction.guild,
+        giveaway,
+        winners: newWinners,
+        sourceChannel: interaction.channel,
+        isReroll: true,
+      });
 
-            giveaway.winnerIds = newWinners;
-            giveaway.rerolledAt = new Date().toISOString();
-            giveaway.rerolledBy = interaction.user.id;
-
-            await saveGiveaway(client, interaction.guildId, giveaway);
-
-            logger.info(`Giveaway rerolled via button by ${interaction.user.tag}: ${interaction.message.id}`);
-
-            const updatedEmbed = createGiveawayEmbed(giveaway, 'reroll', newWinners);
-            const updatedRow = createGiveawayButtons(true, participants.length);
-
-            await interaction.message.edit({
-                content: '🔄 **GIVEAWAY REROLLED** 🔄',
-                embeds: [updatedEmbed],
-                components: [updatedRow]
-            });
-
-            try {
-                await logEvent({
-                    client,
-                    guildId: interaction.guildId,
-                    eventType: EVENT_TYPES.GIVEAWAY_REROLL,
-                    data: {
-                        description: `Giveaway rerolled`,
-                        channelId: interaction.channelId,
-                        userId: interaction.user.id,
-                        fields: [
-                            {
-                                name: '🎁 Prize',
-                                value: giveaway.prize || 'Mystery Prize!',
-                                inline: true
-                            },
-                            {
-                                name: '🏆 New Winners',
-                                value: newWinners.map(id => `<@${id}>`).join(', '),
-                                inline: false
-                            },
-                            {
-                                name: '👥 Total Entries',
-                                value: participants.length.toString(),
-                                inline: true
-                            }
-                        ]
-                    }
-                });
-            } catch (logError) {
-                logger.debug('Error logging giveaway reroll event:', logError);
-            }
-
-            await interaction.followUp({
-                embeds: [
-                    successEmbed(
-                        'Giveaway Rerolled ✅',
-                        `New winner(s) have been selected!`
-                    )
-                ],
-                flags: MessageFlags.Ephemeral
-            });
-
-        } catch (error) {
-            logger.error('Error in giveaway reroll handler:', error);
-            await handleInteractionError(interaction, error, {
-                type: 'button',
-                customId: 'giveaway_reroll',
-                handler: 'giveaway'
-            });
-        }
+      return interaction.editReply({
+        embeds: [
+          createGameEmbed({
+            title: '🎲 Giveaway Rerolled!',
+            description: `New winner(s) for **${giveaway.prize}**: ${newWinners.map((id) => `<@${id}>`).join(', ')}`,
+            color: 0x10b981,
+          }),
+        ],
+      });
+    } catch (error) {
+      logger.error('Error in giveaway_reroll handler:', error);
     }
+  },
 };
 
 export const giveawayViewHandler = {
-    customId: 'giveaway_view',
-    async execute(interaction, client) {
-        try {
-            if (!interaction.deferred && !interaction.replied) {
-                const ack = await interaction.deferReply({ flags: MessageFlags.Ephemeral }).then(() => true).catch(() => false);
-                if (!ack) return;
-            }
+  customId: 'giveaway_view',
 
-            if (!interaction.inGuild()) {
-                throw new TitanBotError(
-                    'Button used outside guild',
-                    ErrorTypes.VALIDATION,
-                    'This button can only be used in a server.',
-                    { userId: interaction.user.id }
-                );
-            }
-
-            const guildGiveaways = await getGuildGiveaways(client, interaction.guildId);
-            const giveaway = guildGiveaways.find(g => g.messageId === interaction.message.id);
-
-            if (!giveaway) {
-                throw new TitanBotError(
-                    'Giveaway not found in database',
-                    ErrorTypes.VALIDATION,
-                    'This giveaway could not be found.',
-                    { messageId: interaction.message.id, guildId: interaction.guildId }
-                );
-            }
-
-            if (!giveaway.ended && !giveaway.isEnded && !isGiveawayEnded(giveaway)) {
-                return replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'This giveaway has not ended yet, so winners are not available.' });
-            }
-
-            const winnerIds = Array.isArray(giveaway.winnerIds) ? giveaway.winnerIds : [];
-            const winnerMentions = winnerIds.length > 0
-                ? winnerIds.map(id => `<@${id}>`).join(', ')
-                : 'No valid winners were selected for this giveaway.';
-
-            await interaction.editReply({
-                embeds: [
-                    successEmbed(
-                        `Winners for ${giveaway.prize || 'this giveaway'} 🎉`,
-                        winnerMentions
-                    )
-                ]
-            });
-        } catch (error) {
-            logger.error('Error in giveaway view handler:', error);
-            await handleInteractionError(interaction, error, {
-                type: 'button',
-                customId: 'giveaway_view',
-                handler: 'giveaway'
-            });
-        }
-    }
+  async execute(interaction, client) {
+    return giveawayParticipantsHandler.execute(interaction, client);
+  },
 };

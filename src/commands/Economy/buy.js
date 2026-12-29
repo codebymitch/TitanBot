@@ -15,8 +15,9 @@ export default {
         .addStringOption(option =>
             option
                 .setName('item_id')
-                .setDescription('ID of the item to buy')
+                .setDescription('Choose an item from the shop')
                 .setRequired(true)
+                .setAutocomplete(true)
         )
         .addIntegerOption(option =>
             option
@@ -26,6 +27,22 @@ export default {
                 .setMinValue(1)
                 .setMaxValue(10)
         ),
+
+    async autocomplete(interaction) {
+        const focused = String(interaction.options.getFocused() || '').trim().toLowerCase();
+        const choices = SHOP_ITEMS
+            .filter(item =>
+                !focused ||
+                item.name.toLowerCase().includes(focused) ||
+                item.id.toLowerCase().includes(focused)
+            )
+            .slice(0, 25)
+            .map(item => ({
+                name: `${item.name} — $${Number(item.price || 0).toLocaleString()} (${item.type})`.slice(0, 100),
+                value: item.id,
+            }));
+        await interaction.respond(choices).catch(() => {});
+    },
 
     execute: withErrorHandling(async (interaction, config, client) => {
         const deferred = await InteractionHelper.safeDefer(interaction);

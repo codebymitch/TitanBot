@@ -66,10 +66,14 @@ export function getJailStatus(userData, now = Date.now()) {
         0,
         Number(userData?.jailedUntil ?? userData?.jailed_until ?? 0) || 0
     );
+    const bailAmount = Math.max(0, Number(userData?.bailAmount ?? 0) || 0);
+    const criminalRecord = Math.max(0, Number(userData?.criminalRecord ?? 0) || 0);
     const isJailed = jailedUntil > now;
     return {
         isJailed,
         jailedUntil,
+        bailAmount,
+        criminalRecord,
         remainingMs: isJailed ? jailedUntil - now : 0,
         releaseTimestamp: isJailed ? toDiscordTimestamp(jailedUntil, 'R') : null,
     };
@@ -78,13 +82,17 @@ export function getJailStatus(userData, now = Date.now()) {
 export function assertNotJailed(userData, actionLabel = 'perform this action', now = Date.now()) {
     const jail = getJailStatus(userData, now);
     if (jail.isJailed) {
+        const bailNote = jail.bailAmount > 0
+            ? `\n\n💸 **Bail Cost:** **$${jail.bailAmount.toLocaleString()}** — Ask a friend to run \`/bail\` on you!`
+            : '';
         throw createError(
             'User is in jail',
             ErrorTypes.RATE_LIMIT,
-            `You are currently in jail! You cannot ${actionLabel} until you are released ${jail.releaseTimestamp}.`,
+            `You are currently locked up! You cannot ${actionLabel} until release ${jail.releaseTimestamp}.${bailNote}`,
             {
                 jailTimeRemaining: jail.remainingMs,
                 jailedUntil: jail.jailedUntil,
+                bailAmount: jail.bailAmount,
                 cooldownType: 'jail',
             }
         );

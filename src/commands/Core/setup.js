@@ -13,7 +13,7 @@ import {
   ensureServerRulesPanel,
   removeGuildSetup,
   runInteractiveSetupWizard,
-  syncGuildSetup,
+  sendInteractiveSyncPrompt,
 } from '../../services/channelSetupService.js';
 
 export default {
@@ -105,52 +105,13 @@ export default {
     }
 
     if (subcommand === 'sync') {
-      const result = await syncGuildSetup(guild, client);
-      if (!result?.success) {
-        return await replyUserError(interaction, {
-          type: result?.reason === 'missing_permissions' ? ErrorTypes.PERMISSION : ErrorTypes.UNKNOWN,
-          message: result?.message || 'Could not sync server setup.',
-        });
-      }
-
-      const panelStatusLine = [
-        `• Rules: **${result.panelReport?.rules || 'skipped'}**`,
-        `• Reaction Roles: **${result.panelReport?.reactionRoles || 'skipped'}**`,
-        `• Ticket Modal Panel: **${result.panelReport?.ticketPanel || 'skipped'}**`,
-      ].join('\n');
-
-      const createdSummary = result.createdItems?.length > 0
-        ? result.createdItems.slice(0, 15).join(', ')
-        : 'None — all existing channels & categories were linked without duplicating.';
-
-      return await InteractionHelper.safeEditReply(interaction, {
-        embeds: [
-          createGameEmbed({
-            title: '🔄 Server Setup Synced',
-            description: 'Existing roles, categories, and channels were matched by name & linked in PostgreSQL without duplication.',
-            color: 'success',
-            fields: [
-              {
-                name: '✨ Newly Created Items',
-                value: createdSummary,
-                inline: false,
-              },
-              {
-                name: '📌 Auto-Populated Panels',
-                value: panelStatusLine,
-                inline: false,
-              },
-              {
-                name: '🎁 Giveaways & Ping Roles',
-                value: result.locks?.giveawaysChannelId
-                  ? `Giveaway channel: <#${result.locks.giveawaysChannelId}>`
-                  : 'Giveaway channel unavailable',
-                inline: false,
-              },
-            ],
-          }),
-        ],
+      await sendInteractiveSyncPrompt({
+        guild,
+        client,
+        interaction,
+        isOwnerDm: false,
       });
+      return;
     }
 
     if (subcommand === 'post-rules') {

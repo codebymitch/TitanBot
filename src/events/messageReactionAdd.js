@@ -1,6 +1,8 @@
 import { Events, PermissionFlagsBits } from 'discord.js';
 import { pgDb } from '../utils/postgresDatabase.js';
 import { getReactionRoleKey } from '../utils/database/keys.js';
+import { getGuildChannelLocks } from '../services/channelLockService.js';
+import { createGameEmbed } from '../commands/Fun/modules/gameUtils.js';
 import { logger } from '../utils/logger.js';
 
 function getEmojiKeys(emoji) {
@@ -17,15 +19,18 @@ function getEmojiKeys(emoji) {
   return keys;
 }
 
-async function resolveRoleIdForReaction(client, guildId, messageId, emoji) {
-  const emojiKeys = getEmojiKeys(emoji);
-  if (emojiKeys.size === 0) return null;
+async function getReactionPanelContext(client, guildId, messageId) {
+  const emojiToRole = new Map();
+  let isPanelMessage = false;
 
   if (pgDb.isAvailable()) {
     const rows = await pgDb.getReactionRolesByMessage(guildId, messageId);
-    for (const row of rows) {
-      if (emojiKeys.has(row.emoji)) {
-        return row.role_id;
+    if (rows.length > 0) {
+      isPanelMessage = true;
+      for (const row of rows) {
+        if (row.emoji && row.role_id) {
+          emojiToRole.set(row.emoji, row.role_id);
+        }
       }
     }
   }
@@ -33,15 +38,23 @@ async function resolveRoleIdForReaction(client, guildId, messageId, emoji) {
   if (client?.db?.get) {
     const legacy = await client.db.get(getReactionRoleKey(guildId, messageId), null).catch(() => null);
     if (legacy?.roles && typeof legacy.roles === 'object') {
+      isPanelMessage = true;
       for (const [mappedEmoji, roleId] of Object.entries(legacy.roles)) {
-        if (emojiKeys.has(mappedEmoji)) {
-          return roleId;
+        if (!emojiToRole.has(mappedEmoji)) {
+          emojiToRole.set(mappedEmoji, roleId);
         }
       }
     }
   }
 
-  return null;
+  if (!isPanelMessage) {
+    const locks = await getGuildChannelLocks(client, guildId).catch(() => null);
+    if (locks?.selfrolesMessageId && String(locks.selfrolesMessageId) === String(messageId)) {
+      isPanelMessage = true;
+    }
+  }
+
+  return { isPanelMessage, emojiToRole };
 }
 
 export default {
@@ -63,18 +76,73 @@ export default {
       if (!guild) return;
 
       const botClient = client || reaction.client;
-      const roleId = await resolveRoleIdForReaction(
+      const { isPanelMessage, emojiToRole } = await getReactionPanelContext(
         botClient,
         guild.id,
         reaction.message.id,
-        reaction.emoji,
       );
-      if (!roleId) return;
+
+      if (!isPanelMessage) return;
+
+      const emojiKeys = getEmojiKeys(reaction.emoji);
+      let matchedRoleId = null;
+      for (const key of emojiKeys) {
+        if (emojiToRole.has(key)) {
+          matchedRoleId = emojiToRole.get(key);
+          break;
+        }
+      }
 
       const botMember = guild.members.me;
+
+      if (!matchedRoleId) {
+        // Invalid emoji reacted on a Reaction Roles panel -> remove & politely warn user
+        if (botMember?.permissions?.has(PermissionFlagsBits.ManageMessages)) {
+          await reaction.users.remove(user.id).catch(() => null);
+        }
+
+        const allowedEmojis = [...emojiToRole.keys()];
+        const allowedDisplay = allowedEmojis.length > 0
+          ? allowedEmojis.join('  ')
+          : '📝  🎉  💈  🥂  📹';
+
+        const warnEmbed = createGameEmbed({
+          title: '🎭 Reaction Roles — Invalid Emoji',
+          description: [
+            `Please only react with the listed role emojis in **${guild.name}** (<#${reaction.message.channelId}>):`,
+            '',
+            `**Allowed Emojis:** ${allowedDisplay}`,
+          ].join('\n'),
+          color: 0xF59E0B,
+        });
+
+        let dmSent = false;
+        try {
+          await user.send({ embeds: [warnEmbed] });
+          dmSent = true;
+        } catch {
+          dmSent = false;
+        }
+
+        if (!dmSent && reaction.message.channel?.isSendable?.()) {
+          const channelWarn = await reaction.message.channel.send({
+            content: `<@${user.id}>`,
+            embeds: [warnEmbed],
+          }).catch(() => null);
+
+          if (channelWarn) {
+            const timer = setTimeout(() => {
+              channelWarn.delete().catch(() => null);
+            }, 6000);
+            if (typeof timer.unref === 'function') timer.unref();
+          }
+        }
+        return;
+      }
+
       if (!botMember?.permissions?.has(PermissionFlagsBits.ManageRoles)) return;
 
-      const role = guild.roles.cache.get(roleId) || await guild.roles.fetch(roleId).catch(() => null);
+      const role = guild.roles.cache.get(matchedRoleId) || await guild.roles.fetch(matchedRoleId).catch(() => null);
       if (!role || role.managed) return;
       if (role.position >= botMember.roles.highest.position) return;
 
@@ -87,3 +155,4 @@ export default {
     }
   },
 };
+

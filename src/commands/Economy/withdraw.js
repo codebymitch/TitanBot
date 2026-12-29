@@ -14,7 +14,43 @@ export default {
                 .setDescription('Amount to withdraw')
                 .setRequired(true)
                 .setMinValue(1)
+                .setAutocomplete(true)
         ),
+
+    async autocomplete(interaction, client) {
+        const focused = String(interaction.options.getFocused() || '').trim();
+        const suggestions = [];
+        try {
+            const userData = await getEconomyData(client, interaction.guildId, interaction.user.id);
+            const bank = Math.max(0, Math.floor(Number(userData?.bank || 0)));
+            if (bank > 0) {
+                suggestions.push({ name: `All Bank ($${bank.toLocaleString()})`, value: bank });
+                const half = Math.floor(bank / 2);
+                if (half > 0) {
+                    suggestions.push({ name: `50% Bank ($${half.toLocaleString()})`, value: half });
+                }
+            }
+        } catch {
+            // Fallback to static amounts
+        }
+
+        for (const amt of [500, 1000, 5000, 10000, 50000]) {
+            if (!suggestions.some((s) => s.value === amt)) {
+                suggestions.push({ name: `$${amt.toLocaleString()}`, value: amt });
+            }
+        }
+
+        const filtered = suggestions.filter(
+            (s) => !focused || s.name.toLowerCase().includes(focused.toLowerCase()) || String(s.value).includes(focused),
+        );
+        if (/^\d+$/.test(focused)) {
+            const parsed = parseInt(focused, 10);
+            if (parsed > 0 && !filtered.some((s) => s.value === parsed)) {
+                filtered.unshift({ name: `$${parsed.toLocaleString()} (Custom)`, value: parsed });
+            }
+        }
+        await interaction.respond(filtered.slice(0, 25)).catch(() => {});
+    },
 
     execute: withErrorHandling(async (interaction, config, client) => {
         await InteractionHelper.safeDefer(interaction);

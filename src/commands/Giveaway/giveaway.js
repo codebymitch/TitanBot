@@ -1,54 +1,54 @@
+// giveaway.js — Giveaway Boat-style /giveaway command suite
+
 import {
+  ActionRowBuilder,
   ChannelType,
   MessageFlags,
+  ModalBuilder,
   PermissionFlagsBits,
   SlashCommandBuilder,
+  TextInputBuilder,
+  TextInputStyle,
 } from 'discord.js';
-import { logger } from '../../utils/logger.js';
-import { ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
-import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { createGameEmbed } from '../Fun/modules/gameUtils.js';
-import {
-  deleteGiveaway,
-  getGuildGiveaways,
-  saveGiveaway,
-} from '../../utils/giveaways.js';
+import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { logger } from '../../utils/logger.js';
+import { getGuildConfig, updateGuildConfig } from '../../services/config/guildConfig.js';
+import { getGuildChannelLocks } from '../../services/channelLockService.js';
+import { deleteGiveaway, getGuildGiveaways, isGiveawayEnded, saveGiveaway } from '../../utils/giveaways.js';
 import {
   createGiveawayButtons,
   createGiveawayEmbed,
-  endGiveaway as endGiveawayService,
+  createGiveawayPreviewButtons,
+  deliverGiveawayRewards,
+  endGiveaway,
+  formatDurationHuman,
+  GIVEAWAY_COLOR_CHOICES,
+  handleGiveawayDurationAutocomplete,
+  handleGiveawayMessageAutocomplete,
+  isValidHttpUrl,
   parseDuration,
   scheduleShortGiveawayTimer,
   selectWinners,
   validatePrize,
   validateWinnerCount,
 } from '../../services/giveawayService.js';
-import { getGuildConfig, updateGuildConfig } from '../../services/config/guildConfig.js';
-import { getGuildChannelLocks } from '../../services/channelLockService.js';
-import { logEvent, EVENT_TYPES } from '../../services/loggingService.js';
-import { botConfig } from '../../config/bot.js';
+import { EVENT_TYPES, logEvent } from '../../services/loggingService.js';
 
-const GIVEAWAY_MIN_WINNERS = botConfig.giveaways?.minimumWinners ?? 1;
-const GIVEAWAY_MAX_WINNERS = botConfig.giveaways?.maximumWinners ?? 10;
-
-async function hasGiveawayCreatorAccess(interaction, client) {
+async function hasGiveawayCreatorPermission(interaction, client, guildConfig = null) {
   if (
-    interaction.member?.permissions?.has(PermissionFlagsBits.Administrator) ||
-    interaction.member?.permissions?.has(PermissionFlagsBits.ManageGuild)
+    interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) ||
+    interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ||
+    interaction.memberPermissions?.has(PermissionFlagsBits.ManageEvents)
   ) {
     return true;
   }
-  const guildConfig = await getGuildConfig(client, interaction.guildId).catch(() => null);
-  const creatorRoles = Array.isArray(guildConfig?.giveawayCreatorRoles)
-    ? guildConfig.giveawayCreatorRoles
-    : [];
+  const cfg = guildConfig || (await getGuildConfig(client, interaction.guildId).catch(() => null));
+  const creatorRoles = Array.isArray(cfg?.giveawayCreatorRoles) ? cfg.giveawayCreatorRoles : [];
   return creatorRoles.some((roleId) => interaction.member?.roles?.cache?.has(roleId));
 }
 
 async function resolveDefaultGiveawayChannel(interaction, client) {
-  const explicit = interaction.options.getChannel('channel');
-  if (explicit) return explicit;
-
   const locks = await getGuildChannelLocks(client, interaction.guildId).catch(() => null);
   if (locks?.giveawaysChannelId) {
     const ch =
@@ -56,420 +56,703 @@ async function resolveDefaultGiveawayChannel(interaction, client) {
       (await interaction.guild.channels.fetch(locks.giveawaysChannelId).catch(() => null));
     if (ch?.isTextBased?.()) return ch;
   }
-
-  const byName = interaction.guild.channels.cache.find(
-    (ch) =>
-      ch.isTextBased() &&
-      !ch.isThread() &&
-      ['giveaway', 'giveaways'].includes(ch.name.toLowerCase().replace(/[^a-z0-9]/g, '')),
-  );
-  return byName || interaction.channel;
-}
-
-async function resolveDefaultPingRole(interaction, client) {
-  const explicit = interaction.options.getRole('ping_role');
-  if (explicit) return explicit;
-
-  const locks = await getGuildChannelLocks(client, interaction.guildId).catch(() => null);
-  if (locks?.pingRoleIds?.giveaway) {
-    const role = interaction.guild.roles.cache.get(locks.pingRoleIds.giveaway);
-    if (role) return role;
-  }
-
-  return (
-    interaction.guild.roles.cache.find((r) => r.name.toLowerCase() === 'giveaway ping') || null
-  );
+  return interaction.channel;
 }
 
 export default {
-  slashOnly: true,
-  category: 'Giveaway',
+  deferEphemeral: true,
   data: new SlashCommandBuilder()
     .setName('giveaway')
-    .setDescription('Create and manage PostgreSQL-backed community giveaways')
+    .setDescription('Create, manage, preview, reroll, and configure server giveaways')
     .setDMPermission(false)
     .addSubcommand((sub) =>
       sub
         .setName('create')
-        .setDescription('Start a new giveaway in #giveaway or a chosen channel')
+        .setDescription('Preview and launch a new Giveaway Boat-style giveaway')
         .addStringOption((opt) =>
           opt
             .setName('duration')
-            .setDescription('Duration (e.g. 10m, 2h, 3d)')
-            .setRequired(true),
+            .setDescription('How long the giveaway should run (e.g. 10 minutes, 1 hour, 1 day)')
+            .setRequired(true)
+            .setAutocomplete(true),
         )
         .addIntegerOption((opt) =>
           opt
             .setName('winners')
-            .setDescription('Number of winners')
-            .setMinValue(GIVEAWAY_MIN_WINNERS)
-            .setMaxValue(GIVEAWAY_MAX_WINNERS)
-            .setRequired(true),
+            .setDescription('Number of winners (1 - 50)')
+            .setRequired(true)
+            .setMinValue(1)
+            .setMaxValue(50),
         )
         .addStringOption((opt) =>
           opt
             .setName('prize')
-            .setDescription('Prize to give away')
-            .setRequired(true),
+            .setDescription('Prize to give away (e.g. 5000 coins, 100 Robux, Nitro)')
+            .setRequired(true)
+            .setMaxLength(150),
         )
         .addChannelOption((opt) =>
           opt
             .setName('channel')
-            .setDescription('Target channel (defaults to #🎀・giveaway)')
-            .addChannelTypes(ChannelType.GuildText)
-            .setRequired(false),
+            .setDescription('Channel to post in (defaults to #🎀・giveaway)')
+            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+        )
+        .addUserOption((opt) =>
+          opt.setName('host').setDescription('Host displayed on the giveaway (defaults to you)'),
         )
         .addRoleOption((opt) =>
+          opt.setName('required-role').setDescription('Require a specific role to enter'),
+        )
+        .addIntegerOption((opt) =>
           opt
-            .setName('ping_role')
-            .setDescription('Role to ping (defaults to Giveaway Ping)')
-            .setRequired(false),
+            .setName('required-level')
+            .setDescription('Minimum server level required to enter')
+            .setMinValue(1)
+            .setMaxValue(500),
+        )
+        .addRoleOption((opt) =>
+          opt.setName('extra-entries').setDescription('Role that receives +1 bonus entry'),
+        )
+        .addStringOption((opt) =>
+          opt
+            .setName('claim-time')
+            .setDescription('Recommended prize claim timeframe for winners')
+            .setAutocomplete(true),
+        )
+        .addRoleOption((opt) =>
+          opt.setName('winner-role').setDescription('Role automatically awarded to winner(s)'),
+        )
+        .addRoleOption((opt) =>
+          opt.setName('ping-role').setDescription('Role to ping when giveaway launches (defaults to Giveaway Ping)'),
+        )
+        .addIntegerOption((opt) =>
+          opt
+            .setName('economy_amount')
+            .setDescription('Bot coins to automatically deposit into winner bank (optional)')
+            .setMinValue(1)
+            .setMaxValue(1000000000),
+        )
+        .addStringOption((opt) =>
+          opt
+            .setName('color')
+            .setDescription('Accent color while active')
+            .addChoices(...GIVEAWAY_COLOR_CHOICES),
+        )
+        .addStringOption((opt) =>
+          opt
+            .setName('end-color')
+            .setDescription('Accent color after ending')
+            .addChoices(...GIVEAWAY_COLOR_CHOICES),
+        )
+        .addStringOption((opt) =>
+          opt.setName('image').setDescription('Optional banner image URL (https://...)'),
+        )
+        .addStringOption((opt) =>
+          opt.setName('thumbnail').setDescription('Optional thumbnail image URL (https://...)'),
         ),
     )
     .addSubcommand((sub) =>
       sub
         .setName('end')
-        .setDescription('End an active giveaway immediately and pick winners')
+        .setDescription('End an active giveaway immediately')
         .addStringOption((opt) =>
           opt
-            .setName('message_id')
-            .setDescription('Message ID of the giveaway')
-            .setRequired(true),
+            .setName('message-id')
+            .setDescription('Select or paste the giveaway message ID')
+            .setRequired(true)
+            .setAutocomplete(true),
         ),
     )
     .addSubcommand((sub) =>
       sub
         .setName('reroll')
-        .setDescription('Reroll winner(s) for an ended giveaway')
+        .setDescription('Reroll winner(s) for a completed giveaway')
         .addStringOption((opt) =>
           opt
-            .setName('message_id')
-            .setDescription('Message ID of the ended giveaway')
-            .setRequired(true),
+            .setName('message-id')
+            .setDescription('Select or paste the ended giveaway message ID')
+            .setRequired(true)
+            .setAutocomplete(true),
+        )
+        .addIntegerOption((opt) =>
+          opt
+            .setName('winners')
+            .setDescription('Override how many winners to reroll (optional)')
+            .setMinValue(1)
+            .setMaxValue(50),
         ),
     )
     .addSubcommand((sub) =>
       sub
         .setName('edit')
-        .setDescription('Edit an active giveaway prize or winner count')
+        .setDescription('Edit an active giveaway prize, winners, duration, or coins')
         .addStringOption((opt) =>
           opt
-            .setName('message_id')
-            .setDescription('Message ID of the active giveaway')
-            .setRequired(true),
+            .setName('message-id')
+            .setDescription('Select the active giveaway to edit')
+            .setRequired(true)
+            .setAutocomplete(true),
         )
         .addStringOption((opt) =>
-          opt
-            .setName('new_prize')
-            .setDescription('New prize description')
-            .setRequired(false),
+          opt.setName('new_prize').setDescription('Updated prize title').setMaxLength(150),
         )
         .addIntegerOption((opt) =>
           opt
             .setName('new_winners')
-            .setDescription('New number of winners')
-            .setMinValue(GIVEAWAY_MIN_WINNERS)
-            .setMaxValue(GIVEAWAY_MAX_WINNERS)
-            .setRequired(false),
+            .setDescription('Updated winner count')
+            .setMinValue(1)
+            .setMaxValue(50),
+        )
+        .addStringOption((opt) =>
+          opt
+            .setName('add_duration')
+            .setDescription('Extend remaining duration (e.g. 1 hour, 1 day)')
+            .setAutocomplete(true),
+        )
+        .addIntegerOption((opt) =>
+          opt
+            .setName('economy_amount')
+            .setDescription('Updated auto-deposit economy coins amount')
+            .setMinValue(1)
+            .setMaxValue(1000000000),
         ),
     )
     .addSubcommand((sub) =>
       sub
         .setName('delete')
-        .setDescription('Delete a giveaway message and remove it from PostgreSQL')
+        .setDescription('Delete a giveaway and remove its message')
         .addStringOption((opt) =>
           opt
-            .setName('message_id')
-            .setDescription('Message ID of the giveaway to delete')
-            .setRequired(true),
+            .setName('message-id')
+            .setDescription('Select the giveaway to delete')
+            .setRequired(true)
+            .setAutocomplete(true),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('fix')
+        .setDescription('Repair a stuck giveaway message/buttons or force-finalize if overdue')
+        .addStringOption((opt) =>
+          opt
+            .setName('message-id')
+            .setDescription('Select the giveaway to fix')
+            .setRequired(true)
+            .setAutocomplete(true),
         ),
     )
     .addSubcommand((sub) =>
       sub
         .setName('creator-roles')
-        .setDescription('Allow or remove a role that can host giveaways (or list current roles)')
-        .addRoleOption((opt) =>
-          opt
-            .setName('role')
-            .setDescription('Role to add or remove from giveaway creators (leave empty to list)')
-            .setRequired(false),
-        )
+        .setDescription('Manage roles permitted to host giveaways')
         .addStringOption((opt) =>
           opt
             .setName('action')
-            .setDescription('Add or remove the role (defaults to toggle)')
+            .setDescription('What change to make')
+            .setRequired(true)
             .addChoices(
-              { name: 'Add', value: 'add' },
-              { name: 'Remove', value: 'remove' },
-            )
-            .setRequired(false),
-        ),
+              { name: 'Add Creator Role', value: 'add' },
+              { name: 'Remove Creator Role', value: 'remove' },
+              { name: 'List Creator Roles', value: 'list' },
+              { name: 'Clear All Creator Roles', value: 'clear' },
+            ),
+        )
+        .addRoleOption((opt) => opt.setName('role').setDescription('Role to add or remove')),
     ),
 
-  async execute(interaction, guildConfig, client) {
-    const deferred = await InteractionHelper.safeDefer(interaction, {
-      flags: MessageFlags.Ephemeral,
-    });
-    if (!deferred) return;
+  async autocomplete(interaction, client) {
+    const subcommand = interaction.options.getSubcommand(false);
+    const focusedOption = interaction.options.getFocused(true);
 
-    if (!interaction.inGuild()) {
-      return await replyUserError(interaction, {
-        type: ErrorTypes.VALIDATION,
-        message: 'This command can only be used inside a server.',
-      });
+    if (focusedOption.name === 'duration' || focusedOption.name === 'claim-time' || focusedOption.name === 'add_duration') {
+      return handleGiveawayDurationAutocomplete(interaction);
+    }
+
+    if (focusedOption.name === 'message-id') {
+      if (subcommand === 'end' || subcommand === 'edit') {
+        return handleGiveawayMessageAutocomplete(interaction, client, { onlyActive: true });
+      }
+      if (subcommand === 'reroll') {
+        return handleGiveawayMessageAutocomplete(interaction, client, { onlyEnded: true });
+      }
+      return handleGiveawayMessageAutocomplete(interaction, client);
+    }
+
+    await interaction.respond([]).catch(() => {});
+  },
+
+  async execute(interaction, client) {
+    if (!interaction.deferred && !interaction.replied) {
+      await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
     }
 
     const subcommand = interaction.options.getSubcommand();
+    const guildConfig = await getGuildConfig(client, interaction.guildId).catch(() => null);
 
     if (subcommand === 'creator-roles') {
       if (
-        !interaction.member?.permissions?.has(PermissionFlagsBits.ManageGuild) &&
-        !interaction.member?.permissions?.has(PermissionFlagsBits.Administrator)
+        !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) &&
+        !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
       ) {
-        return await replyUserError(interaction, {
-          type: ErrorTypes.PERMISSION,
-          message: 'You need **Manage Server** or **Administrator** permission to manage giveaway creator roles.',
-        });
-      }
-
-      const role = interaction.options.getRole('role');
-      const action = interaction.options.getString('action');
-      const latestConfig = guildConfig || (await getGuildConfig(client, interaction.guildId));
-      const current = new Set(
-        Array.isArray(latestConfig?.giveawayCreatorRoles) ? latestConfig.giveawayCreatorRoles : [],
-      );
-
-      if (!role) {
-        const listText = current.size > 0
-          ? [...current].map((id) => `• <@&${id}>`).join('\n')
-          : 'No custom giveaway creator roles set. Currently only **Manage Server** / **Administrator** members can host giveaways.';
-        return await InteractionHelper.safeEditReply(interaction, {
+        return InteractionHelper.safeEditReply(interaction, {
           embeds: [
             createGameEmbed({
-              title: '🎀 Giveaway Creator Roles',
-              description: listText,
-              color: 'info',
+              title: '⛔ Permission Required',
+              description: 'You need **Manage Server** or **Administrator** permissions to configure giveaway creator roles.',
+              color: 0xef4444,
             }),
           ],
         });
       }
 
-      const shouldRemove = action === 'remove' || (!action && current.has(role.id));
-      if (shouldRemove) {
-        current.delete(role.id);
-      } else {
-        current.add(role.id);
+      const action = interaction.options.getString('action');
+      const role = interaction.options.getRole('role');
+      const current = new Set(
+        Array.isArray(guildConfig?.giveawayCreatorRoles) ? guildConfig.giveawayCreatorRoles : [],
+      );
+
+      if ((action === 'add' || action === 'remove') && !role) {
+        return InteractionHelper.safeEditReply(interaction, {
+          embeds: [
+            createGameEmbed({
+              title: '⚠️ Role Missing',
+              description: 'Please select a `role` option when adding or removing a giveaway creator role.',
+              color: 0xf59e0b,
+            }),
+          ],
+        });
       }
 
-      await updateGuildConfig(client, interaction.guildId, {
-        giveawayCreatorRoles: [...current],
-      });
+      if (action === 'add') current.add(role.id);
+      if (action === 'remove') current.delete(role.id);
+      if (action === 'clear') current.clear();
 
-      return await InteractionHelper.safeEditReply(interaction, {
+      if (action !== 'list') {
+        await updateGuildConfig(client, interaction.guildId, {
+          giveawayCreatorRoles: [...current],
+        });
+      }
+
+      const formattedList =
+        current.size > 0
+          ? [...current].map((id) => `• <@&${id}>`).join('\n')
+          : '*No custom creator roles set (Administrators & Manage Server still have access).*';
+
+      return InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
-            title: shouldRemove ? '➖ Creator Role Removed' : '✅ Creator Role Added',
-            description: shouldRemove
-              ? `${role} can no longer host giveaways.`
-              : `${role} can now host and manage giveaways with \`/giveaway\`.`,
-            color: shouldRemove ? 'warning' : 'success',
+            title: '🎟️ Giveaway Creator Roles',
+            description: formattedList,
+            color: 0x8b5cf6,
           }),
         ],
       });
     }
 
-    if (!(await hasGiveawayCreatorAccess(interaction, client))) {
-      return await replyUserError(interaction, {
-        type: ErrorTypes.PERMISSION,
-        message: 'You need **Manage Server** or a configured **Giveaway Creator** role to use `/giveaway`.',
+    const allowed = await hasGiveawayCreatorPermission(interaction, client, guildConfig);
+    if (!allowed) {
+      return InteractionHelper.safeEditReply(interaction, {
+        embeds: [
+          createGameEmbed({
+            title: '⛔ Permission Denied',
+            description:
+              'You need **Manage Server**, **Manage Events**, or a configured Giveaway Creator role (`/giveaway creator-roles`) to manage giveaways.',
+            color: 0xef4444,
+          }),
+        ],
       });
     }
 
     if (subcommand === 'create') {
       const durationStr = interaction.options.getString('duration', true);
-      const winnerCount = interaction.options.getInteger('winners', true);
-      const prizeInput = interaction.options.getString('prize', true);
+      const winnersRaw = interaction.options.getInteger('winners', true);
+      const prizeRaw = interaction.options.getString('prize', true);
+      const targetChannel =
+        interaction.options.getChannel('channel') || (await resolveDefaultGiveawayChannel(interaction, client));
+      const hostUser = interaction.options.getUser('host') || interaction.user;
+      const requiredRole = interaction.options.getRole('required-role');
+      const requiredLevel = interaction.options.getInteger('required-level');
+      const extraEntriesRole = interaction.options.getRole('extra-entries');
+      const claimTimeStr = interaction.options.getString('claim-time');
+      const winnerRole = interaction.options.getRole('winner-role');
+      const explicitPingRole = interaction.options.getRole('ping-role');
+      const economyAmount = interaction.options.getInteger('economy_amount');
+      const colorChoice = interaction.options.getString('color');
+      const endColorChoice = interaction.options.getString('end-color');
+      const imageUrl = interaction.options.getString('image');
+      const thumbnailUrl = interaction.options.getString('thumbnail');
 
-      const durationMs = parseDuration(durationStr);
-      validateWinnerCount(winnerCount);
-      const prize = validatePrize(prizeInput);
-
-      const targetChannel = await resolveDefaultGiveawayChannel(interaction, client);
-      if (!targetChannel?.isTextBased?.()) {
-        return await replyUserError(interaction, {
-          type: ErrorTypes.VALIDATION,
-          message: 'Target channel must be a text channel.',
+      let durationMs;
+      let claimTimeMs = 0;
+      let prize;
+      let winnerCount;
+      try {
+        durationMs = parseDuration(durationStr);
+        if (claimTimeStr) claimTimeMs = parseDuration(claimTimeStr);
+        prize = validatePrize(prizeRaw);
+        winnerCount = validateWinnerCount(winnersRaw);
+      } catch (validationErr) {
+        return InteractionHelper.safeEditReply(interaction, {
+          embeds: [
+            createGameEmbed({
+              title: '⚠️ Invalid Giveaway Option',
+              description: validationErr?.userMessage || validationErr?.message || 'Check your giveaway options.',
+              color: 0xef4444,
+            }),
+          ],
         });
       }
 
-      const botMember = interaction.guild.members.me;
-      const perms = botMember ? targetChannel.permissionsFor(botMember) : null;
-      if (!perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
-        return await replyUserError(interaction, {
-          type: ErrorTypes.PERMISSION,
-          message: `I lack permissions to send giveaway embeds in ${targetChannel}.`,
+      if ((imageUrl && !isValidHttpUrl(imageUrl)) || (thumbnailUrl && !isValidHttpUrl(thumbnailUrl))) {
+        return InteractionHelper.safeEditReply(interaction, {
+          embeds: [
+            createGameEmbed({
+              title: '⚠️ Invalid Image URL',
+              description: 'Image and thumbnail URLs must start with `http://` or `https://`.',
+              color: 0xef4444,
+            }),
+          ],
         });
       }
 
-      const pingRole = await resolveDefaultPingRole(interaction, client);
-      const endTime = Date.now() + durationMs;
+      const locks = await getGuildChannelLocks(client, interaction.guildId).catch(() => null);
+      const pingRoleId = explicitPingRole?.id || locks?.pingRoleIds?.giveaway || null;
 
-      const giveawayData = {
+      const draftGiveaway = {
         messageId: 'placeholder',
         channelId: targetChannel.id,
         guildId: interaction.guildId,
+        hostId: hostUser.id,
         prize,
-        hostId: interaction.user.id,
-        endTime,
-        endsAt: endTime,
         winnerCount,
+        durationMs,
+        endTime: Date.now() + durationMs,
+        requiredRoleId: requiredRole?.id || null,
+        requiredLevel: requiredLevel || null,
+        extraEntriesRoleId: extraEntriesRole?.id || null,
+        extraEntriesBonus: extraEntriesRole ? 1 : 0,
+        claimTimeMs,
+        winnerRoleId: winnerRole?.id || null,
+        pingRoleId,
+        economyAmount: economyAmount || 0,
+        color: colorChoice || '#8B5CF6',
+        endColor: endColorChoice || null,
+        imageUrl: imageUrl || null,
+        thumbnailUrl: thumbnailUrl || null,
         participants: [],
-        isEnded: false,
+        participantEntries: {},
         ended: false,
-        createdAt: new Date().toISOString(),
+        isEnded: false,
       };
 
-      const embed = createGiveawayEmbed(giveawayData, 'active');
-      const row = createGiveawayButtons(false, 0);
-      const contentLine = pingRole
-        ? `🎉 **NEW GIVEAWAY** 🎉 <@&${pingRole.id}>`
-        : '🎉 **NEW GIVEAWAY** 🎉';
+      const sessionId = `${interaction.user.id}_${Date.now().toString(36)}`;
 
-      const msg = await targetChannel.send({
-        content: contentLine,
-        embeds: [embed],
-        components: [row],
+      const previewMessage = await InteractionHelper.safeEditReply(interaction, {
+        content:
+          "⚠️ **Review your giveaway and click 'Start' to start this giveaway!** This message expires in 15 minutes!\n" +
+          `📍 **Target Channel:** <#${targetChannel.id}>${pingRoleId ? ` • 🔔 **Ping:** <@&${pingRoleId}>` : ''}`,
+        embeds: [createGiveawayEmbed(draftGiveaway, 'preview')],
+        components: [createGiveawayPreviewButtons(sessionId)],
       });
 
-      giveawayData.messageId = msg.id;
-      await saveGiveaway(client, interaction.guildId, giveawayData);
-      scheduleShortGiveawayTimer(client, endTime);
+      if (!previewMessage) return;
 
-      await logEvent({
-        client,
-        guildId: interaction.guildId,
-        eventType: EVENT_TYPES.GIVEAWAY_CREATE,
-        data: {
-          description: `Giveaway created: ${prize}`,
-          channelId: targetChannel.id,
-          userId: interaction.user.id,
-          fields: [
-            { name: 'Prize', value: prize, inline: true },
-            { name: 'Winners', value: String(winnerCount), inline: true },
-            { name: 'Duration', value: durationStr, inline: true },
-          ],
-        },
-      }).catch(() => {});
+      const collector = previewMessage.createMessageComponentCollector({
+        time: 15 * 60 * 1000,
+        filter: (i) => i.user.id === interaction.user.id && i.customId.endsWith(`:${sessionId}`),
+      });
 
-      return await InteractionHelper.safeEditReply(interaction, {
+      collector.on('collect', async (btnInt) => {
+        try {
+          if (btnInt.customId === `gw_preview_cancel:${sessionId}`) {
+            await btnInt.deferUpdate();
+            await interaction.editReply({
+              content: '✖️ Giveaway creation cancelled.',
+              embeds: [],
+              components: [],
+            });
+            collector.stop('cancelled');
+            return;
+          }
+
+          if (btnInt.customId === `gw_preview_edit:${sessionId}`) {
+            const modalId = `gw_edit_modal_${sessionId}_${Date.now()}`;
+            const modal = new ModalBuilder()
+              .setCustomId(modalId)
+              .setTitle('Edit Giveaway Details')
+              .addComponents(
+                new ActionRowBuilder().addComponents(
+                  new TextInputBuilder()
+                    .setCustomId('prize')
+                    .setLabel('Prize')
+                    .setStyle(TextInputStyle.Short)
+                    .setValue(draftGiveaway.prize.slice(0, 150))
+                    .setRequired(true),
+                ),
+                new ActionRowBuilder().addComponents(
+                  new TextInputBuilder()
+                    .setCustomId('duration')
+                    .setLabel('Duration (e.g. 10 minutes, 2 hours, 3 days)')
+                    .setStyle(TextInputStyle.Short)
+                    .setValue(formatDurationHuman(draftGiveaway.durationMs))
+                    .setRequired(true),
+                ),
+                new ActionRowBuilder().addComponents(
+                  new TextInputBuilder()
+                    .setCustomId('winners')
+                    .setLabel('Winners (1 - 50)')
+                    .setStyle(TextInputStyle.Short)
+                    .setValue(String(draftGiveaway.winnerCount))
+                    .setRequired(true),
+                ),
+                new ActionRowBuilder().addComponents(
+                  new TextInputBuilder()
+                    .setCustomId('economy_amount')
+                    .setLabel('Economy Coins Payout (blank if item)')
+                    .setStyle(TextInputStyle.Short)
+                    .setValue(draftGiveaway.economyAmount > 0 ? String(draftGiveaway.economyAmount) : '')
+                    .setRequired(false),
+                ),
+              );
+
+            await btnInt.showModal(modal);
+
+            const submitted = await btnInt
+              .awaitModalSubmit({
+                time: 5 * 60 * 1000,
+                filter: (m) => m.customId === modalId && m.user.id === interaction.user.id,
+              })
+              .catch(() => null);
+
+            if (!submitted) return;
+            await submitted.deferUpdate();
+
+            try {
+              const editedPrize = validatePrize(submitted.fields.getTextInputValue('prize'));
+              const editedDurationMs = parseDuration(submitted.fields.getTextInputValue('duration'));
+              const editedWinners = validateWinnerCount(
+                parseInt(submitted.fields.getTextInputValue('winners'), 10),
+              );
+              const editedEconRaw = submitted.fields.getTextInputValue('economy_amount')?.trim();
+              const editedEcon = editedEconRaw ? parseInt(editedEconRaw, 10) : 0;
+
+              draftGiveaway.prize = editedPrize;
+              draftGiveaway.durationMs = editedDurationMs;
+              draftGiveaway.endTime = Date.now() + editedDurationMs;
+              draftGiveaway.winnerCount = editedWinners;
+              draftGiveaway.economyAmount = Number.isInteger(editedEcon) && editedEcon > 0 ? editedEcon : 0;
+
+              await interaction.editReply({
+                content:
+                  "✅ **Updated preview!** Click **'Start'** when you're ready to launch.\n" +
+                  `📍 **Target Channel:** <#${targetChannel.id}>${pingRoleId ? ` • 🔔 **Ping:** <@&${pingRoleId}>` : ''}`,
+                embeds: [createGiveawayEmbed(draftGiveaway, 'preview')],
+                components: [createGiveawayPreviewButtons(sessionId)],
+              });
+            } catch (editErr) {
+              await submitted
+                .followUp({
+                  content: `⚠️ ${editErr?.userMessage || editErr?.message || 'Invalid edited value.'}`,
+                  flags: MessageFlags.Ephemeral,
+                })
+                .catch(() => {});
+            }
+            return;
+          }
+
+          if (btnInt.customId === `gw_preview_start:${sessionId}`) {
+            await btnInt.deferUpdate();
+
+            const botPerms = targetChannel.permissionsFor(interaction.guild.members.me);
+            if (
+              !botPerms?.has([
+                PermissionFlagsBits.ViewChannel,
+                PermissionFlagsBits.SendMessages,
+                PermissionFlagsBits.EmbedLinks,
+              ])
+            ) {
+              await btnInt.followUp({
+                content: `❌ Missing permission to send embeds in <#${targetChannel.id}>.`,
+                flags: MessageFlags.Ephemeral,
+              });
+              return;
+            }
+
+            const finalGiveaway = {
+              ...draftGiveaway,
+              endTime: Date.now() + draftGiveaway.durationMs,
+              createdAt: new Date().toISOString(),
+            };
+
+            const pingText = finalGiveaway.pingRoleId ? `<@&${finalGiveaway.pingRoleId}> ` : '';
+            const sentMsg = await targetChannel.send({
+              content: `${pingText}🎉 **GIVEAWAY** 🎉`.trim(),
+              embeds: [createGiveawayEmbed(finalGiveaway, 'active')],
+              components: [createGiveawayButtons(false, 0)],
+            });
+
+            finalGiveaway.messageId = sentMsg.id;
+            await saveGiveaway(client, interaction.guildId, finalGiveaway);
+
+            if (finalGiveaway.endTime - Date.now() <= 65 * 1000) {
+              scheduleShortGiveawayTimer(client, finalGiveaway.endTime);
+            }
+
+            await logEvent({
+              client,
+              guildId: interaction.guildId,
+              eventType: EVENT_TYPES.GIVEAWAY_START,
+              data: {
+                description: `Giveaway started: ${finalGiveaway.prize}`,
+                fields: [
+                  { name: '🎁 Prize', value: finalGiveaway.prize, inline: true },
+                  { name: '📍 Channel', value: `<#${targetChannel.id}>`, inline: true },
+                  { name: '🏆 Winners', value: String(finalGiveaway.winnerCount), inline: true },
+                ],
+              },
+            }).catch(() => {});
+
+            await interaction.editReply({
+              content: `✅ **Successfully started that giveaway!** 👉 [Jump to Giveaway](${sentMsg.url})`,
+              embeds: [],
+              components: [],
+            });
+            collector.stop('started');
+          }
+        } catch (err) {
+          logger.error('Error in giveaway preview collector:', err);
+        }
+      });
+
+      collector.on('end', (_collected, reason) => {
+        if (reason === 'time') {
+          interaction
+            .editReply({
+              content: '⌛ This giveaway preview expired after 15 minutes. Run `/giveaway create` again when ready.',
+              embeds: [],
+              components: [],
+            })
+            .catch(() => {});
+        }
+      });
+      return;
+    }
+
+    const messageId = interaction.options.getString('message-id', true).trim();
+    const giveaways = await getGuildGiveaways(client, interaction.guildId);
+    const giveaway = giveaways.find((g) => g.messageId === messageId);
+
+    if (!giveaway) {
+      return InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
-            title: '🎉 Giveaway Started!',
-            description: `Started **${prize}** in ${targetChannel} ending <t:${Math.floor(endTime / 1000)}:R>.\n\n**Message ID:** \`${msg.id}\``,
-            color: 'success',
+            title: '❌ Giveaway Not Found',
+            description: `Could not find a giveaway with message ID \`${messageId}\` in this server.`,
+            color: 0xef4444,
           }),
         ],
       });
     }
 
-    const messageId = interaction.options.getString('message_id', true).trim();
-    if (!/^\d+$/.test(messageId)) {
-      return await replyUserError(interaction, {
-        type: ErrorTypes.VALIDATION,
-        message: 'Please provide a valid numeric Discord message ID.',
-      });
-    }
-
-    const giveaways = await getGuildGiveaways(client, interaction.guildId);
-    const giveaway = giveaways.find((g) => g.messageId === messageId);
-    if (!giveaway) {
-      return await replyUserError(interaction, {
-        type: ErrorTypes.VALIDATION,
-        message: `No giveaway was found with message ID \`${messageId}\`.`,
-      });
-    }
-
     if (subcommand === 'end') {
-      const endResult = await endGiveawayService(client, giveaway, interaction.guildId, interaction.user.id);
-      const updated = endResult.giveaway;
-      const winners = endResult.winners;
-      await saveGiveaway(client, interaction.guildId, updated);
-
-      const channel = await client.channels.fetch(updated.channelId).catch(() => null);
-      if (channel?.isTextBased?.()) {
-        const msg = await channel.messages.fetch(messageId).catch(() => null);
-        if (msg) {
-          await msg.edit({
-            content: '🎉 **GIVEAWAY ENDED** 🎉',
-            embeds: [createGiveawayEmbed(updated, 'ended', winners)],
-            components: [createGiveawayButtons(true, (updated.participants || []).length)],
-          }).catch(() => {});
-        }
-        const winnerText = winners.length > 0
-          ? `🎉 Congratulations ${winners.map((id) => `<@${id}>`).join(', ')}! You won **${updated.prize}**!`
-          : `The giveaway for **${updated.prize}** ended with no valid entries.`;
-        await channel.send({ content: winnerText }).catch(() => {});
+      if (giveaway.ended || giveaway.isEnded) {
+        return InteractionHelper.safeEditReply(interaction, {
+          embeds: [
+            createGameEmbed({
+              title: '🏁 Already Ended',
+              description: `The giveaway for **${giveaway.prize}** has already ended.`,
+              color: 0xf59e0b,
+            }),
+          ],
+        });
       }
 
-      return await InteractionHelper.safeEditReply(interaction, {
+      const winners = await endGiveaway(client, giveaway, interaction.guildId, interaction.user.id);
+      return InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
-            title: '🛑 Giveaway Ended',
-            description: winners.length > 0
-              ? `Ended **${updated.prize}**.\nWinners: ${winners.map((id) => `<@${id}>`).join(', ')}`
-              : `Ended **${updated.prize}** with no entries.`,
-            color: 'success',
+            title: '✅ Giveaway Ended',
+            description:
+              winners.length > 0
+                ? `Ended **${giveaway.prize}**! Winner(s): ${winners.map((id) => `<@${id}>`).join(', ')}`
+                : `Ended **${giveaway.prize}** — no valid entries were found.`,
+            color: 0x10b981,
           }),
         ],
       });
     }
 
     if (subcommand === 'reroll') {
-      if (!giveaway.ended && !giveaway.isEnded) {
-        return await replyUserError(interaction, {
-          type: ErrorTypes.VALIDATION,
-          message: 'That giveaway is still active! Use `/giveaway end` first.',
+      if (!giveaway.ended && !giveaway.isEnded && !isGiveawayEnded(giveaway)) {
+        return InteractionHelper.safeEditReply(interaction, {
+          embeds: [
+            createGameEmbed({
+              title: '⏳ Giveaway Still Active',
+              description: 'Use `/giveaway end` first before rerolling.',
+              color: 0xf59e0b,
+            }),
+          ],
         });
       }
 
-      const participants = giveaway.participants || [];
+      const participants = Array.isArray(giveaway.participants) ? giveaway.participants : [];
       if (participants.length === 0) {
-        return await replyUserError(interaction, {
-          type: ErrorTypes.VALIDATION,
-          message: 'There are no participants to reroll from.',
+        return InteractionHelper.safeEditReply(interaction, {
+          embeds: [
+            createGameEmbed({
+              title: '👥 No Participants',
+              description: 'There are no participants to reroll from.',
+              color: 0xf59e0b,
+            }),
+          ],
         });
       }
 
-      const newWinners = selectWinners(participants, giveaway.winnerCount || 1);
-      const updated = {
-        ...giveaway,
-        winnerIds: newWinners,
-        rerolledAt: new Date().toISOString(),
-        rerolledBy: interaction.user.id,
-      };
-      await saveGiveaway(client, interaction.guildId, updated);
+      const overrideWinners = interaction.options.getInteger('winners');
+      const count = overrideWinners || giveaway.winnerCount || 1;
+      const newWinners = selectWinners(participants, count, giveaway.participantEntries);
 
-      const channel = await client.channels.fetch(updated.channelId).catch(() => null);
-      if (channel?.isTextBased?.()) {
-        const msg = await channel.messages.fetch(messageId).catch(() => null);
+      giveaway.winners = newWinners;
+      giveaway.rerolledAt = Date.now();
+      giveaway.rerolledBy = interaction.user.id;
+      await saveGiveaway(client, interaction.guildId, giveaway);
+
+      const ch =
+        interaction.guild.channels.cache.get(giveaway.channelId) ||
+        (await interaction.guild.channels.fetch(giveaway.channelId).catch(() => null));
+      if (ch?.isTextBased?.()) {
+        const msg = await ch.messages.fetch(giveaway.messageId).catch(() => null);
         if (msg) {
-          await msg.edit({
-            content: '🔄 **GIVEAWAY REROLLED** 🔄',
-            embeds: [createGiveawayEmbed(updated, 'reroll', newWinners)],
-            components: [createGiveawayButtons(true, participants.length)],
-          }).catch(() => {});
+          await msg
+            .edit({
+              embeds: [createGiveawayEmbed(giveaway, 'reroll', newWinners)],
+              components: [
+                createGiveawayButtons(true, participants.length, {
+                  guildId: interaction.guildId,
+                  channelId: giveaway.channelId,
+                  messageId: giveaway.messageId,
+                }),
+              ],
+            })
+            .catch(() => {});
         }
-        await channel.send({
-          content: `🔄 **Rerolled Winners for ${updated.prize}:** ${newWinners.map((id) => `<@${id}>`).join(', ')}!`,
-        }).catch(() => {});
       }
 
-      return await InteractionHelper.safeEditReply(interaction, {
+      await deliverGiveawayRewards({
+        client,
+        guild: interaction.guild,
+        giveaway,
+        winners: newWinners,
+        sourceChannel: ch || interaction.channel,
+        isReroll: true,
+      });
+
+      return InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
-            title: '🔄 Giveaway Rerolled',
-            description: `New winner(s): ${newWinners.map((id) => `<@${id}>`).join(', ')}`,
-            color: 'success',
+            title: '🎲 Giveaway Rerolled',
+            description: `New winner(s) for **${giveaway.prize}**: ${newWinners.map((id) => `<@${id}>`).join(', ')}`,
+            color: 0x10b981,
           }),
         ],
       });
@@ -477,71 +760,131 @@ export default {
 
     if (subcommand === 'edit') {
       if (giveaway.ended || giveaway.isEnded) {
-        return await replyUserError(interaction, {
-          type: ErrorTypes.VALIDATION,
-          message: 'You cannot edit a giveaway that has already ended.',
+        return InteractionHelper.safeEditReply(interaction, {
+          embeds: [
+            createGameEmbed({
+              title: '🏁 Giveaway Already Ended',
+              description: 'Ended giveaways cannot be edited.',
+              color: 0xf59e0b,
+            }),
+          ],
         });
       }
 
       const newPrize = interaction.options.getString('new_prize');
       const newWinners = interaction.options.getInteger('new_winners');
+      const addDuration = interaction.options.getString('add_duration');
+      const newEconAmount = interaction.options.getInteger('economy_amount');
 
-      if (!newPrize && !newWinners) {
-        return await replyUserError(interaction, {
-          type: ErrorTypes.VALIDATION,
-          message: 'Provide `new_prize` and/or `new_winners` to update.',
+      try {
+        if (newPrize) giveaway.prize = validatePrize(newPrize);
+        if (newWinners) giveaway.winnerCount = validateWinnerCount(newWinners);
+        if (addDuration) giveaway.endTime = Number(giveaway.endTime || Date.now()) + parseDuration(addDuration);
+        if (newEconAmount) giveaway.economyAmount = newEconAmount;
+      } catch (err) {
+        return InteractionHelper.safeEditReply(interaction, {
+          embeds: [
+            createGameEmbed({
+              title: '⚠️ Invalid Update',
+              description: err?.userMessage || err?.message || 'Could not update giveaway fields.',
+              color: 0xef4444,
+            }),
+          ],
         });
       }
 
-      const updated = { ...giveaway };
-      if (newPrize) updated.prize = validatePrize(newPrize);
-      if (newWinners) {
-        validateWinnerCount(newWinners);
-        updated.winnerCount = newWinners;
+      await saveGiveaway(client, interaction.guildId, giveaway);
+      if (giveaway.endTime - Date.now() <= 65 * 1000) {
+        scheduleShortGiveawayTimer(client, giveaway.endTime);
       }
 
-      await saveGiveaway(client, interaction.guildId, updated);
-
-      const channel = await client.channels.fetch(updated.channelId).catch(() => null);
-      if (channel?.isTextBased?.()) {
-        const msg = await channel.messages.fetch(messageId).catch(() => null);
+      const ch =
+        interaction.guild.channels.cache.get(giveaway.channelId) ||
+        (await interaction.guild.channels.fetch(giveaway.channelId).catch(() => null));
+      if (ch?.isTextBased?.()) {
+        const msg = await ch.messages.fetch(giveaway.messageId).catch(() => null);
         if (msg) {
-          await msg.edit({
-            embeds: [createGiveawayEmbed(updated, 'active')],
-            components: [createGiveawayButtons(false, (updated.participants || []).length)],
-          }).catch(() => {});
+          await msg
+            .edit({
+              embeds: [createGiveawayEmbed(giveaway, 'active')],
+              components: [createGiveawayButtons(false, giveaway.participants?.length || 0)],
+            })
+            .catch(() => {});
         }
       }
 
-      return await InteractionHelper.safeEditReply(interaction, {
+      return InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
             title: '✏️ Giveaway Updated',
-            description: `Updated **${updated.prize}** (**${updated.winnerCount}** winner(s)).`,
-            color: 'success',
+            description: `Successfully updated **${giveaway.prize}** (<t:${Math.floor(giveaway.endTime / 1000)}:R>, **${giveaway.winnerCount}** winner${giveaway.winnerCount === 1 ? '' : 's'}).`,
+            color: 0x10b981,
           }),
         ],
       });
     }
 
     if (subcommand === 'delete') {
-      const channel = await client.channels.fetch(giveaway.channelId).catch(() => null);
-      if (channel?.isTextBased?.()) {
-        const msg = await channel.messages.fetch(messageId).catch(() => null);
-        if (msg) {
-          await msg.delete().catch(() => {});
-        }
+      const ch =
+        interaction.guild.channels.cache.get(giveaway.channelId) ||
+        (await interaction.guild.channels.fetch(giveaway.channelId).catch(() => null));
+      if (ch?.isTextBased?.()) {
+        const msg = await ch.messages.fetch(giveaway.messageId).catch(() => null);
+        if (msg) await msg.delete().catch(() => {});
       }
 
-      await deleteGiveaway(client, interaction.guildId, messageId);
-      logger.info(`Giveaway ${messageId} deleted by ${interaction.user.tag} in guild ${interaction.guildId}`);
-
-      return await InteractionHelper.safeEditReply(interaction, {
+      await deleteGiveaway(client, interaction.guildId, giveaway.messageId);
+      return InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
             title: '🗑️ Giveaway Deleted',
-            description: `Removed giveaway \`${messageId}\` from Discord and PostgreSQL.`,
-            color: 'info',
+            description: `Deleted giveaway **${giveaway.prize}** (\`${giveaway.messageId}\`).`,
+            color: 0x10b981,
+          }),
+        ],
+      });
+    }
+
+    if (subcommand === 'fix') {
+      if (!giveaway.ended && !giveaway.isEnded && isGiveawayEnded(giveaway)) {
+        const winners = await endGiveaway(client, giveaway, interaction.guildId, interaction.user.id);
+        return InteractionHelper.safeEditReply(interaction, {
+          embeds: [
+            createGameEmbed({
+              title: '🔧 Giveaway Fixed & Finalized',
+              description: `Overdue giveaway **${giveaway.prize}** was finalized (${winners.length} winner(s)).`,
+              color: 0x10b981,
+            }),
+          ],
+        });
+      }
+
+      const ch =
+        interaction.guild.channels.cache.get(giveaway.channelId) ||
+        (await interaction.guild.channels.fetch(giveaway.channelId).catch(() => null));
+      if (ch?.isTextBased?.()) {
+        const msg = await ch.messages.fetch(giveaway.messageId).catch(() => null);
+        if (msg) {
+          const ended = Boolean(giveaway.ended || giveaway.isEnded);
+          await msg.edit({
+            embeds: [createGiveawayEmbed(giveaway, ended ? 'ended' : 'active', giveaway.winners || [])],
+            components: [
+              createGiveawayButtons(ended, giveaway.participants?.length || 0, {
+                guildId: interaction.guildId,
+                channelId: giveaway.channelId,
+                messageId: giveaway.messageId,
+              }),
+            ],
+          });
+        }
+      }
+
+      return InteractionHelper.safeEditReply(interaction, {
+        embeds: [
+          createGameEmbed({
+            title: '🔧 Giveaway Synced',
+            description: `Refreshed embed and buttons for **${giveaway.prize}** from the database.`,
+            color: 0x06b6d4,
           }),
         ],
       });

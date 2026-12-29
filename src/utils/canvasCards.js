@@ -338,3 +338,107 @@ export async function renderLevelUpCard({
     return null;
   }
 }
+
+export async function renderSectionBanner({
+  title = 'FALLEN ANGEL',
+  subtitle = 'Community Information',
+  badge = 'GUIDE',
+  accentColor = '#06B6D4',
+  secondaryColor = '#8B5CF6',
+} = {}) {
+  try {
+    const canvasMod = await getCanvasModule();
+    if (!canvasMod?.createCanvas) return null;
+
+    const { createCanvas } = canvasMod;
+    const width = 800;
+    const height = 160;
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+
+    ctx.clearRect(0, 0, width, height);
+
+    ctx.save();
+    drawRoundedRect(ctx, 8, 8, width - 16, height - 16, 22);
+    ctx.clip();
+
+    // Rich dark background
+    ctx.fillStyle = '#181A20';
+    ctx.fillRect(8, 8, width - 16, height - 16);
+
+    // Subtle ambient gradient
+    const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+    bgGrad.addColorStop(0, `${accentColor}26`);
+    bgGrad.addColorStop(0.55, 'rgba(24, 26, 32, 0)');
+    bgGrad.addColorStop(1, `${secondaryColor}26`);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(8, 8, width - 16, height - 16);
+
+    // Sleek left accent bar
+    const barGrad = ctx.createLinearGradient(0, 12, 0, height - 12);
+    barGrad.addColorStop(0, accentColor);
+    barGrad.addColorStop(1, secondaryColor);
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(8, 8, 10, height - 16);
+
+    // Minimal geometric accents on right
+    ctx.fillStyle = `${accentColor}1E`;
+    ctx.beginPath();
+    ctx.arc(width - 42, 40, 56, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = `${secondaryColor}1C`;
+    ctx.beginPath();
+    ctx.arc(width - 108, height - 18, 42, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Subtle outer border
+    ctx.strokeStyle = `${accentColor}55`;
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, 8, 8, width - 16, height - 16, 22);
+    ctx.stroke();
+
+    // Top badge pill
+    const safeBadge = String(badge || 'GUIDE').toUpperCase().slice(0, 28);
+    ctx.font = '700 13px sans-serif';
+    const badgeW = Math.max(82, ctx.measureText(safeBadge).width + 26);
+    const badgeH = 26;
+    const badgeX = 40;
+    const badgeY = 28;
+
+    ctx.fillStyle = `${accentColor}29`;
+    drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 13);
+    ctx.fill();
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 1.25;
+    drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 13);
+    ctx.stroke();
+
+    ctx.fillStyle = '#F8FAFC';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(safeBadge, badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
+
+    // Title
+    const titleFitted = fitText(ctx, title, width - 90, 34, '800', 20);
+    ctx.font = `800 ${titleFitted.fontSize}px sans-serif`;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(titleFitted.text, 40, 100);
+
+    // Subtitle
+    const subFitted = fitText(ctx, subtitle, width - 90, 17, '500', 12);
+    ctx.font = `500 ${subFitted.fontSize}px sans-serif`;
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillText(subFitted.text, 40, 130);
+
+    return canvas.toBuffer('image/png');
+  } catch (error) {
+    logger.warn('Failed to render section banner:', error?.message);
+    return null;
+  }
+}
+

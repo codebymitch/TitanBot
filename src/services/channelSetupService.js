@@ -1,8 +1,10 @@
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
+  GuildSystemChannelFlags,
   MessageFlags,
   PermissionFlagsBits,
   PermissionsBitField,
@@ -14,19 +16,40 @@ import { getGuildConfig, updateGuildConfig } from './config/guildConfig.js';
 import { getWelcomeConfig, updateWelcomeConfig } from '../utils/database.js';
 import { getReactionRoleKey } from '../utils/database/keys.js';
 import { pgDb } from '../utils/postgresDatabase.js';
+import { renderSectionBanner } from '../utils/canvasCards.js';
 import {
   clearGuildChannelLocks,
   getGuildChannelLocks,
   saveGuildChannelLocks,
 } from './channelLockService.js';
 
-export const CURRENT_SETUP_VERSION = 2;
+export const CURRENT_SETUP_VERSION = 3;
 
 const MEMBER_COUNTER_COOLDOWN_MS = 6 * 60 * 1000; // 6 minutes (Discord voice rename rate-limit guard)
 const memberCounterState = new Map();
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function suppressDefaultSystemMessages(guild) {
+  if (!guild?.id) return false;
+  const botMember = guild.members?.me;
+  if (!botMember?.permissions?.has(PermissionFlagsBits.ManageGuild)) {
+    return false;
+  }
+  try {
+    await guild.setSystemChannelFlags([
+      GuildSystemChannelFlags.SuppressJoinNotifications,
+      GuildSystemChannelFlags.SuppressPremiumSubscriptions,
+      GuildSystemChannelFlags.SuppressGuildReminderNotifications,
+      GuildSystemChannelFlags.SuppressJoinNotificationReplies,
+    ]);
+    return true;
+  } catch (error) {
+    logger.debug(`Could not update systemChannelFlags for guild ${guild.id}:`, error?.message || error);
+    return false;
+  }
 }
 
 export async function deleteSetupMessageByRef(client, channelId, messageId) {
@@ -54,7 +77,7 @@ export const ROLE_SUITE_DEFINITIONS = [
   {
     key: 'admin',
     name: 'Admin',
-    color: '#E74C3C',
+    color: '#EF4444',
     hoist: true,
     permissions: [PermissionFlagsBits.Administrator],
     summary: 'Administrator (full server control)',
@@ -62,7 +85,7 @@ export const ROLE_SUITE_DEFINITIONS = [
   {
     key: 'moderator',
     name: 'Moderator',
-    color: '#9B59B6',
+    color: '#8B5CF6',
     hoist: true,
     permissions: [
       PermissionFlagsBits.ViewAuditLog,
@@ -80,7 +103,7 @@ export const ROLE_SUITE_DEFINITIONS = [
   {
     key: 'support',
     name: 'Support Staff',
-    color: '#1ABC9C',
+    color: '#10B981',
     hoist: true,
     permissions: [
       PermissionFlagsBits.ViewAuditLog,
@@ -92,7 +115,7 @@ export const ROLE_SUITE_DEFINITIONS = [
   {
     key: 'bots',
     name: 'Bots',
-    color: '#3498DB',
+    color: '#06B6D4',
     hoist: true,
     permissions: [
       PermissionFlagsBits.ViewChannel,
@@ -127,11 +150,11 @@ export const ROLE_SUITE_DEFINITIONS = [
 ];
 
 export const PING_ROLE_DEFINITIONS = [
-  { key: 'codes', name: 'Codes Ping', emoji: '📝', color: '#5865F2' },
-  { key: 'giveaway', name: 'Giveaway Ping', emoji: '🎉', color: '#EB459E' },
-  { key: 'polls', name: 'Polls Ping', emoji: '💈', color: '#F1C40F' },
-  { key: 'event', name: 'Event Ping', emoji: '🥂', color: '#1ABC9C' },
-  { key: 'content', name: 'Content Ping', emoji: '📹', color: '#E67E22' },
+  { key: 'codes', name: 'Codes Ping', emoji: '📝', color: '#8B5CF6' },
+  { key: 'giveaway', name: 'Giveaway Ping', emoji: '🎉', color: '#EC4899' },
+  { key: 'polls', name: 'Polls Ping', emoji: '💈', color: '#F59E0B' },
+  { key: 'event', name: 'Event Ping', emoji: '🥂', color: '#10B981' },
+  { key: 'content', name: 'Content Ping', emoji: '📹', color: '#06B6D4' },
 ];
 
 export const SETUP_MODULES = {
@@ -229,7 +252,7 @@ export const SETUP_MODULES = {
     emoji: '👑',
     categoryName: '👑 | Events',
     aliases: ['events'],
-    summary: '🥂・event, 🎀・giveaway & 🫧・Event (Voice)',
+    summary: '🥂・event, 🎀・giveaway & 🫧・Event (Stage)',
     accessMode: 'public',
     channels: [
       {
@@ -251,25 +274,35 @@ export const SETUP_MODULES = {
         field: 'eventVoiceChannelId',
         name: '🫧・Event',
         aliases: ['event', 'eventvoice'],
-        type: ChannelType.GuildVoice,
+        type: ChannelType.GuildStageVoice,
+        fallbackType: ChannelType.GuildVoice,
+        acceptTypes: [ChannelType.GuildStageVoice, ChannelType.GuildVoice],
       },
     ],
   },
   activity: {
     key: 'activity',
-    label: 'Activity & Mini-Games',
-    emoji: '🎯',
-    categoryName: '🎯 | Activity Hub',
-    aliases: ['activityhub'],
-    summary: '🕹️・Mini-games & 🎲・party-&-trivia',
+    label: 'Activity & Games',
+    emoji: '🎮',
+    categoryName: '🎮 | Activity & Games',
+    aliases: ['activityhub', 'activitygames'],
+    summary: '📜・info (read-only), 🕹️・Mini-games & 🎲・party-&-trivia',
     accessMode: 'public',
     channels: [
+      {
+        field: 'activityInfoChannelId',
+        name: '📜・info',
+        aliases: ['info', 'activityinfo', 'gamesinfo'],
+        type: ChannelType.GuildText,
+        topic: 'Read-only guide to all mini-games, rules, and friend challenges',
+        channelMode: 'read_only',
+      },
       {
         field: 'gamesChannelId',
         name: '🕹️・Mini-games',
         aliases: ['minigames', 'games'],
         type: ChannelType.GuildText,
-        topic: 'Interactive mini-games: /tictactoe, /connect4, /blackjack, /wordle, /memory, /rps, /guessnumber, /coinflip',
+        topic: 'Interactive mini-games: /tictactoe, /connect4, /wordle, /memory, /rps, /guessnumber',
       },
       {
         field: 'partyChannelId',
@@ -282,13 +315,21 @@ export const SETUP_MODULES = {
   },
   economy: {
     key: 'economy',
-    label: 'Economy & Crime',
-    emoji: '💸',
-    categoryName: '💸 | Economy',
-    aliases: ['economy'],
-    summary: '💰・bank-and-work & 🔫・crime-and-rob',
+    label: 'Economy, Crime & Casino',
+    emoji: '🎃',
+    categoryName: '🎃 | Economy & Crime',
+    aliases: ['economy', 'economycrime', 'economyandcrime'],
+    summary: '📜・info (Most Wanted), 💰・bank-and-work, 🔫・crime-and-rob & 🎰・casino',
     accessMode: 'public',
     channels: [
+      {
+        field: 'economyInfoChannelId',
+        name: '📜・info',
+        aliases: ['info', 'economyinfo', 'crimeinfo'],
+        type: ChannelType.GuildText,
+        topic: 'Read-only Economy, Crime, Bail, Casino Guide & Live Most Wanted Board',
+        channelMode: 'read_only',
+      },
       {
         field: 'economyChannelId',
         name: '💰・bank-and-work',
@@ -301,7 +342,14 @@ export const SETUP_MODULES = {
         name: '🔫・crime-and-rob',
         aliases: ['crimeandrob', 'crime'],
         type: ChannelType.GuildText,
-        topic: 'Crime & Gambling: /crime, /rob, /gamble, /slots, /bet',
+        topic: 'Stealth Crime, Jail & Bail: /crime, /rob, /bail, /bet',
+      },
+      {
+        field: 'casinoChannelId',
+        name: '🎰・casino',
+        aliases: ['casino', 'gambling'],
+        type: ChannelType.GuildText,
+        topic: 'Casino Floor: /roulette, /slots, /mines, /blackjack, /coinflip, /gamble',
       },
     ],
   },
@@ -626,14 +674,26 @@ async function resolveExistingChannel(guild, channelId) {
   }
 }
 
-function findMatchingChannelByName(guild, def, expectedType, preferredParentId = null) {
+function isMemberCounterChannel(ch) {
+  if (!ch || ch.type !== ChannelType.GuildVoice) return false;
+  const raw = String(ch.name || '');
+  const norm = normalizeSetupName(raw);
+  return raw.startsWith('🗺️・Members') || /^members\d*$/.test(norm) || norm === 'memberscounter';
+}
+
+function findMatchingChannelByName(guild, def, expectedTypes, preferredParentId = null) {
+  const allowedTypes = new Set(Array.isArray(expectedTypes) ? expectedTypes : [expectedTypes]);
   const candidates = new Set([
     normalizeSetupName(def.name),
     ...(Array.isArray(def.aliases) ? def.aliases.map((a) => normalizeSetupName(a)) : []),
   ]);
   const matches = [];
   for (const ch of guild.channels.cache.values()) {
-    if (ch.type !== expectedType) continue;
+    if (!allowedTypes.has(ch.type)) continue;
+    if (def.dynamicMemberName && isMemberCounterChannel(ch)) {
+      matches.push(ch);
+      continue;
+    }
     if (candidates.has(normalizeSetupName(ch.name))) {
       matches.push(ch);
     }
@@ -644,6 +704,42 @@ function findMatchingChannelByName(guild, def, expectedType, preferredParentId =
     if (inCategory) return inCategory;
   }
   return matches[0];
+}
+
+export async function findAndDeduplicateMemberCounterChannel(guild, locks = null) {
+  if (!guild?.channels) return { channel: null, deletedIds: [] };
+
+  const statusCatId = locks?.createdIds?.categories?.status || null;
+  const storedId = locks?.membersCounterChannelId || locks?.createdIds?.channels?.membersCounterChannelId || null;
+
+  const candidates = [];
+  for (const ch of guild.channels.cache.values()) {
+    if (locks?.statusChannelId && ch.id === locks.statusChannelId) continue;
+    if (ch.id === storedId || isMemberCounterChannel(ch)) {
+      candidates.push(ch);
+    }
+  }
+
+  if (candidates.length === 0) {
+    return { channel: null, deletedIds: [] };
+  }
+
+  let primary = (storedId && candidates.find((c) => c.id === storedId))
+    || (statusCatId && candidates.find((c) => c.parentId === statusCatId))
+    || candidates[0];
+
+  const deletedIds = [];
+  if (candidates.length > 1 && hasManageChannelsPermission(guild)) {
+    for (const ch of candidates) {
+      if (ch.id === primary.id) continue;
+      if (isMemberCounterChannel(ch)) {
+        const ok = await safeDeleteChannel(ch, 'FallenAngel — Remove duplicate member counter channel');
+        if (ok) deletedIds.push(ch.id);
+      }
+    }
+  }
+
+  return { channel: primary, deletedIds };
 }
 
 async function safeDeleteChannel(channel, reason) {
@@ -871,7 +967,7 @@ export function buildDefaultRulesEmbeds(guildConfig = null) {
       createGameEmbed({
         title: item.title || '',
         description: item.description || '',
-        color: item.color ?? 0x2B2D31,
+        color: item.color && item.color !== 0x2B2D31 ? item.color : 0x8B5CF6,
         fields: item.fields || [],
         footer: item.footer || null,
       })
@@ -879,51 +975,51 @@ export function buildDefaultRulesEmbeds(guildConfig = null) {
   }
 
   const embed1 = createGameEmbed({
-    title: '🚨 Follow Roblox & Discord Terms of Service',
-    description: 'All members are required to follow both the Roblox and Discord Terms of Service.',
-    color: 0xED4245,
+    title: '🚨 Roblox & Discord Terms of Service',
+    description: 'Every member must follow both the **Roblox** and **Discord Terms of Service** alongside Community Guidelines at all times.',
+    color: 0xEF4444,
   });
 
   const embed2 = createGameEmbed({
     title: '💬 Chat Rules',
-    color: 0x2B2D31,
+    color: 0x8B5CF6,
     description: [
-      '1. **🤝 Be Respectful** — Treat everyone with basic respect. No harassment, bullying, hate speech, or personal attacks.',
-      '2. **🔒 Privacy & Personal Information** — Do not share your own or anyone else\'s personal information, including addresses, phone numbers, private conversations, or sensitive data.',
-      '3. **📣 Advertising** — Do not promote servers, social media, products, services, or Roblox games without permission.',
-      '4. **⚖️ Respect & Conduct** — Harassment, discrimination, racism, sexism, and hateful behavior are not tolerated.',
-      '5. **🚫 No NSFW Content** — Keep all content safe for work. Sexual, graphic, or inappropriate content is prohibited.',
-      '6. **📢 No Spamming** — Do not spam messages, emojis, GIFs, pings, or channels.',
-      '7. **🛡️ No Scamming** — Scams, fake giveaways, phishing links, account selling, and attempts to steal accounts are strictly prohibited.',
+      '1. **🤝 Be Respectful** — Treat everyone with respect. Harassment, bullying, hate speech, or personal attacks are never welcome.',
+      '2. **🔒 Protect Privacy** — Never share personal details, addresses, phone numbers, private DMs, or sensitive information.',
+      '3. **📣 No Unapproved Ads** — Do not promote servers, socials, products, services, or Roblox games without staff permission.',
+      '4. **⚖️ Zero Discrimination** — Racism, sexism, slurs, and targeted hate will result in immediate moderation action.',
+      '5. **🚫 Keep It SFW** — Sexual, graphic, or explicit content is strictly prohibited across all channels.',
+      '6. **📢 No Spam or Floods** — Avoid message spam, emoji walls, mass pings, or flooding channels.',
+      '7. **🛡️ No Scams or Phishing** — Fake giveaways, phishing links, account selling, or stealing accounts leads to an instant ban.',
     ].join('\n\n'),
   });
 
   const embed3 = createGameEmbed({
-    title: '📂 Channel Rules',
-    color: 0x2B2D31,
+    title: '📂 Channel & Community Conduct',
+    color: 0x06B6D4,
     description: [
-      '• **Use Channels Correctly** — Post content in the correct channels and follow channel topics.',
-      '• **🎭 No Impersonation** — Do not impersonate staff, developers, creators, or other members.',
-      '• **🔨 Listen to Staff** — Follow reasonable staff instructions. If you disagree with a moderation decision, open a ticket instead of arguing publicly.',
-      '• **⚠️ No Excessive Toxicity** — Friendly banter is allowed, but excessive toxicity, drama, and intentionally provoking arguments are not.',
-      '• **🎮 Have Fun** — Enjoy the server, make friends, and contribute positively to the community.',
+      '• **Use the Right Channels** — Keep discussions, games, economy, and casino commands in their dedicated spaces.',
+      '• **🎭 No Impersonation** — Never impersonate staff, developers, creators, or fellow members.',
+      '• **🔨 Respect Staff Decisions** — Follow staff guidance. Disagree with a decision? Open a support ticket instead of arguing in public.',
+      '• **⚠️ No Drama or Baiting** — Friendly banter is great; toxicity and intentionally provoking arguments are not.',
+      '• **🎮 Enjoy Your Stay** — Make friends, join events, and help keep the community welcoming.',
     ].join('\n\n'),
   });
 
   const embed4 = createGameEmbed({
-    title: '⚖️ Punishment & Moderation',
+    title: '⚖️ Moderation & Escalation',
     color: 0xF59E0B,
     description: [
-      '**Punishment Escalation:**',
-      '`1st Offense: Warning`',
-      '`2nd Offense: Mute / Timeout`',
-      '`3rd Offense: Temporary Ban`',
-      '`4th Offense: Permanent Ban`',
-      '`━━━━━━━━━━━━━━━━━━━━`',
+      '**Standard Escalation Path**',
+      '`1st Offense` ▸ Formal Warning',
+      '`2nd Offense` ▸ Mute / Timeout',
+      '`3rd Offense` ▸ Temporary Ban',
+      '`4th Offense` ▸ Permanent Ban',
+      '━━━━━━━━━━━━━━━━━━━━',
       '',
-      '**📌 Important:** Punishments may vary depending on the severity of the violation, previous offenses, and the circumstances. Severe violations may result in immediate action without a prior warning. If you believe a moderation decision was unfair, please open a ticket for review.',
+      '**📌 Please Note:** Staff may escalate immediately for severe violations (scams, NSFW, raids, or slurs). Need a review? Open a ticket in our support hub.',
       '',
-      '**🤝 Thank You for Being Part of Our Community:** Respect others, follow the rules, and help us build a welcoming and enjoyable server for everyone.',
+      '**🤝 Thank You:** Thanks for keeping this space awesome for everyone!',
     ].join('\n'),
   });
 
@@ -951,7 +1047,21 @@ export async function ensureServerRulesPanel(guild, client, locks, guildConfig, 
   }
 
   const embeds = buildDefaultRulesEmbeds(guildConfig);
-  const sent = await channel.send({ embeds });
+  const files = [];
+  if (perms.has(PermissionFlagsBits.AttachFiles)) {
+    const banner = await renderSectionBanner({
+      title: 'SERVER RULES & GUIDELINES',
+      subtitle: `${guild.name} • Read carefully before chatting`,
+      badge: 'OFFICIAL RULES',
+      accentColor: '#EF4444',
+      secondaryColor: '#F59E0B',
+    }).catch(() => null);
+    if (banner) {
+      files.push(new AttachmentBuilder(banner, { name: 'server-rules-banner.png' }));
+    }
+  }
+
+  const sent = await channel.send({ embeds, files });
   return { status: 'posted', messageId: sent.id };
 }
 
@@ -1017,15 +1127,23 @@ export async function ensureReactionRolesPanel(guild, client, locks, { force = f
     }
   }
 
-  const lines = entries.map((entry) => `${entry.emoji} = <@&${entry.roleId}>`);
+  const lines = entries.map((entry) => `${entry.emoji}  ▸  <@&${entry.roleId}>`);
   const rolesEmbed = createGameEmbed({
-    title: 'Roles',
-    description: lines.join('\n\n'),
-    color: 0x2B2D31,
+    title: '✨ Notification Ping Roles',
+    description: [
+      'React below to pick which community updates you want to be pinged for:',
+      '',
+      ...lines,
+      '',
+      '━━━━━━━━━━━━━━━━━━━━',
+      '*Unreact anytime to remove a role. Only use the emojis listed above!*',
+    ].join('\n'),
+    color: 0x8B5CF6,
+    footer: 'Fallen Angel • Protected Reaction Roles',
   });
 
   const sent = await channel.send({
-    content: '**Reaction Roles**',
+    content: '**🎭 Reaction Roles**',
     embeds: [rolesEmbed],
   });
 
@@ -1062,10 +1180,14 @@ export async function ensureTicketPanel(guild, client, locks, guildConfig, { for
 
   const tpl = guildConfig?.templates?.ticketPanel || {};
   const panelEmbed = createGameEmbed({
-    title: tpl.title || 'Support Ticket',
-    description: tpl.description || 'Need help with something? For Roles, Problems with the server, or feeling a bit confused —\nOpen a ticket for roles or any issue and our team will be happy to help you out!',
-    color: 0x2ECC71,
-    footer: tpl.footer || 'Fallen Angel • Ticketing without clutter',
+    title: tpl.title || '🎟️ Need Support? Open a Ticket',
+    description: tpl.description || [
+      'Have a question, need help with roles, want to report an issue, or claim a giveaway prize?',
+      '',
+      'Click **Submit a ticket** below and share a quick description — a private channel with our **Support Staff** will open right away.',
+    ].join('\n'),
+    color: 0x10B981,
+    footer: tpl.footer || 'Fallen Angel • Fast Private Support',
   });
 
   const buttonRow = new ActionRowBuilder().addComponents(
@@ -1090,11 +1212,340 @@ export async function ensureTicketPanel(guild, client, locks, guildConfig, { for
   return { status: 'posted', messageId: sent.id };
 }
 
+export async function ensureActivityInfoPanel(guild, client, locks, { force = false } = {}) {
+  const chId = locks?.activityInfoChannelId || locks?.createdIds?.channels?.activityInfoChannelId;
+  if (!chId) return { status: 'no_channel', messageId: null };
+
+  const channel = await resolveExistingChannel(guild, chId);
+  if (!channel?.isTextBased?.()) return { status: 'channel_missing', messageId: null };
+
+  const botMember = guild.members.me;
+  const perms = botMember ? channel.permissionsFor(botMember) : null;
+  if (!perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+    return { status: 'missing_permissions', messageId: locks?.activityInfoMessageId || null };
+  }
+
+  if (!force && locks?.activityInfoMessageId) {
+    const existing = await channel.messages.fetch(locks.activityInfoMessageId).catch(() => null);
+    if (existing) return { status: 'exists', messageId: existing.id };
+  }
+
+  const gamesRef = locks?.gamesChannelId ? `<#${locks.gamesChannelId}>` : '#🕹️・Mini-games';
+  const partyRef = locks?.partyChannelId ? `<#${locks.partyChannelId}>` : '#🎲・party-&-trivia';
+
+  const infoEmbed = createGameEmbed({
+    title: '🎮 Activity & Games — Player Guide',
+    description: 'Jump into solo brain teasers or challenge friends directly in the arcade channels below!',
+    color: 0x06B6D4,
+    fields: [
+      {
+        name: '🕹️ Interactive Mini-Games',
+        value: [
+          `Play in ${gamesRef}:`,
+          '• `/tictactoe opponent:@user` — Classic 3x3 grid duel',
+          '• `/connect4 opponent:@user` — 7x6 strategy drop board',
+          '• `/rps [opponent:@user]` — Duel a friend or Fallen Angel',
+          '• `/wordle` — Daily-style 5-letter puzzle (6 guesses)',
+          '• `/memory` — 4x4 emoji pair matching rush',
+          '• `/guessnumber` — Higher / Lower number hunt',
+        ].join('\n'),
+        inline: false,
+      },
+      {
+        name: '🎲 Party & Trivia Lounge',
+        value: [
+          `Play in ${partyRef}:`,
+          '• `/trivia` — Multi-category quiz streaks',
+          '• `/fight opponent:@user` — Turn-based arena battle',
+          '• `/roll notation:2d20` — Custom tabletop dice roller',
+        ].join('\n'),
+        inline: false,
+      },
+      {
+        name: '💡 Tips',
+        value: '• Game buttons time out cleanly after inactivity so channels stay tidy.\n• Looking for casino wagers? Visit `#🎰・casino` under **Economy & Crime**!',
+        inline: false,
+      },
+    ],
+    footer: 'Fallen Angel • Activity & Games Hub',
+  });
+
+  const files = [];
+  if (perms.has(PermissionFlagsBits.AttachFiles)) {
+    const banner = await renderSectionBanner({
+      title: 'ACTIVITY & GAMES LOUNGE',
+      subtitle: 'Solo puzzles, 1v1 duels & community trivia',
+      badge: 'ARCADE GUIDE',
+      accentColor: '#06B6D4',
+      secondaryColor: '#8B5CF6',
+    }).catch(() => null);
+    if (banner) {
+      files.push(new AttachmentBuilder(banner, { name: 'activity-info-banner.png' }));
+    }
+  }
+
+  const sent = await channel.send({ embeds: [infoEmbed], files });
+  if (perms.has(PermissionFlagsBits.ManageMessages)) {
+    await sent.pin().catch(() => null);
+  }
+  return { status: 'posted', messageId: sent.id };
+}
+
+export function buildMostWantedEmbed(criminals = [], guildName = 'Server') {
+  const now = Date.now();
+  const jailed = criminals.filter((c) => Number(c.jailedUntil) > now);
+  const topOffenders = criminals
+    .filter((c) => Number(c.criminalRecord) > 0)
+    .sort((a, b) => b.criminalRecord - a.criminalRecord)
+    .slice(0, 8);
+
+  const jailedLines = jailed.length > 0
+    ? jailed.slice(0, 8).map((c) => {
+        const unix = Math.floor(Number(c.jailedUntil) / 1000);
+        const bail = Number(c.bailAmount || 0).toLocaleString();
+        return `⛓️ <@${c.userId}> — Releases <t:${unix}:R> • Bail: **$${bail}** • Record: **${c.criminalRecord}/15**`;
+      }).join('\n')
+    : '*All cells are currently empty. Streets are quiet... for now.*';
+
+  const recordLines = topOffenders.length > 0
+    ? topOffenders.map((c, idx) => {
+        const status = Number(c.jailedUntil) > now ? '🔒 Jailed' : '⚠️ Free';
+        return `**${idx + 1}.** <@${c.userId}> — **${c.criminalRecord} / 15** felonies (${status})`;
+      }).join('\n')
+    : '*No criminal convictions recorded yet.*';
+
+  return createGameEmbed({
+    title: '🚨 Most Wanted & Active Jail Board',
+    description: `Live PostgreSQL criminal ledger for **${guildName}**. Reach **15 busted felonies** and you face automatic server exile!`,
+    color: 0xEF4444,
+    fields: [
+      {
+        name: `⛓️ Currently Locked Up (${jailed.length})`,
+        value: jailedLines.slice(0, 1024),
+        inline: false,
+      },
+      {
+        name: '📁 Top Repeat Offenders',
+        value: recordLines.slice(0, 1024),
+        inline: false,
+      },
+    ],
+    footer: 'Use /bail user:@criminal in #🔫・crime-and-rob to free an inmate early',
+  });
+}
+
+export async function refreshMostWantedBoard(guild, client, locks = null) {
+  if (!guild?.id || !client) return null;
+  const resolvedLocks = locks || (await getGuildChannelLocks(client, guild.id).catch(() => null));
+  const chId = resolvedLocks?.economyInfoChannelId || resolvedLocks?.createdIds?.channels?.economyInfoChannelId;
+  if (!chId) return null;
+
+  const channel = await resolveExistingChannel(guild, chId);
+  if (!channel?.isTextBased?.()) return null;
+
+  const botMember = guild.members.me;
+  const perms = botMember ? channel.permissionsFor(botMember) : null;
+  if (!perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+    return null;
+  }
+
+  const criminals = pgDb.isAvailable()
+    ? await pgDb.getGuildCriminals(guild.id, 25)
+    : [];
+  const wantedEmbed = buildMostWantedEmbed(criminals, guild.name);
+
+  if (resolvedLocks?.wantedBoardMessageId) {
+    const existing = await channel.messages.fetch(resolvedLocks.wantedBoardMessageId).catch(() => null);
+    if (existing?.editable) {
+      await existing.edit({ embeds: [wantedEmbed] }).catch(() => null);
+      return existing.id;
+    }
+  }
+
+  const sent = await channel.send({ embeds: [wantedEmbed] }).catch(() => null);
+  if (sent?.id && resolvedLocks) {
+    await saveGuildChannelLocks(client, guild.id, {
+      ...resolvedLocks,
+      wantedBoardMessageId: sent.id,
+    }).catch(() => null);
+  }
+  return sent?.id || null;
+}
+
+export async function ensureEconomyInfoPanel(guild, client, locks, { force = false } = {}) {
+  const chId = locks?.economyInfoChannelId || locks?.createdIds?.channels?.economyInfoChannelId;
+  if (!chId) return { status: 'no_channel', messageId: null, wantedBoardMessageId: locks?.wantedBoardMessageId || null };
+
+  const channel = await resolveExistingChannel(guild, chId);
+  if (!channel?.isTextBased?.()) return { status: 'channel_missing', messageId: null, wantedBoardMessageId: locks?.wantedBoardMessageId || null };
+
+  const botMember = guild.members.me;
+  const perms = botMember ? channel.permissionsFor(botMember) : null;
+  if (!perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+    return { status: 'missing_permissions', messageId: locks?.economyInfoMessageId || null, wantedBoardMessageId: locks?.wantedBoardMessageId || null };
+  }
+
+  let guideMsgId = locks?.economyInfoMessageId || null;
+  let guideStatus = 'exists';
+
+  const existingGuide = (!force && guideMsgId)
+    ? await channel.messages.fetch(guideMsgId).catch(() => null)
+    : null;
+
+  if (!existingGuide) {
+    const bankRef = locks?.economyChannelId ? `<#${locks.economyChannelId}>` : '#💰・bank-and-work';
+    const crimeRef = locks?.crimeChannelId ? `<#${locks.crimeChannelId}>` : '#🔫・crime-and-rob';
+    const casinoRef = locks?.casinoChannelId ? `<#${locks.casinoChannelId}>` : '#🎰・casino';
+
+    const guideEmbed = createGameEmbed({
+      title: '🎃 Economy, Stealth Crime & Casino Handbook',
+      description: 'Build your fortune legally, risk everything in underground heists, or test your luck on the casino floor.',
+      color: 0xF59E0B,
+      fields: [
+        {
+          name: `💰 Banking & Jobs (${bankRef})`,
+          value: '• `/work`, `/daily`, `/fish`, `/mine`, `/beg` — Steady payouts.\n• `/deposit` & `/withdraw` — Keep cash safe in your bank from robbers.\n• `/shop`, `/buy`, `/pay`, `/balance` — Gear up or trade with friends.',
+          inline: false,
+        },
+        {
+          name: `🔫 Stealth Crime & Jail (${crimeRef})`,
+          value: [
+            '• **100% Stealth Attempts:** `/crime` and `/rob` run privately (`ephemeral`). If you pull it off, nobody knows!',
+            '• **Busted Consequences:** Getting caught posts a public arrest alert, applies the **@Criminal** role, **times you out** server-wide for your sentence, and adds a **Felony Strike**.',
+            '• **Heavy Bail (`/bail @user`):** Friends can pay a scaled bail fee from their wallet/bank to lift your Discord timeout immediately!',
+            '• **Exile Threshold:** Reaching **15 busted felonies** triggers an automatic server exile kick (Admins/Owner exempt).',
+          ].join('\n'),
+          inline: false,
+        },
+        {
+          name: `🎰 Casino Floor (${casinoRef})`,
+          value: '• Play `/roulette`, `/slots`, `/mines`, `/blackjack`, `/coinflip`, and `/gamble` privately (`ephemeral`) — only **Big Wins** are showcased publicly in `#🎰・casino`!',
+          inline: false,
+        },
+      ],
+      footer: 'Fallen Angel • Economy & Crime System',
+    });
+
+    const files = [];
+    if (perms.has(PermissionFlagsBits.AttachFiles)) {
+      const banner = await renderSectionBanner({
+        title: 'ECONOMY, CRIME & CASINO',
+        subtitle: 'Banking, stealth heists, real timeout jail & high-roller casino',
+        badge: 'PLAYER HANDBOOK',
+        accentColor: '#F59E0B',
+        secondaryColor: '#EF4444',
+      }).catch(() => null);
+      if (banner) {
+        files.push(new AttachmentBuilder(banner, { name: 'economy-info-banner.png' }));
+      }
+    }
+
+    const sentGuide = await channel.send({ embeds: [guideEmbed], files });
+    if (perms.has(PermissionFlagsBits.ManageMessages)) {
+      await sentGuide.pin().catch(() => null);
+    }
+    guideMsgId = sentGuide.id;
+    guideStatus = 'posted';
+  }
+
+  const wantedId = await refreshMostWantedBoard(guild, client, {
+    ...locks,
+    wantedBoardMessageId: force ? null : locks?.wantedBoardMessageId,
+  });
+
+  return {
+    status: guideStatus,
+    messageId: guideMsgId,
+    wantedBoardMessageId: wantedId || locks?.wantedBoardMessageId || null,
+  };
+}
+
+export async function ensureCrimeAndCasinoPinnedRules(guild, client, locks, { force = false } = {}) {
+  const result = {
+    crimeRulesMessageId: locks?.crimeRulesMessageId || null,
+    casinoRulesMessageId: locks?.casinoRulesMessageId || null,
+    postedCount: 0,
+  };
+  const botMember = guild.members.me;
+
+  if (locks?.crimeChannelId) {
+    const ch = await resolveExistingChannel(guild, locks.crimeChannelId);
+    const perms = ch?.isTextBased?.() && botMember ? ch.permissionsFor(botMember) : null;
+    if (perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+      const existing = (!force && result.crimeRulesMessageId)
+        ? await ch.messages.fetch(result.crimeRulesMessageId).catch(() => null)
+        : null;
+      if (!existing) {
+        const crimePin = createGameEmbed({
+          title: '🔫 Crime & Bail House Rules',
+          description: [
+            '• `/crime` & `/rob` execute **privately** — clean getaways stay completely secret!',
+            '• **If Busted:** Public arrest alert + `@Criminal` role + **real Discord Timeout** + fine + scaled bail.',
+            '• **Bailed Out:** Anyone can run `/bail user:@criminal` here to pay the bail fee and release them immediately.',
+            '• **Exile Limit:** **15 busted felonies** results in automatic server exile.',
+          ].join('\n'),
+          color: 0xEF4444,
+          footer: 'Check #📜・info for the live Most Wanted Board',
+        });
+        const sent = await ch.send({ embeds: [crimePin] }).catch(() => null);
+        if (sent) {
+          if (perms.has(PermissionFlagsBits.ManageMessages)) await sent.pin().catch(() => null);
+          result.crimeRulesMessageId = sent.id;
+          result.postedCount += 1;
+        }
+      }
+    }
+  }
+
+  if (locks?.casinoChannelId) {
+    const ch = await resolveExistingChannel(guild, locks.casinoChannelId);
+    const perms = ch?.isTextBased?.() && botMember ? ch.permissionsFor(botMember) : null;
+    if (perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+      const existing = (!force && result.casinoRulesMessageId)
+        ? await ch.messages.fetch(result.casinoRulesMessageId).catch(() => null)
+        : null;
+      if (!existing) {
+        const casinoPin = createGameEmbed({
+          title: '🎰 Casino Floor Rules',
+          description: [
+            '• **Games:** `/roulette`, `/slots`, `/mines`, `/blackjack`, `/coinflip`, and `/gamble`.',
+            '• **Zero Chat Spam:** Every active game runs **ephemerally** (only you see your spins, cards, and losses).',
+            '• **Winner Showcase:** Whenever a player cashes out or hits a win, a sleek public **Winner Showcase** is broadcast right here!',
+          ].join('\n'),
+          color: 0x10B981,
+          footer: 'Play responsibly • Winnings paid straight to your wallet',
+        });
+        const sent = await ch.send({ embeds: [casinoPin] }).catch(() => null);
+        if (sent) {
+          if (perms.has(PermissionFlagsBits.ManageMessages)) await sent.pin().catch(() => null);
+          result.casinoRulesMessageId = sent.id;
+          result.postedCount += 1;
+        }
+      }
+    }
+  }
+
+  return result;
+}
+
+function getDefaultChannelTypeForGuild(guild, chDef) {
+  const preferred = chDef.type ?? ChannelType.GuildText;
+  if (preferred === ChannelType.GuildStageVoice && !guild?.features?.includes('COMMUNITY')) {
+    return chDef.fallbackType ?? ChannelType.GuildVoice;
+  }
+  return preferred;
+}
+
 export async function buildSelectedModules(
   guild,
   client,
   selectedKeys = ALL_MODULE_KEYS,
-  { hardenEveryone = true, syncMode = false } = {},
+  {
+    hardenEveryone = true,
+    syncMode = false,
+    allowedFields = null,
+    panelSelections = null,
+  } = {},
 ) {
   if (!guild) {
     return { success: false, reason: 'no_guild', message: 'This command must be run inside a server.' };
@@ -1119,6 +1570,8 @@ export async function buildSelectedModules(
   }
 
   await guild.channels.fetch().catch(() => {});
+  await suppressDefaultSystemMessages(guild);
+
   const existingLocks = (await getGuildChannelLocks(client, guild.id)) || {};
 
   const trackedChannels = new Set(existingLocks.createdChannelIds || []);
@@ -1172,9 +1625,17 @@ export async function buildSelectedModules(
     boostsChannelId: existingLocks.boostsChannelId || createdIds.channels.boostsChannelId || null,
     levelChannelId: existingLocks.levelChannelId || createdIds.channels.levelChannelId || null,
     selfrolesChannelId: existingLocks.selfrolesChannelId || createdIds.channels.selfRolesChannelId || null,
+    activityInfoChannelId: existingLocks.activityInfoChannelId || createdIds.channels.activityInfoChannelId || null,
+    economyInfoChannelId: existingLocks.economyInfoChannelId || createdIds.channels.economyInfoChannelId || null,
+    casinoChannelId: existingLocks.casinoChannelId || createdIds.channels.casinoChannelId || null,
     rulesMessageId: existingLocks.rulesMessageId || null,
     selfrolesMessageId: existingLocks.selfrolesMessageId || null,
     ticketPanelMessageId: existingLocks.ticketPanelMessageId || null,
+    wantedBoardMessageId: existingLocks.wantedBoardMessageId || null,
+    crimeRulesMessageId: existingLocks.crimeRulesMessageId || null,
+    casinoRulesMessageId: existingLocks.casinoRulesMessageId || null,
+    activityInfoMessageId: existingLocks.activityInfoMessageId || null,
+    economyInfoMessageId: existingLocks.economyInfoMessageId || null,
     pingRoleIds: { ...(existingLocks.pingRoleIds || {}), ...(roleSetupResult?.pingRoleIds || {}) },
     createdIds,
     createdChannelIds: [...trackedChannels],
@@ -1186,12 +1647,25 @@ export async function buildSelectedModules(
     enforceChannels: existingLocks.enforceChannels ?? true,
   };
 
+  // Deduplicate existing member counter channel before scanning modules
+  const dedup = await findAndDeduplicateMemberCounterChannel(guild, nextLocks);
+  for (const dId of dedup.deletedIds) {
+    trackedChannels.delete(dId);
+  }
+  if (dedup.channel) {
+    nextLocks.membersCounterChannelId = dedup.channel.id;
+    createdIds.channels.membersCounterChannelId = dedup.channel.id;
+  }
+
   const builtModules = [];
   const createdItems = [];
 
   for (const key of validKeys) {
     const mod = SETUP_MODULES[key];
     if (mod.isRoleModule) continue;
+
+    // Check if any channel in this module is allowed when allowedFields is specified
+    const wantsAnyChannel = !allowedFields || mod.channels.some((c) => allowedFields.has(c.field));
 
     let category = await resolveExistingChannel(guild, createdIds.categories[key]);
     const catOverwrites =
@@ -1209,7 +1683,7 @@ export async function buildSelectedModules(
       );
       if (existingByName) {
         category = existingByName;
-      } else {
+      } else if (wantsAnyChannel) {
         category = await guild.channels.create({
           name: mod.categoryName,
           type: ChannelType.GuildCategory,
@@ -1221,6 +1695,8 @@ export async function buildSelectedModules(
         createdItems.push(`Category **${category.name}**`);
       }
     }
+
+    if (!category) continue;
 
     if (mod.pinnedTop && category.position !== 0) {
       await category.setPosition(0).catch(() => {});
@@ -1240,13 +1716,17 @@ export async function buildSelectedModules(
       const channelName = chDef.dynamicMemberName
         ? `🗺️・Members : ${guild.memberCount}`
         : chDef.name;
-      const expectedType = chDef.type ?? ChannelType.GuildText;
+      const expectedType = getDefaultChannelTypeForGuild(guild, chDef);
+      const acceptTypes = chDef.acceptTypes || [expectedType];
 
       if (!channel) {
-        channel = findMatchingChannelByName(guild, chDef, expectedType, category.id);
+        channel = findMatchingChannelByName(guild, chDef, acceptTypes, category.id);
       }
 
       if (!channel) {
+        if (allowedFields && !allowedFields.has(chDef.field)) {
+          continue;
+        }
         const mode = chDef.channelMode || mod.accessMode;
         const chOverwrites =
           mode && mode !== 'public' && mode !== 'ticket_category'
@@ -1263,6 +1743,8 @@ export async function buildSelectedModules(
         });
         trackedChannels.add(channel.id);
         createdItems.push(`<#${channel.id}>`);
+      } else if (chDef.dynamicMemberName && channel.name !== channelName && hasManageChannelsPermission(guild)) {
+        await channel.setName(channelName, 'Sync member count channel').catch(() => {});
       }
 
       if (chDef.field in nextLocks) {
@@ -1332,24 +1814,50 @@ export async function buildSelectedModules(
     }
   }
 
-  // Auto-post missing pre-populated panels (Rules, Reaction Roles, Ticket Modal Panel)
-  const panelReport = { rules: null, reactionRoles: null, ticketPanel: null };
+  // Post missing / selected panels
+  const panelReport = { rules: null, reactionRoles: null, ticketPanel: null, activityInfo: null, economyInfo: null };
+  const shouldPost = (panelKey, defaultActive) => {
+    if (!panelSelections) return defaultActive;
+    return panelSelections.has(panelKey);
+  };
+  const forcePanel = (panelKey) => Boolean(panelSelections?.has(panelKey));
 
   if (validKeys.includes('info')) {
-    const rulesRes = await ensureServerRulesPanel(guild, client, nextLocks, guildConfig).catch(() => null);
-    if (rulesRes?.messageId) nextLocks.rulesMessageId = rulesRes.messageId;
-    panelReport.rules = rulesRes?.status || null;
+    if (shouldPost('rules', true)) {
+      const rulesRes = await ensureServerRulesPanel(guild, client, nextLocks, guildConfig, { force: forcePanel('rules') }).catch(() => null);
+      if (rulesRes?.messageId) nextLocks.rulesMessageId = rulesRes.messageId;
+      panelReport.rules = rulesRes?.status || null;
+    }
 
-    const rrRes = await ensureReactionRolesPanel(guild, client, nextLocks).catch(() => null);
-    if (rrRes?.messageId) nextLocks.selfrolesMessageId = rrRes.messageId;
-    if (rrRes?.pingRoleIds) nextLocks.pingRoleIds = { ...nextLocks.pingRoleIds, ...rrRes.pingRoleIds };
-    panelReport.reactionRoles = rrRes?.status || null;
+    if (shouldPost('reactionRoles', true)) {
+      const rrRes = await ensureReactionRolesPanel(guild, client, nextLocks, { force: forcePanel('reactionRoles') }).catch(() => null);
+      if (rrRes?.messageId) nextLocks.selfrolesMessageId = rrRes.messageId;
+      if (rrRes?.pingRoleIds) nextLocks.pingRoleIds = { ...nextLocks.pingRoleIds, ...rrRes.pingRoleIds };
+      panelReport.reactionRoles = rrRes?.status || null;
+    }
   }
 
-  if (validKeys.includes('tickets')) {
-    const ticketRes = await ensureTicketPanel(guild, client, nextLocks, guildConfig).catch(() => null);
+  if (validKeys.includes('tickets') && shouldPost('ticketPanel', true)) {
+    const ticketRes = await ensureTicketPanel(guild, client, nextLocks, guildConfig, { force: forcePanel('ticketPanel') }).catch(() => null);
     if (ticketRes?.messageId) nextLocks.ticketPanelMessageId = ticketRes.messageId;
     panelReport.ticketPanel = ticketRes?.status || null;
+  }
+
+  if (validKeys.includes('activity') && shouldPost('infoGuides', true)) {
+    const actRes = await ensureActivityInfoPanel(guild, client, nextLocks, { force: forcePanel('infoGuides') }).catch(() => null);
+    if (actRes?.messageId) nextLocks.activityInfoMessageId = actRes.messageId;
+    panelReport.activityInfo = actRes?.status || null;
+  }
+
+  if (validKeys.includes('economy') && shouldPost('infoGuides', true)) {
+    const ecoRes = await ensureEconomyInfoPanel(guild, client, nextLocks, { force: forcePanel('infoGuides') }).catch(() => null);
+    if (ecoRes?.messageId) nextLocks.economyInfoMessageId = ecoRes.messageId;
+    if (ecoRes?.wantedBoardMessageId) nextLocks.wantedBoardMessageId = ecoRes.wantedBoardMessageId;
+    panelReport.economyInfo = ecoRes?.status || null;
+
+    const pinRes = await ensureCrimeAndCasinoPinnedRules(guild, client, nextLocks, { force: forcePanel('infoGuides') }).catch(() => null);
+    if (pinRes?.crimeRulesMessageId) nextLocks.crimeRulesMessageId = pinRes.crimeRulesMessageId;
+    if (pinRes?.casinoRulesMessageId) nextLocks.casinoRulesMessageId = pinRes.casinoRulesMessageId;
   }
 
   nextLocks.createdChannelIds = [...trackedChannels];
@@ -1366,6 +1874,414 @@ export async function buildSelectedModules(
     panelReport,
     createdItems,
   };
+}
+
+/**
+ * Link existing categories, channels, and roles by ID/name WITHOUT creating or posting anything.
+ */
+export async function linkExistingGuildChannelsWithoutCreating(guild, client) {
+  if (!guild?.id) return null;
+
+  await guild.channels.fetch().catch(() => {});
+  await guild.roles.fetch().catch(() => {});
+
+  const existingLocks = (await getGuildChannelLocks(client, guild.id)) || {};
+  const createdIds = {
+    categories: { ...(existingLocks.createdIds?.categories || {}) },
+    channels: { ...(existingLocks.createdIds?.channels || {}) },
+  };
+  const nextLocks = {
+    categoryId: existingLocks.categoryId || null,
+    economyChannelId: existingLocks.economyChannelId || null,
+    crimeChannelId: existingLocks.crimeChannelId || null,
+    gamesChannelId: existingLocks.gamesChannelId || null,
+    partyChannelId: existingLocks.partyChannelId || null,
+    eventsChannelId: existingLocks.eventsChannelId || null,
+    giveawaysChannelId: existingLocks.giveawaysChannelId || null,
+    ticketChannelId: existingLocks.ticketChannelId || null,
+    transcriptsChannelId: existingLocks.transcriptsChannelId || null,
+    staffChannelId: existingLocks.staffChannelId || null,
+    modLogsChannelId: existingLocks.modLogsChannelId || null,
+    memberLogsChannelId: existingLocks.memberLogsChannelId || null,
+    membersCounterChannelId: existingLocks.membersCounterChannelId || null,
+    statusChannelId: existingLocks.statusChannelId || null,
+    welcomeChannelId: existingLocks.welcomeChannelId || createdIds.channels.welcomeChannelId || null,
+    rulesChannelId: existingLocks.rulesChannelId || createdIds.channels.rulesChannelId || null,
+    boostsChannelId: existingLocks.boostsChannelId || createdIds.channels.boostsChannelId || null,
+    levelChannelId: existingLocks.levelChannelId || createdIds.channels.levelChannelId || null,
+    selfrolesChannelId: existingLocks.selfrolesChannelId || createdIds.channels.selfRolesChannelId || null,
+    activityInfoChannelId: existingLocks.activityInfoChannelId || createdIds.channels.activityInfoChannelId || null,
+    economyInfoChannelId: existingLocks.economyInfoChannelId || createdIds.channels.economyInfoChannelId || null,
+    casinoChannelId: existingLocks.casinoChannelId || createdIds.channels.casinoChannelId || null,
+    rulesMessageId: existingLocks.rulesMessageId || null,
+    selfrolesMessageId: existingLocks.selfrolesMessageId || null,
+    ticketPanelMessageId: existingLocks.ticketPanelMessageId || null,
+    wantedBoardMessageId: existingLocks.wantedBoardMessageId || null,
+    crimeRulesMessageId: existingLocks.crimeRulesMessageId || null,
+    casinoRulesMessageId: existingLocks.casinoRulesMessageId || null,
+    activityInfoMessageId: existingLocks.activityInfoMessageId || null,
+    economyInfoMessageId: existingLocks.economyInfoMessageId || null,
+    pingRoleIds: { ...(existingLocks.pingRoleIds || {}) },
+    createdIds,
+    createdChannelIds: [...(existingLocks.createdChannelIds || [])],
+    createdCategoryIds: [...(existingLocks.createdCategoryIds || [])],
+    createdRoleIds: [...(existingLocks.createdRoleIds || [])],
+    lastSyncedVersion: existingLocks.lastSyncedVersion || 0,
+    lastSetupDmId: existingLocks.lastSetupDmId || null,
+    lastSetupChannelId: existingLocks.lastSetupChannelId || null,
+    enforceChannels: existingLocks.enforceChannels ?? true,
+  };
+
+  // Deduplicate existing member counter channel without creating a new one
+  const dedup = await findAndDeduplicateMemberCounterChannel(guild, nextLocks);
+  if (dedup.deletedIds.length > 0) {
+    nextLocks.createdChannelIds = nextLocks.createdChannelIds.filter((id) => !dedup.deletedIds.includes(id));
+  }
+  if (dedup.channel) {
+    nextLocks.membersCounterChannelId = dedup.channel.id;
+    createdIds.channels.membersCounterChannelId = dedup.channel.id;
+  }
+
+  for (const mod of Object.values(SETUP_MODULES)) {
+    if (mod.isRoleModule) continue;
+    let category = await resolveExistingChannel(guild, createdIds.categories[mod.key]);
+    if (!category || category.type !== ChannelType.GuildCategory) {
+      category = findMatchingChannelByName(
+        guild,
+        { name: mod.categoryName, aliases: mod.aliases || [] },
+        ChannelType.GuildCategory,
+      );
+    }
+    if (category) {
+      createdIds.categories[mod.key] = category.id;
+      if (mod.key === 'activity') nextLocks.categoryId = category.id;
+    }
+
+    for (const chDef of mod.channels) {
+      const storedId = nextLocks[chDef.field] || createdIds.channels[chDef.field];
+      let ch = await resolveExistingChannel(guild, storedId);
+      const acceptTypes = chDef.acceptTypes || [chDef.type ?? ChannelType.GuildText];
+      if (!ch) {
+        ch = findMatchingChannelByName(guild, chDef, acceptTypes, category?.id || null);
+      }
+      if (ch) {
+        if (chDef.field in nextLocks) nextLocks[chDef.field] = ch.id;
+        if (chDef.field === 'selfRolesChannelId') nextLocks.selfrolesChannelId = ch.id;
+        createdIds.channels[chDef.field] = ch.id;
+      }
+    }
+  }
+
+  for (const def of PING_ROLE_DEFINITIONS) {
+    const role = guild.roles.cache.find((r) => r.name.toLowerCase() === def.name.toLowerCase());
+    if (role) nextLocks.pingRoleIds[def.key] = role.id;
+  }
+
+  return await saveGuildChannelLocks(client, guild.id, nextLocks);
+}
+
+export async function inspectGuildSyncDiff(guild, client) {
+  const locks = (await linkExistingGuildChannelsWithoutCreating(guild, client)) || {};
+  const missingItems = [];
+
+  // Check missing roles
+  await guild.roles.fetch().catch(() => {});
+  const missingRoles = [];
+  for (const def of ROLE_SUITE_DEFINITIONS) {
+    if (!guild.roles.cache.some((r) => r.name.toLowerCase() === def.name.toLowerCase())) {
+      missingRoles.push(def.name);
+    }
+  }
+  for (const def of PING_ROLE_DEFINITIONS) {
+    if (!guild.roles.cache.some((r) => r.name.toLowerCase() === def.name.toLowerCase())) {
+      missingRoles.push(def.name);
+    }
+  }
+  if (missingRoles.length > 0) {
+    missingItems.push({
+      key: 'roles',
+      label: `Roles & Ping Roles (${missingRoles.length} missing)`,
+      description: missingRoles.slice(0, 5).join(', ').slice(0, 100),
+      moduleKey: 'roles',
+      field: 'roles',
+    });
+  }
+
+  for (const mod of Object.values(SETUP_MODULES)) {
+    if (mod.isRoleModule) continue;
+    for (const chDef of mod.channels) {
+      const existingId = locks[chDef.field] || locks.createdIds?.channels?.[chDef.field];
+      const exists = existingId && guild.channels.cache.has(existingId);
+      if (!exists) {
+        missingItems.push({
+          key: `ch:${chDef.field}`,
+          label: `${chDef.name} (${mod.label})`.slice(0, 100),
+          description: `Create under ${mod.categoryName}`.slice(0, 100),
+          moduleKey: mod.key,
+          field: chDef.field,
+        });
+      }
+    }
+  }
+
+  const checkMsgExists = async (channelId, messageId) => {
+    if (!channelId || !messageId) return false;
+    const ch = guild.channels.cache.get(channelId);
+    if (!ch?.messages?.fetch) return false;
+    return Boolean(await ch.messages.fetch(messageId).catch(() => null));
+  };
+
+  const panelItems = [
+    {
+      key: 'rules',
+      label: 'Server Rules (4-Embed Stack + Banner)',
+      description: 'Post or refresh #📖・server-rules',
+      posted: await checkMsgExists(locks.rulesChannelId, locks.rulesMessageId),
+    },
+    {
+      key: 'reactionRoles',
+      label: 'Reaction Roles Panel',
+      description: 'Post or refresh #🪸・self-roles',
+      posted: await checkMsgExists(locks.selfrolesChannelId, locks.selfrolesMessageId),
+    },
+    {
+      key: 'ticketPanel',
+      label: 'Support Ticket Modal Panel',
+      description: 'Post or refresh #🎟️・support_ticket',
+      posted: await checkMsgExists(locks.ticketChannelId, locks.ticketPanelMessageId),
+    },
+    {
+      key: 'infoGuides',
+      label: 'Activity, Economy, Crime & Casino Info Guides',
+      description: 'Post/pin #📜・info guides, Most Wanted Board & channel pins',
+      posted: Boolean(
+        (await checkMsgExists(locks.activityInfoChannelId, locks.activityInfoMessageId)) &&
+        (await checkMsgExists(locks.economyInfoChannelId, locks.economyInfoMessageId))
+      ),
+    },
+  ];
+
+  return { locks, missingItems, panelItems };
+}
+
+export function getPendingSyncPlan(client, guildId) {
+  if (!client.pendingSyncPlans) {
+    client.pendingSyncPlans = new Map();
+  }
+  return client.pendingSyncPlans.get(guildId) || null;
+}
+
+export async function setPendingSyncPlan(client, guildId, plan) {
+  if (!client.pendingSyncPlans) {
+    client.pendingSyncPlans = new Map();
+  }
+  client.pendingSyncPlans.set(guildId, plan);
+  if (client?.db?.set) {
+    await client.db.set(`setup_sync_plan:${guildId}`, plan, 3600).catch(() => {});
+  }
+  return plan;
+}
+
+export async function loadPendingSyncPlan(client, guildId) {
+  const mem = getPendingSyncPlan(client, guildId);
+  if (mem) return mem;
+  if (client?.db?.get) {
+    const stored = await client.db.get(`setup_sync_plan:${guildId}`, null).catch(() => null);
+    if (stored) {
+      if (!client.pendingSyncPlans) client.pendingSyncPlans = new Map();
+      client.pendingSyncPlans.set(guildId, stored);
+      return stored;
+    }
+  }
+  return null;
+}
+
+export function buildSyncApprovalEmbed(guild, diff, plan) {
+  const selectedChannelSet = new Set(plan.selectedChannelKeys || []);
+  const selectedPanelSet = new Set(plan.selectedPanelKeys || []);
+
+  const missingLines = diff.missingItems.length > 0
+    ? diff.missingItems.map((item) => `${selectedChannelSet.has(item.key) ? '✅' : '⬜'} **${item.label}**`).join('\n')
+    : '✨ All setup channels & roles already exist and are linked!';
+
+  const panelLines = diff.panelItems
+    .map((p) => `${selectedPanelSet.has(p.key) ? '✅' : '⬜'} **${p.label}** *(${p.posted ? 'currently posted — will refresh' : 'missing'})*`)
+    .join('\n');
+
+  return createGameEmbed({
+    title: `🔄 Interactive Sync Control Panel — ${guild.name}`,
+    description: [
+      `Fallen Angel checked **${guild.name}** (Setup **v${CURRENT_SETUP_VERSION}**).`,
+      'Nothing will be created or posted without your approval below. Uncheck anything you want to skip!',
+    ].join('\n\n'),
+    color: 0x06B6D4,
+    fields: [
+      {
+        name: `📂 Missing Channels & Roles (${diff.missingItems.length})`,
+        value: missingLines.slice(0, 1024),
+        inline: false,
+      },
+      {
+        name: '📌 Panels & Pinned Info Guides',
+        value: panelLines.slice(0, 1024),
+        inline: false,
+      },
+    ],
+    footer: `Owner/Admin Only • Setup v${CURRENT_SETUP_VERSION}`,
+  });
+}
+
+export function buildSyncApprovalComponents(guildId, diff, plan, disabled = false) {
+  const rows = [];
+  const selectedChannelSet = new Set(plan.selectedChannelKeys || []);
+  const selectedPanelSet = new Set(plan.selectedPanelKeys || []);
+
+  if (diff.missingItems.length > 0) {
+    const channelMenu = new StringSelectMenuBuilder()
+      .setCustomId(`sync_channels_select:${guildId}`)
+      .setPlaceholder('Select missing channels/roles to create (unselected = skip)')
+      .setMinValues(0)
+      .setMaxValues(Math.min(25, diff.missingItems.length))
+      .setDisabled(disabled)
+      .addOptions(
+        diff.missingItems.slice(0, 25).map((item) => ({
+          label: item.label.slice(0, 100),
+          description: item.description.slice(0, 100),
+          value: item.key,
+          default: selectedChannelSet.has(item.key),
+        })),
+      );
+    rows.push(new ActionRowBuilder().addComponents(channelMenu));
+  }
+
+  const panelMenu = new StringSelectMenuBuilder()
+    .setCustomId(`sync_panels_select:${guildId}`)
+    .setPlaceholder('Select panels/guides to post or refresh (unselected = skip)')
+    .setMinValues(0)
+    .setMaxValues(diff.panelItems.length)
+    .setDisabled(disabled)
+    .addOptions(
+      diff.panelItems.map((p) => ({
+        label: p.label.slice(0, 100),
+        description: `${p.posted ? 'Refresh existing' : 'Post missing'} — ${p.description}`.slice(0, 100),
+        value: p.key,
+        default: selectedPanelSet.has(p.key),
+      })),
+    );
+  rows.push(new ActionRowBuilder().addComponents(panelMenu));
+
+  rows.push(
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`sync_apply:${guildId}`)
+        .setLabel('Apply Selected Sync')
+        .setEmoji('✅')
+        .setStyle(ButtonStyle.Success)
+        .setDisabled(disabled),
+      new ButtonBuilder()
+        .setCustomId(`sync_skip:${guildId}`)
+        .setLabel('Skip & Mark Synced')
+        .setEmoji('⏭️')
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(disabled),
+      new ButtonBuilder()
+        .setCustomId(`sync_cancel:${guildId}`)
+        .setLabel('Dismiss')
+        .setEmoji('✖️')
+        .setStyle(ButtonStyle.Danger)
+        .setDisabled(disabled),
+    ),
+  );
+
+  return rows;
+}
+
+export async function applySelectedSyncPlan(guild, client, plan) {
+  const diff = await inspectGuildSyncDiff(guild, client);
+  const selectedChannelKeys = new Set(plan?.selectedChannelKeys || []);
+  const selectedPanelKeys = new Set(plan?.selectedPanelKeys || []);
+
+  const selectedModules = new Set();
+  const allowedFields = new Set();
+
+  for (const item of diff.missingItems) {
+    if (!selectedChannelKeys.has(item.key)) continue;
+    selectedModules.add(item.moduleKey);
+    if (item.field && item.field !== 'roles') {
+      allowedFields.add(item.field);
+    }
+  }
+
+  // Ensure modules containing already-linked channels are included if panels need posting
+  if (selectedPanelKeys.has('rules') || selectedPanelKeys.has('reactionRoles')) {
+    selectedModules.add('info');
+  }
+  if (selectedPanelKeys.has('ticketPanel')) {
+    selectedModules.add('tickets');
+  }
+  if (selectedPanelKeys.has('infoGuides')) {
+    selectedModules.add('activity');
+    selectedModules.add('economy');
+  }
+
+  if (selectedModules.size === 0) {
+    const saved = await saveGuildChannelLocks(client, guild.id, {
+      ...(diff.locks || {}),
+      lastSyncedVersion: CURRENT_SETUP_VERSION,
+    });
+    return {
+      success: true,
+      locks: saved,
+      createdItems: [],
+      roleSetupResult: null,
+      panelReport: {},
+    };
+  }
+
+  return await buildSelectedModules(guild, client, [...selectedModules], {
+    hardenEveryone: false,
+    syncMode: true,
+    allowedFields,
+    panelSelections: selectedPanelKeys,
+  });
+}
+
+export async function sendInteractiveSyncPrompt({
+  guild,
+  client,
+  interaction = null,
+  messageTarget = null,
+  isOwnerDm = false,
+}) {
+  const diff = await inspectGuildSyncDiff(guild, client);
+  const defaultPlan = {
+    guildId: guild.id,
+    selectedChannelKeys: diff.missingItems.map((i) => i.key),
+    selectedPanelKeys: diff.panelItems.filter((p) => !p.posted).map((p) => p.key),
+  };
+  await setPendingSyncPlan(client, guild.id, defaultPlan);
+
+  const embed = buildSyncApprovalEmbed(guild, diff, defaultPlan);
+  const components = buildSyncApprovalComponents(guild.id, diff, defaultPlan, false);
+
+  if (interaction) {
+    return await interaction.editReply({ embeds: [embed], components });
+  }
+
+  if (messageTarget) {
+    await cleanupPreviousSetupMessage(client, diff.locks);
+    const sent = await messageTarget.send({ embeds: [embed], components }).catch(() => null);
+    if (sent?.id && sent?.channelId) {
+      await saveGuildChannelLocks(client, guild.id, {
+        ...(diff.locks || {}),
+        lastSetupDmId: sent.id,
+        lastSetupChannelId: sent.channelId,
+      }).catch(() => null);
+    }
+    return sent;
+  }
+
+  return null;
 }
 
 export async function syncGuildSetup(guild, client, { forcePanels = false } = {}) {
@@ -1388,6 +2304,17 @@ export async function syncGuildSetup(guild, client, { forcePanels = false } = {}
     const ticketRes = await ensureTicketPanel(guild, client, updatedLocks, guildConfig, { force: true }).catch(() => null);
     if (ticketRes?.messageId) updatedLocks.ticketPanelMessageId = ticketRes.messageId;
 
+    const actRes = await ensureActivityInfoPanel(guild, client, updatedLocks, { force: true }).catch(() => null);
+    if (actRes?.messageId) updatedLocks.activityInfoMessageId = actRes.messageId;
+
+    const ecoRes = await ensureEconomyInfoPanel(guild, client, updatedLocks, { force: true }).catch(() => null);
+    if (ecoRes?.messageId) updatedLocks.economyInfoMessageId = ecoRes.messageId;
+    if (ecoRes?.wantedBoardMessageId) updatedLocks.wantedBoardMessageId = ecoRes.wantedBoardMessageId;
+
+    const pinRes = await ensureCrimeAndCasinoPinnedRules(guild, client, updatedLocks, { force: true }).catch(() => null);
+    if (pinRes?.crimeRulesMessageId) updatedLocks.crimeRulesMessageId = pinRes.crimeRulesMessageId;
+    if (pinRes?.casinoRulesMessageId) updatedLocks.casinoRulesMessageId = pinRes.casinoRulesMessageId;
+
     result.locks = await saveGuildChannelLocks(client, guild.id, updatedLocks);
   }
 
@@ -1396,7 +2323,7 @@ export async function syncGuildSetup(guild, client, { forcePanels = false } = {}
 
 function hasDetectedSetupChannels(guild) {
   if (!guild?.channels?.cache) return false;
-  const markers = new Set(['serverrules', 'supportticket', 'minigames', 'bank', 'bankandwork', 'crime', 'crimeandrob']);
+  const markers = new Set(['serverrules', 'supportticket', 'minigames', 'bank', 'bankandwork', 'crime', 'crimeandrob', 'casino']);
   let hits = 0;
   for (const ch of guild.channels.cache.values()) {
     if (markers.has(normalizeSetupName(ch.name))) {
@@ -1405,100 +2332,6 @@ function hasDetectedSetupChannels(guild) {
     }
   }
   return false;
-}
-
-async function sendOwnerAutoSyncSummaryDm(client, guild, existingLocks, syncResult) {
-  try {
-    const owner = await guild.fetchOwner().catch(() => null);
-    if (!owner) return null;
-
-    const dmChannel = await owner.createDM().catch(() => null);
-    if (!dmChannel) return null;
-
-    // Delete any previous Setup / Auto-Sync DM so the owner only sees the latest clean summary
-    await cleanupPreviousSetupMessage(client, existingLocks);
-
-    const createdRoles = (syncResult.roleSetupResult?.roles || [])
-      .filter((r) => r.status === 'created')
-      .map((r) => `• **${r.name}** (<@&${r.id}>)`);
-
-    const panelLines = [];
-    if (syncResult.panelReport?.rules === 'posted') panelLines.push('• **Server Rules** posted in `#📖・server-rules`');
-    if (syncResult.panelReport?.reactionRoles === 'posted') panelLines.push('• **Reaction Roles** posted in `#🪸・self-roles`');
-    if (syncResult.panelReport?.ticketPanel === 'posted') panelLines.push('• **Ticket Modal Panel** posted in `#🎟️・support_ticket`');
-
-    const createdChannelsList = (syncResult.createdItems || []).map((item) => `• ${item}`);
-
-    const fields = [];
-    if (createdChannelsList.length > 0) {
-      fields.push({
-        name: '✨ Newly Added Channels & Categories',
-        value: createdChannelsList.slice(0, 12).join('\n') + '\n\u200B',
-        inline: false,
-      });
-    } else {
-      fields.push({
-        name: '🔗 Existing Channels Linked',
-        value: 'All existing categories and channels were detected by name and linked without duplicating anything.\n\u200B',
-        inline: false,
-      });
-    }
-
-    if (createdRoles.length > 0) {
-      fields.push({
-        name: '🛡️ Newly Created Roles',
-        value: createdRoles.slice(0, 12).join('\n') + '\n\u200B',
-        inline: false,
-      });
-    }
-
-    if (panelLines.length > 0) {
-      fields.push({
-        name: '📌 Auto-Posted Panels',
-        value: panelLines.join('\n') + '\n\u200B',
-        inline: false,
-      });
-    }
-
-    const embed = createGameEmbed({
-      title: `🔄 Auto-Sync Complete — ${guild.name}`,
-      description: [
-        `Fallen Angel started up and automatically synced **${guild.name}** to Setup **v${CURRENT_SETUP_VERSION}**.`,
-        '━━━━━━━━━━━━━━━━━━━━',
-        'Existing channels, categories, and roles were **never duplicated** — only missing additions or panels were synced.',
-        '━━━━━━━━━━━━━━━━━━━━',
-      ].join('\n\n'),
-      color: 'success',
-      fields,
-      footer: `Setup v${CURRENT_SETUP_VERSION} • Use the buttons below to customize or unlink anytime`,
-    });
-
-    const actionRow = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`autosync_customize:${guild.id}`)
-        .setLabel('Customize Setup')
-        .setEmoji('🛠️')
-        .setStyle(ButtonStyle.Primary),
-      new ButtonBuilder()
-        .setCustomId(`autosync_remove:${guild.id}`)
-        .setLabel('Unlink Setup')
-        .setEmoji('🧹')
-        .setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder()
-        .setCustomId(`autosync_dismiss:${guild.id}`)
-        .setLabel('Dismiss')
-        .setEmoji('✖️')
-        .setStyle(ButtonStyle.Danger),
-    );
-
-    const dmMsg = await dmChannel.send({ embeds: [embed], components: [actionRow] }).catch(() => null);
-    if (!dmMsg) return null;
-
-    return { dmMessageId: dmMsg.id, dmChannelId: dmMsg.channelId };
-  } catch (error) {
-    logger.debug(`Could not send Auto-Sync Summary DM for guild ${guild?.id}:`, error?.message || error);
-    return null;
-  }
 }
 
 export async function reconcileConfiguredGuildsOnStartup(client) {
@@ -1516,61 +2349,56 @@ export async function reconcileConfiguredGuildsOnStartup(client) {
     }
 
     try {
-      // Pre-warm guildConfig & guildChannelLocks caches so slash commands respond in <50ms
       await getGuildConfig(client, guild.id).catch(() => null);
       const existing = await getGuildChannelLocks(client, guild.id);
-      const prevVersion = existing ? (Number(existing.lastSyncedVersion) || 0) : 0;
       const detectedExisting = !existing && hasDetectedSetupChannels(guild);
 
       if (!existing && !detectedExisting) {
         continue;
       }
 
-      const needsVersionSync = prevVersion < CURRENT_SETUP_VERSION;
-      const needsGiveaway = !existing?.giveawaysChannelId;
-      const needsPingRoles = !existing?.pingRoleIds || Object.keys(existing.pingRoleIds).length < PING_ROLE_DEFINITIONS.length;
-      const needsPanels = !existing?.rulesMessageId || !existing?.selfrolesMessageId || !existing?.ticketPanelMessageId;
+      // Silently suppress Discord default system welcome/boost spam & link existing channels without dumping new ones
+      await suppressDefaultSystemMessages(guild);
+      const diff = await inspectGuildSyncDiff(guild, client);
+      const linkedLocks = diff.locks || existing;
+      const prevVersion = Number(linkedLocks?.lastSyncedVersion) || 0;
 
-      if (!detectedExisting && !needsVersionSync && !needsGiveaway && !needsPingRoles && !needsPanels) {
-        continue;
-      }
+      // Keep member counter channel accurate & deduplicated
+      await scheduleSetupMemberCountUpdate(client, guild).catch(() => null);
 
-      const res = await syncGuildSetup(guild, client);
-      if (!res?.success) {
-        continue;
-      }
+      const hasMissing = diff.missingItems.length > 0;
+      const hasUnpostedPanels = diff.panelItems.some((p) => !p.posted);
+      const needsPrompt = prevVersion < CURRENT_SETUP_VERSION && (hasMissing || hasUnpostedPanels);
 
       summary.synced += 1;
-      const didPostPanel =
-        res.panelReport?.rules === 'posted' ||
-        res.panelReport?.reactionRoles === 'posted' ||
-        res.panelReport?.ticketPanel === 'posted';
-      if (didPostPanel) {
-        summary.panelsPosted += 1;
+
+      if (!needsPrompt) {
+        if (prevVersion < CURRENT_SETUP_VERSION) {
+          await saveGuildChannelLocks(client, guild.id, {
+            ...linkedLocks,
+            lastSyncedVersion: CURRENT_SETUP_VERSION,
+          }).catch(() => null);
+        }
+        continue;
       }
 
-      const createdRoleCount = (res.roleSetupResult?.roles || []).filter((r) => r.status === 'created').length;
-      const hasChanges =
-        needsVersionSync ||
-        (res.createdItems?.length || 0) > 0 ||
-        createdRoleCount > 0 ||
-        didPostPanel;
-
-      if (hasChanges) {
-        const dmRef = await sendOwnerAutoSyncSummaryDm(client, guild, existing || res.locks, res);
-        if (dmRef) {
+      // Send Owner an Interactive Sync Approval DM instead of creating/posting blindly
+      const owner = await guild.fetchOwner().catch(() => null);
+      const dmChannel = owner ? await owner.createDM().catch(() => null) : null;
+      if (dmChannel) {
+        const sent = await sendInteractiveSyncPrompt({
+          guild,
+          client,
+          messageTarget: dmChannel,
+          isOwnerDm: true,
+        });
+        if (sent) {
           summary.dmsSent += 1;
-          await saveGuildChannelLocks(client, guild.id, {
-            ...(res.locks || {}),
-            lastSyncedVersion: CURRENT_SETUP_VERSION,
-            lastSetupDmId: dmRef.dmMessageId,
-            lastSetupChannelId: dmRef.dmChannelId,
-          }).catch(() => null);
         }
       }
     } catch (error) {
       summary.errors += 1;
-      logger.warn(`Startup setup sync failed for guild ${guild.id}:`, error?.message || error);
+      logger.warn(`Startup setup sync check failed for guild ${guild.id}:`, error?.message || error);
     }
   }
   return summary;
@@ -1666,14 +2494,13 @@ export async function removeGuildSetup(
 
 /**
  * Update `🗺️・Members : <count>` on guildMemberAdd / guildMemberRemove with a
- * 6-minute per-guild debounce/rate-limit guard and silent 10003 cleanup.
+ * 6-minute per-guild debounce/rate-limit guard and duplicate cleanup.
  */
 export async function scheduleSetupMemberCountUpdate(client, guild) {
   if (!guild?.id) return;
 
   const locks = await getGuildChannelLocks(client, guild.id);
-  const channelId = locks?.membersCounterChannelId;
-  if (!channelId) return;
+  if (!locks) return;
 
   const performRename = async () => {
     const state = memberCounterState.get(guild.id) || { lastUpdatedAt: 0, timer: null };
@@ -1681,33 +2508,34 @@ export async function scheduleSetupMemberCountUpdate(client, guild) {
     memberCounterState.set(guild.id, state);
 
     const latestLocks = await getGuildChannelLocks(client, guild.id);
-    const targetChannelId = latestLocks?.membersCounterChannelId;
-    if (!targetChannelId) return;
+    if (!latestLocks) return;
 
-    let channel = guild.channels.cache.get(targetChannelId);
+    await guild.channels.fetch().catch(() => {});
+    const dedup = await findAndDeduplicateMemberCounterChannel(guild, latestLocks);
+    const channel = dedup.channel;
+
     if (!channel) {
-      try {
-        channel = await guild.channels.fetch(targetChannelId);
-      } catch (err) {
-        if (err?.code === 10003) {
-          await saveGuildChannelLocks(client, guild.id, {
-            ...latestLocks,
-            membersCounterChannelId: null,
-            createdChannelIds: (latestLocks.createdChannelIds || []).filter((id) => id !== targetChannelId),
-          }).catch(() => {});
-          return;
-        }
-        return;
+      if (latestLocks.membersCounterChannelId) {
+        await saveGuildChannelLocks(client, guild.id, {
+          ...latestLocks,
+          membersCounterChannelId: null,
+          createdChannelIds: (latestLocks.createdChannelIds || []).filter((id) => id !== latestLocks.membersCounterChannelId),
+        }).catch(() => {});
       }
+      return;
     }
 
-    if (!channel) {
+    if (dedup.deletedIds.length > 0 || latestLocks.membersCounterChannelId !== channel.id) {
+      const createdIds = {
+        categories: { ...(latestLocks.createdIds?.categories || {}) },
+        channels: { ...(latestLocks.createdIds?.channels || {}), membersCounterChannelId: channel.id },
+      };
       await saveGuildChannelLocks(client, guild.id, {
         ...latestLocks,
-        membersCounterChannelId: null,
-        createdChannelIds: (latestLocks.createdChannelIds || []).filter((id) => id !== targetChannelId),
+        membersCounterChannelId: channel.id,
+        createdIds,
+        createdChannelIds: (latestLocks.createdChannelIds || []).filter((id) => !dedup.deletedIds.includes(id)),
       }).catch(() => {});
-      return;
     }
 
     const desiredName = `🗺️・Members : ${guild.memberCount}`;
@@ -1722,7 +2550,7 @@ export async function scheduleSetupMemberCountUpdate(client, guild) {
         await saveGuildChannelLocks(client, guild.id, {
           ...latestLocks,
           membersCounterChannelId: null,
-          createdChannelIds: (latestLocks.createdChannelIds || []).filter((id) => id !== targetChannelId),
+          createdChannelIds: (latestLocks.createdChannelIds || []).filter((id) => id !== channel.id),
         }).catch(() => {});
         return;
       }
@@ -1761,7 +2589,7 @@ export function buildRoleAnnouncementEmbed(roleSetupResult) {
     return createGameEmbed({
       title: '⚠️ Roles Setup Skipped',
       description: 'I need the **Manage Roles** permission to create the default server role hierarchy.',
-      color: 'warning',
+      color: 0xF59E0B,
     });
   }
 
@@ -1800,7 +2628,7 @@ export function buildRoleAnnouncementEmbed(roleSetupResult) {
   return createGameEmbed({
     title: '🛡️ Server Role Suite Summary',
     description: 'Here are the roles configured for your server hierarchy (non-conflicting with existing roles):',
-    color: 'info',
+    color: 0x8B5CF6,
     fields,
   });
 }
@@ -1811,7 +2639,7 @@ export function buildQuickStartGuideEmbed(locks) {
 
   if (locks.membersCounterChannelId || locks.statusChannelId) {
     const lines = [];
-    if (locks.membersCounterChannelId) lines.push(`<#${locks.membersCounterChannelId}> — Auto-updates member count (6m rate-limit guard).`);
+    if (locks.membersCounterChannelId) lines.push(`<#${locks.membersCounterChannelId}> — Auto-updates member count (edits existing channel with 6m guard).`);
     if (locks.statusChannelId) lines.push(`<#${locks.statusChannelId}> — Live server status indicator.`);
     fields.push({ name: '⛩️ Server Status (Pinned Top)', value: lines.join('\n'), inline: false });
   }
@@ -1832,52 +2660,59 @@ export function buildQuickStartGuideEmbed(locks) {
     fields.push({ name: '🌎 Information (Read-Only)', value: infoMentions, inline: false });
   }
 
-  if (locks.gamesChannelId || locks.partyChannelId) {
+  if (locks.activityInfoChannelId || locks.gamesChannelId || locks.partyChannelId) {
     const lines = [];
+    if (locks.activityInfoChannelId) lines.push(`<#${locks.activityInfoChannelId}> — Read-only arcade & mini-game guide.`);
     if (locks.gamesChannelId) {
-      lines.push(`<#${locks.gamesChannelId}> — \`/tictactoe\`, \`/connect4\`, \`/blackjack\`, \`/wordle\`, \`/memory\`, \`/rps\`, \`/guessnumber\`, \`/coinflip\``);
+      lines.push(`<#${locks.gamesChannelId}> — \`/tictactoe\`, \`/connect4\`, \`/wordle\`, \`/memory\`, \`/rps\`, \`/guessnumber\``);
     }
     if (locks.partyChannelId) {
       lines.push(`<#${locks.partyChannelId}> — \`/trivia\`, \`/fight\`, \`/roll\``);
     }
-    fields.push({ name: '🎯 Activity Hub', value: lines.join('\n'), inline: false });
+    fields.push({ name: '🎮 Activity & Games', value: lines.join('\n'), inline: false });
   }
 
-  if (locks.economyChannelId || locks.crimeChannelId) {
+  if (locks.economyInfoChannelId || locks.economyChannelId || locks.crimeChannelId || locks.casinoChannelId) {
     const lines = [];
+    if (locks.economyInfoChannelId) {
+      lines.push(`<#${locks.economyInfoChannelId}> — Handbook & live **Most Wanted** board.`);
+    }
     if (locks.economyChannelId) {
       lines.push(`<#${locks.economyChannelId}> — \`/balance\`, \`/work\`, \`/daily\`, \`/deposit\`, \`/withdraw\`, \`/shop\`, \`/buy\`, \`/pay\`, \`/fish\`, \`/mine\`, \`/beg\``);
     }
     if (locks.crimeChannelId) {
-      lines.push(`<#${locks.crimeChannelId}> — \`/crime\`, \`/rob\`, \`/gamble\`, \`/slots\`, \`/bet\``);
+      lines.push(`<#${locks.crimeChannelId}> — \`/crime\`, \`/rob\`, \`/bail\`, \`/bet\` (stealth attempts, real timeouts & bail)`);
     }
-    fields.push({ name: '💸 Economy & Crime', value: lines.join('\n'), inline: false });
+    if (locks.casinoChannelId) {
+      lines.push(`<#${locks.casinoChannelId}> — \`/roulette\`, \`/slots\`, \`/mines\`, \`/blackjack\`, \`/coinflip\`, \`/gamble\` (ephemeral play, public wins)`);
+    }
+    fields.push({ name: '🎃 Economy, Crime & Casino', value: lines.join('\n'), inline: false });
   }
 
   if (locks.eventsChannelId || locks.giveawaysChannelId || createdChannels.eventVoiceChannelId) {
     const lines = [];
     if (locks.eventsChannelId) lines.push(`<#${locks.eventsChannelId}> — \`/poll\`, \`/countdown\``);
     if (locks.giveawaysChannelId) lines.push(`<#${locks.giveawaysChannelId}> — \`/giveaway create\`, \`/giveaway end\`, \`/giveaway reroll\``);
-    if (createdChannels.eventVoiceChannelId) lines.push(`<#${createdChannels.eventVoiceChannelId}> — Event stage voice room.`);
+    if (createdChannels.eventVoiceChannelId) lines.push(`<#${createdChannels.eventVoiceChannelId}> — Event Stage / Voice room.`);
     fields.push({ name: '👑 Events & Giveaways', value: lines.join('\n'), inline: false });
   }
 
   if (locks.ticketChannelId || locks.transcriptsChannelId || locks.staffChannelId || locks.modLogsChannelId) {
     const lines = [];
-    if (locks.ticketChannelId) lines.push(`<#${locks.ticketChannelId}> — Modal ticket panel auto-posted here!`);
-    if (locks.transcriptsChannelId) lines.push(`<#${locks.transcriptsChannelId}> — Strictly private transcripts (Support Staff & Admins only).`);
-    if (locks.staffChannelId) lines.push(`<#${locks.staffChannelId}> — Private staff/admin info room.`);
+    if (locks.ticketChannelId) lines.push(`<#${locks.ticketChannelId}> — Modal ticket panel auto-posted here.`);
+    if (locks.transcriptsChannelId) lines.push(`<#${locks.transcriptsChannelId}> — Private readable transcripts & staff alerts.`);
+    if (locks.staffChannelId) lines.push(`<#${locks.staffChannelId}> — Private staff info & giveaway fulfillment alerts.`);
     if (locks.modLogsChannelId) lines.push(`<#${locks.modLogsChannelId}> — Private audit & member join/leave logs.`);
     fields.push({ name: '🎫 Tickets & 📜 Logs', value: lines.join('\n'), inline: false });
   }
 
   fields.push(
     {
-      name: '🔒 Channel Locks & Sync',
+      name: '🔒 Channel Locks & Interactive Sync',
       value: [
-        '• Wrong-channel notices are sent privately (`ephemeral`) so chats stay spotless.',
+        '• Wrong-channel notices are strictly ephemeral so chat stays clean.',
         '• Toggle locks anytime: `/setup locks enabled:false` or `true`.',
-        '• Sync missing channels/panels without duplicating: `/setup sync`.',
+        '• Open the Interactive Sync Control Panel anytime: `/setup sync`.',
         '• Clean up only bot-created channels/roles: `/setup remove delete_channels:true delete_roles:true`.',
       ].join('\n'),
       inline: false,
@@ -1891,8 +2726,8 @@ export function buildQuickStartGuideEmbed(locks) {
 
   return createGameEmbed({
     title: '📖 Fallen Angel — Admin Quick-Start Guide',
-    description: 'Your server setup is ready! Everything created by Fallen Angel is tracked in PostgreSQL and never conflicts with your existing roles or channels.',
-    color: 'primary',
+    description: 'Your server setup is live! Everything created by Fallen Angel is tracked in PostgreSQL and never conflicts with your existing roles or channels.',
+    color: 0x06B6D4,
     fields,
   });
 }
