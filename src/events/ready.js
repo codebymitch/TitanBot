@@ -1,6 +1,5 @@
-import { Events } from "discord.js";
+import { ActivityType, Events } from "discord.js";
 import { logger, startupLog } from "../utils/logger.js";
-import config from "../config/application.js";
 import { registerCommands } from "../handlers/loaders/commandLoader.js";
 
 import { reconcileReactionRoleMessages } from "../services/reactionRoleService.js";
@@ -18,7 +17,24 @@ export default {
 
   async execute(client) {
     try {
-      client.user.setPresence(config.bot.presence);
+      const getActivities = () => [
+        { name: `whispers across ${client.guilds.cache.size} servers`, type: ActivityType.Listening },
+        { name: 'Guardian of the Fallen • /help', type: ActivityType.Playing },
+        { name: 'Server Defense', type: ActivityType.Competing },
+      ];
+
+      let index = 0;
+      const updatePresence = () => {
+        const activities = getActivities();
+        client.user.setPresence({
+          activities: [activities[index % activities.length]],
+          status: 'online',
+        });
+        index++;
+      };
+
+      updatePresence();
+      setInterval(updatePresence, 45_000);
 
       startupLog(`Ready! Logged in as ${client.user.tag}`);
       startupLog(`Serving ${client.guilds.cache.size} guild(s)`);
