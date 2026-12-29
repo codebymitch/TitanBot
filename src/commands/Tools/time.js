@@ -52,7 +52,7 @@ export default {
 
                 await InteractionHelper.safeEditReply(interaction, { embeds: [embed] });
             },
-            'Failed to get current time. Please try again.',
+            'Failed to get current time. please try again!',
             {
                 autoDefer: true,
                 deferOptions: { flags: MessageFlags.Ephemeral }

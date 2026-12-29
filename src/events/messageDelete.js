@@ -48,8 +48,10 @@ export default {
       const metaLines = [
         formatLogLine('Channel', message.channel ? `${message.channel.name} ${message.channel.toString()}` : 'Unknown'),
         formatLogLine('Message ID', `\`${message.id}\``),
-        formatLogLine('Message author', message.author ? message.author.toString() : 'Unknown'),
-        formatLogLine('Message created', `<t:${Math.floor(message.createdTimestamp / 1000)}:R>`),
+        formatLogLine('Message author', message.author ? message.author.toString() : 'Unknown (uncached)'),
+        ...(message.createdTimestamp
+          ? [formatLogLine('Message created', `<t:${Math.floor(message.createdTimestamp / 1000)}:R>`)]
+          : []),
       ];
 
       let messageBody = null;
@@ -59,7 +61,7 @@ export default {
           : message.content;
       }
 
-      if (message.attachments.size > 0) {
+      if (message.attachments?.size > 0) {
         metaLines.push(formatLogLine('Attachments', String(message.attachments.size)));
       }
 
@@ -68,12 +70,12 @@ export default {
         guildId: message.guild.id,
         eventType: EVENT_TYPES.MESSAGE_DELETE,
         data: {
-          title: 'Message deleted',
+          title: 'oh! message deleted!',
           lines: metaLines,
           quoted: true,
           section: messageBody ? { title: 'Message', body: messageBody || '*(empty message)*' } : null,
           userId: message.author?.id,
-          channelId: message.channel.id,
+          channelId: message.channel?.id,
         }
       });
 

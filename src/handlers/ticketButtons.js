@@ -46,7 +46,7 @@ async function assertTicketPermission(interaction, client, actionLabel, options 
       throw createError(
         'Ticket permission timeout',
         ErrorTypes.RATE_LIMIT,
-        'The permission check took too long. Please try again.'
+        'The permission check took too long. please try again!'
       );
     }
     throw createError(
@@ -329,7 +329,7 @@ const pinTicketHandler = {
           embeds: [createEmbed({
             title: '📌 Ticket Unpinned',
             description: 'This ticket has been unpinned and moved back to normal position.',
-            color: 0x95A5A6
+            color: 0xFF66BB
           })],
           flags: MessageFlags.Ephemeral
         });
@@ -352,7 +352,7 @@ const pinTicketHandler = {
           embeds: [createEmbed({
             title: '📌 Ticket Pinned',
             description: 'This ticket has been pinned to the top of the category.',
-            color: 0x3498db
+            color: 0xFF66BB
           })],
           flags: MessageFlags.Ephemeral
         });

@@ -13,7 +13,7 @@ export default {
 
         if (result.status === 'not_found') {
             const embed = new EmbedBuilder()
-                .setColor(0xFF0000)
+                .setColor(0xFF66BB)
                 .setTitle('No Birthday Found')
                 .setDescription('You don\'t have a birthday set to remove.');
             await InteractionHelper.safeEditReply(interaction, {
@@ -23,7 +23,7 @@ export default {
         }
 
         const embed = new EmbedBuilder()
-            .setColor(0x00FF00)
+            .setColor(0xFF66BB)
             .setTitle('Birthday Removed')
             .setDescription('Your birthday has been successfully removed from the server.');
         await InteractionHelper.safeEditReply(interaction, {

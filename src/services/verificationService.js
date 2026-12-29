@@ -403,7 +403,7 @@ export async function validateVerificationSetup(guild, verificationConfig) {
         throw createError(
             'Bot member not available in guild cache',
             ErrorTypes.CONFIGURATION,
-            "I couldn't verify my server permissions. Please try again.",
+            "I couldn't verify my server permissions. please try again!",
             { guildId: guild.id }
         );
     }

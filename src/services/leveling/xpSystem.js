@@ -86,7 +86,7 @@ export const addXp = wrapServiceBoundary(async function addXp(client, guild, mem
 }, {
   service: 'xpSystem',
   operation: 'addXp',
-  userMessage: 'Failed to award XP. Please try again.',
+  userMessage: 'Failed to award XP. please try again!',
 });
 
 async function awardRoleReward(guild, member, roleId, level) {

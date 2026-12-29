@@ -39,7 +39,7 @@ class EconomyService {
       throw createError(
         "Failed to load economy data",
         ErrorTypes.DATABASE,
-        "Failed to load your economy data. Please try again later.",
+        "Failed to load your economy data. please try again in a little bit!",
         { userId, guildId }
       );
     }
@@ -93,7 +93,7 @@ class EconomyService {
       throw createError(
         "Failed to save daily claim",
         ErrorTypes.DATABASE,
-        "Failed to process your daily. Please try again.",
+        "Failed to process your daily. please try again!",
         { userId, guildId }
       );
     }
@@ -140,7 +140,7 @@ class EconomyService {
       throw createError(
         "Failed to load economy data",
         ErrorTypes.DATABASE,
-        "Failed to load economy data. Please try again later.",
+        "Failed to load economy data. please try again in a little bit!",
         { senderId, receiverId, guildId }
       );
     }
@@ -220,7 +220,7 @@ class EconomyService {
       throw createError(
         "Failed to save transfer",
         ErrorTypes.DATABASE,
-        "Failed to process transfer. Please try again.",
+        "Failed to process transfer. please try again!",
         { senderId, receiverId, amount }
       );
     }

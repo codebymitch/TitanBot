@@ -117,7 +117,7 @@ export async function getReactionRoleMessage(client, guildId, messageId) {
         throw createError(
             `Database error retrieving reaction role message`,
             ErrorTypes.DATABASE,
-            'Failed to retrieve reaction role data. Please try again.',
+            'Failed to retrieve reaction role data. please try again!',
             { guildId, messageId, originalError: error.message }
         );
     }
@@ -182,7 +182,7 @@ export async function createReactionRoleMessage(client, guildId, channelId, mess
         throw createError(
             `Database error creating reaction role message`,
             ErrorTypes.DATABASE,
-            'Failed to save reaction role data. Please try again.',
+            'Failed to save reaction role data. please try again!',
             { guildId, messageId, originalError: error.message }
         );
     }
@@ -216,7 +216,7 @@ export async function addReactionRole(client, guildId, messageId, emoji, roleId)
         throw createError(
             `Database error adding reaction role`,
             ErrorTypes.DATABASE,
-            'Failed to add reaction role. Please try again.',
+            'Failed to add reaction role. please try again!',
             { guildId, messageId, originalError: error.message }
         );
     }
@@ -247,7 +247,7 @@ export async function deleteReactionRoleMessage(client, guildId, messageId) {
         throw createError(
             `Database error deleting reaction role message`,
             ErrorTypes.DATABASE,
-            'Failed to delete reaction role message. Please try again.',
+            'Failed to delete reaction role message. please try again!',
             { guildId, messageId, originalError: error.message }
         );
     }
@@ -284,7 +284,7 @@ export async function removeReactionRole(client, guildId, messageId, emoji) {
         throw createError(
             `Database error removing reaction role`,
             ErrorTypes.DATABASE,
-            'Failed to remove reaction role. Please try again.',
+            'Failed to remove reaction role. please try again!',
             { guildId, messageId, originalError: error.message }
         );
     }
@@ -324,7 +324,7 @@ export async function getAllReactionRoleMessages(client, guildId) {
             throw createError(
                 'Database error listing reaction roles',
                 ErrorTypes.DATABASE,
-                'Failed to retrieve reaction role list. Please try again.',
+                'Failed to retrieve reaction role list. please try again!',
                 { guildId, originalError: listError.message }
             );
         }
@@ -370,7 +370,7 @@ export async function getAllReactionRoleMessages(client, guildId) {
         throw createError(
             'Database error retrieving reaction roles',
             ErrorTypes.DATABASE,
-            'Failed to retrieve reaction role messages. Please try again.',
+            'Failed to retrieve reaction role messages. please try again!',
             { guildId, originalError: error.message }
         );
     }
@@ -410,7 +410,7 @@ export async function setReactionRoleChannel(client, guildId, messageId, channel
         throw createError(
             `Database error setting reaction role channel`,
             ErrorTypes.DATABASE,
-            'Failed to update reaction role channel. Please try again.',
+            'Failed to update reaction role channel. please try again!',
             { guildId, messageId, channelId, originalError: error.message }
         );
     }

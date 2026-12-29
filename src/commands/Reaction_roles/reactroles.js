@@ -891,7 +891,7 @@ async function handleEditImage(buttonInteraction, rootInteraction, panelData, gu
         logger.error('Error showing edit image modal:', error);
         await replyUserError(buttonInteraction, {
             type: ErrorTypes.UNKNOWN,
-            message: 'Failed to show the image upload form. Please try again.',
+            message: 'Failed to show the image upload form. please try again!',
         }).catch(() => {});
         return;
     }
@@ -966,7 +966,7 @@ async function handleEditText(buttonInteraction, rootInteraction, panelData, gui
         logger.error('Error showing edit text modal:', error);
         await replyUserError(buttonInteraction, {
             type: ErrorTypes.UNKNOWN,
-            message: 'Failed to show the edit panel text modal. Please try again.',
+            message: 'Failed to show the edit panel text modal. please try again!',
         }).catch(() => {});
         return;
     }

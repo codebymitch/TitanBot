@@ -30,8 +30,9 @@ export async function logTicketEvent({ client, guildId, event }) {
       return;
     }
 
-    const permissions = channel.permissionsFor(guild.members.me);
-    if (!permissions.has(['SendMessages', 'EmbedLinks'])) {
+    const me = guild.members.me || await guild.members.fetchMe().catch(() => null);
+    const permissions = me ? channel.permissionsFor(me) : null;
+    if (!permissions || !permissions.has(['ViewChannel', 'SendMessages', 'EmbedLinks'])) {
       logger.warn(`Missing permissions in ticket log channel: ${logChannelId}`);
       return;
     }
@@ -97,19 +98,21 @@ function getLogChannelForEventType(config, eventType) {
   }
 }
 
+const TICKET_LOG_COLOR = 0xFF66BB;
+
 const TICKET_EVENT_STYLES = {
-  open: { color: 0x5865F2, title: 'Ticket Created' },
-  close: { color: 0xED4245, title: 'Ticket Closed' },
-  delete: { color: 0x8b0000, title: 'Ticket Deleted' },
-  claim: { color: 0x5865F2, title: 'Ticket Claimed' },
-  unclaim: { color: 0xFAA61A, title: 'Ticket Unclaimed' },
-  priority: { color: 0x9b59b6, title: 'Priority Updated' },
-  transcript: { color: 0x57F287, title: 'Transcript Generated' },
-  feedback: { color: 0x57F287, title: 'Feedback Received' },
+  open: { color: TICKET_LOG_COLOR, title: 'wonderhoy! ticket opened!' },
+  close: { color: TICKET_LOG_COLOR, title: 'byebye ticket! closed!' },
+  delete: { color: TICKET_LOG_COLOR, title: 'poof! ticket deleted!' },
+  claim: { color: TICKET_LOG_COLOR, title: 'yay! ticket claimed!' },
+  unclaim: { color: TICKET_LOG_COLOR, title: 'oh! ticket unclaimed!' },
+  priority: { color: TICKET_LOG_COLOR, title: 'sparkle! priority updated!' },
+  transcript: { color: TICKET_LOG_COLOR, title: 'ta-da! transcript ready!' },
+  feedback: { color: TICKET_LOG_COLOR, title: 'yippee! feedback received!' },
 };
 
 async function createTicketLogEmbed(guild, event) {
-  const style = TICKET_EVENT_STYLES[event.type] || { color: 0x95a5a6, title: 'Ticket Event' };
+  const style = TICKET_EVENT_STYLES[event.type] || { color: TICKET_LOG_COLOR, title: 'ticket event!' };
   const ticketNumber = event.ticketNumber || event.ticketId;
   const ticketRef = ticketNumber ? `#${ticketNumber}` : 'Unknown';
   const channelMention = event.ticketId ? `<#${event.ticketId}>` : null;
@@ -119,7 +122,7 @@ async function createTicketLogEmbed(guild, event) {
   let inlineFields = [];
   let fields = [];
   let author = null;
-  let footer = { text: 'TitanBot Ticketing' };
+  let footer = { text: 'emu otori tickets ~ wonderhoy!' };
 
   switch (event.type) {
     case 'open':
@@ -256,22 +259,29 @@ export async function getTicketLoggingConfig(client, guildId) {
 }
 
 export function validateLogChannel(channel, botMember) {
-  if (!channel || channel.type !== ChannelType.GuildText) {
+  if (!channel || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) {
     return {
       valid: false,
-      error: 'Channel must be a text channel.',
+      error: 'oopsies! channel must be a text or announcement channel!',
     };
   }
 
-  const permissions = channel.permissionsFor(botMember);
-  const requiredPermissions = ['SendMessages', 'EmbedLinks'];
+  const permissions = botMember ? channel.permissionsFor(botMember) : null;
+  const requiredPermissions = ['ViewChannel', 'SendMessages', 'EmbedLinks'];
+
+  if (!permissions) {
+    return {
+      valid: false,
+      error: 'nuu... i could not check my permissions in that channel!',
+    };
+  }
 
   const missing = requiredPermissions.filter((perm) => !permissions.has(perm));
 
   if (missing.length > 0) {
     return {
       valid: false,
-      error: `Missing permissions: ${missing.join(', ')}`,
+      error: `nuu... missing permissions: ${missing.join(', ')}`,
     };
   }
 

@@ -28,7 +28,7 @@ export default {
                     embeds: [embed],
                 });
             },
-            'Failed to get unix timestamp. Please try again.',
+            'Failed to get unix timestamp. please try again!',
             {
                 autoDefer: true,
                 deferOptions: { flags: MessageFlags.Ephemeral }

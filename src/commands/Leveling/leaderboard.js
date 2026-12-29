@@ -20,7 +20,7 @@ export default {
       await InteractionHelper.safeEditReply(interaction, {
         embeds: [
           new EmbedBuilder()
-            .setColor('#f1c40f')
+            .setColor('#FF66BB')
             .setDescription('The leveling system is currently disabled on this server.')
         ],
         flags: MessageFlags.Ephemeral
@@ -40,7 +40,7 @@ export default {
 
     const embed = new EmbedBuilder()
       .setTitle('Level Leaderboard')
-      .setColor('#2ecc71')
+      .setColor('#FF66BB')
       .setDescription("Top 10 most active members in this server:")
       .setTimestamp();
 

@@ -431,7 +431,7 @@ async function handleSetFooter(selectInteraction, rootInteraction, state) {
                     .setValue(state.footer?.text || '')
                     .setMaxLength(2048)
                     .setRequired(false)
-                    .setPlaceholder('Built with TitanBot'),
+                    .setPlaceholder('emu otori ~ wonderhoy!'),
             ),
             new ActionRowBuilder().addComponents(
                 new TextInputBuilder()
@@ -1131,7 +1131,7 @@ export default {
                     const msg =
                         error instanceof TitanBotError
                             ? error.userMessage || 'An error occurred.'
-                            : 'An unexpected error occurred.';
+                            : 'something wrong has happened! nuu...';
                     if (!ci.replied && !ci.deferred) await ci.deferUpdate().catch(() => {});
                     await replyUserError(ci, {
                         type: ErrorTypes.UNKNOWN,

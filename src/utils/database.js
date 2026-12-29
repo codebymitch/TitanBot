@@ -46,6 +46,7 @@ export {
     getServerCountersKey,
     getGiveawayEntryKey,
     getGiveawayLockKey,
+    getAutorespondersKey,
     canonicalizeKey,
     getLegacyVariantsForCanonical,
 } from './database/keys.js';
@@ -135,7 +136,7 @@ export const getMessage = (key, replacements = {}) => {
     return message;
 };
 
-export const getColor = (path, fallback = "#000000") => {
+export const getColor = (path, fallback = "#FF66BB") => {
     const parts = path.split(".");
     let current = BotConfig.embeds.colors;
 

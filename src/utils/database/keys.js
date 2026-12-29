@@ -124,6 +124,10 @@ export function getGiveawayLockKey(messageId) {
     return `giveaway:lock:${messageId}`;
 }
 
+export function getAutorespondersKey(guildId) {
+    return `guild:${guildId}:autoresponders`;
+}
+
 /**
  * Legacy key patterns mapped to canonical builders.
  * Used by migration script and read-time fallback.

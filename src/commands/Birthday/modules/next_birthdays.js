@@ -12,7 +12,7 @@ export default {
 
         if (next5.length === 0) {
             const embed = new EmbedBuilder()
-                .setColor(0xFF0000)
+                .setColor(0xFF66BB)
                 .setTitle('No Birthdays Found')
                 .setDescription('No birthdays have been set up in this server yet. Use `/birthday set` to add birthdays!');
             return await InteractionHelper.safeEditReply(interaction, {
@@ -41,7 +41,7 @@ export default {
 
         if (displayIndex === 0) {
             const embed = new EmbedBuilder()
-                .setColor(0xFF0000)
+                .setColor(0xFF66BB)
                 .setTitle('No Upcoming Birthdays')
                 .setDescription('No upcoming birthdays found for current server members.');
             return await InteractionHelper.safeEditReply(interaction, {
@@ -73,7 +73,7 @@ export default {
         birthdayList += `Use /birthday set to add your birthday!`;
 
         const embed = new EmbedBuilder()
-            .setColor(0x00FF00)
+            .setColor(0xFF66BB)
             .setTitle('Next 5 Upcoming Birthdays')
             .setDescription(birthdayList);
 

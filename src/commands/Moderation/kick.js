@@ -23,7 +23,7 @@ export default {
     async execute(interaction, config, client) {
         const targetUser = interaction.options.getUser("target");
         const member = interaction.options.getMember("target");
-        const reason = interaction.options.getString("reason") || "No reason provided";
+        const reason = interaction.options.getString("reason") || "no reason given!";
 
         if (!targetUser) {
             throw new TitanBotError(
@@ -54,7 +54,7 @@ export default {
             throw new TitanBotError(
                 "Target not found",
                 ErrorTypes.USER_INPUT,
-                "The target user is not currently in this server.",
+                "hmm, that friend is not in this server right now!",
                 { subtype: 'user_not_found' },
             );
         }

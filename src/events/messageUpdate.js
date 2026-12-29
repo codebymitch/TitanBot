@@ -11,18 +11,24 @@ export default {
 
   async execute(oldMessage, newMessage) {
     try {
+      if (newMessage.partial) {
+        await newMessage.fetch().catch(() => null);
+      }
+
       if (!newMessage.guild || newMessage.author?.bot) return;
 
-      if (oldMessage.content === newMessage.content) return;
+      if (oldMessage.content !== null && oldMessage.content === newMessage.content) return;
 
       const metaLines = [
         formatLogLine('Channel', newMessage.channel ? `${newMessage.channel.name} ${newMessage.channel.toString()}` : 'Unknown'),
         formatLogLine('Message ID', `\`${newMessage.id}\``),
         formatLogLine('Message author', newMessage.author ? newMessage.author.toString() : 'Unknown'),
-        formatLogLine('Message created', `<t:${Math.floor(newMessage.createdTimestamp / 1000)}:R>`),
+        ...(newMessage.createdTimestamp
+          ? [formatLogLine('Message created', `<t:${Math.floor(newMessage.createdTimestamp / 1000)}:R>`)]
+          : []),
       ];
 
-      const oldContent = oldMessage.content || '*(empty message)*';
+      const oldContent = oldMessage.content || '*(uncached or empty message)*';
       const newContent = newMessage.content || '*(empty message)*';
       const oldContentTruncated = oldContent.length > MAX_LOGGED_EDIT_CONTENT_LENGTH
         ? `${oldContent.substring(0, MAX_LOGGED_EDIT_CONTENT_LENGTH - 3)}...`
@@ -36,7 +42,7 @@ export default {
         guildId: newMessage.guild.id,
         eventType: EVENT_TYPES.MESSAGE_EDIT,
         data: {
-          title: 'Message edited',
+          title: 'ooh! message edited!',
           lines: metaLines,
           quoted: true,
           fields: [
@@ -44,7 +50,7 @@ export default {
             { name: 'After', value: newContentTruncated, inline: true },
           ],
           userId: newMessage.author?.id,
-          channelId: newMessage.channel.id,
+          channelId: newMessage.channel?.id,
         }
       });
 

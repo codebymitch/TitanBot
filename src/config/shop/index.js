@@ -60,19 +60,19 @@ fee: 0.1
         showAffordability: true,
         
         colors: {
-primary: '#5865F2',
-success: '#43B581',
-error: '#F04747',
-warning: '#FAA61A',
-info: '#00B0F4',
+primary: '#FF66BB',
+success: '#FF66BB',
+error: '#FF66BB',
+warning: '#FF66BB',
+info: '#FF66BB',
             
             rarity: {
-common: '#99AAB5',
-uncommon: '#2ECC71',
-rare: '#3498DB',
-epic: '#9B59B6',
-legendary: '#F1C40F',
-mythic: '#E74C3C'
+common: '#FF66BB',
+uncommon: '#FF66BB',
+rare: '#FF66BB',
+epic: '#FF66BB',
+legendary: '#FF66BB',
+mythic: '#FF66BB'
             }
         },
         

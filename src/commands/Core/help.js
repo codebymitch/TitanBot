@@ -22,9 +22,9 @@ const BUG_REPORT_BUTTON_ID = "help-bug-report";
 const HELP_MENU_TIMEOUT_MS = 5 * 60 * 1000;
 
 const CATEGORY_ICONS = {
+    Autoresponder: "💬",
     Core: "ℹ️",
     Moderation: "🛡️",
-    Economy: "💰",
     Music: "🎵",
     Fun: "🎮",
     Leveling: "📊",
@@ -75,27 +75,28 @@ export async function createInitialHelpMenu(client) {
         }),
     ];
 
-    const botName = client?.user?.username || "Bot";
+    const botName = client?.user?.username || "emu otori";
     const embed = createEmbed({
-        title: `📖 ${botName} Help`,
-        description: 'Set up your server, pick what to enable, then browse commands below.',
+        title: `wonderhoy! ${botName} help!`,
+        description: 'pick what you want to set up, then explore all my sparkly commands below!',
         color: 'primary',
         thumbnail: client.user?.displayAvatarURL?.({ size: 1024 }),
         fields: [
             {
-                name: '🚀 Getting Started',
+                name: 'getting started!',
                 value: [
-                    '**1. Launch setup** — Run `/configwizard` to configure prefix, mod role, and logs.',
-                    '**2. Enable systems** — Use `/commands dashboard` to turn categories on or off.',                    '**3. Browse commands** — Use the menu below to view categories and commands.',
+                    '**1. quick setup** — run `/configwizard` to pick your prefix, mod role, and logs!',
+                    '**2. pick features** — use `/commands dashboard` to turn categories on or off!',
+                    '**3. explore!** — use the menu below to browse every command!',
                 ].join('\n'),
                 inline: false,
             },
             {
-                name: 'ℹ️ How It Works',
+                name: 'how it works!',
                 value: [
-                    '• Dashboard commands manage each feature visually',
-                    '• Settings are saved per server',
-                    '• Slash commands and prefixes both work once enabled',
+                    '• dashboard commands let you set stuff up super easily!',
+                    '• every server keeps its own cozy settings!',
+                    '• slash commands and prefixes both work once turned on!',
                 ].join('\n'),
                 inline: false,
             },
@@ -108,7 +109,7 @@ export async function createInitialHelpMenu(client) {
     });
 
     embed.setFooter({ 
-        text: "Made with ❤️" 
+        text: "emu otori ~ wonderhoy!" 
     });
     embed.setTimestamp();
 
@@ -124,7 +125,7 @@ export async function createInitialHelpMenu(client) {
 
     const selectRow = createSelectMenu(
         CATEGORY_SELECT_ID,
-        "Select to view the commands",
+        "pick a category to peek at!",
         options,
     );
 
@@ -143,7 +144,7 @@ export default {
     slashOnly: true,
     data: new SlashCommandBuilder()
         .setName("help")
-        .setDescription("Displays the help menu with all available commands"),
+        .setDescription("wonderhoy! see all of my commands!"),
 
     async execute(interaction, guildConfig, client) {
         
@@ -164,8 +165,8 @@ export default {
                 }
 
                 const closedEmbed = createEmbed({
-                    title: "Help menu closed",
-                    description: "Help menu has been closed, use /help again.",
+                    title: "byebye help menu!",
+                    description: "the help menu went to sleep! run /help again anytime! wonderhoy!",
                     color: "secondary",
                 });
 

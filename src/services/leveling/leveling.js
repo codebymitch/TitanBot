@@ -119,8 +119,8 @@ export async function getLeaderboard(client, guildId, limit = 10) {
 
 export function createLeaderboardEmbed(leaderboard, guild) {
   const embed = new EmbedBuilder()
-    .setTitle(`🏆 ${guild.name} Leaderboard`)
-    .setColor('#2ecc71')
+    .setTitle(`wonderhoy! ${guild.name} leaderboard!`)
+    .setColor('#FF66BB')
     .setTimestamp();
     
   if (!leaderboard || leaderboard.length === 0) {

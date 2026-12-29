@@ -162,13 +162,14 @@ class ConfigService {
             }
 
             const channelId = typeof value === 'string' ? value : value.id;
-            const channel = guild.channels.cache.get(channelId);
+            const channel = guild.channels.cache.get(channelId)
+                || await guild.channels.fetch(channelId).catch(() => null);
 
             if (!channel) {
                 throw createError(
                     'Channel not found',
                     ErrorTypes.VALIDATION,
-                    'The specified channel does not exist.',
+                    'oopsies! i could not find that channel!',
                     { key, channelId }
                 );
             }

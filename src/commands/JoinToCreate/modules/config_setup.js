@@ -416,7 +416,7 @@ async function handleRemoveTrigger(interaction, triggerChannel, currentConfig, c
     const embed = new EmbedBuilder()
         .setTitle('Remove Trigger Channel')
         .setDescription(`Are you sure you want to remove ${triggerChannel} from the Join to Create system?`)
-        .setColor('#ff6600')
+        .setColor('#FF66BB')
         .setFooter({ text: 'This action cannot be undone' });
 
     const row = new ActionRowBuilder().addComponents(

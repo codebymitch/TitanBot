@@ -114,13 +114,13 @@ const wipedataConfirmHandler = {
       }
 
       const successMessage =
-        `✅ **Your data has been successfully wiped!**\n\n` +
-        `**Records Deleted:** ${deletedCount}\n\n` +
-        `Your account has been reset to default values. You can now start fresh!\n\n` +
-        `*All your economy balance, levels, items, and personal data have been removed.*`;
+        `all done! **your data has been wiped!**\n\n` +
+        `**records deleted:** ${deletedCount}\n\n` +
+        `you can start fresh and shiny now! wonderhoy!\n\n` +
+        `*all your levels and personal data have been cleared.*`;
 
       await interaction.editReply({
-        embeds: [successEmbed('Data Wipe Complete', successMessage)],
+        embeds: [successEmbed('all clean! data wiped!', successMessage)],
         components: []
       });
 
@@ -144,8 +144,8 @@ const wipedataCancelHandler = {
       await interaction.update({
         embeds: [
           createEmbed({
-            title: '❌ Data Wipe Cancelled',
-            description: 'Your data has been preserved. Your account remains unchanged.',
+            title: '❌ phew! data wipe cancelled!',
+            description: 'phew! all your sparkly data is safe and sound!',
             color: 'info'
           })
         ],

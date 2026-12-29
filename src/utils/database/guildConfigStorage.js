@@ -28,11 +28,18 @@ export async function readGuildConfig(client, guildId, context = {}) {
         }
 
         if (typeof client.db.isAvailable === 'function' && !client.db.isAvailable()) {
-            logger.warn(`PostgreSQL unavailable for readGuildConfig in guild ${guildId}`, {
+            const isDegradedMemory = typeof client.db.isDegraded === 'function' && client.db.isDegraded();
+            if (!isDegradedMemory) {
+                logger.warn(`PostgreSQL unavailable for readGuildConfig in guild ${guildId}`, {
+                    traceId: context.traceId,
+                    guildId,
+                });
+                return normalizeGuildConfig({}, GUILD_CONFIG_DEFAULTS);
+            }
+            logger.debug(`Reading guild config from degraded in-memory storage for guild ${guildId}`, {
                 traceId: context.traceId,
                 guildId,
             });
-            return normalizeGuildConfig({}, GUILD_CONFIG_DEFAULTS);
         }
 
         const rawConfig = await client.db.get(getGuildConfigKey(guildId), null);

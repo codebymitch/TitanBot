@@ -260,7 +260,7 @@ async function handleList(interaction) {
         throw createError(
             'Failed to load applications',
             ErrorTypes.DATABASE,
-            'Failed to load applications. Please try again later.',
+            'Failed to load applications. please try again in a little bit!',
             { guildId: interaction.guild.id }
         );
     }

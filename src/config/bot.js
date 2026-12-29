@@ -103,9 +103,9 @@ export const botConfig = {
       info: "#FF66BB",
 
       // Neutral utility colors.
-      light: "#FAEBF1",
-      dark: "#D6A9C3",
-      gray: "#E3D3DC",
+      light: "#FF66BB",
+      dark: "#FF66BB",
+      gray: "#FF66BB",
 
       // Discord-style palette shortcuts.
       blurple: "#FF66BB",
@@ -132,16 +132,16 @@ export const botConfig = {
 
       // Ticket priority color mapping.
       priority: {
-        none: "#95A5A6",
-        low: "#3498db",
-        medium: "#2ecc71",
-        high: "#f1c40f",
-        urgent: "#e74c3c",
+        none: "#FF66BB",
+        low: "#FF66BB",
+        medium: "#FF66BB",
+        high: "#FF66BB",
+        urgent: "#FF66BB",
       },
     },
     footer: {
       // Default footer text used in bot embeds.
-      text: "emu otori",
+      text: "emu otori ~ wonderhoy!",
       // Footer icon URL (null = no icon).
       icon: null,
     },
@@ -223,27 +223,27 @@ export const botConfig = {
     priorities: {
       none: {
         emoji: "⚪",
-        color: "#95A5A6",
+        color: "#FF66BB",
         label: "None",
       },
       low: {
         emoji: "🟢",
-        color: "#2ECC71",
+        color: "#FF66BB",
         label: "Low",
       },
       medium: {
         emoji: "🟡",
-        color: "#F1C40F",
+        color: "#FF66BB",
         label: "Medium",
       },
       high: {
         emoji: "🔴",
-        color: "#E74C3C",
+        color: "#FF66BB",
         label: "High",
       },
       urgent: {
         emoji: "🚨",
-        color: "#E91E63",
+        color: "#FF66BB",
         label: "Urgent",
       },
     },
@@ -302,10 +302,10 @@ export const botConfig = {
   // =========================
   verification: {
     // Message shown when posting the verification panel.
-    defaultMessage: "Click the button below to verify yourself and gain access to the server!",
+    defaultMessage: "yay! click the button below to verify yourself and join the fun!",
 
     // Text on the verification button.
-    defaultButtonText: "verify",
+    defaultButtonText: "verify!",
 
     // Automatic verification behavior.
     autoVerify: {
@@ -372,11 +372,11 @@ export const botConfig = {
     // Welcome template posted when a user joins.
     // Placeholders: {user}, {server}, {memberCount}
     defaultWelcomeMessage:
-      "Welcome {user} to {server}! We now have {memberCount} members!",
+      "wonderhoy! welcome {user} to {server}! we now have {memberCount} friends!",
     // Goodbye template posted when a user leaves.
     // Placeholders: {user}, {memberCount}
     defaultGoodbyeMessage:
-      "{user} has left the server. We now have {memberCount} members.",
+      "byebye {user}! we'll miss you! we now have {memberCount} friends.",
     // Channel ID for welcome messages.
     defaultWelcomeChannel: null,
     // Channel ID for goodbye messages.
@@ -404,9 +404,9 @@ export const botConfig = {
     },
     messages: {
       // Default response messages for counter actions.
-      created: "✅ Created counter **{name}**",
-      deleted: "🗑️ Deleted counter **{name}**",
-      updated: "🔄 Updated counter **{name}**",
+      created: "yay! made counter **{name}**!",
+      deleted: "byebye counter **{name}**!",
+      updated: "sparkle! updated counter **{name}**!",
     },
     types: {
       // Built-in counter types and how each count is calculated.
@@ -434,13 +434,13 @@ export const botConfig = {
   // GENERIC BOT MESSAGES
   // =========================
   messages: {
-    noPermission: "uh oh, it seems like you do not have permission to use this command!",
-    cooldownActive: "slow down!! please wait {time} before using this command again.",
+    noPermission: "uh oh! it seems like you do not have permission to use this command!",
+    cooldownActive: "slow down!! please wait {time} before using this command again! ehehe!",
     errorOccurred: "something wrong has happened! nuu...",
     missingPermissions:
       "oopsies! i am missing permissions to do this command...",
-    commandDisabled: "byebye command!",
-    maintenanceMode: "re! rebooting! i am currently under maintenance!",
+    commandDisabled: "byebye command! this one is turned off right now!",
+    maintenanceMode: "re-rebooting! i am under maintenance right now! wonderhoy soon!",
   },
 
   // =========================
@@ -449,7 +449,8 @@ export const botConfig = {
   // Set any feature to `false` to disable it globally.
   features: {
     // Core systems.
-    economy: true,
+    autoresponder: true,
+    economy: false,
     leveling: true,
     moderation: true,
     logging: true,
@@ -530,9 +531,9 @@ if (configErrors.length > 0) {
 export const BotConfig = botConfig;
 
 const COMMAND_CATEGORY_FEATURE_MAP = {
+  autoresponder: "autoresponder",
   birthday: "birthday",
   community: "community",
-  economy: "economy",
   fun: "fun",
   giveaway: "giveaways",
   jointocreate: "joinToCreate",
@@ -621,7 +622,7 @@ export function getDefaultApplicationQuestions() {
   ).filter(Boolean);
 }
 
-export function getColor(path, fallback = "#99AAB5") {
+export function getColor(path, fallback = "#FF66BB") {
   
   if (typeof path === "number") return path;
   if (typeof path === "string" && path.startsWith("#")) {

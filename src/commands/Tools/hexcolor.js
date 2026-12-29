@@ -64,7 +64,7 @@ export default {
 
                 await InteractionHelper.safeEditReply(interaction, { embeds: [embed] });
             },
-            'Failed to generate color information. Please try again.',
+            'Failed to generate color information. please try again!',
             {
                 autoDefer: true,
                 deferOptions: { flags: MessageFlags.Ephemeral }

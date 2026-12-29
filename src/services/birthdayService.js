@@ -68,7 +68,7 @@ export async function setBirthday(client, guildId, userId, month, day) {
       throw new TitanBotError(
         'Failed to save birthday to database',
         ErrorTypes.DATABASE,
-        'Failed to set your birthday. Please try again later.',
+        'Failed to set your birthday. please try again in a little bit!',
         { userId, guildId, month, day }
       );
     }
@@ -173,7 +173,7 @@ export async function deleteBirthday(client, guildId, userId) {
       throw new TitanBotError(
         'Failed to delete birthday from database',
         ErrorTypes.DATABASE,
-        'Failed to remove your birthday. Please try again.',
+        'Failed to remove your birthday. please try again!',
         { userId, guildId }
       );
     }
@@ -344,10 +344,10 @@ export async function checkBirthdays(client) {
         
         await channel.send({
           embeds: [{
-            title: '🎉 Happy Birthday! 🎂',
-            description: `A very happy birthday to ${mentionList}! Wishing you an amazing day! 🎈`,
-            color: 0xff69b4,
-            footer: { text: 'Birthday Bot' },
+            title: 'wonderhoy! happy birthday!',
+            description: `happy happy birthday to ${mentionList}! hope your day is super sparkly and full of smiles!`,
+            color: 0xFF66BB,
+            footer: { text: 'emu otori ~ wonderhoy!' },
             timestamp: new Date()
           }]
         });

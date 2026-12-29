@@ -251,7 +251,7 @@ export default {
                         logger.error("Failed to show modal:", modalError);
                         if (!i.replied && !i.deferred) {
                             await i.reply({
-                                content: "Failed to open calculator. Please try again.",
+                                content: "Failed to open calculator. please try again!",
                                 flags: ["Ephemeral"],
                             }).catch(console.error);
                         }

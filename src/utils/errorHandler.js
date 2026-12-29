@@ -239,57 +239,57 @@ export function categorizeError(error) {
 
 const UserMessages = {
     [ErrorTypes.VALIDATION]: {
-        default: 'Please check your input and try again.',
-        missing_required: "You're missing some required information. Check the command options and try again.",
-        invalid_format: 'The format you provided is incorrect. Check the command usage and try again.'
+        default: 'oopsies! check your input and try again!',
+        missing_required: "uh oh! you're missing something important! check the options and try again!",
+        invalid_format: 'hmm! that format looks a little silly! check the usage and try again!'
     },
     [ErrorTypes.PERMISSION]: {
-        default: "You don't have permission to do that.",
-        user_permission: "You don't have permission to use this command.",
-        bot_permission: "I don't have the permissions needed to do that in this channel."
+        default: "uh oh! you don't have permission to do that!",
+        user_permission: "uh oh! it seems like you don't have permission to use this command!",
+        bot_permission: "oopsies! i'm missing the permissions i need in this channel!"
     },
     [ErrorTypes.CONFIGURATION]: {
-        default: 'This feature is not set up yet. Ask a server administrator to configure it.',
-        missing_config: 'This feature has not been configured yet. Ask a server administrator to set it up.',
-        invalid_config: 'The server configuration for this feature is invalid. Ask a server administrator to review it.'
+        default: 'waaa! this feature is not set up yet! ask an admin to set it up!',
+        missing_config: 'waaa! this feature is not configured yet! ask an admin to set it up!',
+        invalid_config: 'uh oh! this server setting looks broken! ask an admin to check it!'
     },
     [ErrorTypes.DATABASE]: {
-        default: 'Something went wrong while saving data. Please try again in a moment.',
-        connection_failed: 'I could not reach the database. Please try again later.',
-        timeout: 'That took too long to complete. Please try again.'
+        default: 'nuu... something went wrong while saving data! try again in a second!',
+        connection_failed: "waaa! i couldn't reach the database right now! try again later!",
+        timeout: 'oof! that took way too long! please try again!'
     },
     [ErrorTypes.NETWORK]: {
-        default: 'I could not reach an external service. Please try again in a moment.',
-        timeout: 'The request timed out. Please try again.',
-        unreachable: 'The service is unavailable right now. Please try again later.'
+        default: "nuu... i couldn't reach that service right now! try again in a moment!",
+        timeout: 'waaa! the request timed out! try again!',
+        unreachable: 'aww, that service is taking a nap right now! try again later!'
     },
     [ErrorTypes.DISCORD_API]: {
-        default: 'Discord rejected that request. Please try again in a moment.',
-        rate_limit: "You're doing that too quickly. Wait a moment and try again.",
-        forbidden: "I'm not allowed to do that here. Check my role permissions.",
-        interaction_expired: 'That interaction expired. Please run the command again.',
-        already_acknowledged: 'That action was already handled. Run the command again if you still need help.',
-        invalid_form_body: 'Discord rejected the request payload. Try again with different input.'
+        default: 'uh oh! discord said no to that request! try again in a moment!',
+        rate_limit: "whoa, slow down! you're going super fast! wait a sec and try again!",
+        forbidden: "oopsies! i'm not allowed to do that here! check my role permissions!",
+        interaction_expired: 'aww, that button or command expired! run the command again!',
+        already_acknowledged: 'ehehe, that was already handled! run the command again if you still need it!',
+        invalid_form_body: 'hmm! discord didn\'t like that input! try something a little different!'
     },
     [ErrorTypes.USER_INPUT]: {
-        default: 'There was a problem with your request. Check your input and try again.',
-        invalid_user: 'I could not find that user. Check the mention or ID and try again.',
-        invalid_channel: 'I could not find that channel. Check the mention or ID and try again.'
+        default: 'oopsies! check your input and try again!',
+        invalid_user: "hmm, i couldn't find that user! check the mention or ID and try again!",
+        invalid_channel: "hmm, i couldn't find that channel! check the mention or ID and try again!"
     },
     [ErrorTypes.RATE_LIMIT]: {
-        default: "You're doing that too quickly. Wait a moment and try again.",
-        command_cooldown: 'This command is on cooldown. Wait before using it again.',
-        global_rate_limit: 'Discord is rate limiting requests. Wait a moment and try again.'
+        default: "whoa, slow down! you're going super fast! wait a second and try again!",
+        command_cooldown: 'slow down!! this command is on cooldown! wait a little bit!',
+        global_rate_limit: 'waaa! discord is asking us to slow down! wait a moment!'
     },
     [ErrorTypes.UNKNOWN]: {
-        default: 'Something went wrong. Please try again in a moment.',
-        unexpected: 'An unexpected error occurred. Please try again later.',
-        warn_failed: 'I could not warn that member. Check my permissions and role hierarchy, then try again.',
-        kick_failed: 'I could not kick that member. Check my permissions and role hierarchy, then try again.',
-        ban_failed: 'I could not ban that member. Check my permissions and role hierarchy, then try again.',
-        unban_failed: 'I could not unban that user. Check my permissions and try again.',
-        timeout_failed: 'I could not timeout that member. Check my permissions and role hierarchy, then try again.',
-        untimeout_failed: 'I could not remove the timeout. Check my permissions and try again.'
+        default: 'something wrong has happened! nuu... please try again in a moment!',
+        unexpected: 'waaa! an unexpected oopsie happened! try again later!',
+        warn_failed: "nuu... i couldn't warn that member! check my permissions and role order!",
+        kick_failed: "nuu... i couldn't kick that member! check my permissions and role order!",
+        ban_failed: "nuu... i couldn't ban that member! check my permissions and role order!",
+        unban_failed: "nuu... i couldn't unban that user! check my permissions!",
+        timeout_failed: "nuu... i couldn't timeout that member! check my permissions and role order!",
+        untimeout_failed: "nuu... i couldn't remove that timeout! check my permissions!"
     }
 };
 

@@ -79,7 +79,7 @@ export const getUserTicketCount = wrapServiceBoundary(async function getUserTick
   context: {},
 });
 
-export async function createTicket(guild, member, categoryId, reason = 'No reason provided', priority = 'none') {
+export async function createTicket(guild, member, categoryId, reason = 'no reason given!', priority = 'none') {
   try {
     const config = await getGuildConfig(guild.client, guild.id);
     const ticketConfig = config.tickets || {};
@@ -236,7 +236,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
   }
 }
 
-export async function closeTicket(channel, closer, reason = 'No reason provided') {
+export async function closeTicket(channel, closer, reason = 'no reason given!') {
   try {
     const ticketData = requireTicket(await getTicketData(channel.guild.id, channel.id), channel);
     
@@ -275,7 +275,7 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
           const dmEmbed = createEmbed({
             title: '🎫 Your Ticket Has Been Closed',
             description: `Your ticket **${channel.name}** has been closed.\n\n**Reason:** ${reason}\n**Closed by:** ${closer.tag}\n**Closed at:** <t:${Math.floor(Date.now() / 1000)}:F>\n\nThank you for using our support system! If you have any further questions, feel free to create a new ticket.`,
-            color: '#e74c3c',
+            color: '#FF66BB',
             footer: { text: `Ticket ID: ${ticketData.id}` }
           });
 
@@ -285,7 +285,7 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
             const feedbackEmbed = createEmbed({
               title: '⭐ How was your support experience?',
               description: `We'd love to know how we did with **${channel.name}**.\nSelect a rating below — it only takes a second!`,
-              color: '#F1C40F',
+              color: '#FF66BB',
               footer: { text: 'Your feedback helps us improve.' },
             });
 
@@ -360,7 +360,7 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
       const updatedEmbed = createEmbed({
         title: embed.title || 'Ticket',
         description: embed.description || 'Ticket discussion',
-        color: '#e74c3c',
+        color: '#FF66BB',
         fields: embed.fields || [],
         footer: embed.footer
       });
@@ -374,7 +374,7 @@ components: []
     const closeEmbed = createEmbed({
       title: 'Ticket Closed',
       description: `This ticket has been closed by ${closer}.\n**Reason:** ${reason}${dmOnClose ? '\n\n📩 A DM has been sent to the ticket creator.' : ''}`,
-      color: '#e74c3c',
+      color: '#FF66BB',
       footer: { text: `Ticket ID: ${ticketData.id}` }
     });
     
@@ -461,7 +461,7 @@ export async function claimTicket(channel, claimer) {
     const claimEmbed = createEmbed({
       title: 'Ticket Claimed',
       description: `🎉 ${claimer} has claimed this ticket!`,
-      color: '#2ecc71'
+      color: '#FF66BB'
     });
     
     const unclaimRow = new ActionRowBuilder().addComponents(
@@ -587,7 +587,7 @@ export async function reopenTicket(channel, reopener) {
     const reopenEmbed = createEmbed({
       title: 'Ticket Reopened',
       description: `🔓 ${reopener} has reopened this ticket!`,
-      color: '#2ecc71'
+      color: '#FF66BB'
     });
 
     const closeStatusMessage = messages.find(m =>
@@ -712,7 +712,7 @@ export async function deleteTicket(channel, deleter) {
     const deleteEmbed = createEmbed({
       title: 'Ticket Deleted',
       description: `🗑️ This ticket will be permanently deleted in ${TICKET_DELETE_DELAY_SECONDS} seconds.`,
-      color: '#e74c3c',
+      color: '#FF66BB',
       footer: { text: `Ticket ID: ${ticketData.id}` }
     });
     
@@ -786,7 +786,7 @@ export async function deleteTicket(channel, deleter) {
               } else {
                 
                 const transcriptEmbed = buildStandardLogEmbed({
-                  color: 0x3498db,
+                  color: 0xFF66BB,
                   title: 'Ticket Transcript',
                   description: [
                     formatLogLine('Ticket', `#${ticketData.id}`),
@@ -915,7 +915,7 @@ export async function unclaimTicket(channel, unclaimer) {
       const unclaimEmbed = createEmbed({
         title: 'Ticket Unclaimed',
         description: `🔓 ${unclaimer} has unclaimed this ticket!`,
-        color: '#f39c12'
+        color: '#FF66BB'
       });
       
       await claimMessage.edit({ 
@@ -926,7 +926,7 @@ export async function unclaimTicket(channel, unclaimer) {
       const unclaimEmbed = createEmbed({
         title: 'Ticket Unclaimed',
         description: `🔓 ${unclaimer} has unclaimed this ticket!`,
-        color: '#f39c12'
+        color: '#FF66BB'
       });
       
       await channel.send({ embeds: [unclaimEmbed] });

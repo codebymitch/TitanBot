@@ -7,11 +7,11 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 export default {
     data: new SlashCommandBuilder()
     .setName("roll")
-    .setDescription("Rolls dice using standard notation (e.g., 2d20, 1d6 + 5).")
+    .setDescription("roll sparkly dice! (like 2d20 or 1d6+5)")
     .addStringOption((option) =>
       option
         .setName("notation")
-        .setDescription("The dice notation (e.g., 2d6, 1d20 + 4)")
+        .setDescription("dice notation (like 2d6 or 1d20+4)!")
         .setRequired(true)
         .setMaxLength(50),
     ),
@@ -31,7 +31,7 @@ export default {
       throw new TitanBotError(
         `Invalid dice notation: ${notation}`,
         ErrorTypes.USER_INPUT,
-        'Invalid notation. Use format like `1d20` or `3d6+5`.'
+        'oopsies! try a format like `1d20` or `3d6+5`!'
       );
     }
 
@@ -43,7 +43,7 @@ export default {
       throw new TitanBotError(
         `Too many dice requested: ${numDice}`,
         ErrorTypes.VALIDATION,
-        'Please keep the number of dice between 1 and 20.'
+        'whoa! keep the number of dice between 1 and 20!'
       );
     }
 
@@ -51,7 +51,7 @@ export default {
       throw new TitanBotError(
         `Invalid number of sides: ${numSides}`,
         ErrorTypes.VALIDATION,
-        'Please keep the number of sides between 1 and 1000.'
+        'whoa! keep the number of sides between 1 and 1000!'
       );
     }
 
@@ -71,8 +71,8 @@ export default {
     const modifierText = modifier !== 0 ? `+ (${modifier})` : "";
 
     const embed = successEmbed(
-      `🎲 Rolling ${numDice}d${numSides}${modifier !== 0 ? match[3] : ""}`,
-      `${resultsDetail}**Total Roll:** ${totalRoll}${modifierText} = **${finalTotal}**`,
+      `clatter clatter! rolling ${numDice}d${numSides}${modifier !== 0 ? match[3] : ""}!`,
+      `${resultsDetail}**Total Roll:** ${totalRoll}${modifierText} = **${finalTotal}**! wonderhoy!`,
     );
 
     await InteractionHelper.safeEditReply(interaction, { embeds: [embed] });

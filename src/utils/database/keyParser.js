@@ -30,6 +30,7 @@ const TEMP_BACKED_TYPES = new Set([
     'giveaway_entry',
     'giveaway_lock',
     'ticket_counter',
+    'autoresponders',
 ]);
 
 export function isTempBackedType(type) {
@@ -111,6 +112,9 @@ export function parseKey(key) {
         }
         if (parts[2] === 'counters' && !parts[3]) {
             return { type: 'counters', guildId, fullKey };
+        }
+        if (parts[2] === 'autoresponders' && !parts[3]) {
+            return { type: 'autoresponders', guildId, fullKey };
         }
         if (parts[2] === 'applications') {
             if (parts[3] === 'roles') {

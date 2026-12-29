@@ -79,7 +79,7 @@ export default {
               throw createError(
                 `No command matching ${interaction.commandName} was found.`,
                 ErrorTypes.CONFIGURATION,
-                'Sorry, that command does not exist.',
+                'huh? i don\'t know that command! try `/help`!',
                 withTraceContext({ commandName: interaction.commandName }, interactionTraceContext)
               );
             }
@@ -126,7 +126,7 @@ export default {
               throw createError(
                 `Risky command cooldown active for ${interaction.commandName}`,
                 ErrorTypes.RATE_LIMIT,
-                `This command is on cooldown. Please wait ${formattedCooldown} before trying again.`,
+                `slow down!! this command is taking a nap for ${formattedCooldown}! try again soon!`,
                 withTraceContext({
                   commandName: interaction.commandName,
                   subtype: 'command_cooldown',
@@ -146,7 +146,7 @@ export default {
                 throw createError(
                   `Command ${accessKey} is disabled in this guild`,
                   ErrorTypes.CONFIGURATION,
-                  'This command has been disabled for this server.',
+                  'byebye command! this one is turned off in this server!',
                   withTraceContext({ commandName: accessKey, guildId: interaction.guild.id }, interactionTraceContext)
                 );
               }
@@ -327,7 +327,7 @@ export default {
               throw createError(
                 `No button handler found for ${buttonType}`,
                 ErrorTypes.CONFIGURATION,
-                'This button is not available.',
+                'oopsies! that button is taking a nap right now!',
                 withTraceContext({ buttonType }, interactionTraceContext)
               );
             }
@@ -345,7 +345,7 @@ export default {
             throw createError(
               `No button handler found for ${customId}`,
               ErrorTypes.CONFIGURATION,
-              'This button is not available.',
+              'oopsies! that button is taking a nap right now!',
               withTraceContext({ customId }, interactionTraceContext)
             );
           }
@@ -371,7 +371,7 @@ export default {
             throw createError(
               `No select menu handler found for ${customId}`,
               ErrorTypes.CONFIGURATION,
-              'This select menu is not available.',
+              'oopsies! that menu is taking a nap right now!',
               withTraceContext({ customId }, interactionTraceContext)
             );
           }
@@ -424,7 +424,7 @@ export default {
             throw createError(
               `No modal handler found for ${customId}`,
               ErrorTypes.CONFIGURATION,
-              'This form is not available.',
+              'oopsies! that form is taking a nap right now!',
               withTraceContext({ customId }, interactionTraceContext)
             );
           }

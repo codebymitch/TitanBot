@@ -22,13 +22,10 @@ export default {
 
         if (welcomeConfig?.goodbyeEnabled && goodbyeChannelId) {
             const channel = guild.channels.cache.get(goodbyeChannelId);
-            if (channel?.isTextBased?.()) {
-                const me = guild.members.me;
-                const permissions = me ? channel.permissionsFor(me) : null;
-                if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
-                    return;
-                }
-
+            const me = guild.members.me || await guild.members.fetchMe().catch(() => null);
+            const permissions = channel?.isTextBased?.() && me ? channel.permissionsFor(me) : null;
+            // Skip only the goodbye message if permissions are missing; leave logging and cleanup must still run.
+            if (permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
                 const formatData = { user, guild, member };
                 const { embed, message: goodbyeMessage } = buildGreetEmbed('goodbye', welcomeConfig, formatData);
 
@@ -55,7 +52,7 @@ export default {
                 guildId: guild.id,
                 eventType: EVENT_TYPES.MEMBER_LEAVE,
                 data: {
-                    title: 'User left',
+                    title: 'byebye! friend left!',
                     lines: [
                         `**User:** ${user.toString()} (${user.tag})`,
                         `**ID:** \`${user.id}\``,

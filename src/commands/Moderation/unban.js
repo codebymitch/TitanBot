@@ -52,7 +52,7 @@ export default {
             });
         }
 
-        const reason = interaction.options.getString("reason") || "No reason provided";
+        const reason = interaction.options.getString("reason") || "no reason given!";
 
         const result = await ModerationService.unbanUser({
             guild: interaction.guild,

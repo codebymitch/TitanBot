@@ -22,7 +22,7 @@ class WarningService {
       throw createError(
         'Corrupted warning data',
         ErrorTypes.DATABASE,
-        'Warning data was corrupted and has been reset. Please try again.',
+        'Warning data was corrupted and has been reset. please try again!',
         { guildId, userId, service: 'warningService', operation: 'addWarning' }
       );
     }

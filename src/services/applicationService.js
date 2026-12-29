@@ -30,7 +30,7 @@ class ApplicationService {
             throw createError(
                 'Missing required fields for application submission',
                 ErrorTypes.VALIDATION,
-                'Invalid application data. Please try again.',
+                'Invalid application data. please try again!',
                 { data }
             );
         }
@@ -210,7 +210,7 @@ class ApplicationService {
             }
 
             const status = action === 'approve' ? 'approved' : 'denied';
-            const sanitizedReason = reason ? reason.trim().substring(0, 500) : 'No reason provided.';
+            const sanitizedReason = reason ? reason.trim().substring(0, 500) : 'no reason given!.';
 
             const updatedApplication = await updateApplication(client, guildId, applicationId, {
                 status,

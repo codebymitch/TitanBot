@@ -136,7 +136,7 @@ export class ModerationService {
     guild,
     user,
     moderator,
-    reason = 'No reason provided',
+    reason = 'no reason given!',
     deleteDays = 0
   }) {
     try {
@@ -210,7 +210,7 @@ export class ModerationService {
     guild,
     member,
     moderator,
-    reason = 'No reason provided'
+    reason = 'no reason given!'
   }) {
     try {
       if (!guild || !member || !moderator) {
@@ -268,7 +268,7 @@ export class ModerationService {
     member,
     moderator,
     durationMs,
-    reason = 'No reason provided'
+    reason = 'no reason given!'
   }) {
     try {
       if (!guild || !member || !moderator || !durationMs) {
@@ -392,7 +392,7 @@ export class ModerationService {
     guild,
     user,
     moderator,
-    reason = 'No reason provided'
+    reason = 'no reason given!'
   }) {
     try {
       if (!guild || !user || !moderator) {

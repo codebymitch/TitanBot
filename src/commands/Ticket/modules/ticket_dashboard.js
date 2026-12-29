@@ -812,7 +812,7 @@ async function handleLogsChannel(selectInteraction, rootInteraction, guildConfig
         await setGuildConfig(client, guildId, guildConfig);
 
         await channelInteraction.followUp({
-            embeds: [successEmbed('Logs Channel Updated', `Ticket logs will be sent to ${channel}`)],
+            embeds: [successEmbed('Logs wonderhoy! channel updated!', `Ticket logs will be sent to ${channel}`)],
             flags: MessageFlags.Ephemeral,
         });
 
@@ -864,7 +864,7 @@ async function handleTranscriptChannel(selectInteraction, rootInteraction, guild
         await setGuildConfig(client, guildId, guildConfig);
 
         await channelInteraction.followUp({
-            embeds: [successEmbed('Transcript Channel Updated', `Transcripts will be sent to ${channel}`)],
+            embeds: [successEmbed('Transcript wonderhoy! channel updated!', `Transcripts will be sent to ${channel}`)],
             flags: MessageFlags.Ephemeral
         });
 

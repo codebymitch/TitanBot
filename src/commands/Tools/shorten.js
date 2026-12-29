@@ -75,7 +75,7 @@ export default {
         } catch (networkError) {
             const message = networkError?.name === 'AbortError'
                 ? 'The URL shortener timed out. Please try again in a moment.'
-                : 'Unable to reach the URL shortener service right now. Please try again later.';
+                : 'Unable to reach the URL shortener service right now. please try again in a little bit!';
             return replyUserError(interaction, {
                 type: ErrorTypes.NETWORK,
                 message,
@@ -87,7 +87,7 @@ export default {
         if (!response.ok) {
             return replyUserError(interaction, {
                 type: ErrorTypes.UNKNOWN,
-                message: `Shortener service returned HTTP ${response.status}. Please try again later.`,
+                message: `Shortener service returned HTTP ${response.status}. please try again in a little bit!`,
             });
         }
 

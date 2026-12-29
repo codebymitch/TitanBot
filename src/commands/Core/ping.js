@@ -6,19 +6,19 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 export default {
     data: new SlashCommandBuilder()
         .setName("ping")
-        .setDescription("Checks the bot's latency and API speed"),
+        .setDescription("check how fast i can zoom! wonderhoy!"),
 
     async prefixExecute(interaction) {
         try {
             const startTime = Date.now();
-            const pingingMessage = await interaction.reply({ content: 'Pinging...' });
+            const pingingMessage = await interaction.reply({ content: 'zooming...!' });
 
             const latency = Date.now() - startTime;
             const apiLatency = Math.max(0, Math.round(interaction.client.ws.ping));
 
-            const embed = createEmbed({ title: 'Pong!', description: null }).addFields(
-                { name: 'Bot Latency', value: `${latency}ms`, inline: true },
-                { name: 'API Latency', value: `${apiLatency}ms`, inline: true },
+            const embed = createEmbed({ title: 'wonderhoy! pong!', description: null }).addFields(
+                { name: 'my speed!', value: `${latency}ms`, inline: true },
+                { name: 'api speed!', value: `${apiLatency}ms`, inline: true },
             );
 
             await pingingMessage.edit({ content: null, embeds: [embed] });
@@ -26,7 +26,7 @@ export default {
             logger.error('Ping prefix command error:', error);
             if (!interaction.replied && !interaction._replyMessage) {
                 await interaction.channel.send({
-                    embeds: [createEmbed({ title: 'System Error', description: 'Could not determine latency at this time.', color: 'error' })],
+                    embeds: [createEmbed({ title: 'nuu! oopsies!', description: "i couldn't check my speed right now!", color: 'error' })],
                 }).catch(() => {});
             }
         }
@@ -48,7 +48,7 @@ export default {
 
         try {
             await InteractionHelper.safeEditReply(interaction, {
-                content: "Pinging...",
+                content: "zooming...!",
             });
 
             const startTime = interaction._commandStartTime || interaction.createdTimestamp;
@@ -57,9 +57,9 @@ export default {
             const apiLatency = Math.max(0, Math.round(interaction.client.ws.ping));
             logger.info(`execute - calculated latency: ${latency}ms, apiLatency: ${apiLatency}ms`);
 
-            const embed = createEmbed({ title: "Pong!", description: null }).addFields(
-                { name: "Bot Latency", value: `${latency}ms`, inline: true },
-                { name: "API Latency", value: `${apiLatency}ms`, inline: true },
+            const embed = createEmbed({ title: "wonderhoy! pong!", description: null }).addFields(
+                { name: "my speed!", value: `${latency}ms`, inline: true },
+                { name: "api speed!", value: `${apiLatency}ms`, inline: true },
             );
 
             await InteractionHelper.safeEditReply(interaction, {
@@ -70,7 +70,7 @@ export default {
             logger.error('Ping command error:', error);
             try {
                 return await InteractionHelper.safeReply(interaction, {
-                    embeds: [createEmbed({ title: 'System Error', description: 'Could not determine latency at this time.', color: 'error' })],
+                    embeds: [createEmbed({ title: 'nuu! oopsies!', description: "i couldn't check my speed right now!", color: 'error' })],
                     flags: MessageFlags.Ephemeral,
                 });
             } catch (replyError) {

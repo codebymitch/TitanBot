@@ -113,7 +113,7 @@ export default {
             }
         } catch (error) {
             logger.error(`Error in usernotes command (${subcommand}):`, error);
-            return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'An error occurred while processing your request. Please try again later.' });
+            return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'An error occurred while processing your request. please try again in a little bit!' });
         }
     }
 };
@@ -261,10 +261,10 @@ async function handleClearNotes(interaction, targetUser, notes, guildId) {
 
 function getNoteTypeInfo(type) {
     const types = {
-        warning: { emoji: "⚠️", color: "#FF6B6B" },
-        positive: { emoji: "✅", color: "#51CF66" },
-        neutral: { emoji: "📝", color: "#74C0FC" },
-        alert: { emoji: "🚨", color: "#FFD43B" }
+        warning: { emoji: "⚠️", color: "#FF66BB" },
+        positive: { emoji: "✅", color: "#FF66BB" },
+        neutral: { emoji: "📝", color: "#FF66BB" },
+        alert: { emoji: "🚨", color: "#FF66BB" }
     };
     
     return types[type] || types.neutral;

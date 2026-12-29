@@ -3,10 +3,10 @@
  */
 
 export const CATEGORY_ICONS = {
+  Autoresponder: '💬',
   Birthday: '🎂',
   Community: '👥',
   Core: 'ℹ️',
-  Economy: '💰',
   Fun: '🎮',
   Giveaway: '🎉',
   JoinToCreate: '🔌',

@@ -14,7 +14,7 @@ export default {
 
         if (sortedBirthdays.length === 0) {
             const embed = new EmbedBuilder()
-                .setColor(0xFF0000)
+                .setColor(0xFF66BB)
                 .setTitle('No Birthdays')
                 .setDescription('No birthdays have been set in this server yet.');
             return await InteractionHelper.safeEditReply(interaction, {
@@ -46,7 +46,7 @@ export default {
 
         if (displayIndex === 0) {
             const embed = new EmbedBuilder()
-                .setColor(0xFF0000)
+                .setColor(0xFF66BB)
                 .setTitle('No Birthdays')
                 .setDescription('No birthdays have been set by current server members.');
             return await InteractionHelper.safeEditReply(interaction, {
@@ -57,7 +57,7 @@ export default {
         birthdayList = `**${displayIndex} birthday${displayIndex !== 1 ? 's' : ''} in ${interaction.guild.name}**\n\n` + birthdayList;
 
         const embed = new EmbedBuilder()
-            .setColor(0x00FF00)
+            .setColor(0xFF66BB)
             .setTitle('Server Birthdays')
             .setDescription(`${birthdayList}\n\nTotal: ${displayIndex} birthday${displayIndex !== 1 ? 's' : ''}`);
 

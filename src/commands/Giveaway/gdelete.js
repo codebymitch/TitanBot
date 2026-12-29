@@ -116,7 +116,7 @@ export default {
             throw new TitanBotError(
                 `Failed to delete giveaway from database: ${messageId}`,
                 ErrorTypes.UNKNOWN,
-                'The giveaway could not be removed from the database. Please try again.',
+                'The giveaway could not be removed from the database. please try again!',
                 { messageId, guildId: interaction.guildId }
             );
         }
@@ -128,7 +128,7 @@ export default {
             throw new TitanBotError(
                 `Giveaway still exists after deletion: ${messageId}`,
                 ErrorTypes.UNKNOWN,
-                'Deletion did not persist in the database. Please try again.',
+                'Deletion did not persist in the database. please try again!',
                 { messageId, guildId: interaction.guildId }
             );
         }

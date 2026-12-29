@@ -52,7 +52,7 @@ export default {
     try {
       if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
         return interaction.reply({
-          content: '❌ You need **Manage Server** permissions to use this.',
+          content: '❌ uh oh! you need **Manage Server** permission to do that!',
           ephemeral: true,
         });
       }
@@ -109,7 +109,7 @@ async function handleBackToMain(interaction) {
 async function handleToggle(interaction) {
   const eventType = interaction.customId.replace('log_dash_toggle:', '');
   if (!eventType) {
-    return interaction.reply({ content: '❌ Invalid event type.', ephemeral: true });
+    return interaction.reply({ content: '❌ oopsies! that event type looks silly!', ephemeral: true });
   }
 
   const status = await getLoggingStatus(interaction.client, interaction.guildId);
@@ -139,7 +139,7 @@ async function handleToggle(interaction) {
 async function handleAddFilterModal(interaction) {
   const filterType = interaction.customId.replace('log_dash_add_filter:', '');
   if (filterType !== 'user' && filterType !== 'channel') {
-    return interaction.reply({ content: '❌ Invalid filter type.', ephemeral: true });
+    return interaction.reply({ content: '❌ oopsies! that filter type looks silly!', ephemeral: true });
   }
 
   const modalCustomId = `log_dash_filter_modal:add:${filterType}`;
@@ -205,7 +205,7 @@ async function handleAddFilterModal(interaction) {
     await updateIgnoreList(interaction.client, interaction.guildId, { action: 'add', type: filterType, id });
 
     await modalSubmission.reply({
-      embeds: [successEmbed('Filter Added', `${filterType === 'user' ? 'User' : 'Channel'} \`${id}\` will be ignored in audit logs.`)],
+      embeds: [successEmbed('yay! filter added!', `${filterType === 'user' ? 'User' : 'Channel'} \`${id}\` will be ignored in audit logs.`)],
       flags: MessageFlags.Ephemeral,
     });
 
@@ -246,7 +246,7 @@ async function handleRemoveFilterModal(interaction) {
   if (options.length === 0) {
     return replyUserError(interaction, {
       type: ErrorTypes.USER_INPUT,
-      message: 'There are no ignore filters to remove.',
+      message: 'there are no ignore filters to remove right now! ehehe!',
     });
   }
 
@@ -289,7 +289,7 @@ async function handleRemoveFilterModal(interaction) {
     await updateIgnoreList(interaction.client, interaction.guildId, { action: 'remove', type, id });
 
     await modalSubmission.reply({
-      embeds: [successEmbed('Filter Removed', `Removed ${type} \`${id}\` from the ignore list.`)],
+      embeds: [successEmbed('byebye filter!', `Removed ${type} \`${id}\` from the ignore list.`)],
       flags: MessageFlags.Ephemeral,
     });
 
@@ -340,15 +340,16 @@ async function showChannelModal(interaction, destination) {
 
     if (!channel) {
       return modalSubmission.reply({
-        content: '❌ That channel could not be found.',
+        content: '❌ hmm, i could not find that channel!',
         flags: MessageFlags.Ephemeral,
       });
     }
 
-    const botPerms = channel.permissionsFor(interaction.guild.members.me);
+    const me = interaction.guild.members.me || await interaction.guild.members.fetchMe().catch(() => null);
+    const botPerms = me ? channel.permissionsFor(me) : null;
     if (!botPerms?.has(['ViewChannel', 'SendMessages', 'EmbedLinks'])) {
       return modalSubmission.reply({
-        content: '❌ I need View Channel, Send Messages, and Embed Links in that channel.',
+        content: 'oopsies! i need **View Channel**, **Send Messages**, and **Embed Links** in that channel!',
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -356,7 +357,7 @@ async function showChannelModal(interaction, destination) {
     await setLogChannel(interaction.client, interaction.guildId, destination, channel.id);
 
     await modalSubmission.reply({
-      embeds: [successEmbed('Channel Updated', `**${label}** logs will be sent to ${channel}.`)],
+      embeds: [successEmbed('wonderhoy! channel updated!', `**${label}** logs will be sent to ${channel}.`)],
       flags: MessageFlags.Ephemeral,
     });
 
@@ -376,7 +377,7 @@ async function showChannelModal(interaction, destination) {
 export async function handleLoggingMenuSelect(interaction) {
   if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
     return interaction.reply({
-      content: '❌ You need **Manage Server** permissions to use this.',
+      content: '❌ uh oh! you need **Manage Server** permission to do that!',
       ephemeral: true,
     });
   }
@@ -409,5 +410,5 @@ export async function handleLoggingMenuSelect(interaction) {
     return interaction.update({ embeds: [embed], components, content: null });
   }
 
-  return interaction.reply({ content: '❌ Unknown option.', ephemeral: true });
+  return interaction.reply({ content: '❌ huh? i do not know that option!', ephemeral: true });
 }

@@ -62,44 +62,46 @@ const EVENT_TYPES = {
   REPORT_FILE: 'report.file',
 };
 
+const LOG_EMBED_COLOR = 0xFF66BB;
+
 const EVENT_COLORS = {
-  'moderation.ban': 0x721919,
-  'moderation.kick': 0xFFA500,
-  'moderation.mute': 0xF1C40F,
-  'moderation.warn': 0xFEE75C,
-  'moderation.purge': 0xE67E22,
-  'moderation.timeout': 0xF1C40F,
-  'moderation.untimeout': 0x2ecc71,
-  'moderation.unban': 0x3498db,
-  'moderation.lock': 0xE67E22,
-  'moderation.unlock': 0x2ecc71,
-  'moderation.dm': 0x3498db,
-  'moderation.config': 0x5865F2,
-  'leveling.levelup': 0x00ff00,
-  'leveling.milestone': 0xFFD700,
-  'message.delete': 0x8b0000,
-  'message.edit': 0xFFA500,
-  'message.bulkdelete': 0xFF0000,
-  'role.create': 0x2ecc71,
-  'role.delete': 0xe74c3c,
-  'role.update': 0x3498db,
-  'member.join': 0x2ecc71,
-  'member.leave': 0xe74c3c,
-  'member.namechange': 0x3498db,
-  'reactionrole.add': 0x2ecc71,
-  'reactionrole.remove': 0xe74c3c,
-  'reactionrole.create': 0x3498db,
-  'reactionrole.delete': 0x8b0000,
-  'reactionrole.update': 0xFFA500,
-  'giveaway.create': 0x57F287,
-  'giveaway.winner': 0xFEE75C,
-  'giveaway.reroll': 0x3498DB,
-  'giveaway.delete': 0xE74C3C,
-  'counter.update': 0x0099ff,
-  'counter.config': 0x5865F2,
-  'application.submit': 0x5865F2,
-  'application.review': 0x57F287,
-  'report.file': 0xED4245,
+  'moderation.ban': LOG_EMBED_COLOR,
+  'moderation.kick': LOG_EMBED_COLOR,
+  'moderation.mute': LOG_EMBED_COLOR,
+  'moderation.warn': LOG_EMBED_COLOR,
+  'moderation.purge': LOG_EMBED_COLOR,
+  'moderation.timeout': LOG_EMBED_COLOR,
+  'moderation.untimeout': LOG_EMBED_COLOR,
+  'moderation.unban': LOG_EMBED_COLOR,
+  'moderation.lock': LOG_EMBED_COLOR,
+  'moderation.unlock': LOG_EMBED_COLOR,
+  'moderation.dm': LOG_EMBED_COLOR,
+  'moderation.config': LOG_EMBED_COLOR,
+  'leveling.levelup': LOG_EMBED_COLOR,
+  'leveling.milestone': LOG_EMBED_COLOR,
+  'message.delete': LOG_EMBED_COLOR,
+  'message.edit': LOG_EMBED_COLOR,
+  'message.bulkdelete': LOG_EMBED_COLOR,
+  'role.create': LOG_EMBED_COLOR,
+  'role.delete': LOG_EMBED_COLOR,
+  'role.update': LOG_EMBED_COLOR,
+  'member.join': LOG_EMBED_COLOR,
+  'member.leave': LOG_EMBED_COLOR,
+  'member.namechange': LOG_EMBED_COLOR,
+  'reactionrole.add': LOG_EMBED_COLOR,
+  'reactionrole.remove': LOG_EMBED_COLOR,
+  'reactionrole.create': LOG_EMBED_COLOR,
+  'reactionrole.delete': LOG_EMBED_COLOR,
+  'reactionrole.update': LOG_EMBED_COLOR,
+  'giveaway.create': LOG_EMBED_COLOR,
+  'giveaway.winner': LOG_EMBED_COLOR,
+  'giveaway.reroll': LOG_EMBED_COLOR,
+  'giveaway.delete': LOG_EMBED_COLOR,
+  'counter.update': LOG_EMBED_COLOR,
+  'counter.config': LOG_EMBED_COLOR,
+  'application.submit': LOG_EMBED_COLOR,
+  'application.review': LOG_EMBED_COLOR,
+  'report.file': LOG_EMBED_COLOR,
 };
 
 const EVENT_ICONS = {
@@ -217,31 +219,36 @@ export async function logEvent({
     const ignore = getIgnoreList(config);
 
     if (data?.userId && ignore.users?.includes(data.userId)) {
+      logger.debug(`logEvent skipped (ignored user ${data.userId}): ${eventType} in guild ${guildId}`);
       return null;
     }
     if (data?.channelId && ignore.channels?.includes(data.channelId)) {
+      logger.debug(`logEvent skipped (ignored channel ${data.channelId}): ${eventType} in guild ${guildId}`);
       return null;
     }
 
     if (!isEventEnabled(config, eventType)) {
+      logger.debug(`logEvent skipped (disabled): ${eventType} in guild ${guildId}`);
       return null;
     }
 
     const logChannelId = getLogChannelForEvent(config, eventType, overrideChannelId);
     if (!logChannelId) {
+      logger.debug(`logEvent skipped (no channel configured): ${eventType} in guild ${guildId}`);
       return null;
     }
 
     const channel = guild.channels.cache.get(logChannelId) ||
       await guild.channels.fetch(logChannelId).catch(() => null);
 
-    if (!channel || channel.type !== ChannelType.GuildText) {
+    if (!channel || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) {
       logger.warn(`logEvent: Invalid log channel ${logChannelId} for guild ${guildId}`);
       return null;
     }
 
-    const permissions = channel.permissionsFor(guild.members.me);
-    if (!permissions || !permissions.has(['SendMessages', 'EmbedLinks'])) {
+    const me = guild.members.me || await guild.members.fetchMe().catch(() => null);
+    const permissions = me ? channel.permissionsFor(me) : null;
+    if (!permissions || !permissions.has(['ViewChannel', 'SendMessages', 'EmbedLinks'])) {
       logger.warn(`logEvent: Missing permissions in channel ${logChannelId}`);
       return null;
     }
@@ -266,7 +273,7 @@ export async function logEvent({
 }
 
 function createLogEmbed(guild, eventType, data) {
-  const color = data.color ?? EVENT_COLORS[eventType] ?? 0x0099ff;
+  const color = LOG_EMBED_COLOR;
   const icon = EVENT_ICONS[eventType] || '📌';
   const title = data.title || `${icon} ${formatEventType(eventType)}`;
 

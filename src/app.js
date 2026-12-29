@@ -1,5 +1,5 @@
-﻿import 'dotenv/config';
-import { Client, Collection, GatewayIntentBits } from 'discord.js';
+import 'dotenv/config';
+import { Client, Collection, GatewayIntentBits, Partials } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
 import cron from 'node-cron';
@@ -35,6 +35,11 @@ class TitanBot extends Client {
 
         GatewayIntentBits.GuildBans,                    
       ],
+      partials: [
+        Partials.Message,
+        Partials.Channel,
+        Partials.GuildMember,
+      ],
     });
 
     this.config = config;
@@ -50,7 +55,7 @@ class TitanBot extends Client {
 
   async start() {
     try {
-      startupLog('Starting TitanBot...');
+      startupLog('Starting emu otori... wonderhoy!');
       await new Promise(resolve => setTimeout(resolve, 1000));
       
       startupLog('Initializing database...');
@@ -204,7 +209,7 @@ class TitanBot extends Client {
 
     app.get('/', (req, res) => {
       res.status(200).json({ 
-        message: 'TitanBot System Online',
+        message: 'emu otori online! wonderhoy!',
         version: pkg.version,
         timestamp: new Date().toISOString()
       });
