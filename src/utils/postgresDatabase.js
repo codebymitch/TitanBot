@@ -284,6 +284,9 @@ class PostgreSQLDatabase {
         
         logger.info('Database tables created/verified');
         
+        await this.ensureGuildChannelLocksTable().catch((err) =>
+            logger.warn('Could not auto-migrate guild_channel_locks columns:', err?.message)
+        );
         await this.createIndexes();
         await this.createAuditTriggers();
     }
@@ -1195,19 +1198,41 @@ class PostgreSQLDatabase {
         if (!this.isAvailable()) {
             return false;
         }
+        const table = pgConfig.tables.guild_channel_locks;
         await this.pool.query(`
-            CREATE TABLE IF NOT EXISTS ${pgConfig.tables.guild_channel_locks} (
+            CREATE TABLE IF NOT EXISTS ${table} (
                 guild_id VARCHAR(20) PRIMARY KEY,
                 category_id VARCHAR(20),
                 economy_channel_id VARCHAR(20),
                 crime_channel_id VARCHAR(20),
                 games_channel_id VARCHAR(20),
+                party_channel_id VARCHAR(20),
+                events_channel_id VARCHAR(20),
+                giveaways_channel_id VARCHAR(20),
+                ticket_channel_id VARCHAR(20),
+                staff_channel_id VARCHAR(20),
+                mod_logs_channel_id VARCHAR(20),
+                member_logs_channel_id VARCHAR(20),
+                created_ids JSONB DEFAULT '{}',
                 enforce_channels BOOLEAN NOT NULL DEFAULT true,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (guild_id) REFERENCES ${pgConfig.tables.guilds}(id) ON DELETE CASCADE
             )
         `);
+        const extraColumns = [
+            'party_channel_id VARCHAR(20)',
+            'events_channel_id VARCHAR(20)',
+            'giveaways_channel_id VARCHAR(20)',
+            'ticket_channel_id VARCHAR(20)',
+            'staff_channel_id VARCHAR(20)',
+            'mod_logs_channel_id VARCHAR(20)',
+            'member_logs_channel_id VARCHAR(20)',
+            "created_ids JSONB DEFAULT '{}'",
+        ];
+        for (const colDef of extraColumns) {
+            await this.pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${colDef}`);
+        }
         return true;
     }
 
@@ -1219,6 +1244,14 @@ class PostgreSQLDatabase {
             economyChannelId: row.economy_channel_id || null,
             crimeChannelId: row.crime_channel_id || null,
             gamesChannelId: row.games_channel_id || null,
+            partyChannelId: row.party_channel_id || null,
+            eventsChannelId: row.events_channel_id || null,
+            giveawaysChannelId: row.giveaways_channel_id || null,
+            ticketChannelId: row.ticket_channel_id || null,
+            staffChannelId: row.staff_channel_id || null,
+            modLogsChannelId: row.mod_logs_channel_id || null,
+            memberLogsChannelId: row.member_logs_channel_id || null,
+            createdIds: row.created_ids && typeof row.created_ids === 'object' ? row.created_ids : {},
             enforceChannels: row.enforce_channels !== false,
             createdAt: row.created_at || null,
             updatedAt: row.updated_at || null,
@@ -1230,7 +1263,10 @@ class PostgreSQLDatabase {
             return null;
         }
         const query = `
-            SELECT guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id, enforce_channels, created_at, updated_at
+            SELECT guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
+                   party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
+                   staff_channel_id, mod_logs_channel_id, member_logs_channel_id, created_ids,
+                   enforce_channels, created_at, updated_at
             FROM ${pgConfig.tables.guild_channel_locks}
             WHERE guild_id = $1
             LIMIT 1
@@ -1239,7 +1275,7 @@ class PostgreSQLDatabase {
             const res = await this.pool.query(query, [guildId]);
             return res.rows.length > 0 ? this._mapGuildChannelLockRow(res.rows[0]) : null;
         } catch (error) {
-            if (error?.code === '42P01') {
+            if (error?.code === '42P01' || error?.code === '42703') {
                 await this.ensureGuildChannelLocksTable();
                 const retry = await this.pool.query(query, [guildId]);
                 return retry.rows.length > 0 ? this._mapGuildChannelLockRow(retry.rows[0]) : null;
@@ -1262,22 +1298,44 @@ class PostgreSQLDatabase {
             );
             const res = await this.pool.query(
                 `INSERT INTO ${pgConfig.tables.guild_channel_locks}
-                    (guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id, enforce_channels, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)
+                    (guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
+                     party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
+                     staff_channel_id, mod_logs_channel_id, member_logs_channel_id, created_ids,
+                     enforce_channels, updated_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CURRENT_TIMESTAMP)
                  ON CONFLICT (guild_id) DO UPDATE SET
                     category_id = EXCLUDED.category_id,
                     economy_channel_id = EXCLUDED.economy_channel_id,
                     crime_channel_id = EXCLUDED.crime_channel_id,
                     games_channel_id = EXCLUDED.games_channel_id,
+                    party_channel_id = EXCLUDED.party_channel_id,
+                    events_channel_id = EXCLUDED.events_channel_id,
+                    giveaways_channel_id = EXCLUDED.giveaways_channel_id,
+                    ticket_channel_id = EXCLUDED.ticket_channel_id,
+                    staff_channel_id = EXCLUDED.staff_channel_id,
+                    mod_logs_channel_id = EXCLUDED.mod_logs_channel_id,
+                    member_logs_channel_id = EXCLUDED.member_logs_channel_id,
+                    created_ids = EXCLUDED.created_ids,
                     enforce_channels = EXCLUDED.enforce_channels,
                     updated_at = CURRENT_TIMESTAMP
-                 RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id, enforce_channels, created_at, updated_at`,
+                 RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
+                           party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
+                           staff_channel_id, mod_logs_channel_id, member_logs_channel_id, created_ids,
+                           enforce_channels, created_at, updated_at`,
                 [
                     guildId,
                     lockData.categoryId ?? null,
                     lockData.economyChannelId ?? null,
                     lockData.crimeChannelId ?? null,
                     lockData.gamesChannelId ?? null,
+                    lockData.partyChannelId ?? null,
+                    lockData.eventsChannelId ?? null,
+                    lockData.giveawaysChannelId ?? null,
+                    lockData.ticketChannelId ?? null,
+                    lockData.staffChannelId ?? null,
+                    lockData.modLogsChannelId ?? null,
+                    lockData.memberLogsChannelId ?? null,
+                    lockData.createdIds && typeof lockData.createdIds === 'object' ? lockData.createdIds : {},
                     lockData.enforceChannels !== false,
                 ]
             );
@@ -1287,7 +1345,7 @@ class PostgreSQLDatabase {
         try {
             return await runUpsert();
         } catch (error) {
-            if (error?.code === '42P01') {
+            if (error?.code === '42P01' || error?.code === '42703') {
                 await this.ensureGuildChannelLocksTable();
                 return await runUpsert();
             }
@@ -1305,12 +1363,15 @@ class PostgreSQLDatabase {
                 `UPDATE ${pgConfig.tables.guild_channel_locks}
                  SET enforce_channels = $2, updated_at = CURRENT_TIMESTAMP
                  WHERE guild_id = $1
-                 RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id, enforce_channels, created_at, updated_at`,
+                 RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
+                           party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
+                           staff_channel_id, mod_logs_channel_id, member_logs_channel_id, created_ids,
+                           enforce_channels, created_at, updated_at`,
                 [guildId, Boolean(enforceChannels)]
             );
             return res.rows.length > 0 ? this._mapGuildChannelLockRow(res.rows[0]) : null;
         } catch (error) {
-            if (error?.code === '42P01') {
+            if (error?.code === '42P01' || error?.code === '42703') {
                 await this.ensureGuildChannelLocksTable();
                 return null;
             }

@@ -64,16 +64,18 @@ export function disableRows(rows = []) {
 }
 
 /**
- * Defer and send the initial game message, returning the sent Message instance.
+ * Reply (or editReply if already deferred) with the initial game message,
+ * returning the sent Message instance for component collectors.
  */
 export async function sendInitialGameMessage(interaction, payload) {
-  const deferred = await InteractionHelper.safeDefer(interaction);
-  if (!deferred) {
-    return null;
-  }
-
   try {
-    const message = await interaction.editReply(payload);
+    let message;
+    if (interaction.deferred || interaction.replied) {
+      message = await interaction.editReply(payload);
+    } else {
+      message = await interaction.reply({ ...payload, fetchReply: true });
+    }
+
     if (message?.createMessageComponentCollector) {
       return message;
     }

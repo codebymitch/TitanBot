@@ -162,7 +162,11 @@ async function handlePrefixCommand(message, client, preloadedGuildConfig = null)
         lockCheck.requiredChannelId,
         lockCheck.channelType,
       );
-      await message.channel.send({ embeds: [restrictEmbed] }).catch(() => {});
+      const warnMsg = await message.channel.send({ embeds: [restrictEmbed] }).catch(() => null);
+      if (warnMsg?.deletable) {
+        const timer = setTimeout(() => warnMsg.delete().catch(() => {}), 8000);
+        if (typeof timer.unref === 'function') timer.unref();
+      }
       return;
     }
 

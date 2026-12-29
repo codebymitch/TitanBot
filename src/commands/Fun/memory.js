@@ -51,7 +51,7 @@ function buildGridRows(board, matched, revealed, forceDisable = false) {
 
       row.addComponents(
         new ButtonBuilder()
-          .setCustomId(`mem_tile_${idx}`)
+          .setCustomId(`game_mem_tile_${idx}`)
           .setEmoji(emoji)
           .setStyle(style)
           .setDisabled(disabled),
@@ -101,7 +101,7 @@ export default {
     }
 
     const collector = message.createMessageComponentCollector({
-      filter: (i) => i.customId.startsWith('mem_tile_'),
+      filter: (i) => i.customId.startsWith('game_mem_tile_'),
       time: GAME_TIMEOUT_MS,
     });
 
@@ -122,7 +122,7 @@ export default {
           return;
         }
 
-        const idx = Number.parseInt(i.customId.slice('mem_tile_'.length), 10);
+        const idx = Number.parseInt(i.customId.slice('game_mem_tile_'.length), 10);
         if (!Number.isInteger(idx) || idx < 0 || idx >= TOTAL_TILES) return;
         if (matched.has(idx) || revealed.includes(idx)) {
           await i.deferUpdate().catch(() => {});

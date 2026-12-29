@@ -38,12 +38,27 @@ export const GAMES_LOCKED_COMMANDS = new Set([
   'blackjack',
   'wordle',
   'memory',
-  'trivia',
   'rps',
   'guessnumber',
   'coinflip',
+]);
+
+export const PARTY_LOCKED_COMMANDS = new Set([
+  'trivia',
   'fight',
   'roll',
+]);
+
+export const EVENTS_LOCKED_COMMANDS = new Set([
+  'poll',
+  'countdown',
+]);
+
+export const GIVEAWAYS_LOCKED_COMMANDS = new Set([
+  'gcreate',
+  'gend',
+  'gdelete',
+  'greroll',
 ]);
 
 export function getRequiredChannelType(commandName) {
@@ -52,6 +67,9 @@ export function getRequiredChannelType(commandName) {
   if (ECONOMY_LOCKED_COMMANDS.has(normalized)) return 'economy';
   if (CRIME_LOCKED_COMMANDS.has(normalized)) return 'crime';
   if (GAMES_LOCKED_COMMANDS.has(normalized)) return 'games';
+  if (PARTY_LOCKED_COMMANDS.has(normalized)) return 'party';
+  if (EVENTS_LOCKED_COMMANDS.has(normalized)) return 'events';
+  if (GIVEAWAYS_LOCKED_COMMANDS.has(normalized)) return 'giveaways';
   return null;
 }
 
@@ -123,6 +141,14 @@ export async function saveGuildChannelLocks(client, guildId, lockData) {
       economyChannelId: lockData.economyChannelId ?? null,
       crimeChannelId: lockData.crimeChannelId ?? null,
       gamesChannelId: lockData.gamesChannelId ?? null,
+      partyChannelId: lockData.partyChannelId ?? null,
+      eventsChannelId: lockData.eventsChannelId ?? null,
+      giveawaysChannelId: lockData.giveawaysChannelId ?? null,
+      ticketChannelId: lockData.ticketChannelId ?? null,
+      staffChannelId: lockData.staffChannelId ?? null,
+      modLogsChannelId: lockData.modLogsChannelId ?? null,
+      memberLogsChannelId: lockData.memberLogsChannelId ?? null,
+      createdIds: lockData.createdIds && typeof lockData.createdIds === 'object' ? lockData.createdIds : {},
       enforceChannels: lockData.enforceChannels !== false,
       updatedAt: new Date().toISOString(),
     };
@@ -175,8 +201,6 @@ export async function clearGuildChannelLocks(client, guildId) {
 
 /**
  * Check whether `commandName` is allowed in `channelId` for `guild`.
- * Returns `{ allowed: true }` if not configured, enforcement is disabled,
- * the command isn't channel-locked, or the target channel no longer exists.
  */
 export async function checkCommandChannelLock(client, guild, channelId, commandName) {
   if (!guild?.id || !channelId) {
@@ -197,6 +221,9 @@ export async function checkCommandChannelLock(client, guild, channelId, commandN
     economy: locks.economyChannelId,
     crime: locks.crimeChannelId,
     games: locks.gamesChannelId,
+    party: locks.partyChannelId || locks.gamesChannelId,
+    events: locks.eventsChannelId,
+    giveaways: locks.giveawaysChannelId || locks.eventsChannelId,
   };
 
   const requiredChannelId = fieldMap[channelType];
@@ -204,7 +231,6 @@ export async function checkCommandChannelLock(client, guild, channelId, commandN
     return { allowed: true };
   }
 
-  // Do not lock out users if an admin manually deleted the channel without resetting
   if (guild.channels?.cache && !guild.channels.cache.has(requiredChannelId)) {
     return { allowed: true };
   }
@@ -226,12 +252,15 @@ export function buildChannelRestrictionEmbed(commandName, requiredChannelId, cha
     economy: 'Economy & Banking',
     crime: 'Crime & Gambling',
     games: 'Mini-Games',
+    party: 'Party & Trivia',
+    events: 'Events & Polls',
+    giveaways: 'Giveaways',
   };
   const label = labelMap[channelType] || 'Activity';
 
   return createEmbed({
     title: 'Wrong Channel',
-    description: `**${label}** commands like \`/${commandName}\` are restricted to <#${requiredChannelId}>.\n\nPlease head over to <#${requiredChannelId}> to use this command.`,
+    description: `**${label}** commands like \`/${commandName}\` can only be used in <#${requiredChannelId}>.\n\nClick <#${requiredChannelId}> to jump there right away.`,
     color: 'warning',
   });
 }

@@ -83,7 +83,7 @@ function buildColumnRows(board, disabled = false) {
   for (let col = 0; col < COLS; col++) {
     const isFull = board ? board[0][col] !== EMPTY : true;
     const btn = new ButtonBuilder()
-      .setCustomId(`c4_col_${col}`)
+      .setCustomId(`game_c4_col_${col}`)
       .setLabel(String(col + 1))
       .setStyle(ButtonStyle.Primary)
       .setDisabled(disabled || isFull);
@@ -182,7 +182,7 @@ export default {
     }
 
     const collector = message.createMessageComponentCollector({
-      filter: (i) => i.customId.startsWith('c4_col_'),
+      filter: (i) => i.customId.startsWith('game_c4_col_'),
       idle: INACTIVITY_MS,
       time: MAX_GAME_MS,
     });
@@ -208,7 +208,7 @@ export default {
           return;
         }
 
-        const col = Number.parseInt(i.customId.slice('c4_col_'.length), 10);
+        const col = Number.parseInt(i.customId.slice('game_c4_col_'.length), 10);
         if (!Number.isInteger(col) || col < 0 || col >= COLS) return;
 
         const row = findDropRow(board, col);

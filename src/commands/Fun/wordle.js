@@ -20,7 +20,7 @@ const MAX_GAME_MS = 10 * 60_000;
 function buildGiveUpRow(disabled = false) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('wd_giveup')
+      .setCustomId('game_wd_giveup')
       .setLabel('Give Up')
       .setStyle(ButtonStyle.Danger)
       .setDisabled(disabled),
@@ -84,7 +84,7 @@ export default {
     }
 
     const buttonCollector = message.createMessageComponentCollector({
-      filter: (i) => i.customId === 'wd_giveup',
+      filter: (i) => i.customId === 'game_wd_giveup',
       idle: INACTIVITY_MS,
       time: MAX_GAME_MS,
     });

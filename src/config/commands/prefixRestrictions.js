@@ -9,7 +9,8 @@ export const SLASH_ONLY_COMMANDS = new Set([
   'embedbuilder',
   'wipedata',
   'apply',
-  'setup-channels',
+  'setup',
+  'role',
 ]);
 
 /** Subcommands blocked for every command when invoked via prefix. */

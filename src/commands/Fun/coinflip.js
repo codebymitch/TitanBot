@@ -19,7 +19,7 @@ const MAX_SESSION_MS = 5 * 60_000;
 function buildFlipRow(pickedSide, disabled = false) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('cf_again')
+      .setCustomId('game_cf_again')
       .setLabel(`Flip Again (${pickedSide})`)
       .setEmoji('🪙')
       .setStyle(ButtonStyle.Primary)
@@ -100,7 +100,7 @@ export default {
     }
 
     const collector = message.createMessageComponentCollector({
-      filter: (i) => i.customId === 'cf_again',
+      filter: (i) => i.customId === 'game_cf_again',
       idle: REPLAY_IDLE_MS,
       time: MAX_SESSION_MS,
     });

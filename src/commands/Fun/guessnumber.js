@@ -19,19 +19,19 @@ function buildControlRow(low, high, hintsUsed, disabled = false) {
   const midpoint = Math.floor((low + high) / 2);
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('gn_midpoint')
+      .setCustomId('game_gn_midpoint')
       .setLabel(`Guess ${midpoint}`)
       .setEmoji('🎯')
       .setStyle(ButtonStyle.Primary)
       .setDisabled(disabled),
     new ButtonBuilder()
-      .setCustomId('gn_hint')
+      .setCustomId('game_gn_hint')
       .setLabel(`Range Hint (${Math.max(0, 2 - hintsUsed)} left)`)
       .setEmoji('💡')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(disabled || hintsUsed >= 2 || low >= high),
     new ButtonBuilder()
-      .setCustomId('gn_giveup')
+      .setCustomId('game_gn_giveup')
       .setLabel('Give Up')
       .setStyle(ButtonStyle.Danger)
       .setDisabled(disabled),
@@ -101,7 +101,7 @@ export default {
     }
 
     const componentCollector = message.createMessageComponentCollector({
-      filter: (i) => i.customId.startsWith('gn_'),
+      filter: (i) => i.customId.startsWith('game_gn_'),
       idle: INACTIVITY_MS,
       time: MAX_GAME_MS,
     });
@@ -198,7 +198,7 @@ export default {
 
         messageCollector.resetTimer?.({ idle: INACTIVITY_MS });
 
-        if (i.customId === 'gn_giveup') {
+        if (i.customId === 'game_gn_giveup') {
           finished = true;
           currentRow = buildControlRow(low, high, hintsUsed, true);
           await i.update({
@@ -211,7 +211,7 @@ export default {
           return;
         }
 
-        if (i.customId === 'gn_hint') {
+        if (i.customId === 'game_gn_hint') {
           if (hintsUsed >= 2 || low >= high) {
             await i.deferUpdate().catch(() => {});
             return;
@@ -238,7 +238,7 @@ export default {
           return;
         }
 
-        if (i.customId === 'gn_midpoint') {
+        if (i.customId === 'game_gn_midpoint') {
           const midGuess = Math.floor((low + high) / 2);
           const outcome = await processGuess(midGuess);
           currentRow = buildControlRow(low, high, hintsUsed, outcome.won);

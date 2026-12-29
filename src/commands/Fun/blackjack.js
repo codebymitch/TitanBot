@@ -64,13 +64,13 @@ function formatHand(hand, hideHoleCard = false) {
 function buildActionRow(disabled = false) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('bj_hit')
+      .setCustomId('game_bj_hit')
       .setLabel('Hit')
       .setEmoji('🃏')
       .setStyle(ButtonStyle.Primary)
       .setDisabled(disabled),
     new ButtonBuilder()
-      .setCustomId('bj_stand')
+      .setCustomId('game_bj_stand')
       .setLabel('Stand')
       .setEmoji('🛑')
       .setStyle(ButtonStyle.Secondary)
@@ -158,7 +158,7 @@ export default {
     }
 
     const collector = message.createMessageComponentCollector({
-      filter: (i) => i.customId === 'bj_hit' || i.customId === 'bj_stand',
+      filter: (i) => i.customId === 'game_bj_hit' || i.customId === 'game_bj_stand',
       idle: INACTIVITY_MS,
       time: MAX_GAME_MS,
     });
@@ -175,7 +175,7 @@ export default {
           return;
         }
 
-        if (i.customId === 'bj_hit') {
+        if (i.customId === 'game_bj_hit') {
           playerHand.push(deck.pop());
           const playerTotal = calculateHandValue(playerHand);
 
@@ -234,7 +234,7 @@ export default {
           return;
         }
 
-        if (i.customId === 'bj_stand') {
+        if (i.customId === 'game_bj_stand') {
           while (calculateHandValue(dealerHand) < 17 && deck.length > 0) {
             dealerHand.push(deck.pop());
           }
