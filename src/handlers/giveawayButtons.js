@@ -66,17 +66,17 @@ export function buildParticipantsPagePayload(giveaway, viewerId, member, request
       : ['*No participants have joined yet.*'];
 
   const embed = createGameEmbed({
-    title: `👥 Giveaway Participants (Page ${page}/${totalPages})`,
+    title: `Giveaway Participants (Page ${page}/${totalPages})`,
     description: [
-      `🎁 **Prize:** **${giveaway.prize}**`,
+      `**Prize:** ${giveaway.prize}`,
       '',
       ...listLines,
       '',
       '━━━━━━━━━━━━━━━━━━━━',
-      `• **Total Participants:** ${totalParticipants}`,
-      `• **Total Entries:** ${totalEntries}`,
-      `• **Your Entries:** ${yourEntries}`,
-      `• **Your Chance of Winning:** ${chancePct}%`,
+      `**Total Participants:** ${totalParticipants}`,
+      `**Total Entries:** ${totalEntries}`,
+      `**Your Entries:** ${yourEntries}`,
+      `**Your Chance of Winning:** ${chancePct}%`,
     ].join('\n'),
     color: 0x8b5cf6,
     footer: `Giveaway ID: ${giveaway.messageId}`,
@@ -85,7 +85,7 @@ export function buildParticipantsPagePayload(giveaway, viewerId, member, request
   const navRow = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`gw_part_prev:${giveaway.messageId}:${page}`)
-      .setEmoji('◀️')
+      .setLabel('◀')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(page <= 1),
     new ButtonBuilder()
@@ -95,7 +95,7 @@ export function buildParticipantsPagePayload(giveaway, viewerId, member, request
       .setDisabled(totalPages <= 1),
     new ButtonBuilder()
       .setCustomId(`gw_part_next:${giveaway.messageId}:${page}`)
-      .setEmoji('▶️')
+      .setLabel('▶')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(page >= totalPages),
   );
@@ -108,7 +108,6 @@ export function buildParticipantsPagePayload(giveaway, viewerId, member, request
         new ButtonBuilder()
           .setCustomId(`gw_part_remove:${giveaway.messageId}`)
           .setLabel('Remove A Participant')
-          .setEmoji('🗑️')
           .setStyle(ButtonStyle.Danger),
       ),
     );
@@ -158,7 +157,7 @@ export const giveawayJoinHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '⏳ Slow Down',
+              title: 'Slow Down',
               description: 'Please wait a moment before clicking again.',
               color: 0xf59e0b,
             }),
@@ -174,7 +173,7 @@ export const giveawayJoinHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '❌ Giveaway Not Found',
+              title: 'Giveaway Not Found',
               description: 'This giveaway is no longer active in the database.',
               color: 0xef4444,
             }),
@@ -189,8 +188,8 @@ export const giveawayJoinHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '🏁 Giveaway Already Ended',
-              description: `The giveaway for **${giveaway.prize}** has already ended!`,
+              title: 'Giveaway Already Ended',
+              description: `The giveaway for **${giveaway.prize}** has already ended.`,
               color: 0xf59e0b,
             }),
           ],
@@ -201,7 +200,7 @@ export const giveawayJoinHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '🎭 Role Requirement Not Met',
+              title: 'Role Requirement Not Met',
               description: `You need the <@&${giveaway.requiredRoleId}> role to enter **${giveaway.prize}**.`,
               color: 0xef4444,
             }),
@@ -216,7 +215,7 @@ export const giveawayJoinHandler = {
           return interaction.editReply({
             embeds: [
               createGameEmbed({
-                title: '🔥 Level Requirement Not Met',
+                title: 'Level Requirement Not Met',
                 description: `You need to be at least **Level ${giveaway.requiredLevel}** to enter **${giveaway.prize}** (you are currently **Level ${currentLevel}**).`,
                 color: 0xef4444,
               }),
@@ -234,7 +233,6 @@ export const giveawayJoinHandler = {
         new ButtonBuilder()
           .setCustomId(`gw_leave:${giveaway.messageId}`)
           .setLabel('Leave Giveaway')
-          .setEmoji('🚪')
           .setStyle(ButtonStyle.Danger),
       );
 
@@ -243,11 +241,11 @@ export const giveawayJoinHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '✅ Already Entered!',
+              title: 'Already Entered',
               description: [
-                `You are already entered in the giveaway for **${giveaway.prize}**!`,
+                `You are already entered in the giveaway for **${giveaway.prize}**.`,
                 '',
-                `🎟️ **Your Entries:** **${entries}**`,
+                `**Your Entries:** ${entries}`,
               ].join('\n'),
               color: 0x10b981,
             }),
@@ -269,7 +267,7 @@ export const giveawayJoinHandler = {
             title: 'Entry Confirmed!',
             description: [
               `Your entry for the giveaway of **${giveaway.prize}** is confirmed!`,
-              entries > 1 ? `\n✨ Bonus perk applied: you have **${entries} entries**!` : '',
+              entries > 1 ? `\nBonus perk applied: you have **${entries} entries**.` : '',
             ]
               .filter(Boolean)
               .join('\n'),
@@ -284,7 +282,7 @@ export const giveawayJoinHandler = {
         .editReply({
           embeds: [
             createGameEmbed({
-              title: '❌ Error Joining Giveaway',
+              title: 'Error Joining Giveaway',
               description: 'Something went wrong while entering this giveaway. Please try again.',
               color: 0xef4444,
             }),
@@ -310,7 +308,7 @@ export const giveawayLeaveHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '🏁 Giveaway Unavailable',
+              title: 'Giveaway Unavailable',
               description: 'This giveaway has already ended or was removed.',
               color: 0xf59e0b,
             }),
@@ -330,7 +328,7 @@ export const giveawayLeaveHandler = {
       await interaction.editReply({
         embeds: [
           createGameEmbed({
-            title: '👋 Entry Removed',
+            title: 'Entry Removed',
             description: `You have been removed from the giveaway for **${giveaway.prize}**.`,
             color: 0xf59e0b,
           }),
@@ -356,7 +354,7 @@ export const giveawayParticipantsHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '❌ Giveaway Not Found',
+              title: 'Giveaway Not Found',
               description: 'Could not find participant data for this giveaway.',
               color: 0xef4444,
             }),
@@ -458,7 +456,7 @@ export const giveawayParticipantsRemoveHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '❌ Giveaway Not Found',
+              title: 'Giveaway Not Found',
               description: 'That giveaway no longer exists.',
               color: 0xef4444,
             }),
@@ -470,7 +468,7 @@ export const giveawayParticipantsRemoveHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '⛔ Permission Required',
+              title: 'Permission Required',
               description: 'Only the giveaway host or server staff can remove participants.',
               color: 0xef4444,
             }),
@@ -483,7 +481,7 @@ export const giveawayParticipantsRemoveHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '👥 No Participants',
+              title: 'No Participants',
               description: 'There are currently no participants to remove.',
               color: 0xf59e0b,
             }),
@@ -517,7 +515,7 @@ export const giveawayParticipantsRemoveHandler = {
       await interaction.editReply({
         embeds: [
           createGameEmbed({
-            title: '🗑️ Remove A Participant',
+            title: 'Remove A Participant',
             description: `Choose a participant below to remove them from **${giveaway.prize}**.`,
             color: 0xef4444,
           }),
@@ -543,7 +541,7 @@ export const giveawayEndHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '❌ Giveaway Not Found',
+              title: 'Giveaway Not Found',
               description: 'Could not find this giveaway.',
               color: 0xef4444,
             }),
@@ -555,7 +553,7 @@ export const giveawayEndHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '⛔ Permission Required',
+              title: 'Permission Required',
               description: 'Only the giveaway host or administrators can end this giveaway early.',
               color: 0xef4444,
             }),
@@ -567,7 +565,7 @@ export const giveawayEndHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '🏁 Already Ended',
+              title: 'Already Ended',
               description: 'This giveaway has already ended.',
               color: 0xf59e0b,
             }),
@@ -579,7 +577,7 @@ export const giveawayEndHandler = {
       return interaction.editReply({
         embeds: [
           createGameEmbed({
-            title: '✅ Giveaway Ended',
+            title: 'Giveaway Ended',
             description:
               winners.length > 0
                 ? `Ended **${giveaway.prize}** early! Winner(s): ${winners.map((id) => `<@${id}>`).join(', ')}`
@@ -607,7 +605,7 @@ export const giveawayRerollHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '❌ Giveaway Not Found',
+              title: 'Giveaway Not Found',
               description: 'Could not find this giveaway.',
               color: 0xef4444,
             }),
@@ -619,7 +617,7 @@ export const giveawayRerollHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '⛔ Permission Required',
+              title: 'Permission Required',
               description: 'Only the giveaway host or administrators can reroll winners.',
               color: 0xef4444,
             }),
@@ -631,7 +629,7 @@ export const giveawayRerollHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '⏳ Giveaway Still Active',
+              title: 'Giveaway Still Active',
               description: 'Wait until the giveaway finishes (or end it first) before rerolling.',
               color: 0xf59e0b,
             }),
@@ -644,7 +642,7 @@ export const giveawayRerollHandler = {
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '👥 No Participants',
+              title: 'No Participants',
               description: 'There are no participants to reroll from.',
               color: 0xf59e0b,
             }),
@@ -671,7 +669,7 @@ export const giveawayRerollHandler = {
       return interaction.editReply({
         embeds: [
           createGameEmbed({
-            title: '🎲 Giveaway Rerolled!',
+            title: 'Giveaway Rerolled',
             description: `New winner(s) for **${giveaway.prize}**: ${newWinners.map((id) => `<@${id}>`).join(', ')}`,
             color: 0x10b981,
           }),

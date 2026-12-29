@@ -226,6 +226,7 @@ export const tableStatements = [
         economy_info_message_id VARCHAR(20),
         music_guide_message_id VARCHAR(20),
         ping_role_ids JSONB DEFAULT '{}',
+        auto_panel_messages JSONB DEFAULT '{}',
         created_ids JSONB DEFAULT '{}',
         created_channel_ids JSONB DEFAULT '[]',
         created_category_ids JSONB DEFAULT '[]',

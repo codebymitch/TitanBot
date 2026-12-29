@@ -17,7 +17,7 @@ export default [
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '❌ Invalid Page Number',
+              title: 'Invalid Page Number',
               description: 'Please enter a valid positive page number (e.g., `1`, `2`).',
               color: 0xef4444,
             }),
@@ -31,7 +31,7 @@ export default [
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '❌ Giveaway Not Found',
+              title: 'Giveaway Not Found',
               description: 'Could not locate that giveaway anymore.',
               color: 0xef4444,
             }),

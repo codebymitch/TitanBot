@@ -1412,6 +1412,7 @@ class PostgreSQLDatabase {
                 economy_info_message_id VARCHAR(20),
                 music_guide_message_id VARCHAR(20),
                 ping_role_ids JSONB DEFAULT '{}',
+                auto_panel_messages JSONB DEFAULT '{}',
                 created_ids JSONB DEFAULT '{}',
                 created_channel_ids JSONB DEFAULT '[]',
                 created_category_ids JSONB DEFAULT '[]',
@@ -1456,6 +1457,7 @@ class PostgreSQLDatabase {
             'economy_info_message_id VARCHAR(20)',
             'music_guide_message_id VARCHAR(20)',
             "ping_role_ids JSONB DEFAULT '{}'",
+            "auto_panel_messages JSONB DEFAULT '{}'",
             "created_ids JSONB DEFAULT '{}'",
             "created_channel_ids JSONB DEFAULT '[]'",
             "created_category_ids JSONB DEFAULT '[]'",
@@ -1508,6 +1510,7 @@ class PostgreSQLDatabase {
             economyInfoMessageId: row.economy_info_message_id || null,
             musicGuideMessageId: row.music_guide_message_id || null,
             pingRoleIds: row.ping_role_ids && typeof row.ping_role_ids === 'object' ? row.ping_role_ids : {},
+            autoPanelMessages: row.auto_panel_messages && typeof row.auto_panel_messages === 'object' ? row.auto_panel_messages : {},
             createdIds: row.created_ids && typeof row.created_ids === 'object' ? row.created_ids : {},
             createdChannelIds: Array.isArray(row.created_channel_ids) ? row.created_channel_ids : [],
             createdCategoryIds: Array.isArray(row.created_category_ids) ? row.created_category_ids : [],
@@ -1535,7 +1538,7 @@ class PostgreSQLDatabase {
                    rules_message_id, selfroles_message_id, ticket_panel_message_id,
                    wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
                    activity_info_message_id, economy_info_message_id, music_guide_message_id,
-                   ping_role_ids, created_ids, created_channel_ids, created_category_ids, created_role_ids,
+                   ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                    last_synced_version, last_setup_dm_id, last_setup_channel_id,
                    enforce_channels, created_at, updated_at
             FROM ${pgConfig.tables.guild_channel_locks}
@@ -1578,10 +1581,10 @@ class PostgreSQLDatabase {
                      rules_message_id, selfroles_message_id, ticket_panel_message_id,
                      wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
                      activity_info_message_id, economy_info_message_id, music_guide_message_id,
-                     ping_role_ids, created_ids, created_channel_ids, created_category_ids, created_role_ids,
+                     ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                      last_synced_version, last_setup_dm_id, last_setup_channel_id,
                      enforce_channels, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, CURRENT_TIMESTAMP)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, CURRENT_TIMESTAMP)
                  ON CONFLICT (guild_id) DO UPDATE SET
                     category_id = EXCLUDED.category_id,
                     economy_channel_id = EXCLUDED.economy_channel_id,
@@ -1617,6 +1620,7 @@ class PostgreSQLDatabase {
                     economy_info_message_id = EXCLUDED.economy_info_message_id,
                     music_guide_message_id = EXCLUDED.music_guide_message_id,
                     ping_role_ids = EXCLUDED.ping_role_ids,
+                    auto_panel_messages = EXCLUDED.auto_panel_messages,
                     created_ids = EXCLUDED.created_ids,
                     created_channel_ids = EXCLUDED.created_channel_ids,
                     created_category_ids = EXCLUDED.created_category_ids,
@@ -1635,7 +1639,7 @@ class PostgreSQLDatabase {
                            rules_message_id, selfroles_message_id, ticket_panel_message_id,
                            wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
                            activity_info_message_id, economy_info_message_id, music_guide_message_id,
-                           ping_role_ids, created_ids, created_channel_ids, created_category_ids, created_role_ids,
+                           ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                            last_synced_version, last_setup_dm_id, last_setup_channel_id,
                            enforce_channels, created_at, updated_at`,
                 [
@@ -1674,6 +1678,7 @@ class PostgreSQLDatabase {
                     lockData.economyInfoMessageId ?? null,
                     lockData.musicGuideMessageId ?? null,
                     lockData.pingRoleIds && typeof lockData.pingRoleIds === 'object' ? lockData.pingRoleIds : {},
+                    lockData.autoPanelMessages && typeof lockData.autoPanelMessages === 'object' ? lockData.autoPanelMessages : {},
                     lockData.createdIds && typeof lockData.createdIds === 'object' ? lockData.createdIds : {},
                     JSON.stringify(Array.isArray(lockData.createdChannelIds) ? lockData.createdChannelIds : []),
                     JSON.stringify(Array.isArray(lockData.createdCategoryIds) ? lockData.createdCategoryIds : []),
@@ -1717,7 +1722,7 @@ class PostgreSQLDatabase {
                            rules_message_id, selfroles_message_id, ticket_panel_message_id,
                            wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
                            activity_info_message_id, economy_info_message_id, music_guide_message_id,
-                           ping_role_ids, created_ids, created_channel_ids, created_category_ids, created_role_ids,
+                           ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                            last_synced_version, last_setup_dm_id, last_setup_channel_id,
                            enforce_channels, created_at, updated_at`,
                 [guildId, Boolean(enforceChannels)]

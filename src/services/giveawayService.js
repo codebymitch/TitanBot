@@ -242,7 +242,7 @@ export async function handleGiveawayMessageAutocomplete(
         const ch = interaction.guild?.channels?.cache?.get(g.channelId);
         const chLabel = ch ? `#${ch.name}` : '#channel';
         const prizeShort = String(g.prize || 'Giveaway').slice(0, 42);
-        const prefix = ended ? '🏁' : '🎉';
+        const prefix = ended ? '[Ended]' : '[Live]';
         return {
           name: `${prefix} ${prizeShort} — ${chLabel} (${g.messageId})`.slice(0, 100),
           value: String(g.messageId),
@@ -412,20 +412,20 @@ export function selectWinners(participants, winnerCount, participantEntries = nu
 function buildRequirementLines(giveaway) {
   const reqs = [];
   if (giveaway.requiredRoleId) {
-    reqs.push(`🎭 Required Role: <@&${giveaway.requiredRoleId}>`);
+    reqs.push(`**Required Role:** <@&${giveaway.requiredRoleId}>`);
   }
   if (Number(giveaway.requiredLevel) > 0) {
-    reqs.push(`🔥 Required Level: **Level ${giveaway.requiredLevel}**`);
+    reqs.push(`**Required Level:** Level ${giveaway.requiredLevel}`);
   }
   if (giveaway.extraEntriesRoleId) {
     const bonus = Number(giveaway.extraEntriesBonus || 1);
-    reqs.push(`✨ Bonus Entries: <@&${giveaway.extraEntriesRoleId}> (**+${bonus} extra**)`);
+    reqs.push(`**Bonus Entries:** <@&${giveaway.extraEntriesRoleId}> (+${bonus} extra)`);
   }
   if (giveaway.winnerRoleId) {
-    reqs.push(`👑 Winner Role: <@&${giveaway.winnerRoleId}>`);
+    reqs.push(`**Winner Role:** <@&${giveaway.winnerRoleId}>`);
   }
   if (giveaway.claimTimeMs > 0) {
-    reqs.push(`⏱️ Claim Window: **${formatDurationHuman(giveaway.claimTimeMs)}**`);
+    reqs.push(`**Claim Window:** ${formatDurationHuman(giveaway.claimTimeMs)}`);
   }
   return reqs;
 }
@@ -443,18 +443,18 @@ export function createGiveawayEmbed(giveaway, status = 'active', winners = []) {
   if (status === 'active' || status === 'preview') {
     lines.push(
       status === 'preview'
-        ? '👀 **Giveaway Preview** — review every detail below before starting.'
-        : 'Click **🎉** below to enter this giveaway!',
+        ? 'Review your giveaway details below before starting.'
+        : 'Click **🎉** below to enter!',
     );
     lines.push('');
-    lines.push(`⏳ **Ends:** <t:${endSeconds}:R> (<t:${endSeconds}:f>)`);
-    lines.push(`👑 **Hosted by:** <@${giveaway.hostId}>`);
-    lines.push(`🏆 **Winners:** **${giveaway.winnerCount || 1}**`);
-    lines.push(`🎟️ **Entries:** **${participantTotal}** participant${participantTotal === 1 ? '' : 's'}${totalEntries !== participantTotal ? ` (${totalEntries} weighted entries)` : ''}`);
+    lines.push(`**Ends:** <t:${endSeconds}:R> (<t:${endSeconds}:f>)`);
+    lines.push(`**Hosted by:** <@${giveaway.hostId}>`);
+    lines.push(`**Winners:** ${giveaway.winnerCount || 1}`);
+    lines.push(
+      `**Entries:** ${participantTotal}${totalEntries !== participantTotal ? ` (${totalEntries} weighted)` : ''}`,
+    );
     if (econAmount > 0) {
-      lines.push(`💰 **Reward Type:** **${econAmount.toLocaleString()} Coins** *(auto-deposited to Bank)*`);
-    } else {
-      lines.push('🎁 **Reward Type:** **Custom / Item Prize** *(staff-fulfilled on win)*');
+      lines.push(`**Reward:** ${econAmount.toLocaleString()} Coins (auto-deposited to Bank)`);
     }
   } else {
     color = resolveGiveawayColor(
@@ -462,31 +462,31 @@ export function createGiveawayEmbed(giveaway, status = 'active', winners = []) {
       winners.length > 0 ? 0x10b981 : 0xf59e0b,
     );
     const endedAtSec = Math.floor(Number(giveaway.endedAt || Date.now()) / 1000);
-    lines.push(status === 'reroll' ? '🎲 **Giveaway Rerolled!**' : '🏁 **This giveaway has ended!**');
+    lines.push(status === 'reroll' ? 'Giveaway rerolled.' : 'This giveaway has ended.');
     lines.push('');
-    lines.push(`⏰ **Ended:** <t:${endedAtSec}:R> (<t:${endedAtSec}:f>)`);
-    lines.push(`👑 **Hosted by:** <@${giveaway.hostId}>`);
+    lines.push(`**Ended:** <t:${endedAtSec}:R> (<t:${endedAtSec}:f>)`);
+    lines.push(`**Hosted by:** <@${giveaway.hostId}>`);
     lines.push(
-      `🏆 **Winner${(giveaway.winnerCount || 1) === 1 ? '' : 's'}:** ${
+      `**Winner${(giveaway.winnerCount || 1) === 1 ? '' : 's'}:** ${
         winners.length > 0 ? winners.map((id) => `<@${id}>`).join(', ') : '*No valid entries*'
       }`,
     );
-    lines.push(`🎟️ **Total Participants:** **${participantTotal}**`);
+    lines.push(`**Participants:** ${participantTotal}`);
   }
 
   if (reqLines.length > 0) {
     lines.push('');
-    lines.push('**📋 Requirements & Perks**');
+    lines.push('**Requirements & Perks**');
     lines.push(...reqLines);
   }
 
   const embed = createGameEmbed({
-    title: `🎁 ${giveaway.prize}`,
+    title: `${giveaway.prize}`,
     description: lines.join('\n'),
     color,
     footer:
       giveaway.messageId && giveaway.messageId !== 'placeholder'
-        ? `Giveaway ID: ${giveaway.messageId}`
+        ? `Fallen Angel Giveaways • ID: ${giveaway.messageId}`
         : 'Fallen Angel Giveaways • Preview',
   });
 
@@ -505,17 +505,14 @@ export function createGiveawayPreviewButtons(sessionId) {
     new ButtonBuilder()
       .setCustomId(`gw_preview_edit:${sessionId}`)
       .setLabel('Edit')
-      .setEmoji('🔧')
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`gw_preview_start:${sessionId}`)
       .setLabel('Start')
-      .setEmoji('▶️')
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId(`gw_preview_cancel:${sessionId}`)
       .setLabel('Cancel')
-      .setEmoji('✖️')
       .setStyle(ButtonStyle.Danger),
   );
 }
@@ -528,7 +525,6 @@ export function createGiveawayButtons(ended = false, participantCount = 0, optio
       row.addComponents(
         new ButtonBuilder()
           .setLabel('Giveaway Message')
-          .setEmoji('🔗')
           .setStyle(ButtonStyle.Link)
           .setURL(`https://discord.com/channels/${options.guildId}/${options.channelId}/${options.messageId}`),
       );
@@ -537,12 +533,10 @@ export function createGiveawayButtons(ended = false, participantCount = 0, optio
       new ButtonBuilder()
         .setCustomId('giveaway_participants')
         .setLabel(`Participants (${participantCount})`)
-        .setEmoji('👥')
         .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId('giveaway_reroll')
         .setLabel('Reroll')
-        .setEmoji('🎲')
         .setStyle(ButtonStyle.Primary),
     );
   } else {
@@ -555,7 +549,6 @@ export function createGiveawayButtons(ended = false, participantCount = 0, optio
       new ButtonBuilder()
         .setCustomId('giveaway_participants')
         .setLabel('Participants')
-        .setEmoji('👥')
         .setStyle(ButtonStyle.Secondary),
     );
   }
@@ -569,7 +562,6 @@ export function createWinnerJumpRow(guildId, channelId, messageId) {
     new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setLabel('Giveaway Message')
-        .setEmoji('🎁')
         .setStyle(ButtonStyle.Link)
         .setURL(`https://discord.com/channels/${guildId}/${channelId}/${messageId}`),
     ),
@@ -615,7 +607,7 @@ export async function deliverGiveawayRewards({
         `\`/giveaway reroll message-id:${giveaway.messageId}\``,
       ].join('\n'),
       color: 0x10b981,
-      footer: `${guild.name} • Giveaway Winner Announcement`,
+      footer: `${guild.name} • Giveaway Winner`,
     });
 
     await targetChannel
@@ -663,13 +655,13 @@ export async function deliverGiveawayRewards({
         const user = await client.users.fetch(winnerId).catch(() => null);
         if (user) {
           const dmEmbed = createGameEmbed({
-            title: '💰 Giveaway Prize Deposited!',
+            title: 'Giveaway Prize Deposited',
             description: [
-              `You won **${giveaway.prize}** in **${guild.name}**!`,
+              `You won **${giveaway.prize}** in **${guild.name}**.`,
               '',
-              `• **Deposited:** **+${economyAmount.toLocaleString()} coins**`,
-              `• **New Bank Balance:** **${econData.bank.toLocaleString()} coins**`,
-              `• **Jump to Giveaway:** [View Giveaway](${jumpUrl})`,
+              `**Deposited:** +${economyAmount.toLocaleString()} coins`,
+              `**New Bank Balance:** ${econData.bank.toLocaleString()} coins`,
+              `[View Giveaway](${jumpUrl})`,
             ].join('\n'),
             color: 0x10b981,
             footer: `${guild.name} • Automatic Economy Payout`,
@@ -679,11 +671,11 @@ export async function deliverGiveawayRewards({
 
         if (bankChannel?.isTextBased?.()) {
           const bankEmbed = createGameEmbed({
-            title: '🏦 Giveaway Bank Deposit',
+            title: 'Giveaway Bank Deposit',
             description: [
-              `<@${winnerId}> just received **+${economyAmount.toLocaleString()} coins** for winning **${giveaway.prize}**!`,
+              `<@${winnerId}> received **+${economyAmount.toLocaleString()} coins** for winning **${giveaway.prize}**.`,
               '',
-              `💳 **Updated Bank Balance:** **${econData.bank.toLocaleString()} coins**`,
+              `**Updated Bank Balance:** ${econData.bank.toLocaleString()} coins`,
             ].join('\n'),
             color: 0x10b981,
             footer: `Giveaway ID: ${giveaway.messageId}`,
@@ -708,17 +700,16 @@ export async function deliverGiveawayRewards({
     const user = await client.users.fetch(winnerId).catch(() => null);
     if (user) {
       const claimEmbed = createGameEmbed({
-        title: '🎁 You Won a Giveaway Prize!',
+        title: 'You Won a Giveaway',
         description: [
-          `Congratulations! You won **${giveaway.prize}** in **${guild.name}**!`,
+          `Congratulations — you won **${giveaway.prize}** in **${guild.name}**!`,
           '',
-          `📩 **How to Claim:**`,
-          `Please contact ${supportMention} via DM or open a claim ticket in ${ticketMention} to receive your prize.`,
+          `**How to Claim:** Contact ${supportMention} via DM or open a claim ticket in ${ticketMention}.`,
           giveaway.claimTimeMs > 0
-            ? `⏱️ Please claim within **${formatDurationHuman(giveaway.claimTimeMs)}**.`
+            ? `**Claim Window:** Within ${formatDurationHuman(giveaway.claimTimeMs)}.`
             : '',
           '',
-          `🔗 [Jump to Giveaway](${jumpUrl})`,
+          `[View Giveaway](${jumpUrl})`,
         ]
           .filter(Boolean)
           .join('\n'),
@@ -746,14 +737,14 @@ export async function deliverGiveawayRewards({
       );
 
       const alertEmbed = createGameEmbed({
-        title: '🎁 Giveaway Prize Fulfillment Alert',
+        title: 'Giveaway Prize Fulfillment',
         description: [
-          `A custom/item giveaway just ${isReroll ? 'rerolled a new winner' : 'finished'} and needs staff delivery:`,
+          `A custom/item giveaway ${isReroll ? 'rerolled a winner' : 'finished'} and needs staff delivery:`,
           '',
-          `• **Winner(s):** ${winnerDetails.join(', ')}`,
-          `• **Prize:** **${giveaway.prize}**`,
-          `• **Hosted by:** <@${giveaway.hostId}>`,
-          `• **Channel:** <#${giveaway.channelId}>`,
+          `**Winner(s):** ${winnerDetails.join(', ')}`,
+          `**Prize:** ${giveaway.prize}`,
+          `**Hosted by:** <@${giveaway.hostId}>`,
+          `**Channel:** <#${giveaway.channelId}>`,
         ].join('\n'),
         color: 0xf59e0b,
         footer: `Giveaway ID: ${giveaway.messageId}`,
@@ -829,7 +820,7 @@ export async function endGiveaway(client, giveaway, guildId = giveaway?.guildId,
       });
     } else if (channel?.isTextBased?.()) {
       const noWinnersEmbed = createGameEmbed({
-        title: '🏁 Giveaway Ended',
+        title: 'Giveaway Ended',
         description: `Nobody entered the giveaway for **${giveaway.prize}**, so no winner could be chosen.`,
         color: 0xf59e0b,
         footer: `Giveaway ID: ${giveaway.messageId}`,
@@ -849,13 +840,13 @@ export async function endGiveaway(client, giveaway, guildId = giveaway?.guildId,
       data: {
         description: `Giveaway ended: ${giveaway.prize}`,
         fields: [
-          { name: '🏆 Prize', value: giveaway.prize, inline: true },
+          { name: 'Prize', value: giveaway.prize, inline: true },
           {
-            name: '🎉 Winners',
+            name: 'Winners',
             value: winners.length > 0 ? winners.map((id) => `<@${id}>`).join(', ') : 'None',
             inline: true,
           },
-          { name: '👥 Participants', value: String(participants.length), inline: true },
+          { name: 'Participants', value: String(participants.length), inline: true },
         ],
       },
     }).catch(() => {});

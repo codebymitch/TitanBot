@@ -239,6 +239,7 @@ export async function saveGuildChannelLocks(client, guildId, lockData) {
       economyInfoMessageId: lockData.economyInfoMessageId ?? null,
       musicGuideMessageId: lockData.musicGuideMessageId ?? null,
       pingRoleIds: lockData.pingRoleIds && typeof lockData.pingRoleIds === 'object' ? lockData.pingRoleIds : {},
+      autoPanelMessages: lockData.autoPanelMessages && typeof lockData.autoPanelMessages === 'object' ? lockData.autoPanelMessages : {},
       createdIds: lockData.createdIds && typeof lockData.createdIds === 'object' ? lockData.createdIds : {},
       createdChannelIds: Array.isArray(lockData.createdChannelIds) ? lockData.createdChannelIds : [],
       createdCategoryIds: Array.isArray(lockData.createdCategoryIds) ? lockData.createdCategoryIds : [],

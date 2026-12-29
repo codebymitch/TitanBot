@@ -132,6 +132,10 @@ export default {
         await saveGuildChannelLocks(client, guild.id, {
           ...locks,
           rulesMessageId: res.messageId,
+          autoPanelMessages: {
+            ...(locks.autoPanelMessages || {}),
+            ...(res.autoPanelMessages || {}),
+          },
         });
       }
 

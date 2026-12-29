@@ -19,7 +19,7 @@ export default [
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '❌ Giveaway Not Found',
+              title: 'Giveaway Not Found',
               description: 'Could not locate that giveaway anymore.',
               color: 0xef4444,
             }),
@@ -38,7 +38,7 @@ export default [
         return interaction.editReply({
           embeds: [
             createGameEmbed({
-              title: '⛔ Permission Required',
+              title: 'Permission Required',
               description: 'Only the giveaway host or server staff can remove participants.',
               color: 0xef4444,
             }),
@@ -79,7 +79,7 @@ export default [
       await interaction.editReply({
         embeds: [
           createGameEmbed({
-            title: '🗑️ Participant Removed',
+            title: 'Participant Removed',
             description: `Removed <@${targetUserId}> from the giveaway for **${giveaway.prize}**.`,
             color: 0x10b981,
           }),

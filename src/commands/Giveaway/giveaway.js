@@ -449,8 +449,8 @@ export default {
 
       const previewMessage = await InteractionHelper.safeEditReply(interaction, {
         content:
-          "⚠️ **Review your giveaway and click 'Start' to start this giveaway!** This message expires in 15 minutes!\n" +
-          `📍 **Target Channel:** <#${targetChannel.id}>${pingRoleId ? ` • 🔔 **Ping:** <@&${pingRoleId}>` : ''}`,
+          "Review your giveaway and click **Start** to publish it. This preview expires in 15 minutes.\n" +
+          `**Target Channel:** <#${targetChannel.id}>${pingRoleId ? ` • **Ping:** <@&${pingRoleId}>` : ''}`,
         embeds: [createGiveawayEmbed(draftGiveaway, 'preview')],
         components: [createGiveawayPreviewButtons(sessionId)],
       });
@@ -467,7 +467,7 @@ export default {
           if (btnInt.customId === `gw_preview_cancel:${sessionId}`) {
             await btnInt.deferUpdate();
             await interaction.editReply({
-              content: '✖️ Giveaway creation cancelled.',
+              content: 'Giveaway creation cancelled.',
               embeds: [],
               components: [],
             });
@@ -544,15 +544,15 @@ export default {
 
               await interaction.editReply({
                 content:
-                  "✅ **Updated preview!** Click **'Start'** when you're ready to launch.\n" +
-                  `📍 **Target Channel:** <#${targetChannel.id}>${pingRoleId ? ` • 🔔 **Ping:** <@&${pingRoleId}>` : ''}`,
+                  "Preview updated. Click **Start** when you're ready to launch.\n" +
+                  `**Target Channel:** <#${targetChannel.id}>${pingRoleId ? ` • **Ping:** <@&${pingRoleId}>` : ''}`,
                 embeds: [createGiveawayEmbed(draftGiveaway, 'preview')],
                 components: [createGiveawayPreviewButtons(sessionId)],
               });
             } catch (editErr) {
               await submitted
                 .followUp({
-                  content: `⚠️ ${editErr?.userMessage || editErr?.message || 'Invalid edited value.'}`,
+                  content: `${editErr?.userMessage || editErr?.message || 'Invalid edited value.'}`,
                   flags: MessageFlags.Ephemeral,
                 })
                 .catch(() => {});
@@ -572,7 +572,7 @@ export default {
               ])
             ) {
               await btnInt.followUp({
-                content: `❌ Missing permission to send embeds in <#${targetChannel.id}>.`,
+                content: `Missing permission to send embeds in <#${targetChannel.id}>.`,
                 flags: MessageFlags.Ephemeral,
               });
               return;
@@ -584,9 +584,9 @@ export default {
               createdAt: new Date().toISOString(),
             };
 
-            const pingText = finalGiveaway.pingRoleId ? `<@&${finalGiveaway.pingRoleId}> ` : '';
+            const pingText = finalGiveaway.pingRoleId ? `<@&${finalGiveaway.pingRoleId}>` : undefined;
             const sentMsg = await targetChannel.send({
-              content: `${pingText}🎉 **GIVEAWAY** 🎉`.trim(),
+              content: pingText,
               embeds: [createGiveawayEmbed(finalGiveaway, 'active')],
               components: [createGiveawayButtons(false, 0)],
             });
@@ -605,15 +605,15 @@ export default {
               data: {
                 description: `Giveaway started: ${finalGiveaway.prize}`,
                 fields: [
-                  { name: '🎁 Prize', value: finalGiveaway.prize, inline: true },
-                  { name: '📍 Channel', value: `<#${targetChannel.id}>`, inline: true },
-                  { name: '🏆 Winners', value: String(finalGiveaway.winnerCount), inline: true },
+                  { name: 'Prize', value: finalGiveaway.prize, inline: true },
+                  { name: 'Channel', value: `<#${targetChannel.id}>`, inline: true },
+                  { name: 'Winners', value: String(finalGiveaway.winnerCount), inline: true },
                 ],
               },
             }).catch(() => {});
 
             await interaction.editReply({
-              content: `✅ **Successfully started that giveaway!** 👉 [Jump to Giveaway](${sentMsg.url})`,
+              content: `Successfully started that giveaway! [Jump to Giveaway](${sentMsg.url})`,
               embeds: [],
               components: [],
             });
@@ -628,7 +628,7 @@ export default {
         if (reason === 'time') {
           interaction
             .editReply({
-              content: '⌛ This giveaway preview expired after 15 minutes. Run `/giveaway create` again when ready.',
+              content: 'This giveaway preview expired after 15 minutes. Run `/giveaway create` again when ready.',
               embeds: [],
               components: [],
             })
@@ -646,7 +646,7 @@ export default {
       return InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
-            title: '❌ Giveaway Not Found',
+            title: 'Giveaway Not Found',
             description: `Could not find a giveaway with message ID \`${messageId}\` in this server.`,
             color: 0xef4444,
           }),
@@ -659,7 +659,7 @@ export default {
         return InteractionHelper.safeEditReply(interaction, {
           embeds: [
             createGameEmbed({
-              title: '🏁 Already Ended',
+              title: 'Already Ended',
               description: `The giveaway for **${giveaway.prize}** has already ended.`,
               color: 0xf59e0b,
             }),
@@ -671,10 +671,10 @@ export default {
       return InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
-            title: '✅ Giveaway Ended',
+            title: 'Giveaway Ended',
             description:
               winners.length > 0
-                ? `Ended **${giveaway.prize}**! Winner(s): ${winners.map((id) => `<@${id}>`).join(', ')}`
+                ? `Ended **${giveaway.prize}**. Winner(s): ${winners.map((id) => `<@${id}>`).join(', ')}`
                 : `Ended **${giveaway.prize}** — no valid entries were found.`,
             color: 0x10b981,
           }),
@@ -687,7 +687,7 @@ export default {
         return InteractionHelper.safeEditReply(interaction, {
           embeds: [
             createGameEmbed({
-              title: '⏳ Giveaway Still Active',
+              title: 'Giveaway Still Active',
               description: 'Use `/giveaway end` first before rerolling.',
               color: 0xf59e0b,
             }),
@@ -700,7 +700,7 @@ export default {
         return InteractionHelper.safeEditReply(interaction, {
           embeds: [
             createGameEmbed({
-              title: '👥 No Participants',
+              title: 'No Participants',
               description: 'There are no participants to reroll from.',
               color: 0xf59e0b,
             }),
@@ -750,7 +750,7 @@ export default {
       return InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
-            title: '🎲 Giveaway Rerolled',
+            title: 'Giveaway Rerolled',
             description: `New winner(s) for **${giveaway.prize}**: ${newWinners.map((id) => `<@${id}>`).join(', ')}`,
             color: 0x10b981,
           }),
@@ -763,7 +763,7 @@ export default {
         return InteractionHelper.safeEditReply(interaction, {
           embeds: [
             createGameEmbed({
-              title: '🏁 Giveaway Already Ended',
+              title: 'Giveaway Already Ended',
               description: 'Ended giveaways cannot be edited.',
               color: 0xf59e0b,
             }),
@@ -785,7 +785,7 @@ export default {
         return InteractionHelper.safeEditReply(interaction, {
           embeds: [
             createGameEmbed({
-              title: '⚠️ Invalid Update',
+              title: 'Invalid Update',
               description: err?.userMessage || err?.message || 'Could not update giveaway fields.',
               color: 0xef4444,
             }),
@@ -816,8 +816,8 @@ export default {
       return InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
-            title: '✏️ Giveaway Updated',
-            description: `Successfully updated **${giveaway.prize}** (<t:${Math.floor(giveaway.endTime / 1000)}:R>, **${giveaway.winnerCount}** winner${giveaway.winnerCount === 1 ? '' : 's'}).`,
+            title: 'Giveaway Updated',
+            description: `Updated **${giveaway.prize}** (<t:${Math.floor(giveaway.endTime / 1000)}:R>, **${giveaway.winnerCount}** winner${giveaway.winnerCount === 1 ? '' : 's'}).`,
             color: 0x10b981,
           }),
         ],
@@ -837,7 +837,7 @@ export default {
       return InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
-            title: '🗑️ Giveaway Deleted',
+            title: 'Giveaway Deleted',
             description: `Deleted giveaway **${giveaway.prize}** (\`${giveaway.messageId}\`).`,
             color: 0x10b981,
           }),
@@ -851,7 +851,7 @@ export default {
         return InteractionHelper.safeEditReply(interaction, {
           embeds: [
             createGameEmbed({
-              title: '🔧 Giveaway Fixed & Finalized',
+              title: 'Giveaway Fixed & Finalized',
               description: `Overdue giveaway **${giveaway.prize}** was finalized (${winners.length} winner(s)).`,
               color: 0x10b981,
             }),
@@ -882,7 +882,7 @@ export default {
       return InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
-            title: '🔧 Giveaway Synced',
+            title: 'Giveaway Synced',
             description: `Refreshed embed and buttons for **${giveaway.prize}** from the database.`,
             color: 0x06b6d4,
           }),
