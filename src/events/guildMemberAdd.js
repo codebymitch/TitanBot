@@ -28,14 +28,17 @@ export async function sendWelcomeMessageForMember(member, welcomeConfig, { isTes
   const formatData = { user, guild, member };
   const templateMessage = guildConfig?.templates?.welcomeMessage
     || welcomeConfig?.welcomeMessage
-    || `Welcome <@${member.id}> to **${guild.name}**!`;
+    || `Welcome to **${guild.name}**, <@${member.id}>.`;
 
   const formattedHeader = formatWelcomeMessage(templateMessage, formatData)
     .replace(/\{mention\}/gi, `<@${member.id}>`);
-  const contentText = `${isTest ? '[Test] ' : ''}${formattedHeader}`;
+  const prefixTag = isTest ? '[Test] ' : '';
+  const pingContent = `${prefixTag}<@${member.id}>`;
 
   const canAttach = permissions.has(PermissionFlagsBits.AttachFiles);
-  if (canAttach) {
+  const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
+
+  if (canAttach && canEmbed) {
     const cardBuffer = await renderWelcomeCard({
       username: user.username,
       guildName: guild.name,
@@ -44,30 +47,36 @@ export async function sendWelcomeMessageForMember(member, welcomeConfig, { isTes
     });
 
     if (cardBuffer) {
-      const attachment = new AttachmentBuilder(cardBuffer, { name: 'welcome.png' });
+      const attachment = new AttachmentBuilder(cardBuffer, { name: 'banner.png' });
+      const welcomeEmbed = createGameEmbed({
+        title: `${prefixTag}Welcome, ${user.username}`,
+        description: `${formattedHeader}\n───────────────\nMember **#${guild.memberCount}**`,
+        color: 0xFF2E93,
+        image: 'attachment://banner.png',
+      });
       const sentMsg = await channel.send({
-        content: contentText,
+        content: pingContent,
+        embeds: [welcomeEmbed],
         files: [attachment],
       });
       return { sent: true, messageId: sentMsg.id, channelId: channel.id };
     }
   }
 
-  const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
   if (!canEmbed) {
-    const sentMsg = await channel.send({ content: contentText });
+    const sentMsg = await channel.send({ content: `${prefixTag}${formattedHeader}` });
     return { sent: true, messageId: sentMsg.id, channelId: channel.id };
   }
 
   const fallbackEmbed = createGameEmbed({
-    title: `${isTest ? '[Test] ' : ''}Welcome ${user.username}`,
-    description: `${contentText}\n\nMember #${guild.memberCount} • to **${guild.name}**`,
+    title: `${prefixTag}Welcome, ${user.username}`,
+    description: `${formattedHeader}\n───────────────\nMember **#${guild.memberCount}**`,
     color: 0xFF2E93,
     thumbnail: user.displayAvatarURL({ extension: 'png', size: 256 }),
   });
 
   const sentMsg = await channel.send({
-    content: contentText,
+    content: pingContent,
     embeds: [fallbackEmbed],
   });
   return { sent: true, messageId: sentMsg.id, channelId: channel.id };

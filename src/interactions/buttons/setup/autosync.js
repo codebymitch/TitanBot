@@ -1,12 +1,39 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { createGameEmbed } from '../../../commands/Fun/modules/gameUtils.js';
 import {
+  ALL_MODULE_KEYS,
+  buildQuickStartGuideEmbed,
+  buildRoleAnnouncementEmbed,
+  buildSelectedModules,
+  buildWizardComponents,
+  buildWizardEmbed,
   cleanupPreviousSetupMessage,
+  CURRENT_SETUP_VERSION,
+  parseWizardStateFromMessage,
+  postSetupAnnouncements,
   removeGuildSetup,
+  resolveGuildFromWizardInteraction,
   runInteractiveSetupWizard,
+  SETUP_MODULES,
+  syncAllConfiguredGuilds,
+  syncGuildSetup,
 } from '../../../services/channelSetupService.js';
 import { getGuildChannelLocks, saveGuildChannelLocks } from '../../../services/channelLockService.js';
 import { logger } from '../../../utils/logger.js';
+
+async function authorizeSetupInteraction(interaction, client, explicitGuildId = null) {
+  const guild = await resolveGuildFromWizardInteraction(interaction, client, explicitGuildId);
+  if (!guild) {
+    return { ok: false, reason: 'no_guild', guild: null };
+  }
+
+  const member = await guild.members.fetch(interaction.user.id).catch(() => null);
+  const isAuthorized =
+    interaction.user.id === guild.ownerId ||
+    Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
+
+  return { ok: isAuthorized, reason: isAuthorized ? 'ok' : 'forbidden', guild };
+}
 
 const customizeHandler = {
   name: 'autosync_customize',
@@ -14,12 +41,8 @@ const customizeHandler = {
     try {
       await interaction.deferUpdate().catch(() => null);
 
-      const guildId = args?.[0];
-      const guild = guildId
-        ? client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null))
-        : interaction.guild;
-
-      if (!guild) {
+      const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+      if (!auth.guild) {
         await interaction.followUp({
           content: 'Could not resolve that server. Please run `/setup wizard` directly inside your server.',
           flags: MessageFlags.Ephemeral,
@@ -27,27 +50,24 @@ const customizeHandler = {
         return;
       }
 
-      const member = await guild.members.fetch(interaction.user.id).catch(() => null);
-      const isAuthorized =
-        interaction.user.id === guild.ownerId ||
-        Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
-
-      if (!isAuthorized) {
+      if (!auth.ok) {
         await interaction.followUp({
-          content: '⛔ Only the **Server Owner** or an **Administrator** can customize setup.',
+          content: 'Only the **Server Owner** or an **Administrator** can customize setup.',
           flags: MessageFlags.Ephemeral,
         }).catch(() => null);
         return;
       }
 
+      const owner = !interaction.guild ? interaction.user : null;
       const dmChannel = interaction.channel || (await interaction.user.createDM().catch(() => null));
       await interaction.message?.delete?.().catch(() => null);
 
-      if (dmChannel) {
+      if (owner || dmChannel) {
         await runInteractiveSetupWizard({
-          guild,
+          guild: auth.guild,
           client,
-          messageTarget: dmChannel,
+          owner: !interaction.guild ? owner : null,
+          messageTarget: interaction.guild ? dmChannel : null,
           isOwnerDm: !interaction.guild,
         });
       }
@@ -63,12 +83,8 @@ const removeHandler = {
     try {
       await interaction.deferUpdate().catch(() => null);
 
-      const guildId = args?.[0];
-      const guild = guildId
-        ? client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null))
-        : interaction.guild;
-
-      if (!guild) {
+      const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+      if (!auth.guild) {
         await interaction.followUp({
           content: 'Could not resolve that server. Run `/setup remove` inside the server.',
           flags: MessageFlags.Ephemeral,
@@ -76,20 +92,15 @@ const removeHandler = {
         return;
       }
 
-      const member = await guild.members.fetch(interaction.user.id).catch(() => null);
-      const isAuthorized =
-        interaction.user.id === guild.ownerId ||
-        Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
-
-      if (!isAuthorized) {
+      if (!auth.ok) {
         await interaction.followUp({
-          content: '⛔ Only the **Server Owner** or an **Administrator** can unlink setup.',
+          content: 'Only the **Server Owner** or an **Administrator** can unlink setup.',
           flags: MessageFlags.Ephemeral,
         }).catch(() => null);
         return;
       }
 
-      const result = await removeGuildSetup(guild, client, { deleteChannels: false, deleteRoles: false });
+      const result = await removeGuildSetup(auth.guild, client, { deleteChannels: false, deleteRoles: false });
       await interaction.message?.delete?.().catch(() => null);
 
       if (interaction.channel) {
@@ -98,7 +109,7 @@ const removeHandler = {
             createGameEmbed({
               title: result?.success ? '🧹 Setup Unlinked' : '⚠️ Cleanup Incomplete',
               description: result?.success
-                ? `Unlinked Fallen Angel setup for **${guild.name}** in PostgreSQL. All Discord channels & roles were left intact.\n\nRun \`/setup wizard\` anytime to set up again.`
+                ? `Unlinked Fallen Angel setup for **${auth.guild.name}** in PostgreSQL. All Discord channels & roles were left intact.\n\nRun \`/setup wizard\` anytime to set up again.`
                 : result?.message || 'Could not unlink setup.',
               color: result?.success ? 'info' : 'warning',
             }),
@@ -144,12 +155,8 @@ const syncApplyHandler = {
   async execute(interaction, client, args) {
     try {
       await interaction.deferUpdate().catch(() => null);
-      const guildId = args?.[0] || interaction.guildId;
-      const guild = guildId
-        ? client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null))
-        : interaction.guild;
-
-      if (!guild) {
+      const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+      if (!auth.guild) {
         await interaction.followUp({
           content: 'Could not resolve that server. Please run `/setup sync` inside your server.',
           flags: MessageFlags.Ephemeral,
@@ -157,22 +164,17 @@ const syncApplyHandler = {
         return;
       }
 
-      const member = await guild.members.fetch(interaction.user.id).catch(() => null);
-      const isAuthorized =
-        interaction.user.id === guild.ownerId ||
-        Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
-
-      if (!isAuthorized) {
+      if (!auth.ok) {
         await interaction.followUp({
-          content: '⛔ Only the **Server Owner** or an **Administrator** can apply server sync.',
+          content: 'Only the **Server Owner** or an **Administrator** can apply server sync.',
           flags: MessageFlags.Ephemeral,
         }).catch(() => null);
         return;
       }
 
+      const guild = auth.guild;
       const {
         applySelectedSyncPlan,
-        CURRENT_SETUP_VERSION,
         inspectGuildSyncDiff,
         loadPendingSyncPlan,
       } = await import('../../../services/channelSetupService.js');
@@ -218,7 +220,7 @@ const syncApplyHandler = {
       if (result.panelReport?.reactionRoles) panelStatus.push(`• **Reaction Roles:** ${result.panelReport.reactionRoles}`);
       if (result.panelReport?.ticketPanel) panelStatus.push(`• **Ticket Panel:** ${result.panelReport.ticketPanel}`);
       if (result.panelReport?.activityInfo) panelStatus.push(`• **Activity Info:** ${result.panelReport.activityInfo}`);
-      if (result.panelReport?.economyInfo) panelStatus.push(`• **Economy/Crime Info & Most Wanted:** ${result.panelReport.economyInfo}`);
+      if (result.panelReport?.economyInfo) panelStatus.push(`• **Economy Info & Most Wanted:** ${result.panelReport.economyInfo}`);
 
       const summaryEmbed = createGameEmbed({
         title: `✅ Sync Applied — ${guild.name}`,
@@ -227,12 +229,11 @@ const syncApplyHandler = {
         fields: [
           { name: '📂 Channels & Roles', value: createdLines.slice(0, 1024), inline: false },
           ...(panelStatus.length > 0
-            ? [{ name: '📌 Panels & Info Guides', value: panelStatus.join('\n').slice(0, 1024), inline: false }]
+            ? [{ name: '📌 Panels & Guides', value: panelStatus.join('\n').slice(0, 1024), inline: false }]
             : []),
         ],
       });
 
-      // Delete the old sync prompt message once confirmed (or update & auto-delete ephemeral)
       const deleted = await interaction.message?.delete?.().then(() => true).catch(() => false);
       if (deleted && interaction.channel) {
         const sentSummary = await interaction.channel.send({ embeds: [summaryEmbed] }).catch(() => null);
@@ -257,7 +258,6 @@ const syncSkipHandler = {
       await interaction.deferUpdate().catch(() => null);
       const guildId = args?.[0] || interaction.guildId;
       if (guildId) {
-        const { CURRENT_SETUP_VERSION } = await import('../../../services/channelSetupService.js');
         const locks = await getGuildChannelLocks(client, guildId).catch(() => null);
         if (locks) {
           await saveGuildChannelLocks(client, guildId, {
@@ -329,12 +329,8 @@ const setupOpenWizardHandler = {
   name: 'setup_open_wizard',
   async execute(interaction, client, args) {
     try {
-      const guildId = args?.[0] || interaction.guildId;
-      const guild = guildId
-        ? client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null))
-        : interaction.guild;
-
-      if (!guild) {
+      const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+      if (!auth.guild) {
         await interaction.reply({
           content: 'Could not resolve that server. Please run `/setup wizard` directly inside your server.',
           flags: MessageFlags.Ephemeral,
@@ -342,14 +338,9 @@ const setupOpenWizardHandler = {
         return;
       }
 
-      const member = await guild.members.fetch(interaction.user.id).catch(() => null);
-      const isAuthorized =
-        interaction.user.id === guild.ownerId ||
-        Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
-
-      if (!isAuthorized) {
+      if (!auth.ok) {
         await interaction.reply({
-          content: '⛔ Only the **Server Owner** or an **Administrator** can open the Fallen Angel setup wizard.',
+          content: 'Only the **Server Owner** or an **Administrator** can open the Fallen Angel setup wizard.',
           flags: MessageFlags.Ephemeral,
         }).catch(() => null);
         return;
@@ -357,7 +348,7 @@ const setupOpenWizardHandler = {
 
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await runInteractiveSetupWizard({
-        guild,
+        guild: auth.guild,
         client,
         interaction,
         isOwnerDm: !interaction.guild,
@@ -368,102 +359,105 @@ const setupOpenWizardHandler = {
   },
 };
 
-const setupQuickSyncHandler = {
-  name: 'setup_quick_sync',
-  async execute(interaction, client, args) {
-    try {
-      const guildId = args?.[0] || interaction.guildId;
-      const guild = guildId
-        ? client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null))
-        : interaction.guild;
+async function handleStatelessSyncButton(interaction, client, args) {
+  try {
+    const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+    if (!auth.guild) {
+      await interaction.reply({
+        content: 'Could not resolve that server. Please run `/setup sync` directly inside your server.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
 
-      if (!guild) {
-        await interaction.reply({
-          content: 'Could not resolve that server. Please run `/setup sync` directly inside your server.',
-          flags: MessageFlags.Ephemeral,
-        }).catch(() => null);
-        return;
-      }
+    if (!auth.ok) {
+      await interaction.reply({
+        content: 'Only the **Server Owner** or an **Administrator** can run server sync.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
 
-      const member = await guild.members.fetch(interaction.user.id).catch(() => null);
-      const isAuthorized =
-        interaction.user.id === guild.ownerId ||
-        Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
+    const isDmMessage = !interaction.guild;
+    if (isDmMessage) {
+      await interaction.deferUpdate().catch(() => null);
+    } else {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => null);
+    }
 
-      if (!isAuthorized) {
-        await interaction.reply({
-          content: '⛔ Only the **Server Owner** or an **Administrator** can run server sync.',
-          flags: MessageFlags.Ephemeral,
-        }).catch(() => null);
-        return;
-      }
+    const multiSummary = await syncAllConfiguredGuilds(client, {
+      targetGuild: auth.guild,
+      forcePanels: true,
+      sendOwnerDms: !isDmMessage,
+    });
+    const result = multiSummary.targetResult || (await syncGuildSetup(auth.guild, client, { forcePanels: true }));
 
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      const { CURRENT_SETUP_VERSION, syncGuildSetup } = await import('../../../services/channelSetupService.js');
-      const result = await syncGuildSetup(guild, client, { forcePanels: true });
-
-      if (!result?.success) {
-        await interaction.editReply({
-          embeds: [
-            createGameEmbed({
-              title: '❌ Sync Failed',
-              description: result?.message || 'Could not complete server sync.',
-              color: 0xEF4444,
-            }),
-          ],
-        }).catch(() => null);
-        return;
-      }
-
-      const fields = [];
-      if ((result.renamedItems || []).length > 0) {
-        fields.push({ name: '✏️ Renamed', value: result.renamedItems.slice(0, 12).map((x) => `• ${x}`).join('\n').slice(0, 1024), inline: false });
-      }
-      if ((result.createdItems || []).length > 0) {
-        fields.push({ name: '📂 Created', value: result.createdItems.slice(0, 12).map((x) => `• ${x}`).join('\n').slice(0, 1024), inline: false });
-      }
-      if (result.stageFallbackNote) {
-        fields.push({ name: '🫧 Event Stage Note', value: result.stageFallbackNote, inline: false });
-      }
-
+    if (!result?.success) {
       await interaction.editReply({
         embeds: [
           createGameEmbed({
-            title: `✅ Sync Complete — ${guild.name}`,
-            description: `Reconciled channels, roles, layout order, and pinned auto-panels (Setup **v${CURRENT_SETUP_VERSION}**).`,
-            color: 0x10B981,
-            fields,
+            title: '❌ Sync Failed',
+            description: result?.message || 'Could not complete server sync.',
+            color: 0xEF4444,
           }),
         ],
       }).catch(() => null);
-    } catch (error) {
-      logger.warn('Error in setup_quick_sync button:', error?.message || error);
+      return;
     }
-  },
+
+    const fields = [];
+    if ((result.renamedItems || []).length > 0) {
+      fields.push({ name: '✏️ Renamed', value: result.renamedItems.slice(0, 12).map((x) => `• ${x}`).join('\n').slice(0, 1024), inline: false });
+    }
+    if ((result.createdItems || []).length > 0) {
+      fields.push({ name: '📂 Created / Linked', value: result.createdItems.slice(0, 12).map((x) => `• ${x}`).join('\n').slice(0, 1024), inline: false });
+    }
+    if (result.stageFallbackNote) {
+      fields.push({ name: '🫧 Event Stage Note', value: result.stageFallbackNote, inline: false });
+    }
+    fields.push({
+      name: '🌐 Multi-Server Status',
+      value: `Synced **${multiSummary.synced}/${multiSummary.scanned}** configured server(s).`,
+      inline: false,
+    });
+
+    await interaction.editReply({
+      embeds: [
+        createGameEmbed({
+          title: `✅ Sync Complete — ${auth.guild.name}`,
+          description: `Reconciled channels, roles, layout order, and embedded panel banners (Setup **v${CURRENT_SETUP_VERSION}**).`,
+          color: 0x10B981,
+          fields,
+        }),
+      ],
+      ...(isDmMessage ? { components: interaction.message?.components || [] } : {}),
+    }).catch(() => null);
+  } catch (error) {
+    logger.warn('Error in setup sync button:', error?.message || error);
+  }
+}
+
+const setupSyncConfirmHandler = {
+  name: 'setup_sync_confirm',
+  execute: handleStatelessSyncButton,
+};
+
+const setupQuickSyncHandler = {
+  name: 'setup_quick_sync',
+  execute: handleStatelessSyncButton,
 };
 
 const setupCardDismissHandler = {
   name: 'setup_card_dismiss',
   async execute(interaction, client, args) {
     try {
-      const guildId = args?.[0] || interaction.guildId;
-      const guild = guildId
-        ? client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null))
-        : interaction.guild;
-
-      if (guild) {
-        const member = await guild.members.fetch(interaction.user.id).catch(() => null);
-        const isAuthorized =
-          interaction.user.id === guild.ownerId ||
-          Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
-
-        if (!isAuthorized) {
-          await interaction.reply({
-            content: '⛔ Only the **Server Owner** or an **Administrator** can dismiss this setup card.',
-            flags: MessageFlags.Ephemeral,
-          }).catch(() => null);
-          return;
-        }
+      const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+      if (auth.guild && !auth.ok) {
+        await interaction.reply({
+          content: 'Only the **Server Owner** or an **Administrator** can dismiss this setup card.',
+          flags: MessageFlags.Ephemeral,
+        }).catch(() => null);
+        return;
       }
 
       await interaction.deferUpdate().catch(() => null);
@@ -473,6 +467,238 @@ const setupCardDismissHandler = {
     }
   },
 };
+
+async function handleWizardToggleModule(interaction, client, args) {
+  try {
+    const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+    if (!auth.guild) {
+      await interaction.reply({
+        content: 'Could not resolve that server. Run `/setup wizard` inside your server.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+    if (!auth.ok) {
+      await interaction.reply({
+        content: 'Only the **Server Owner** or an **Administrator** can modify setup modules.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+
+    const moduleKey = args?.[1];
+    const state = parseWizardStateFromMessage(interaction.message);
+    const nextSet = new Set(state.selectedKeys);
+    if (moduleKey && SETUP_MODULES[moduleKey]) {
+      if (nextSet.has(moduleKey) && nextSet.size > 1) {
+        nextSet.delete(moduleKey);
+      } else {
+        nextSet.add(moduleKey);
+      }
+    }
+    const selectedKeys = ALL_MODULE_KEYS.filter((k) => nextSet.has(k));
+    const isOwnerDm = !interaction.guild;
+
+    await interaction.update({
+      embeds: [buildWizardEmbed(auth.guild, selectedKeys, state.hardenEveryone, { isOwnerDm })],
+      components: buildWizardComponents(auth.guild.id, selectedKeys, state.hardenEveryone, false),
+    });
+  } catch (error) {
+    logger.warn('Error in setup_toggle button:', error?.message || error);
+  }
+}
+
+async function handleWizardToggleEveryone(interaction, client, args) {
+  try {
+    const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+    if (!auth.guild) {
+      await interaction.reply({
+        content: 'Could not resolve that server. Run `/setup wizard` inside your server.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+    if (!auth.ok) {
+      await interaction.reply({
+        content: 'Only the **Server Owner** or an **Administrator** can use the Fallen Angel setup wizard.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+
+    const state = parseWizardStateFromMessage(interaction.message, args?.[1]);
+    const nextHarden = !state.hardenEveryone;
+    const isOwnerDm = !interaction.guild;
+
+    await interaction.update({
+      embeds: [buildWizardEmbed(auth.guild, state.selectedKeys, nextHarden, { isOwnerDm })],
+      components: buildWizardComponents(auth.guild.id, state.selectedKeys, nextHarden, false),
+    });
+  } catch (error) {
+    logger.warn('Error in setup_wiz_everyone button:', error?.message || error);
+  }
+}
+
+async function handleWizardSelectAll(interaction, client, args) {
+  try {
+    const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+    if (!auth.guild) {
+      await interaction.reply({
+        content: 'Could not resolve that server. Run `/setup wizard` inside your server.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+    if (!auth.ok) {
+      await interaction.reply({
+        content: 'Only the **Server Owner** or an **Administrator** can use the Fallen Angel setup wizard.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+
+    const state = parseWizardStateFromMessage(interaction.message, args?.[1]);
+    const isOwnerDm = !interaction.guild;
+
+    await interaction.update({
+      embeds: [buildWizardEmbed(auth.guild, [...ALL_MODULE_KEYS], state.hardenEveryone, { isOwnerDm })],
+      components: buildWizardComponents(auth.guild.id, [...ALL_MODULE_KEYS], state.hardenEveryone, false),
+    });
+  } catch (error) {
+    logger.warn('Error in setup_wiz_all button:', error?.message || error);
+  }
+}
+
+async function handleWizardCancel(interaction, client, args) {
+  try {
+    const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+    if (auth.guild && !auth.ok) {
+      await interaction.reply({
+        content: 'Only the **Server Owner** or an **Administrator** can cancel this wizard.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+
+    await interaction.deferUpdate().catch(() => null);
+    const deleted = await interaction.message?.delete?.().then(() => true).catch(() => false);
+    if (!deleted) {
+      await interaction.editReply({
+        embeds: [
+          createGameEmbed({
+            title: 'Setup Wizard Cancelled',
+            description: 'No roles, categories, or channels were modified. Run `/setup wizard` or `/setup sync` anytime.',
+            color: 'secondary',
+          }),
+        ],
+        components: [],
+      }).catch(() => null);
+    }
+  } catch (error) {
+    logger.debug('Error cancelling setup wizard:', error?.message || error);
+  }
+}
+
+async function handleWizardBuild(interaction, client, args) {
+  try {
+    const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+    if (!auth.guild) {
+      await interaction.reply({
+        content: 'Could not resolve that server. Run `/setup wizard` inside your server.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+    if (!auth.ok) {
+      await interaction.reply({
+        content: 'Only the **Server Owner** or an **Administrator** can build server setup.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+
+    await interaction.deferUpdate().catch(() => null);
+
+    const guild = auth.guild;
+    const isOwnerDm = !interaction.guild;
+    const state = parseWizardStateFromMessage(interaction.message, args?.[1]);
+
+    const buildResult = await buildSelectedModules(guild, client, state.selectedKeys, {
+      hardenEveryone: state.hardenEveryone,
+    });
+
+    if (!buildResult.success) {
+      await interaction.editReply({
+        embeds: [
+          createGameEmbed({
+            title: '❌ Setup Failed',
+            description: buildResult.message || 'Could not complete server setup.',
+            color: 'error',
+          }),
+        ],
+        components: [],
+      }).catch(() => null);
+      return;
+    }
+
+    const guideChannelId = await postSetupAnnouncements(guild, buildResult.locks, buildResult.roleSetupResult);
+    const summaryFields = buildResult.builtModules.map((mod) => ({
+      name: `✅ ${mod.label}`,
+      value: mod.channelIds.map((id) => `<#${id}>`).join(' · '),
+      inline: false,
+    }));
+
+    if (guideChannelId) {
+      summaryFields.push({
+        name: '📖 Admin Quick-Start Guide',
+        value: `Posted in <#${guideChannelId}>`,
+        inline: false,
+      });
+    }
+
+    if (buildResult.stageFallbackNote) {
+      summaryFields.push({
+        name: '🫧 Event Stage Note',
+        value: buildResult.stageFallbackNote,
+        inline: false,
+      });
+    }
+
+    const replyEmbeds = [
+      createGameEmbed({
+        title: `✅ Setup Complete — ${guild.name}`,
+        description: 'Selected modules were built, pinned panels posted with embedded banners, and saved to PostgreSQL.',
+        color: 'success',
+        fields: summaryFields,
+      }),
+    ];
+
+    if (buildResult.roleSetupResult) {
+      replyEmbeds.push(buildRoleAnnouncementEmbed(buildResult.roleSetupResult));
+    }
+
+    await interaction.editReply({
+      embeds: replyEmbeds,
+      components: [],
+    }).catch(() => null);
+
+    if (isOwnerDm) {
+      await saveGuildChannelLocks(client, guild.id, {
+        ...(buildResult.locks || {}),
+        lastSyncedVersion: CURRENT_SETUP_VERSION,
+        lastSetupDmId: interaction.message?.id || null,
+        lastSetupChannelId: interaction.channelId || null,
+      }).catch(() => null);
+    } else if (!guideChannelId) {
+      await interaction.followUp({
+        embeds: [buildQuickStartGuideEmbed(buildResult.locks)],
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+    }
+  } catch (error) {
+    logger.error('Error in stateless setup wizard build:', error);
+  }
+}
 
 export function buildAutoSyncActionRow(guildId) {
   return new ActionRowBuilder().addComponents(
@@ -489,7 +715,6 @@ export function buildAutoSyncActionRow(guildId) {
     new ButtonBuilder()
       .setCustomId(`autosync_dismiss:${guildId}`)
       .setLabel('Dismiss')
-      .setEmoji('✖️')
       .setStyle(ButtonStyle.Danger),
   );
 }
@@ -502,7 +727,18 @@ export default [
   syncSkipHandler,
   syncCancelHandler,
   setupOpenWizardHandler,
+  setupSyncConfirmHandler,
   setupQuickSyncHandler,
   setupCardDismissHandler,
+  { name: 'setup_toggle', execute: handleWizardToggleModule },
+  { name: 'setup_wiz_everyone', execute: handleWizardToggleEveryone },
+  { name: 'setup_wiz_all', execute: handleWizardSelectAll },
+  { name: 'setup_wiz_cancel', execute: handleWizardCancel },
+  { name: 'setup_wiz_build', execute: handleWizardBuild },
+  // Legacy non-suffixed customIds supported seamlessly so older setup messages never go "outdated"
+  { name: 'setup_wizard_everyone', execute: handleWizardToggleEveryone },
+  { name: 'setup_wizard_all', execute: handleWizardSelectAll },
+  { name: 'setup_wizard_cancel', execute: handleWizardCancel },
+  { name: 'setup_wizard_build', execute: handleWizardBuild },
 ];
 

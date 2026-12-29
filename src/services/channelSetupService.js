@@ -30,15 +30,15 @@ import {
   saveGuildChannelLocks,
 } from './channelLockService.js';
 
-export const CURRENT_SETUP_VERSION = 5;
+export const CURRENT_SETUP_VERSION = 6;
 
 export const CATEGORY_LAYOUT_ORDER = [
   'status',
   'info',
   'events',
-  'lounge',
   'activity',
   'economy',
+  'lounge',
   'tickets',
   'logs',
 ];
@@ -1101,7 +1101,7 @@ export function buildDefaultRulesEmbeds(guildConfig = null) {
   }
 
   const embed1 = createGameEmbed({
-    title: '🚨 Follow Discord Terms of Service & Community Guidelines',
+    title: '⚖️ Discord Terms & Community Guidelines',
     description: "All members are required to follow Discord's Terms of Service and Community Guidelines.",
     color: 0xEF4444,
   });
@@ -1110,42 +1110,37 @@ export function buildDefaultRulesEmbeds(guildConfig = null) {
     title: '💬 Chat Rules',
     color: 0x8B5CF6,
     description: [
-      '1. **🤝 Be Respectful** — Treat everyone with respect. Harassment, bullying, hate speech, or personal attacks are never welcome.',
-      '2. **🔒 Protect Privacy** — Never share personal details, addresses, phone numbers, private DMs, or sensitive information.',
-      '3. **📣 No Unapproved Ads** — Do not promote servers, social media, products, or services without permission.',
-      '4. **⚖️ Zero Discrimination** — Racism, sexism, slurs, and targeted hate will result in immediate moderation action.',
-      '5. **🚫 Keep It SFW** — Sexual, graphic, or explicit content is strictly prohibited across all channels.',
-      '6. **📢 No Spam or Floods** — Avoid message spam, emoji walls, mass pings, or flooding channels.',
-      '7. **🛡️ No Scams or Phishing** — Fake giveaways, phishing links, account selling, or stealing accounts leads to an instant ban.',
+      '**1. Be Respectful** — Treat everyone with kindness. Harassment, bullying, or personal attacks are not tolerated.',
+      '**2. Protect Privacy** — Never share personal details, addresses, phone numbers, or private DMs.',
+      '**3. No Unapproved Ads** — Do not promote servers, social media, products, or services without permission.',
+      '**4. Zero Discrimination** — Racism, sexism, slurs, and targeted hate result in immediate action.',
+      '**5. Keep It SFW** — Sexual, graphic, or explicit content is strictly prohibited across all channels.',
+      '**6. No Spam or Floods** — Avoid repeated messages, walls of text, or mass pings.',
+      '**7. No Scams or Phishing** — Fake giveaways, malicious links, or account theft lead to an instant ban.',
     ].join('\n\n'),
   });
 
   const embed3 = createGameEmbed({
-    title: '📂 Channel & Community Conduct',
+    title: '📂 Channel Conduct',
     color: 0x06B6D4,
     description: [
-      '• **Use the Right Channels** — Keep discussions, games, economy, and casino commands in their dedicated spaces.',
-      '• **🎭 No Impersonation** — Never impersonate staff, developers, creators, or fellow members.',
-      '• **🔨 Respect Staff Decisions** — Follow staff guidance. Disagree with a decision? Open a support ticket instead of arguing in public.',
-      '• **⚠️ No Drama or Baiting** — Friendly banter is great; toxicity and intentionally provoking arguments are not.',
-      '• **🎮 Enjoy Your Stay** — Make friends, join events, and help keep the community welcoming.',
+      '• **Use Dedicated Channels** — Keep discussions, mini-games, economy, and casino commands in their proper channels.',
+      '• **No Impersonation** — Never impersonate staff, creators, or fellow members.',
+      '• **Respect Staff Decisions** — Follow staff guidance. Open a support ticket if you need a decision reviewed.',
+      '• **Keep It Constructive** — Friendly banter is welcome; toxicity and drama-baiting are not.',
     ].join('\n\n'),
   });
 
   const embed4 = createGameEmbed({
-    title: '⚖️ Moderation & Escalation',
+    title: '🛡️ Moderation & Escalation',
     color: 0xF59E0B,
     description: [
-      '**Standard Escalation Path**',
       '`1st Offense` ▸ Formal Warning',
       '`2nd Offense` ▸ Mute / Timeout',
       '`3rd Offense` ▸ Temporary Ban',
       '`4th Offense` ▸ Permanent Ban',
-      '━━━━━━━━━━━━━━━━━━━━',
-      '',
-      '**📌 Please Note:** Staff may escalate immediately for severe violations (scams, NSFW, raids, or slurs). Need a review? Open a ticket in our support hub.',
-      '',
-      '**🤝 Thank You:** Thanks for keeping this space awesome for everyone!',
+      '───────────────',
+      'Staff may escalate immediately for severe violations (scams, NSFW, raids, or slurs). Open a support ticket anytime for help or appeals.',
     ].join('\n'),
   });
 
@@ -1270,7 +1265,7 @@ export async function ensureServerRulesPanel(guild, client, locks, guildConfig, 
     locks,
     autoKey: 'rules_auto_msg_id',
     legacyMsgId: locks?.rulesMessageId,
-    titleHints: ['follow discord terms of service', 'roblox & discord terms of service', 'server rules'],
+    titleHints: ['discord terms & community guidelines', 'follow discord terms of service', 'roblox & discord terms of service', 'server rules'],
     force,
     pin: true,
     sendPayload: async () => {
@@ -1281,16 +1276,17 @@ export async function ensureServerRulesPanel(guild, client, locks, guildConfig, 
         last.setFooter({ text: prevFooter ? `${prevFooter} • Auto-Panel` : 'Fallen Angel Rules • Auto-Panel' });
       }
       const files = [];
-      if (perms.has(PermissionFlagsBits.AttachFiles)) {
+      if (perms.has(PermissionFlagsBits.AttachFiles) && embeds.length > 0) {
         const banner = await renderSectionBanner({
-          title: 'SERVER RULES & GUIDELINES',
-          subtitle: `${guild.name} • Read carefully before chatting`,
+          title: 'SERVER RULES',
+          subtitle: `${guild.name} • Community guidelines & expectations`,
           badge: 'OFFICIAL RULES',
           accentColor: '#EF4444',
           secondaryColor: '#F59E0B',
         }).catch(() => null);
         if (banner) {
-          files.push(new AttachmentBuilder(banner, { name: 'server-rules-banner.png' }));
+          files.push(new AttachmentBuilder(banner, { name: 'banner.png' }));
+          embeds[0].setImage('attachment://banner.png');
         }
       }
       return { embeds, files };
@@ -1368,22 +1364,21 @@ export async function ensureReactionRolesPanel(guild, client, locks, { force = f
       }
     },
     sendPayload: () => {
-      const lines = entries.map((entry) => `${entry.emoji}  ▸  <@&${entry.roleId}>`);
+      const lines = entries.map((entry) => `${entry.emoji} ▸ <@&${entry.roleId}>`);
       const rolesEmbed = createGameEmbed({
         title: '✨ Notification Ping Roles',
         description: [
-          'React below to pick which community updates you want to be pinged for:',
+          'React below to opt into community ping notifications:',
           '',
           ...lines,
           '',
-          '━━━━━━━━━━━━━━━━━━━━',
-          '*Unreact anytime to remove a role. Only use the emojis listed above!*',
+          '───────────────',
+          '*Remove your reaction anytime to opt out.*',
         ].join('\n'),
         color: 0x8B5CF6,
-        footer: 'Fallen Angel • Protected Reaction Roles • Auto-Panel',
+        footer: 'Fallen Angel • Reaction Roles • Auto-Panel',
       });
       return {
-        content: '**🎭 Reaction Roles**',
         embeds: [rolesEmbed],
       };
     },
@@ -1425,25 +1420,26 @@ export async function ensureTicketPanel(guild, client, locks, guildConfig, { for
     locks,
     autoKey: 'ticket_auto_msg_id',
     legacyMsgId: locks?.ticketPanelMessageId,
-    titleHints: ['need support? open a ticket'],
+    titleHints: ['need support? open a ticket', 'support tickets'],
     force,
     pin: true,
     sendPayload: () => {
       const panelEmbed = createGameEmbed({
-        title: tpl.title || '🎟️ Need Support? Open a Ticket',
+        title: tpl.title || '🎟️ Support Tickets',
         description: tpl.description || [
-          'Have a question, need help with roles, want to report an issue, or claim a giveaway prize?',
+          'Need assistance with roles, moderation reviews, bug reports, or giveaway claims?',
           '',
-          'Click **Submit a ticket** below and share a quick description — a private channel with our **Support Staff** will open right away.',
+          'Click **Submit a ticket** below to open a private channel with **Support Staff**.',
         ].join('\n'),
         color: 0x10B981,
-        footer: tpl.footer ? `${tpl.footer} • Auto-Panel` : 'Fallen Angel • Fast Private Support • Auto-Panel',
+        footer: tpl.footer ? `${tpl.footer} • Auto-Panel` : 'Fallen Angel Support • Auto-Panel',
       });
 
       const buttonRow = new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId('ticket_open_modal')
-          .setLabel(tpl.buttonLabel || '🎟️ Submit a ticket')
+          .setLabel(tpl.buttonLabel || 'Submit a ticket')
+          .setEmoji('🎟️')
           .setStyle(ButtonStyle.Success),
       );
 
@@ -1493,39 +1489,35 @@ export async function ensureActivityInfoPanel(guild, client, locks, { force = fa
     locks,
     autoKey: 'activity_info_auto_msg_id',
     legacyMsgId: locks?.activityInfoMessageId,
-    titleHints: ['activity & games — player guide', 'activity hub — mini-games'],
+    titleHints: ['activity hub', 'activity & games — player guide', 'activity hub — mini-games'],
     force,
     pin: true,
     sendPayload: async () => {
       const infoEmbed = createGameEmbed({
-        title: '🎯 Activity Hub — Mini-Games & Party Guide',
-        description: 'Jump into solo puzzles or challenge friends directly in the Activity Hub channels below!',
+        title: '🎯 Activity Hub',
+        description: [
+          'Solo puzzles, 1v1 duels, and party trivia.',
+          '───────────────',
+        ].join('\n'),
         color: 0x06B6D4,
         fields: [
           {
-            name: `🕹️ Interactive Mini-Games (${gamesRef})`,
+            name: '🕹️ Mini-Games',
             value: [
-              '• `/tictactoe opponent:@user` — Classic 3x3 grid duel',
-              '• `/connect4 opponent:@user` — 7x6 strategy drop board',
-              '• `/rps [opponent:@user]` — Duel a friend or Fallen Angel',
-              '• `/wordle` — 5-letter daily-style word puzzle (6 guesses)',
-              '• `/memory` — 4x4 emoji pair-matching rush',
-              '• `/guessnumber [max]` — Higher / Lower number hunt',
+              `Play in ${gamesRef}:`,
+              '• `/tictactoe` · `/connect4` · `/rps` — 1v1 or vs bot',
+              '• `/wordle` · `/memory` · `/guessnumber` — Solo puzzles',
             ].join('\n'),
             inline: false,
           },
           {
-            name: `🎲 Party & Trivia (${partyRef})`,
+            name: '🎲 Party & Trivia',
             value: [
-              '• `/trivia` — Multi-category quiz streaks',
-              '• `/fight opponent:@user` — Turn-based arena duel',
-              '• `/roll notation:2d20` — Custom tabletop dice roller',
+              `Play in ${partyRef}:`,
+              '• `/trivia` — Quiz streaks across categories',
+              '• `/fight` — Turn-based duel',
+              '• `/roll` — Custom dice (`2d20`)',
             ].join('\n'),
-            inline: false,
-          },
-          {
-            name: '🤝 Challenging Friends',
-            value: 'Mention an opponent in `/tictactoe`, `/connect4`, `/rps`, or `/fight` — they get an instant prompt to accept or decline, and buttons time out cleanly after inactivity so channels stay tidy.',
             inline: false,
           },
         ],
@@ -1535,14 +1527,15 @@ export async function ensureActivityInfoPanel(guild, client, locks, { force = fa
       const files = [];
       if (perms.has(PermissionFlagsBits.AttachFiles)) {
         const banner = await renderSectionBanner({
-          title: 'ACTIVITY HUB GUIDE',
-          subtitle: 'Solo puzzles, 1v1 friend duels & party trivia',
+          title: 'ACTIVITY HUB',
+          subtitle: 'Solo puzzles, friendly duels & party trivia',
           badge: 'ARCADE GUIDE',
           accentColor: '#06B6D4',
           secondaryColor: '#8B5CF6',
         }).catch(() => null);
         if (banner) {
-          files.push(new AttachmentBuilder(banner, { name: 'activity-info-banner.png' }));
+          files.push(new AttachmentBuilder(banner, { name: 'banner.png' }));
+          infoEmbed.setImage('attachment://banner.png');
         }
       }
 
@@ -1563,31 +1556,31 @@ export function buildMostWantedEmbed(criminals = [], guildName = 'Server', crime
     ? jailed.slice(0, 8).map((c) => {
         const unix = Math.floor(Number(c.jailedUntil) / 1000);
         const bail = Number(c.bailAmount || 0).toLocaleString();
-        return `⛓️ <@${c.userId}> — Releases <t:${unix}:R> • Bail: **$${bail}** • Record: **${c.criminalRecord}/15**`;
+        return `• <@${c.userId}> — Releases <t:${unix}:R> · Bail: **$${bail}** · Strikes: **${c.criminalRecord}/15**`;
       }).join('\n')
-    : '*All cells are currently empty. Streets are quiet... for now.*';
+    : '*No inmates currently in custody.*';
 
   const recordLines = topOffenders.length > 0
     ? topOffenders.map((c, idx) => {
-        const status = Number(c.jailedUntil) > now ? '🔒 Jailed' : '⚠️ Free';
-        return `**${idx + 1}.** <@${c.userId}> — **${c.criminalRecord} / 15** felonies (${status})`;
+        const status = Number(c.jailedUntil) > now ? 'Jailed' : 'Free';
+        return `**${idx + 1}.** <@${c.userId}> — **${c.criminalRecord}/15** strikes (${status})`;
       }).join('\n')
-    : '*No criminal convictions recorded yet.*';
+    : '*No convictions recorded yet.*';
 
-  const crimeHint = crimeChannelId ? `Use /bail user:@criminal in <#${crimeChannelId}> to free an inmate early` : 'Use /bail user:@criminal in #🦹・crime to free an inmate early';
+  const crimeHint = crimeChannelId ? `Use /bail in <#${crimeChannelId}> to release an inmate` : 'Use /bail in #🦹・crime to release an inmate';
 
   return createGameEmbed({
-    title: '🚨 Most Wanted & Active Jail Board',
-    description: `Live PostgreSQL criminal ledger for **${guildName}**. Reach **15 busted felonies** and you face automatic server exile!`,
+    title: '🚨 Most Wanted Board',
+    description: `Live criminal ledger for **${guildName}**. Reaching **15 felony strikes** triggers automatic exile.`,
     color: 0xEF4444,
     fields: [
       {
-        name: `⛓️ Currently Locked Up (${jailed.length})`,
+        name: `🔒 In Custody (${jailed.length})`,
         value: jailedLines.slice(0, 1024),
         inline: false,
       },
       {
-        name: '📁 Top Repeat Offenders',
+        name: '📋 Top Offenders',
         value: recordLines.slice(0, 1024),
         inline: false,
       },
@@ -1596,7 +1589,7 @@ export function buildMostWantedEmbed(criminals = [], guildName = 'Server', crime
   });
 }
 
-export async function refreshMostWantedBoard(guild, client, locks = null) {
+export async function refreshMostWantedBoard(guild, client, locks = null, { force = false } = {}) {
   if (!guild?.id || !client) return null;
   const resolvedLocks = locks || (await getGuildChannelLocks(client, guild.id).catch(() => null));
   const chId = resolvedLocks?.economyInfoChannelId || resolvedLocks?.createdIds?.channels?.economyInfoChannelId;
@@ -1616,7 +1609,7 @@ export async function refreshMostWantedBoard(guild, client, locks = null) {
     : [];
   const wantedEmbed = buildMostWantedEmbed(criminals, guild.name, resolvedLocks?.crimeChannelId);
 
-  if (resolvedLocks?.wantedBoardMessageId) {
+  if (!force && resolvedLocks?.wantedBoardMessageId) {
     const existing = await channel.messages.fetch(resolvedLocks.wantedBoardMessageId).catch(() => null);
     if (existing?.editable) {
       await existing.edit({ embeds: [wantedEmbed] }).catch(() => null);
@@ -1624,14 +1617,27 @@ export async function refreshMostWantedBoard(guild, client, locks = null) {
     }
   }
 
-  const sent = await channel.send({ embeds: [wantedEmbed] }).catch(() => null);
-  if (sent?.id && resolvedLocks) {
+  const res = await replaceAndPinAutoPanelMessage({
+    channel,
+    client,
+    perms,
+    locks: resolvedLocks,
+    autoKey: 'wanted_board_auto_msg_id',
+    legacyMsgId: resolvedLocks?.wantedBoardMessageId,
+    titleHints: ['most wanted'],
+    force: true,
+    pin: false,
+    sendPayload: { embeds: [wantedEmbed] },
+  });
+
+  if (res?.messageId && resolvedLocks) {
     await saveGuildChannelLocks(client, guild.id, {
       ...resolvedLocks,
-      wantedBoardMessageId: sent.id,
+      wantedBoardMessageId: res.messageId,
+      autoPanelMessages: res.autoPanelMessages,
     }).catch(() => null);
   }
-  return sent?.id || null;
+  return res?.messageId || null;
 }
 
 export async function ensureEconomyInfoPanel(guild, client, locks, { force = false } = {}) {
@@ -1658,50 +1664,62 @@ export async function ensureEconomyInfoPanel(guild, client, locks, { force = fal
     locks,
     autoKey: 'economy_info_auto_msg_id',
     legacyMsgId: locks?.economyInfoMessageId,
-    titleHints: ['economy, stealth crime & casino handbook', 'economy, crime & casino'],
+    titleHints: ['economy, crime & casino', 'economy, stealth crime & casino handbook'],
     force,
     pin: true,
     sendPayload: async () => {
       const guideEmbed = createGameEmbed({
-        title: '💸 Economy, Crime & Casino Guide',
-        description: 'Grow your balance legally, risk stealth heists, bail out friends, or try your luck on the casino floor.',
+        title: '💸 Economy, Crime & Casino',
+        description: [
+          'Earn coins, secure your bank, risk heists, and play the casino floor.',
+          '───────────────',
+        ].join('\n'),
         color: 0xF59E0B,
         fields: [
           {
-            name: `🏦 Banking & Jobs (${bankRef})`,
-            value: '• `/work`, `/daily`, `/fish`, `/mine`, `/beg` — Earn steady coins.\n• `/bank`, `/balance`, `/deposit`, `/withdraw` — Protect your cash from robbers.\n• `/shop`, `/buy`, `/pay` — Unlock gear, upgrades, and send coins to friends.',
-            inline: false,
-          },
-          {
-            name: `🦹 Stealth Crime, Timeout Jail & Bail (${crimeRef})`,
+            name: '🏦 Banking & Jobs',
             value: [
-              '• **Stealth Execution:** `/crime` and `/rob` run privately (`ephemeral`) — clean getaways stay completely secret!',
-              '• **Busted Consequences:** Catching a bust posts a public arrest alert, grants the **@Criminal** role, applies a **real Discord Timeout** for your sentence, and adds a **Felony Strike**.',
-              '• **Dynamic Bail (`/bail @user`):** Other players can pay your scaled bail cost to lift your Discord timeout immediately!',
-              '• **Exile Threshold:** Reaching **15 busted felonies** triggers an automatic server exile kick (Admins/Owner exempt).',
+              `Use ${bankRef}:`,
+              '• `/work` · `/daily` · `/fish` · `/mine` · `/beg` — Steady income',
+              '• `/balance` · `/deposit` · `/withdraw` · `/shop` · `/pay` — Banking & gear',
             ].join('\n'),
             inline: false,
           },
           {
-            name: `🎰 Casino Floor (${casinoRef})`,
-            value: '• Play `/roulette`, `/slots`, `/mines`, `/blackjack`, `/coinflip`, and `/gamble` privately (`ephemeral`) — only **Winner Showcases** are broadcast publicly in the casino!',
+            name: '🦹 Stealth Crime & Bail',
+            value: [
+              `Use ${crimeRef}:`,
+              '• `/crime` & `/rob` run privately — clean getaways stay secret.',
+              '• Getting busted applies the **@Criminal** role, a Discord timeout, and a felony strike.',
+              '• Players can run `/bail @user` to pay bail early. **15 strikes** triggers exile.',
+            ].join('\n'),
+            inline: false,
+          },
+          {
+            name: '🎰 Casino Floor',
+            value: [
+              `Play in ${casinoRef}:`,
+              '• `/blackjack` · `/slots` · `/roulette` · `/mines` · `/coinflip` · `/gamble`',
+              '• Games run privately; wins showcase in the casino feed.',
+            ].join('\n'),
             inline: false,
           },
         ],
-        footer: 'Fallen Angel • Economy, Crime & Casino • Auto-Panel',
+        footer: 'Fallen Angel • Economy & Casino • Auto-Panel',
       });
 
       const files = [];
       if (perms.has(PermissionFlagsBits.AttachFiles)) {
         const banner = await renderSectionBanner({
-          title: 'ECONOMY, CRIME & CASINO',
-          subtitle: 'Banking, stealth heists, real timeout jail & high-roller casino',
-          badge: 'PLAYER HANDBOOK',
+          title: 'ECONOMY & CASINO',
+          subtitle: 'Banking, stealth heists, timeout jail & casino floor',
+          badge: 'PLAYER GUIDE',
           accentColor: '#F59E0B',
           secondaryColor: '#EF4444',
         }).catch(() => null);
         if (banner) {
-          files.push(new AttachmentBuilder(banner, { name: 'economy-info-banner.png' }));
+          files.push(new AttachmentBuilder(banner, { name: 'banner.png' }));
+          guideEmbed.setImage('attachment://banner.png');
         }
       }
 
@@ -1712,13 +1730,14 @@ export async function ensureEconomyInfoPanel(guild, client, locks, { force = fal
   const wantedId = await refreshMostWantedBoard(guild, client, {
     ...locks,
     autoPanelMessages: res.autoPanelMessages,
-    wantedBoardMessageId: force ? null : locks?.wantedBoardMessageId,
-  });
+  }, { force });
+
+  const latestLocks = await getGuildChannelLocks(client, guild.id).catch(() => null);
 
   return {
     status: res.status,
     messageId: res.messageId,
-    autoPanelMessages: res.autoPanelMessages,
+    autoPanelMessages: latestLocks?.autoPanelMessages || res.autoPanelMessages,
     wantedBoardMessageId: wantedId || locks?.wantedBoardMessageId || null,
   };
 }
@@ -1744,21 +1763,21 @@ export async function ensureCrimeAndCasinoPinnedRules(guild, client, locks, { fo
         locks: { ...locks, autoPanelMessages: result.autoPanelMessages },
         autoKey: 'crime_pin_auto_msg_id',
         legacyMsgId: result.crimeRulesMessageId,
-        titleHints: ['crime & bail house rules'],
+        titleHints: ['crime & bail house rules', 'crime & bail'],
         force,
         pin: true,
         sendPayload: () => ({
           embeds: [
             createGameEmbed({
-              title: '🦹 Crime & Bail House Rules',
+              title: '🦹 Crime & Bail',
               description: [
-                '• `/crime` & `/rob` execute **privately** — clean getaways stay completely secret!',
-                '• **If Busted:** Public arrest alert + `@Criminal` role + **real Discord Timeout** + fine + scaled bail.',
-                '• **Bailed Out:** Anyone can run `/bail user:@criminal` here to pay the bail fee and release them immediately.',
-                '• **Exile Limit:** **15 busted felonies** results in automatic server exile.',
+                '• `/crime` & `/rob` execute privately — clean escapes stay hidden.',
+                '• Getting busted applies the `@Criminal` role, Discord timeout, fine, and felony strike.',
+                '• Anyone can run `/bail @user` here to release a jailed member early.',
+                `• View the live Most Wanted board in ${infoRef} (15 strikes = exile).`,
               ].join('\n'),
               color: 0xEF4444,
-              footer: `Check #📜・info for the live Most Wanted Board • Auto-Panel`,
+              footer: 'Fallen Angel Crime • Auto-Panel',
             }),
           ],
         }),
@@ -1780,20 +1799,20 @@ export async function ensureCrimeAndCasinoPinnedRules(guild, client, locks, { fo
         locks: { ...locks, autoPanelMessages: result.autoPanelMessages },
         autoKey: 'casino_pin_auto_msg_id',
         legacyMsgId: result.casinoRulesMessageId,
-        titleHints: ['casino floor rules'],
+        titleHints: ['casino floor', 'casino floor rules'],
         force,
         pin: true,
         sendPayload: () => ({
           embeds: [
             createGameEmbed({
-              title: '🎰 Casino Floor Rules',
+              title: '🎰 Casino Floor',
               description: [
-                '• **Games:** `/roulette`, `/slots`, `/mines`, `/blackjack`, `/coinflip`, and `/gamble`.',
-                '• **Zero Chat Spam:** Every active game runs **ephemerally** (only you see your spins, cards, and losses).',
-                `• **Winner Showcase:** Whenever a player cashes out or hits a win, a sleek public **Winner Showcase** is broadcast right here! See ${infoRef} for full Economy rules.`,
+                '• **Games:** `/blackjack`, `/slots`, `/roulette`, `/mines`, `/coinflip`, `/gamble`',
+                '• **Private Play:** Spins, hands, and losses stay ephemeral so chat stays clean.',
+                `• **Winner Showcase:** Winning hands broadcast publicly here. Full guide in ${infoRef}.`,
               ].join('\n'),
               color: 0x10B981,
-              footer: 'Play responsibly • Winnings paid straight to your wallet • Auto-Panel',
+              footer: 'Fallen Angel Casino • Auto-Panel',
             }),
           ],
         }),
@@ -1823,13 +1842,13 @@ export async function ensureMusicGuidePanel(guild, client, locks, { force = fals
   const createdChannels = locks?.createdIds?.channels || {};
   const musicVoiceRef = createdChannels.musicVoiceChannelId
     ? `<#${createdChannels.musicVoiceChannelId}>`
-    : '**🎶・Music Lounge**';
+    : '🎶・Music Lounge';
   const activityVoiceRef = createdChannels.activityVoiceChannelId
     ? `<#${createdChannels.activityVoiceChannelId}>`
-    : '**🎮・Activity & Games**';
+    : '🎮・Activity & Games';
   const jtcRef = locks?.jtcChannelId || createdChannels.jtcChannelId
     ? `<#${locks?.jtcChannelId || createdChannels.jtcChannelId}>`
-    : '**➕・Join to Create**';
+    : '➕・Join to Create';
 
   return await replaceAndPinAutoPanelMessage({
     channel,
@@ -1838,43 +1857,40 @@ export async function ensureMusicGuidePanel(guild, client, locks, { force = fals
     locks,
     autoKey: 'music_info_auto_msg_id',
     legacyMsgId: locks?.musicGuideMessageId,
-    titleHints: ['lounge — music', 'music, voice & activities guide', 'voice & activity — music'],
+    titleHints: ['lounge & music', 'lounge — music', 'music, voice & activities guide', 'voice & activity — music'],
     force,
     pin: true,
     sendPayload: async () => {
       const musicGuideEmbed = createGameEmbed({
-        title: '🐚 Lounge — Music, Voice & Activities Guide',
-        description: `1. Join ${musicVoiceRef} voice channel → 2. Type \`/play <song or YouTube/Spotify link>\` right here to stream music together!`,
+        title: '🐚 Lounge & Music',
+        description: [
+          `1. Join ${musicVoiceRef}`,
+          '2. Run `/play <song or link>` right here to stream music together.',
+          '───────────────',
+        ].join('\n'),
         color: 0x06B6D4,
         fields: [
           {
-            name: '🎵 Music Commands (Run Here)',
+            name: '🎵 Music Commands',
             value: [
-              `1. Join ${musicVoiceRef} voice channel → 2. Type \`/play <song or YouTube/Spotify link>\` right here to stream music together!`,
-              '• `/music` — Pause, resume, skip, shuffle, loop, seek, volume, or 24/7 mode',
-              '• `/queue` — View the upcoming queue',
-              '• `/nowplaying` — Current track & progress bar',
+              '• `/play` — Play a track or YouTube/Spotify playlist',
+              '• `/music` — Pause, skip, loop, seek, volume, or 24/7 mode',
+              '• `/queue` · `/nowplaying` — View queue and live progress',
             ].join('\n'),
             inline: false,
           },
           {
-            name: '🎮 Voice Activities & Games',
-            value: [
-              `Hop into ${activityVoiceRef} — **Streaming** and **Voice Activities** are enabled for everyone!`,
-              '• Click the **Rocket / Activities** button inside the voice channel to launch Discord Activities or Fallen Angel web mini-games.',
-            ].join('\n'),
+            name: '🎮 Voice Activities',
+            value: `Join ${activityVoiceRef} and launch Discord **Activities** or stream with friends.`,
             inline: false,
           },
           {
-            name: '➕ Personal Join-to-Create Rooms',
-            value: [
-              `Join ${jtcRef} to automatically create **` + "🕺・YourName's Room" + `**!`,
-              '• You are moved in automatically, and the room deletes cleanly when everyone leaves.',
-            ].join('\n'),
+            name: '➕ Join to Create',
+            value: `Join ${jtcRef} to create a private voice room that deletes automatically when empty.`,
             inline: false,
           },
         ],
-        footer: 'Fallen Angel • 🐚 Lounge • Auto-Panel',
+        footer: 'Fallen Angel • Lounge • Auto-Panel',
       });
 
       const files = [];
@@ -1887,7 +1903,8 @@ export async function ensureMusicGuidePanel(guild, client, locks, { force = fals
           secondaryColor: '#8B5CF6',
         }).catch(() => null);
         if (banner) {
-          files.push(new AttachmentBuilder(banner, { name: 'lounge-music-banner.png' }));
+          files.push(new AttachmentBuilder(banner, { name: 'banner.png' }));
+          musicGuideEmbed.setImage('attachment://banner.png');
         }
       }
 
@@ -2918,6 +2935,7 @@ export async function syncGuildSetup(guild, client, { forcePanels = false } = {}
   const result = await buildSelectedModules(guild, client, ALL_MODULE_KEYS, {
     hardenEveryone: false,
     syncMode: true,
+    forcePanels,
   });
   if (!result.success) return result;
 
@@ -2965,12 +2983,38 @@ export async function syncGuildSetup(guild, client, { forcePanels = false } = {}
   return result;
 }
 
-function hasDetectedSetupChannels(guild) {
+export function hasDetectedSetupChannels(guild) {
   if (!guild?.channels?.cache) return false;
-  const markers = new Set(['serverrules', 'supportticket', 'minigames', 'bank', 'bankandwork', 'crime', 'crimeandrob', 'casino', 'musicrequests']);
+  const channelMarkers = new Set([
+    'serverrules',
+    'supportticket',
+    'minigames',
+    'bank',
+    'bankandwork',
+    'crime',
+    'crimeandrob',
+    'casino',
+    'musicrequests',
+    'partytrivia',
+    'serverlogs',
+    'serverinfo',
+  ]);
+  const categoryMarkers = new Set([
+    'serverstatus',
+    'information',
+    'events',
+    'activityhub',
+    'economy',
+    'shelllounge',
+    'lounge',
+    'voiceactivity',
+    'logsandinfo',
+  ]);
+
   let hits = 0;
   for (const ch of guild.channels.cache.values()) {
-    if (markers.has(normalizeSetupName(ch.name))) {
+    const norm = normalizeSetupName(ch.name);
+    if (ch.type === ChannelType.GuildCategory ? categoryMarkers.has(norm) : channelMarkers.has(norm)) {
       hits += 1;
       if (hits >= 2) return true;
     }
@@ -2978,8 +3022,95 @@ function hasDetectedSetupChannels(guild) {
   return false;
 }
 
-export async function reconcileConfiguredGuildsOnStartup(client) {
-  const summary = { scanned: 0, synced: 0, panelsPosted: 0, dmsSent: 0, errors: 0 };
+export function buildOwnerSyncSummaryDmPayload(guild, syncResult = null) {
+  const createdCount = syncResult?.createdItems?.length || 0;
+  const renamedCount = syncResult?.renamedItems?.length || 0;
+
+  const lines = [
+    `Fallen Angel finished syncing **${guild.name}**.`,
+    '───────────────',
+    `• **Categories & Channels:** Reconciled to Setup **v${CURRENT_SETUP_VERSION}**`,
+    `• **Renamed:** ${renamedCount} · **Created/Linked:** ${createdCount}`,
+    '• **Panels:** Rules, Activity, Economy, and Lounge cards updated',
+  ];
+
+  if (syncResult?.stageFallbackNote) {
+    lines.push('', syncResult.stageFallbackNote);
+  }
+
+  const embed = createGameEmbed({
+    title: `🔄 Server Synced — ${guild.name}`,
+    description: lines.join('\n'),
+    color: 0x06B6D4,
+    thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
+    footer: 'Use the controls below anytime — buttons never expire.',
+  });
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`setup_sync_confirm:${guild.id}`)
+      .setLabel('Re-Sync Server')
+      .setEmoji('🔄')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId(`setup_open_wizard:${guild.id}`)
+      .setLabel('Open Setup Wizard')
+      .setEmoji('🛠️')
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId(`setup_card_dismiss:${guild.id}`)
+      .setLabel('Dismiss')
+      .setStyle(ButtonStyle.Secondary),
+  );
+
+  return { embeds: [embed], components: [row] };
+}
+
+export async function sendOwnerSyncDm(guild, client, syncResult = null) {
+  if (!guild) return { sent: false, dmDisabled: false };
+  try {
+    const owner = await guild.fetchOwner();
+    if (!owner) {
+      logger.warn(`Could not fetch server owner for guild "${guild.name}" (${guild.id}); skipping Owner DM.`);
+      return { sent: false, dmDisabled: false };
+    }
+
+    const existingLocks = await getGuildChannelLocks(client, guild.id).catch(() => null);
+    await cleanupPreviousSetupMessage(client, existingLocks);
+
+    const payload = buildOwnerSyncSummaryDmPayload(guild, syncResult);
+    const sent = await owner.send(payload);
+    if (sent?.id && sent?.channelId && existingLocks) {
+      await saveGuildChannelLocks(client, guild.id, {
+        ...existingLocks,
+        lastSetupDmId: sent.id,
+        lastSetupChannelId: sent.channelId,
+      }).catch(() => null);
+    }
+    return { sent: true, dmDisabled: false, messageId: sent?.id || null };
+  } catch (error) {
+    if (error?.code === 50007) {
+      logger.warn(`Owner DM skipped for guild "${guild.name}" (${guild.id}): user has Discord DMs disabled (50007).`);
+      return { sent: false, dmDisabled: true };
+    }
+    logger.warn(`Failed to send Owner DM for guild "${guild.name}" (${guild.id}):`, error?.message || error);
+    return { sent: false, dmDisabled: false };
+  }
+}
+
+export async function syncAllConfiguredGuilds(
+  client,
+  { targetGuild = null, forcePanels = true, sendOwnerDms = true } = {},
+) {
+  const summary = {
+    scanned: 0,
+    synced: 0,
+    panelsPosted: 0,
+    dmsSent: 0,
+    dmsClosed: 0,
+    errors: 0,
+    targetResult: null,
+  };
   if (!client?.guilds?.cache) return summary;
 
   const guilds = [...client.guilds.cache.values()];
@@ -2989,64 +3120,57 @@ export async function reconcileConfiguredGuildsOnStartup(client) {
     summary.scanned += 1;
 
     if (idx > 0) {
-      await sleep(450); // Staggered delay to respect Discord API rate limits on multi-guild startup
+      await sleep(450);
     }
 
     try {
       await getGuildConfig(client, guild.id).catch(() => null);
       const existing = await getGuildChannelLocks(client, guild.id);
+      const isTarget = Boolean(targetGuild && guild.id === targetGuild.id);
       const detectedExisting = !existing && hasDetectedSetupChannels(guild);
 
-      if (!existing && !detectedExisting) {
+      if (!isTarget && !existing && !detectedExisting) {
         continue;
       }
 
-      // Silently suppress Discord default system welcome/boost spam & link existing channels without dumping new ones
       await suppressDefaultSystemMessages(guild);
-      const diff = await inspectGuildSyncDiff(guild, client);
-      const linkedLocks = diff.locks || existing;
-      const prevVersion = Number(linkedLocks?.lastSyncedVersion) || 0;
-
-      // Keep member counter channel accurate, deduplicated, and top-pinned layout preserved
-      await scheduleSetupMemberCountUpdate(client, guild).catch(() => null);
-      await enforceGuildSetupLayout(guild, linkedLocks).catch(() => null);
-
-      const hasMissing = diff.missingItems.length > 0;
-      const hasUnpostedPanels = diff.panelItems.some((p) => !p.posted);
-      const needsPrompt = prevVersion < CURRENT_SETUP_VERSION && (hasMissing || hasUnpostedPanels);
-
-      summary.synced += 1;
-
-      if (!needsPrompt) {
-        if (prevVersion < CURRENT_SETUP_VERSION) {
-          await saveGuildChannelLocks(client, guild.id, {
-            ...linkedLocks,
-            lastSyncedVersion: CURRENT_SETUP_VERSION,
-          }).catch(() => null);
-        }
-        continue;
+      const result = await syncGuildSetup(guild, client, { forcePanels });
+      if (isTarget) {
+        summary.targetResult = result;
       }
 
-      // Send Owner an Interactive Sync Approval DM instead of creating/posting blindly
-      const owner = await guild.fetchOwner().catch(() => null);
-      const dmChannel = owner ? await owner.createDM().catch(() => null) : null;
-      if (dmChannel) {
-        const sent = await sendInteractiveSyncPrompt({
-          guild,
-          client,
-          messageTarget: dmChannel,
-          isOwnerDm: true,
-        });
-        if (sent) {
-          summary.dmsSent += 1;
+      await scheduleSetupMemberCountUpdate(client, guild).catch(() => null);
+
+      if (result?.success) {
+        summary.synced += 1;
+        const pr = result.panelReport || {};
+        for (const val of [pr.rules, pr.reactionRoles, pr.ticketPanel, pr.activityInfo, pr.economyInfo, pr.musicGuide]) {
+          if (val === 'posted') summary.panelsPosted += 1;
         }
+        summary.panelsPosted += Number(pr.crimeCasinoPins || 0);
+
+        if (sendOwnerDms) {
+          const dmRes = await sendOwnerSyncDm(guild, client, result);
+          if (dmRes.sent) summary.dmsSent += 1;
+          if (dmRes.dmDisabled) summary.dmsClosed += 1;
+        }
+      } else {
+        summary.errors += 1;
       }
     } catch (error) {
       summary.errors += 1;
-      logger.warn(`Startup setup sync check failed for guild ${guild.id}:`, error?.message || error);
+      logger.warn(`Setup sync failed for guild "${guild.name}" (${guild.id}):`, error?.message || error);
     }
   }
+
   return summary;
+}
+
+export async function reconcileConfiguredGuildsOnStartup(client) {
+  return await syncAllConfiguredGuilds(client, {
+    forcePanels: true,
+    sendOwnerDms: true,
+  });
 }
 
 /**
@@ -3448,30 +3572,33 @@ function buildWizardEmbed(guild, selectedKeys, hardenEveryone, { isOwnerDm = fal
 
   const introLines = isOwnerDm
     ? [
-        `Thanks for inviting **Fallen Angel** to **${guild.name}**!`,
-        '━━━━━━━━━━━━━━━━━━━━',
-        'Review each module below. Already have channels or roles? Unselect any module before clicking **Build Selected Setup** — or run `/setup sync` anytime inside your server to link existing channels without duplicating them.',
-        '━━━━━━━━━━━━━━━━━━━━',
+        `Thanks for adding **Fallen Angel** to **${guild.name}**.`,
+        '───────────────',
+        'Toggle any module below before building, or run `/setup sync` inside your server anytime to link existing channels without duplicating them.',
       ]
     : [
-        'Choose which roles, categories, and channels Fallen Angel should set up.',
-        '**Already have roles or channels?** Uncheck any module below before clicking **Build Selected Setup**.',
+        `Choose which roles, categories, and channels to configure for **${guild.name}**.`,
+        '───────────────',
+        'Unselect any module you already manage manually before clicking **Build Selected Setup**.',
       ];
 
   return createGameEmbed({
-    title: `🛠️ Fallen Angel Setup Wizard — ${guild.name}`,
-    description: introLines.join('\n\n'),
+    title: `🛠️ Setup Wizard — ${guild.name}`,
+    description: introLines.join('\n'),
     color: 'primary',
     fields,
-    footer: 'Owner/Admin Locked • Wizard expires after 5 minutes of inactivity.',
+    footer: 'Owner & Admin Locked · Controls stay active indefinitely',
   });
 }
 
-function buildWizardComponents(selectedKeys, hardenEveryone, disabled = false) {
+export { buildWizardEmbed };
+
+export function buildWizardComponents(guildId, selectedKeys, hardenEveryone, disabled = false) {
   const selectedSet = new Set(selectedKeys);
+  const hardenFlag = hardenEveryone ? '1' : '0';
 
   const selectMenu = new StringSelectMenuBuilder()
-    .setCustomId('setup_wizard_select')
+    .setCustomId(`setup_wiz_select:${guildId}:${hardenFlag}`)
     .setPlaceholder('Toggle modules to include in your server setup...')
     .setMinValues(1)
     .setMaxValues(ALL_MODULE_KEYS.length)
@@ -3491,23 +3618,23 @@ function buildWizardComponents(selectedKeys, hardenEveryone, disabled = false) {
 
   const buttonRow = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('setup_wizard_build')
+      .setCustomId(`setup_wiz_build:${guildId}:${hardenFlag}`)
       .setLabel(`Build Selected Setup (${selectedKeys.length})`)
       .setEmoji('🚀')
       .setStyle(ButtonStyle.Success)
       .setDisabled(disabled || selectedKeys.length === 0),
     new ButtonBuilder()
-      .setCustomId('setup_wizard_everyone')
+      .setCustomId(`setup_wiz_everyone:${guildId}:${hardenFlag}`)
       .setLabel(`@everyone Safe: ${hardenEveryone ? 'ON' : 'OFF'}`)
       .setStyle(hardenEveryone ? ButtonStyle.Primary : ButtonStyle.Secondary)
       .setDisabled(disabled),
     new ButtonBuilder()
-      .setCustomId('setup_wizard_all')
+      .setCustomId(`setup_wiz_all:${guildId}:${hardenFlag}`)
       .setLabel('Select All')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(disabled || selectedKeys.length === ALL_MODULE_KEYS.length),
     new ButtonBuilder()
-      .setCustomId('setup_wizard_cancel')
+      .setCustomId(`setup_wiz_cancel:${guildId}`)
       .setLabel('Cancel')
       .setStyle(ButtonStyle.Danger)
       .setDisabled(disabled),
@@ -3516,11 +3643,54 @@ function buildWizardComponents(selectedKeys, hardenEveryone, disabled = false) {
   return [new ActionRowBuilder().addComponents(selectMenu), buttonRow];
 }
 
+export function parseWizardStateFromMessage(message, explicitHardenFlag = null) {
+  const selectComponent = message?.components?.[0]?.components?.[0];
+  const options = Array.isArray(selectComponent?.options) ? selectComponent.options : [];
+  const selectedKeys = options
+    .filter((opt) => opt?.default)
+    .map((opt) => opt.value)
+    .filter((val) => Boolean(SETUP_MODULES[val]));
+
+  let hardenFlag = explicitHardenFlag;
+  if (hardenFlag !== '0' && hardenFlag !== '1') {
+    const buildBtn = message?.components?.[1]?.components?.find((c) => {
+      const id = String(c?.customId || '');
+      return id.startsWith('setup_wiz_build') || id.startsWith('setup_wizard_build');
+    });
+    hardenFlag = String(buildBtn?.customId || '').split(':')[2];
+  }
+
+  return {
+    selectedKeys: selectedKeys.length > 0 ? selectedKeys : [...ALL_MODULE_KEYS],
+    hardenEveryone: hardenFlag !== '0',
+  };
+}
+
+export async function resolveGuildFromWizardInteraction(interaction, client, explicitGuildId = null) {
+  const guildId = explicitGuildId || interaction?.guildId;
+  if (guildId) {
+    const resolved = client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null));
+    if (resolved) return resolved;
+  }
+
+  if (interaction?.guild) return interaction.guild;
+
+  const title = String(interaction?.message?.embeds?.[0]?.title || '');
+  const parts = title.split('—');
+  const guildNameGuess = parts.length > 1 ? parts.slice(1).join('—').trim() : '';
+  if (guildNameGuess && client?.guilds?.cache) {
+    const match = [...client.guilds.cache.values()].find((g) => g.name === guildNameGuess);
+    if (match) return match;
+  }
+  return null;
+}
+
 export async function runInteractiveSetupWizard({
   guild,
   client,
   interaction = null,
   messageTarget = null,
+  owner = null,
   isOwnerDm = false,
 }) {
   if (!hasManageChannelsPermission(guild)) {
@@ -3535,248 +3705,45 @@ export async function runInteractiveSetupWizard({
     };
     if (interaction) {
       await interaction.editReply(missingMsg);
+    } else if (owner) {
+      await owner.send(missingMsg).catch(() => {});
     } else if (messageTarget) {
       await messageTarget.send(missingMsg).catch(() => {});
     }
-    return;
+    return null;
   }
 
   const existingLocks = await getGuildChannelLocks(client, guild.id).catch(() => null);
-
-  let selectedKeys = [...ALL_MODULE_KEYS];
-  let hardenEveryone = true;
-  let finished = false;
-  let wizardMessage = null;
+  const selectedKeys = [...ALL_MODULE_KEYS];
+  const hardenEveryone = true;
 
   const initialPayload = {
     embeds: [buildWizardEmbed(guild, selectedKeys, hardenEveryone, { isOwnerDm })],
-    components: buildWizardComponents(selectedKeys, hardenEveryone, false),
+    components: buildWizardComponents(guild.id, selectedKeys, hardenEveryone, false),
   };
 
   if (interaction) {
-    wizardMessage = await interaction.editReply(initialPayload);
-    if (!wizardMessage?.createMessageComponentCollector && typeof interaction.fetchReply === 'function') {
-      wizardMessage = await interaction.fetchReply().catch(() => null);
-    }
+    return await interaction.editReply(initialPayload);
+  }
+
+  await cleanupPreviousSetupMessage(client, existingLocks);
+  let sentMsg = null;
+  if (owner) {
+    sentMsg = await owner.send(initialPayload);
   } else if (messageTarget) {
-    await cleanupPreviousSetupMessage(client, existingLocks);
-    wizardMessage = await messageTarget.send(initialPayload).catch(() => null);
-    if (wizardMessage?.id && wizardMessage?.channelId) {
-      await saveGuildChannelLocks(client, guild.id, {
-        ...(existingLocks || {}),
-        lastSyncedVersion: existingLocks?.lastSyncedVersion || 0,
-        lastSetupDmId: wizardMessage.id,
-        lastSetupChannelId: wizardMessage.channelId,
-        enforceChannels: existingLocks ? existingLocks.enforceChannels : true,
-      }).catch(() => null);
-    }
+    sentMsg = await messageTarget.send(initialPayload).catch(() => null);
   }
 
-  if (!wizardMessage?.createMessageComponentCollector) {
-    return;
+  if (sentMsg?.id && sentMsg?.channelId) {
+    await saveGuildChannelLocks(client, guild.id, {
+      ...(existingLocks || {}),
+      lastSyncedVersion: existingLocks?.lastSyncedVersion || 0,
+      lastSetupDmId: sentMsg.id,
+      lastSetupChannelId: sentMsg.channelId,
+      enforceChannels: existingLocks ? existingLocks.enforceChannels : true,
+    }).catch(() => null);
   }
-
-  const deleteWizardPrompt = async (componentInteraction, fallbackEmbed = null) => {
-    let deleted = false;
-    if (!interaction && typeof wizardMessage.delete === 'function') {
-      deleted = await wizardMessage.delete().then(() => true).catch(() => false);
-    }
-    if (!deleted && typeof componentInteraction?.deleteReply === 'function') {
-      deleted = await componentInteraction.deleteReply().then(() => true).catch(() => false);
-    }
-    if (!deleted && typeof wizardMessage.delete === 'function') {
-      deleted = await wizardMessage.delete().then(() => true).catch(() => false);
-    }
-    if (!deleted) {
-      await componentInteraction?.editReply?.({
-        embeds: fallbackEmbed ? [fallbackEmbed] : [],
-        components: disableRows(buildWizardComponents(selectedKeys, hardenEveryone, true)),
-      }).catch(() => null);
-      const timer = setTimeout(() => {
-        componentInteraction?.deleteReply?.().catch(() => {
-          wizardMessage?.delete?.().catch(() => null);
-        });
-      }, 5000);
-      if (typeof timer.unref === 'function') timer.unref();
-    }
-  };
-
-  const collector = wizardMessage.createMessageComponentCollector({
-    filter: (i) => i.customId.startsWith('setup_wizard_'),
-    idle: 300_000,
-    time: 600_000,
-  });
-
-  collector.on('collect', async (i) => {
-    try {
-      await i.deferUpdate().catch(() => null);
-      if (finished) return;
-
-      const member = await guild.members.fetch(i.user.id).catch(() => null);
-      const isAuthorized =
-        i.user.id === guild.ownerId ||
-        Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
-
-      if (!isAuthorized) {
-        await i.followUp({
-          content: '⛔ Only the **Server Owner** or an **Administrator** can use the Fallen Angel setup wizard.',
-          flags: MessageFlags.Ephemeral,
-        }).catch(() => null);
-        return;
-      }
-
-      if (i.customId === 'setup_wizard_select') {
-        selectedKeys = ALL_MODULE_KEYS.filter((k) => i.values.includes(k));
-        await i.editReply({
-          embeds: [buildWizardEmbed(guild, selectedKeys, hardenEveryone, { isOwnerDm })],
-          components: buildWizardComponents(selectedKeys, hardenEveryone, false),
-        });
-        return;
-      }
-
-      if (i.customId === 'setup_wizard_everyone') {
-        hardenEveryone = !hardenEveryone;
-        await i.editReply({
-          embeds: [buildWizardEmbed(guild, selectedKeys, hardenEveryone, { isOwnerDm })],
-          components: buildWizardComponents(selectedKeys, hardenEveryone, false),
-        });
-        return;
-      }
-
-      if (i.customId === 'setup_wizard_all') {
-        selectedKeys = [...ALL_MODULE_KEYS];
-        await i.editReply({
-          embeds: [buildWizardEmbed(guild, selectedKeys, hardenEveryone, { isOwnerDm })],
-          components: buildWizardComponents(selectedKeys, hardenEveryone, false),
-        });
-        return;
-      }
-
-      if (i.customId === 'setup_wizard_cancel') {
-        finished = true;
-        collector.stop('cancelled');
-
-        const cancelEmbed = createGameEmbed({
-          title: 'Setup Wizard Cancelled',
-          description: 'No roles, categories, or channels were modified. Run `/setup wizard` or `/setup sync` anytime inside your server.',
-          color: 'secondary',
-        });
-
-        await deleteWizardPrompt(i, cancelEmbed);
-        if (interaction) {
-          await i.followUp({ embeds: [cancelEmbed], flags: MessageFlags.Ephemeral }).catch(() => null);
-        } else if (messageTarget) {
-          const sentCancel = await messageTarget.send({ embeds: [cancelEmbed] }).catch(() => null);
-          if (sentCancel) {
-            setTimeout(() => sentCancel.delete().catch(() => null), 10_000).unref();
-          }
-        }
-        return;
-      }
-
-      if (i.customId === 'setup_wizard_build') {
-        finished = true;
-
-        const buildResult = await buildSelectedModules(guild, client, selectedKeys, { hardenEveryone });
-        if (!buildResult.success) {
-          await i.editReply({
-            embeds: [
-              createGameEmbed({
-                title: '❌ Setup Failed',
-                description: buildResult.message || 'Could not complete server setup.',
-                color: 'error',
-              }),
-            ],
-            components: disableRows(buildWizardComponents(selectedKeys, hardenEveryone, true)),
-          });
-          collector.stop('failed');
-          return;
-        }
-
-        const guideChannelId = await postSetupAnnouncements(guild, buildResult.locks, buildResult.roleSetupResult);
-        const summaryFields = buildResult.builtModules.map((mod) => ({
-          name: `✅ ${mod.label}`,
-          value: mod.channelIds.map((id) => `<#${id}>`).join(' · '),
-          inline: false,
-        }));
-
-        if (guideChannelId) {
-          summaryFields.push({
-            name: '📖 Admin Quick-Start Guide & Roles',
-            value: `Posted in <#${guideChannelId}>!`,
-            inline: false,
-          });
-        }
-
-        if (buildResult.stageFallbackNote) {
-          summaryFields.push({
-            name: '🫧 Event Stage Note',
-            value: buildResult.stageFallbackNote,
-            inline: false,
-          });
-        }
-
-        const replyEmbeds = [
-          createGameEmbed({
-            title: '✅ Server Setup Complete',
-            description: 'Selected modules were built, pre-populated with Rules / Reaction Roles / Ticket Panel, and persisted to PostgreSQL.',
-            color: 'success',
-            fields: summaryFields,
-          }),
-        ];
-
-        if (buildResult.roleSetupResult) {
-          replyEmbeds.push(buildRoleAnnouncementEmbed(buildResult.roleSetupResult));
-        }
-
-        collector.stop('built');
-
-        const transientEmbed = createGameEmbed({
-          title: '✅ Setup Built — Cleaning Up Menu...',
-          description: 'Posting your final summary now.',
-          color: 'success',
-        });
-        await deleteWizardPrompt(i, transientEmbed);
-
-        if (messageTarget && !interaction) {
-          const summaryMsg = await messageTarget.send({ embeds: replyEmbeds }).catch(() => null);
-          await saveGuildChannelLocks(client, guild.id, {
-            ...(buildResult.locks || {}),
-            lastSyncedVersion: CURRENT_SETUP_VERSION,
-            lastSetupDmId: summaryMsg?.id || null,
-            lastSetupChannelId: summaryMsg?.channelId || null,
-          }).catch(() => null);
-        } else {
-          await i.followUp({
-            embeds: replyEmbeds,
-            flags: MessageFlags.Ephemeral,
-          }).catch(() => {});
-
-          if (!guideChannelId && !isOwnerDm) {
-            await i.followUp({
-              embeds: [buildQuickStartGuideEmbed(buildResult.locks)],
-              flags: MessageFlags.Ephemeral,
-            }).catch(() => {});
-          }
-        }
-      }
-    } catch (error) {
-      logger.error('Error in setup wizard collector:', error);
-    }
-  });
-
-  collector.on('end', async () => {
-    if (!finished) {
-      try {
-        await wizardMessage.edit({
-          components: disableRows(buildWizardComponents(selectedKeys, hardenEveryone, true)),
-        });
-      } catch {
-        // Ignore if message was deleted or interaction expired
-      }
-    }
-    collector.removeAllListeners();
-  });
+  return sentMsg;
 }
 
 export async function findFirstWritableTextChannel(guild) {
@@ -3812,22 +3779,19 @@ export async function findFirstWritableTextChannel(guild) {
 
 export function buildServerWelcomeSetupCard(guild, { isAlreadyConfigured = false } = {}) {
   const embed = createGameEmbed({
-    title: `🪽 Welcome to Fallen Angel — ${guild.name}`,
+    title: `🪽 Fallen Angel Setup — ${guild.name}`,
     description: [
-      `Thanks for adding **Fallen Angel** to **${guild.name}**!`,
-      '',
       isAlreadyConfigured
-        ? 'Your server already has Fallen Angel setup data. Use the controls below to **Re-Sync** channels/panels or customize modules anytime.'
-        : 'Get your server organized in seconds with automated Roles, Server Status counters, Activity Hub, Economy/Crime/Casino, **🐚 | Lounge** (Music + Activities + Join-to-Create), Tickets, and Medium-Mode Auto-Moderation.',
-      '',
-      '**Quick Commands**',
-      '• `/setup wizard` — Choose modules & build your server layout',
-      '• `/setup sync` — Link/rename existing channels & refresh pinned panels',
-      '• `/help` — Explore all bot commands & features',
+        ? `Fallen Angel has existing configuration data for **${guild.name}**. Use the controls below to re-sync channels and pinned panels or customize modules.`
+        : `Set up **${guild.name}** with automated Roles, Server Status counters, Activity Hub, Economy & Casino, **🐚 | Lounge**, Tickets, and Auto-Moderation.`,
+      '───────────────',
+      '• `/setup wizard` — Choose modules and build your server layout',
+      '• `/setup sync` or `/setup resync` — Reconcile channels & refresh panels',
+      '• `/help` — Browse all commands',
     ].join('\n'),
     color: 0x8B5CF6,
     thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
-    footer: 'Setup buttons below are locked to the Server Owner & Administrators.',
+    footer: 'Locked to Server Owner & Administrators · Controls never expire',
   });
 
   const row = new ActionRowBuilder().addComponents(
@@ -3837,14 +3801,13 @@ export function buildServerWelcomeSetupCard(guild, { isAlreadyConfigured = false
       .setEmoji('🛠️')
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
-      .setCustomId(`setup_quick_sync:${guild.id}`)
+      .setCustomId(`setup_sync_confirm:${guild.id}`)
       .setLabel('Sync Server Now')
       .setEmoji('🔄')
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId(`setup_card_dismiss:${guild.id}`)
       .setLabel('Dismiss')
-      .setEmoji('✖️')
       .setStyle(ButtonStyle.Secondary),
   );
 
@@ -3852,44 +3815,58 @@ export function buildServerWelcomeSetupCard(guild, { isAlreadyConfigured = false
 }
 
 export async function sendGuildCreateNotifications(guild, client, { isAlreadyConfigured = false } = {}) {
-  const results = { dmSent: false, serverChannelId: null };
+  const results = { dmSent: false, dmDisabled: false, serverChannelId: null };
   if (!guild) return results;
 
-  // 1. Send a clean, well-spaced DM to the Server Owner
+  const existingLocks = await getGuildChannelLocks(client, guild.id).catch(() => null);
+  let owner = null;
   try {
-    const owner = await guild.fetchOwner().catch(() => null);
-    const dmChannel = owner ? await owner.createDM().catch(() => null) : null;
-    if (dmChannel) {
-      if (!isAlreadyConfigured) {
-        await runInteractiveSetupWizard({
-          guild,
-          client,
-          messageTarget: dmChannel,
-          isOwnerDm: true,
-        });
-        results.dmSent = true;
-      } else {
-        const ownerCard = buildServerWelcomeSetupCard(guild, { isAlreadyConfigured: true });
-        const sentDm = await dmChannel.send(ownerCard).catch(() => null);
-        results.dmSent = Boolean(sentDm);
-      }
-    }
+    owner = await guild.fetchOwner();
   } catch (err) {
-    logger.debug(`Could not send owner DM on guildCreate for ${guild.id}:`, err?.message || err);
+    logger.warn(`Could not fetch owner on guildCreate for "${guild.name}" (${guild.id}):`, err?.message || err);
   }
 
-  // 2. Send a clean Server Welcome & Setup Card in the server's first writable text channel
-  try {
-    const firstChannel = await findFirstWritableTextChannel(guild);
-    if (firstChannel) {
-      const serverCard = buildServerWelcomeSetupCard(guild, { isAlreadyConfigured });
-      const sentCard = await firstChannel.send(serverCard).catch(() => null);
-      if (sentCard) {
-        results.serverChannelId = firstChannel.id;
+  // 1. Always send 1-to-1 Setup Wizard DM directly to the Server Owner
+  if (owner) {
+    try {
+      const sentWizard = await runInteractiveSetupWizard({
+        guild,
+        client,
+        owner,
+        isOwnerDm: true,
+      });
+      if (sentWizard) {
+        results.dmSent = true;
+        return results;
+      }
+    } catch (dmError) {
+      if (dmError?.code === 50007) {
+        results.dmDisabled = true;
+        logger.warn(`Owner DMs are closed (50007) for guild "${guild.name}" (${guild.id}); falling back to owner-locked server setup card.`);
+      } else {
+        logger.warn(`Failed to DM server owner on guildCreate for "${guild.name}" (${guild.id}):`, dmError?.message || dmError);
       }
     }
-  } catch (err) {
-    logger.debug(`Could not send server welcome card on guildCreate for ${guild.id}:`, err?.message || err);
+  }
+
+  // 2. Fallback to posting an owner-locked setup card in a server channel ONLY if owner DMs failed / are closed (50007)
+  if (results.dmDisabled || !owner) {
+    try {
+      const firstChannel = await findFirstWritableTextChannel(guild);
+      if (firstChannel) {
+        const serverCard = buildServerWelcomeSetupCard(guild, { isAlreadyConfigured });
+        const sentCard = await firstChannel.send(serverCard).catch(() => null);
+        if (sentCard) {
+          results.serverChannelId = firstChannel.id;
+        }
+      }
+    } catch (err) {
+      logger.debug(`Could not send fallback server welcome card on guildCreate for ${guild.id}:`, err?.message || err);
+    }
+  }
+
+  if (!results.dmSent && !results.serverChannelId && existingLocks) {
+    logger.warn(`Could not deliver guildCreate setup prompt via DM or server channel for "${guild.name}" (${guild.id}).`);
   }
 
   return results;

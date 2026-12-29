@@ -4,7 +4,6 @@ const COLLECTOR_MANAGED_PREFIXES = [
   'config_wizard',
   'cmdaccess_',
   'game_',
-  'setup_wizard_',
   'crime_',
   'c4_',
   'bj_',

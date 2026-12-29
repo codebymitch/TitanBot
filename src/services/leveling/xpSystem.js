@@ -1,6 +1,6 @@
 // xpSystem.js
 
-import { AttachmentBuilder, PermissionFlagsBits } from 'discord.js';
+import { AttachmentBuilder, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import { getLevelingConfig, getXpForLevel, getUserLevelData, saveUserLevelData } from './leveling.js';
 import { logEvent, EVENT_TYPES } from '../loggingService.js';
@@ -45,7 +45,7 @@ export const addXp = wrapServiceBoundary(async function addXp(client, guild, mem
       didLevelUp = true;
       xpNeededForNextLevel = getXpForLevel(levelData.level);
 
-      logger.info(`🎉 ${member.user.tag} leveled up to level ${levelData.level} in ${guild.name}`);
+      logger.info(`${member.user.tag} leveled up to level ${levelData.level} in ${guild.name}`);
 
       if (config.roleRewards && config.roleRewards[levelData.level]) {
         await awardRoleReward(guild, member, config.roleRewards[levelData.level], levelData.level);
@@ -108,32 +108,44 @@ async function awardRoleReward(guild, member, roleId, level) {
     }
 
     await member.roles.add(role, `Level ${level} reward`);
-    logger.info(`✅ Awarded role ${role.name} to ${member.user.tag} for reaching level ${level}`);
+    logger.info(`Awarded role ${role.name} to ${member.user.tag} for reaching level ${level}`);
   } catch (error) {
     logger.error(`Failed to award role reward to ${member.user.id}:`, error);
   }
 }
 
-async function resolveLevelChannel(client, guild, config) {
-  if (config?.levelUpChannel) {
-    const configured = guild.channels.cache.get(config.levelUpChannel)
-      || await guild.channels.fetch(config.levelUpChannel).catch(() => null);
-    if (configured?.isTextBased?.()) return configured;
-  }
+function isDedicatedLevelChannel(ch) {
+  if (!ch || !ch.isTextBased?.() || ch.isThread?.()) return false;
+  const norm = String(ch.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return norm === 'level' || norm === 'levels' || norm === 'levelup' || norm === 'levelups' || norm === 'rank';
+}
 
+async function resolveLevelChannel(client, guild, config) {
   const locks = await getGuildChannelLocks(client, guild.id).catch(() => null);
   if (locks?.levelChannelId) {
     const locked = guild.channels.cache.get(locks.levelChannelId)
       || await guild.channels.fetch(locks.levelChannelId).catch(() => null);
-    if (locked?.isTextBased?.()) return locked;
+    if (locked?.isTextBased?.() && !locked.isThread?.()) return locked;
   }
 
-  const byName = guild.channels.cache.find(
-    (ch) => ch.isTextBased() && !ch.isThread() && ch.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'level'
-  );
+  let byName = guild.channels.cache.find(isDedicatedLevelChannel);
+  if (!byName) {
+    await guild.channels.fetch().catch(() => null);
+    byName = guild.channels.cache.find(isDedicatedLevelChannel);
+  }
   if (byName) return byName;
 
-  return guild.systemChannel || null;
+  // Allow explicitly configured leveling channel only if it is actually a level/rank channel (never general/systemChannel)
+  if (config?.levelUpChannel) {
+    const configured = guild.channels.cache.get(config.levelUpChannel)
+      || await guild.channels.fetch(config.levelUpChannel).catch(() => null);
+    if (isDedicatedLevelChannel(configured)) {
+      return configured;
+    }
+  }
+
+  // Strictly forbidden to post level-ups in general chat or systemChannel; stay silent if #🔥・level is absent
+  return null;
 }
 
 async function sendLevelUpAnnouncement(client, guild, member, levelData, oldLevel, config) {
@@ -144,15 +156,18 @@ async function sendLevelUpAnnouncement(client, guild, member, levelData, oldLeve
       return;
     }
 
-    const permissions = levelUpChannel.permissionsFor(guild.members.me);
-    if (!permissions || !permissions.has(PermissionFlagsBits.SendMessages)) {
+    const me = guild.members.me;
+    const permissions = me ? levelUpChannel.permissionsFor(me) : null;
+    if (!permissions || !permissions.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
       logger.warn(`Missing permissions to send levelup message in ${levelUpChannel.id}`);
       return;
     }
 
-    const messageText = `<@${member.id}> has reached level **${levelData.level}**. GG!`;
+    const messageText = `<@${member.id}> reached **Level ${levelData.level}**`;
+    const canAttach = permissions.has(PermissionFlagsBits.AttachFiles);
+    const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
 
-    if (permissions.has(PermissionFlagsBits.AttachFiles)) {
+    if (canAttach && canEmbed) {
       const cardBuffer = await renderLevelUpCard({
         username: member.user.username,
         oldLevel,
@@ -161,15 +176,42 @@ async function sendLevelUpAnnouncement(client, guild, member, levelData, oldLeve
       });
 
       if (cardBuffer) {
-        const attachment = new AttachmentBuilder(cardBuffer, { name: 'level-up.png' });
+        const attachment = new AttachmentBuilder(cardBuffer, { name: 'banner.png' });
+        const levelEmbed = new EmbedBuilder()
+          .setColor(0x38BDF8)
+          .setTitle('🔥 Level Up')
+          .setDescription([
+            `<@${member.id}> leveled up from **${oldLevel}** to **${levelData.level}**.`,
+            '───────────────',
+            `Total XP: **${Number(levelData.totalXp || 0).toLocaleString()}**`,
+          ].join('\n'))
+          .setImage('attachment://banner.png')
+          .setTimestamp();
+
         await levelUpChannel.send({
-          content: messageText,
+          content: `<@${member.id}>`,
+          embeds: [levelEmbed],
           files: [attachment],
         }).catch((error) => {
           logger.error(`Failed to send level up card in channel ${levelUpChannel.id}:`, error);
         });
         return;
       }
+    }
+
+    if (canEmbed) {
+      const fallbackEmbed = new EmbedBuilder()
+        .setColor(0x38BDF8)
+        .setTitle('🔥 Level Up')
+        .setDescription(`<@${member.id}> leveled up from **${oldLevel}** to **${levelData.level}**.`)
+        .setTimestamp();
+      await levelUpChannel.send({
+        content: `<@${member.id}>`,
+        embeds: [fallbackEmbed],
+      }).catch((error) => {
+        logger.error(`Failed to send level up embed in channel ${levelUpChannel.id}:`, error);
+      });
+      return;
     }
 
     await levelUpChannel.send({ content: messageText }).catch(error => {
