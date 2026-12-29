@@ -1,6 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { createGameEmbed } from '../../../commands/Fun/modules/gameUtils.js';
 import {
+  activeSetupLocks,
   ALL_MODULE_KEYS,
   buildQuickStartGuideEmbed,
   buildRoleAnnouncementEmbed,
@@ -360,6 +361,21 @@ const setupOpenWizardHandler = {
 };
 
 async function handleStatelessSyncButton(interaction, client, args) {
+  let lockGuildId = args?.[0] || interaction.guildId || null;
+  if (lockGuildId && activeSetupLocks.has(lockGuildId)) {
+    await interaction.reply({
+      content: '⏳ Setup is already running for this server—please wait a few seconds!',
+      flags: MessageFlags.Ephemeral,
+    }).catch(() => null);
+    return;
+  }
+
+  let acquiredLock = false;
+  if (lockGuildId) {
+    activeSetupLocks.add(lockGuildId);
+    acquiredLock = true;
+  }
+
   try {
     const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
     if (!auth.guild) {
@@ -368,6 +384,19 @@ async function handleStatelessSyncButton(interaction, client, args) {
         flags: MessageFlags.Ephemeral,
       }).catch(() => null);
       return;
+    }
+
+    if (!acquiredLock) {
+      lockGuildId = auth.guild.id;
+      if (activeSetupLocks.has(lockGuildId)) {
+        await interaction.reply({
+          content: '⏳ Setup is already running for this server—please wait a few seconds!',
+          flags: MessageFlags.Ephemeral,
+        }).catch(() => null);
+        return;
+      }
+      activeSetupLocks.add(lockGuildId);
+      acquiredLock = true;
     }
 
     if (!auth.ok) {
@@ -379,21 +408,26 @@ async function handleStatelessSyncButton(interaction, client, args) {
     }
 
     const isDmMessage = !interaction.guild;
+    const originalComponents = interaction.message?.components || [];
+
     if (isDmMessage) {
-      await interaction.deferUpdate().catch(() => null);
+      await interaction.update({
+        content: `⏳ **Syncing ${auth.guild.name}...** Reconciling channels and pinned panels. Please wait ~5–10 seconds.`,
+        embeds: [],
+        components: [],
+      }).catch(() => null);
     } else {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => null);
+      await interaction.editReply({
+        content: `⏳ **Syncing ${auth.guild.name}...** Reconciling channels and pinned panels. Please wait ~5–10 seconds.`,
+      }).catch(() => null);
     }
 
-    const multiSummary = await syncAllConfiguredGuilds(client, {
-      targetGuild: auth.guild,
-      forcePanels: true,
-      sendOwnerDms: !isDmMessage,
-    });
-    const result = multiSummary.targetResult || (await syncGuildSetup(auth.guild, client, { forcePanels: true }));
+    const result = await syncGuildSetup(auth.guild, client, { forcePanels: true });
 
     if (!result?.success) {
       await interaction.editReply({
+        content: '',
         embeds: [
           createGameEmbed({
             title: '❌ Sync Failed',
@@ -401,6 +435,7 @@ async function handleStatelessSyncButton(interaction, client, args) {
             color: 0xEF4444,
           }),
         ],
+        ...(isDmMessage ? { components: originalComponents } : {}),
       }).catch(() => null);
       return;
     }
@@ -415,13 +450,9 @@ async function handleStatelessSyncButton(interaction, client, args) {
     if (result.stageFallbackNote) {
       fields.push({ name: '🫧 Event Stage Note', value: result.stageFallbackNote, inline: false });
     }
-    fields.push({
-      name: '🌐 Multi-Server Status',
-      value: `Synced **${multiSummary.synced}/${multiSummary.scanned}** configured server(s).`,
-      inline: false,
-    });
 
     await interaction.editReply({
+      content: '',
       embeds: [
         createGameEmbed({
           title: `✅ Sync Complete — ${auth.guild.name}`,
@@ -430,12 +461,21 @@ async function handleStatelessSyncButton(interaction, client, args) {
           fields,
         }),
       ],
-      ...(isDmMessage ? { components: interaction.message?.components || [] } : {}),
+      ...(isDmMessage ? { components: originalComponents } : {}),
     }).catch(() => null);
   } catch (error) {
     logger.warn('Error in setup sync button:', error?.message || error);
+  } finally {
+    if (acquiredLock && lockGuildId) {
+      activeSetupLocks.delete(lockGuildId);
+    }
   }
 }
+
+const setupSyncHandler = {
+  name: 'setup_sync',
+  execute: handleStatelessSyncButton,
+};
 
 const setupSyncConfirmHandler = {
   name: 'setup_sync_confirm',
@@ -600,6 +640,21 @@ async function handleWizardCancel(interaction, client, args) {
 }
 
 async function handleWizardBuild(interaction, client, args) {
+  let lockGuildId = args?.[0] || interaction.guildId || null;
+  if (lockGuildId && activeSetupLocks.has(lockGuildId)) {
+    await interaction.reply({
+      content: '⏳ Setup is already running for this server—please wait a few seconds!',
+      flags: MessageFlags.Ephemeral,
+    }).catch(() => null);
+    return;
+  }
+
+  let acquiredLock = false;
+  if (lockGuildId) {
+    activeSetupLocks.add(lockGuildId);
+    acquiredLock = true;
+  }
+
   try {
     const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
     if (!auth.guild) {
@@ -609,6 +664,20 @@ async function handleWizardBuild(interaction, client, args) {
       }).catch(() => null);
       return;
     }
+
+    if (!acquiredLock) {
+      lockGuildId = auth.guild.id;
+      if (activeSetupLocks.has(lockGuildId)) {
+        await interaction.reply({
+          content: '⏳ Setup is already running for this server—please wait a few seconds!',
+          flags: MessageFlags.Ephemeral,
+        }).catch(() => null);
+        return;
+      }
+      activeSetupLocks.add(lockGuildId);
+      acquiredLock = true;
+    }
+
     if (!auth.ok) {
       await interaction.reply({
         content: 'Only the **Server Owner** or an **Administrator** can build server setup.',
@@ -617,7 +686,12 @@ async function handleWizardBuild(interaction, client, args) {
       return;
     }
 
-    await interaction.deferUpdate().catch(() => null);
+    // Immediately replace buttons with Building status on first millisecond to stop double-clicks
+    await interaction.update({
+      content: '⏳ **Building your server setup...** Creating roles, channels, and panels. Please wait ~5–10 seconds.',
+      embeds: [],
+      components: [],
+    });
 
     const guild = auth.guild;
     const isOwnerDm = !interaction.guild;
@@ -629,6 +703,7 @@ async function handleWizardBuild(interaction, client, args) {
 
     if (!buildResult.success) {
       await interaction.editReply({
+        content: '',
         embeds: [
           createGameEmbed({
             title: '❌ Setup Failed',
@@ -678,6 +753,7 @@ async function handleWizardBuild(interaction, client, args) {
     }
 
     await interaction.editReply({
+      content: '',
       embeds: replyEmbeds,
       components: [],
     }).catch(() => null);
@@ -697,6 +773,10 @@ async function handleWizardBuild(interaction, client, args) {
     }
   } catch (error) {
     logger.error('Error in stateless setup wizard build:', error);
+  } finally {
+    if (acquiredLock && lockGuildId) {
+      activeSetupLocks.delete(lockGuildId);
+    }
   }
 }
 
@@ -727,10 +807,12 @@ export default [
   syncSkipHandler,
   syncCancelHandler,
   setupOpenWizardHandler,
+  setupSyncHandler,
   setupSyncConfirmHandler,
   setupQuickSyncHandler,
   setupCardDismissHandler,
   { name: 'setup_toggle', execute: handleWizardToggleModule },
+  { name: 'setup_build', execute: handleWizardBuild },
   { name: 'setup_wiz_everyone', execute: handleWizardToggleEveryone },
   { name: 'setup_wiz_all', execute: handleWizardSelectAll },
   { name: 'setup_wiz_cancel', execute: handleWizardCancel },

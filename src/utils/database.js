@@ -281,12 +281,23 @@ export async function getEndedGiveaways(client) {
             const result = await wrapper.db.pool.query(
                 `SELECT id, guild_id, message_id, data, ends_at 
                  FROM ${pgConfig.tables.giveaways} 
-                 WHERE ends_at <= NOW() 
-                 AND COALESCE((data->>'ended')::boolean, false) = false
-                 ORDER BY ends_at ASC`,
+                 WHERE COALESCE(ended, false) = false
+                 AND COALESCE((data->>'ended')::boolean, false) = false`,
             );
 
-            return result.rows || [];
+            const now = Date.now();
+            return (result.rows || [])
+                .filter((row) => {
+                    const rawEnd = row.data?.endsAt ?? row.data?.endTime ?? row.ends_at;
+                    if (!rawEnd) return false;
+                    const endMs = rawEnd instanceof Date ? rawEnd.getTime() : (Number(rawEnd) || new Date(rawEnd).getTime());
+                    return Number.isFinite(endMs) && endMs <= now;
+                })
+                .sort((a, b) => {
+                    const aMs = new Date(a.data?.endsAt ?? a.data?.endTime ?? a.ends_at).getTime();
+                    const bMs = new Date(b.data?.endsAt ?? b.data?.endTime ?? b.ends_at).getTime();
+                    return aMs - bMs;
+                });
         }
 
         if (wrapper.isDegraded?.()) {

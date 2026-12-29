@@ -614,8 +614,15 @@ export default {
             });
 
             finalGiveaway.messageId = sentMsg.id;
-            const saved = await saveGiveaway(client, interaction.guildId, finalGiveaway);
+            let saved = false;
+            try {
+              saved = await saveGiveaway(client, interaction.guildId, finalGiveaway);
+            } catch (saveErr) {
+              await sentMsg.delete().catch(() => null);
+              throw saveErr;
+            }
             if (!saved) {
+              await sentMsg.delete().catch(() => null);
               throw new Error(`Failed to persist giveaway ${sentMsg.id} to PostgreSQL.`);
             }
 

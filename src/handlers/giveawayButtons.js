@@ -258,7 +258,19 @@ export const giveawayJoinHandler = {
       giveaway.participants.push(userId);
       giveaway.participantEntries[userId] = entries;
 
-      await saveGiveaway(client, interaction.guildId, giveaway);
+      const saved = await saveGiveaway(client, interaction.guildId, giveaway);
+      if (!saved) {
+        logger.error(`Failed to persist giveaway join for user ${userId} on giveaway ${giveaway.messageId}`);
+        return interaction.editReply({
+          embeds: [
+            createGameEmbed({
+              title: 'Database Error',
+              description: 'Could not save your giveaway entry to the database. Please try again in a moment.',
+              color: 0xef4444,
+            }),
+          ],
+        });
+      }
       await refreshGiveawayMessage(interaction.guild, giveaway);
 
       return interaction.editReply({
@@ -322,7 +334,10 @@ export const giveawayLeaveHandler = {
         delete giveaway.participantEntries[interaction.user.id];
       }
 
-      await saveGiveaway(client, interaction.guildId, giveaway);
+      const saved = await saveGiveaway(client, interaction.guildId, giveaway);
+      if (!saved) {
+        logger.error(`Failed to persist giveaway leave for user ${interaction.user.id} on giveaway ${giveaway.messageId}`);
+      }
       await refreshGiveawayMessage(interaction.guild, giveaway);
 
       await interaction.editReply({

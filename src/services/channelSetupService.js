@@ -1189,6 +1189,7 @@ async function replaceAndPinAutoPanelMessage({
   sendPayload,
   onBeforeReplace = null,
   pin = true,
+  preserveMessageIds = [],
 }) {
   const autoMap = locks?.autoPanelMessages && typeof locks.autoPanelMessages === 'object'
     ? { ...locks.autoPanelMessages }
@@ -1220,17 +1221,38 @@ async function replaceAndPinAutoPanelMessage({
     return { status: 'exists', messageId: existingAutoMsg.id, autoPanelMessages: autoMap, sent: existingAutoMsg };
   }
 
-  if (existingAutoMsg) {
-    if (typeof onBeforeReplace === 'function') {
-      await onBeforeReplace(existingAutoMsg.id).catch(() => null);
-    }
-    await existingAutoMsg.delete().catch(() => null);
+  const preserveSet = new Set((preserveMessageIds || []).filter(Boolean));
+  const msgsToDelete = new Map();
+
+  if (existingAutoMsg && !preserveSet.has(existingAutoMsg.id)) {
+    msgsToDelete.set(existingAutoMsg.id, existingAutoMsg);
   }
   for (const oldLegacy of extraLegacyMsgs) {
-    if (typeof onBeforeReplace === 'function') {
-      await onBeforeReplace(oldLegacy.id).catch(() => null);
+    if (!preserveSet.has(oldLegacy.id)) {
+      msgsToDelete.set(oldLegacy.id, oldLegacy);
     }
-    await oldLegacy.delete().catch(() => null);
+  }
+
+  const recent = await channel.messages.fetch({ limit: 25 }).catch(() => null);
+  if (recent) {
+    for (const msg of recent.values()) {
+      if (msg.author?.id !== client?.user?.id) continue;
+      if (preserveSet.has(msg.id)) continue;
+      const isLiveGiveaway =
+        channel.id === locks?.giveawaysChannelId ||
+        msg.components?.some((row) =>
+          row.components?.some((c) => String(c.customId || '').startsWith('giveaway_')),
+        );
+      if (isLiveGiveaway) continue;
+      msgsToDelete.set(msg.id, msg);
+    }
+  }
+
+  for (const oldMsg of msgsToDelete.values()) {
+    if (typeof onBeforeReplace === 'function') {
+      await onBeforeReplace(oldMsg.id).catch(() => null);
+    }
+    await oldMsg.delete().catch(() => null);
   }
 
   const payload = typeof sendPayload === 'function' ? await sendPayload() : sendPayload;
@@ -1589,7 +1611,7 @@ export function buildMostWantedEmbed(criminals = [], guildName = 'Server', crime
   });
 }
 
-export async function refreshMostWantedBoard(guild, client, locks = null, { force = false } = {}) {
+export async function refreshMostWantedBoard(guild, client, locks = null, { force = false, preserveMessageIds = [] } = {}) {
   if (!guild?.id || !client) return null;
   const resolvedLocks = locks || (await getGuildChannelLocks(client, guild.id).catch(() => null));
   const chId = resolvedLocks?.economyInfoChannelId || resolvedLocks?.createdIds?.channels?.economyInfoChannelId;
@@ -1627,6 +1649,11 @@ export async function refreshMostWantedBoard(guild, client, locks = null, { forc
     titleHints: ['most wanted'],
     force: true,
     pin: false,
+    preserveMessageIds: [
+      ...(preserveMessageIds || []),
+      resolvedLocks?.economyInfoMessageId,
+      resolvedLocks?.autoPanelMessages?.economy_info_auto_msg_id,
+    ],
     sendPayload: { embeds: [wantedEmbed] },
   });
 
@@ -1667,6 +1694,7 @@ export async function ensureEconomyInfoPanel(guild, client, locks, { force = fal
     titleHints: ['economy, crime & casino', 'economy, stealth crime & casino handbook'],
     force,
     pin: true,
+    preserveMessageIds: !force && locks?.wantedBoardMessageId ? [locks.wantedBoardMessageId] : [],
     sendPayload: async () => {
       const guideEmbed = createGameEmbed({
         title: '💸 Economy, Crime & Casino',
@@ -1729,8 +1757,12 @@ export async function ensureEconomyInfoPanel(guild, client, locks, { force = fal
 
   const wantedId = await refreshMostWantedBoard(guild, client, {
     ...locks,
+    economyInfoMessageId: res.messageId,
     autoPanelMessages: res.autoPanelMessages,
-  }, { force });
+  }, {
+    force,
+    preserveMessageIds: res.messageId ? [res.messageId] : [],
+  });
 
   const latestLocks = await getGuildChannelLocks(client, guild.id).catch(() => null);
 
@@ -2931,6 +2963,8 @@ export async function sendInteractiveSyncPrompt({
   return null;
 }
 
+export const activeSetupLocks = new Set();
+
 export async function syncGuildSetup(guild, client, { forcePanels = false } = {}) {
   const result = await buildSelectedModules(guild, client, ALL_MODULE_KEYS, {
     hardenEveryone: false,
@@ -2938,46 +2972,6 @@ export async function syncGuildSetup(guild, client, { forcePanels = false } = {}
     forcePanels,
   });
   if (!result.success) return result;
-
-  if (forcePanels) {
-    const guildConfig = await getGuildConfig(client, guild.id);
-    const updatedLocks = {
-      ...(result.locks || {}),
-      autoPanelMessages: { ...(result.locks?.autoPanelMessages || {}) },
-    };
-    const rulesRes = await ensureServerRulesPanel(guild, client, updatedLocks, guildConfig, { force: true }).catch(() => null);
-    if (rulesRes?.messageId) updatedLocks.rulesMessageId = rulesRes.messageId;
-    if (rulesRes?.autoPanelMessages) updatedLocks.autoPanelMessages = { ...updatedLocks.autoPanelMessages, ...rulesRes.autoPanelMessages };
-
-    const rrRes = await ensureReactionRolesPanel(guild, client, updatedLocks, { force: true }).catch(() => null);
-    if (rrRes?.messageId) updatedLocks.selfrolesMessageId = rrRes.messageId;
-    if (rrRes?.autoPanelMessages) updatedLocks.autoPanelMessages = { ...updatedLocks.autoPanelMessages, ...rrRes.autoPanelMessages };
-    if (rrRes?.pingRoleIds) updatedLocks.pingRoleIds = rrRes.pingRoleIds;
-
-    const ticketRes = await ensureTicketPanel(guild, client, updatedLocks, guildConfig, { force: true }).catch(() => null);
-    if (ticketRes?.messageId) updatedLocks.ticketPanelMessageId = ticketRes.messageId;
-    if (ticketRes?.autoPanelMessages) updatedLocks.autoPanelMessages = { ...updatedLocks.autoPanelMessages, ...ticketRes.autoPanelMessages };
-
-    const actRes = await ensureActivityInfoPanel(guild, client, updatedLocks, { force: true }).catch(() => null);
-    if (actRes?.messageId) updatedLocks.activityInfoMessageId = actRes.messageId;
-    if (actRes?.autoPanelMessages) updatedLocks.autoPanelMessages = { ...updatedLocks.autoPanelMessages, ...actRes.autoPanelMessages };
-
-    const ecoRes = await ensureEconomyInfoPanel(guild, client, updatedLocks, { force: true }).catch(() => null);
-    if (ecoRes?.messageId) updatedLocks.economyInfoMessageId = ecoRes.messageId;
-    if (ecoRes?.autoPanelMessages) updatedLocks.autoPanelMessages = { ...updatedLocks.autoPanelMessages, ...ecoRes.autoPanelMessages };
-    if (ecoRes?.wantedBoardMessageId) updatedLocks.wantedBoardMessageId = ecoRes.wantedBoardMessageId;
-
-    const pinRes = await ensureCrimeAndCasinoPinnedRules(guild, client, updatedLocks, { force: true }).catch(() => null);
-    if (pinRes?.crimeRulesMessageId) updatedLocks.crimeRulesMessageId = pinRes.crimeRulesMessageId;
-    if (pinRes?.casinoRulesMessageId) updatedLocks.casinoRulesMessageId = pinRes.casinoRulesMessageId;
-    if (pinRes?.autoPanelMessages) updatedLocks.autoPanelMessages = { ...updatedLocks.autoPanelMessages, ...pinRes.autoPanelMessages };
-
-    const musicRes = await ensureMusicGuidePanel(guild, client, updatedLocks, { force: true }).catch(() => null);
-    if (musicRes?.messageId) updatedLocks.musicGuideMessageId = musicRes.messageId;
-    if (musicRes?.autoPanelMessages) updatedLocks.autoPanelMessages = { ...updatedLocks.autoPanelMessages, ...musicRes.autoPanelMessages };
-
-    result.locks = await saveGuildChannelLocks(client, guild.id, updatedLocks);
-  }
 
   await enforceGuildSetupLayout(guild, result.locks);
   return result;
@@ -3022,41 +3016,54 @@ export function hasDetectedSetupChannels(guild) {
   return false;
 }
 
-export function buildOwnerSyncSummaryDmPayload(guild, syncResult = null) {
+export function buildOwnerSyncSummaryDmPayload(guild, { syncResult = null, isInitialSetup = false } = {}) {
   const createdCount = syncResult?.createdItems?.length || 0;
   const renamedCount = syncResult?.renamedItems?.length || 0;
 
-  const lines = [
-    `Fallen Angel finished syncing **${guild.name}**.`,
-    '───────────────',
-    `• **Categories & Channels:** Reconciled to Setup **v${CURRENT_SETUP_VERSION}**`,
-    `• **Renamed:** ${renamedCount} · **Created/Linked:** ${createdCount}`,
-    '• **Panels:** Rules, Activity, Economy, and Lounge cards updated',
-  ];
+  const lines = isInitialSetup
+    ? [
+        `**${guild.name}** has not been configured yet.`,
+        '───────────────',
+        '• **Build Default Setup** — Create all categories, channels, roles, and pinned guides',
+        '• **Customize Modules** — Choose exactly which modules to install',
+        '• **Sync Existing Channels** — Link existing channels without duplicating anything',
+      ]
+    : [
+        `Fallen Angel finished syncing **${guild.name}**.`,
+        '───────────────',
+        `• **Categories & Channels:** Reconciled to Setup **v${CURRENT_SETUP_VERSION}**`,
+        `• **Renamed:** ${renamedCount} · **Created/Linked:** ${createdCount}`,
+        '• **Panels:** Rules, Reaction Roles, Ticket, Activity, Economy, and Lounge cards refreshed',
+      ];
 
   if (syncResult?.stageFallbackNote) {
     lines.push('', syncResult.stageFallbackNote);
   }
 
   const embed = createGameEmbed({
-    title: `🔄 Server Synced — ${guild.name}`,
+    title: isInitialSetup ? `🪽 Setup Ready — ${guild.name}` : `🔄 Server Synced — ${guild.name}`,
     description: lines.join('\n'),
-    color: 0x06B6D4,
+    color: isInitialSetup ? 0x8B5CF6 : 0x06B6D4,
     thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
-    footer: 'Use the controls below anytime — buttons never expire.',
+    footer: 'Use the controls below anytime — persistent buttons never expire.',
   });
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId(`setup_sync_confirm:${guild.id}`)
-      .setLabel('Re-Sync Server')
+      .setCustomId(`setup_build:${guild.id}`)
+      .setLabel(isInitialSetup ? 'Build Default Setup' : 'Repair / Build Missing')
+      .setEmoji('🚀')
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId(`setup_sync:${guild.id}`)
+      .setLabel(isInitialSetup ? 'Sync Existing' : 'Re-Sync Server')
       .setEmoji('🔄')
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId(`setup_open_wizard:${guild.id}`)
-      .setLabel('Open Setup Wizard')
+      .setLabel('Customize Modules')
       .setEmoji('🛠️')
-      .setStyle(ButtonStyle.Primary),
+      .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`setup_card_dismiss:${guild.id}`)
       .setLabel('Dismiss')
@@ -3066,19 +3073,51 @@ export function buildOwnerSyncSummaryDmPayload(guild, syncResult = null) {
   return { embeds: [embed], components: [row] };
 }
 
-export async function sendOwnerSyncDm(guild, client, syncResult = null) {
+async function cleanupPreviousGuildDms(owner, client, guild, existingLocks = null) {
+  await cleanupPreviousSetupMessage(client, existingLocks);
+  try {
+    const dmChannel = owner.dmChannel || (await owner.createDM().catch(() => null));
+    if (!dmChannel?.messages?.fetch) return;
+    const recent = await dmChannel.messages.fetch({ limit: 15 }).catch(() => null);
+    if (!recent) return;
+
+    const guildToken = `:${guild.id}`;
+    for (const msg of recent.values()) {
+      if (msg.author?.id !== client?.user?.id) continue;
+      const hasMatchingComponent = msg.components?.some((row) =>
+        row.components?.some((c) => {
+          const id = String(c.customId || '');
+          return id.endsWith(guildToken) || id.includes(`${guildToken}:`);
+        }),
+      );
+      const embedTitle = String(msg.embeds?.[0]?.title || '');
+      const hasMatchingTitle = Boolean(guild.name && embedTitle.endsWith(`— ${guild.name}`));
+      if (hasMatchingComponent || hasMatchingTitle) {
+        await msg.delete().catch(() => null);
+      }
+    }
+  } catch (err) {
+    logger.debug(`Could not clean previous setup DMs for guild ${guild?.id}:`, err?.message || err);
+  }
+}
+
+export async function sendOwnerSyncDm(guild, client, options = null) {
   if (!guild) return { sent: false, dmDisabled: false };
+  const isLegacySyncResult = options && !('syncResult' in options) && !('isInitialSetup' in options);
+  const syncResult = isLegacySyncResult ? options : (options?.syncResult ?? null);
+  const isInitialSetup = Boolean(!isLegacySyncResult && options?.isInitialSetup);
+
   try {
     const owner = await guild.fetchOwner();
     if (!owner) {
-      logger.warn(`Could not fetch server owner for guild "${guild.name}" (${guild.id}); skipping Owner DM.`);
+      logger.warn(`[SYNC DM] Could not fetch owner of ${guild.name} (${guild.id}); skipping Owner DM.`);
       return { sent: false, dmDisabled: false };
     }
 
     const existingLocks = await getGuildChannelLocks(client, guild.id).catch(() => null);
-    await cleanupPreviousSetupMessage(client, existingLocks);
+    await cleanupPreviousGuildDms(owner, client, guild, existingLocks);
 
-    const payload = buildOwnerSyncSummaryDmPayload(guild, syncResult);
+    const payload = buildOwnerSyncSummaryDmPayload(guild, { syncResult, isInitialSetup });
     const sent = await owner.send(payload);
     if (sent?.id && sent?.channelId && existingLocks) {
       await saveGuildChannelLocks(client, guild.id, {
@@ -3087,13 +3126,14 @@ export async function sendOwnerSyncDm(guild, client, syncResult = null) {
         lastSetupChannelId: sent.channelId,
       }).catch(() => null);
     }
+    logger.info(`[SYNC DM] Sent to owner of ${guild.name} (${guild.id})`);
     return { sent: true, dmDisabled: false, messageId: sent?.id || null };
   } catch (error) {
     if (error?.code === 50007) {
-      logger.warn(`Owner DM skipped for guild "${guild.name}" (${guild.id}): user has Discord DMs disabled (50007).`);
+      logger.warn(`[SYNC DM] Could not DM owner of ${guild.name} (${guild.id}): Discord DMs disabled (50007)`);
       return { sent: false, dmDisabled: true };
     }
-    logger.warn(`Failed to send Owner DM for guild "${guild.name}" (${guild.id}):`, error?.message || error);
+    logger.warn(`[SYNC DM] Failed for owner of ${guild.name} (${guild.id}):`, error?.message || error);
     return { sent: false, dmDisabled: false };
   }
 }
@@ -3127,9 +3167,14 @@ export async function syncAllConfiguredGuilds(
       await getGuildConfig(client, guild.id).catch(() => null);
       const existing = await getGuildChannelLocks(client, guild.id);
       const isTarget = Boolean(targetGuild && guild.id === targetGuild.id);
-      const detectedExisting = !existing && hasDetectedSetupChannels(guild);
+      const isConfigured = Boolean(existing || hasDetectedSetupChannels(guild) || isTarget);
 
-      if (!isTarget && !existing && !detectedExisting) {
+      if (!isConfigured) {
+        if (sendOwnerDms) {
+          const dmRes = await sendOwnerSyncDm(guild, client, { syncResult: null, isInitialSetup: true });
+          if (dmRes.sent) summary.dmsSent += 1;
+          if (dmRes.dmDisabled) summary.dmsClosed += 1;
+        }
         continue;
       }
 
@@ -3150,12 +3195,17 @@ export async function syncAllConfiguredGuilds(
         summary.panelsPosted += Number(pr.crimeCasinoPins || 0);
 
         if (sendOwnerDms) {
-          const dmRes = await sendOwnerSyncDm(guild, client, result);
+          const dmRes = await sendOwnerSyncDm(guild, client, { syncResult: result, isInitialSetup: false });
           if (dmRes.sent) summary.dmsSent += 1;
           if (dmRes.dmDisabled) summary.dmsClosed += 1;
         }
       } else {
         summary.errors += 1;
+        if (sendOwnerDms) {
+          const dmRes = await sendOwnerSyncDm(guild, client, { syncResult: result, isInitialSetup: !existing });
+          if (dmRes.sent) summary.dmsSent += 1;
+          if (dmRes.dmDisabled) summary.dmsClosed += 1;
+        }
       }
     } catch (error) {
       summary.errors += 1;

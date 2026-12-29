@@ -325,6 +325,12 @@ class PostgreSQLDatabase {
         await this.ensureUserLevelsColumns().catch((err) =>
             logger.warn('Could not auto-migrate user_levels columns:', err?.message)
         );
+        await this.ensureGiveawaysTable().catch((err) =>
+            logger.warn('Could not auto-migrate giveaways table:', err?.message)
+        );
+        await this.ensureAutomodStrikesTable().catch((err) =>
+            logger.warn('Could not auto-migrate automod_strikes table:', err?.message)
+        );
         await this.createIndexes();
         await this.createAuditTriggers();
     }
@@ -674,12 +680,79 @@ class PostgreSQLDatabase {
                     });
                     return birthdays;
                 
-                case 'guild_giveaways':
-                    const giveawayResult = await this._query(
-                        `SELECT data FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1`,
-                        [parsedKey.guildId]
-                    );
-                    return giveawayResult.rows.map(row => row.data);
+                case 'guild_giveaways': {
+                    let giveawayResult;
+                    try {
+                        giveawayResult = await this._query(
+                            `SELECT message_id, guild_id, channel_id, host_id, prize,
+                                    winner_count, winners_count, economy_amount, ping_role_id,
+                                    required_role_id, required_level, extra_entries_role_id,
+                                    extra_entries_bonus, claim_time, winner_role_id,
+                                    color, end_color, image_url, thumbnail_url,
+                                    ended, participants, extra_config, data, ends_at
+                             FROM ${pgConfig.tables.giveaways}
+                             WHERE guild_id = $1`,
+                            [parsedKey.guildId]
+                        );
+                    } catch (err) {
+                        if (err?.code === '42P01' || err?.code === '42703') {
+                            await this.ensureGiveawaysTable();
+                            giveawayResult = await this._query(
+                                `SELECT message_id, guild_id, channel_id, host_id, prize,
+                                        winner_count, winners_count, economy_amount, ping_role_id,
+                                        required_role_id, required_level, extra_entries_role_id,
+                                        extra_entries_bonus, claim_time, winner_role_id,
+                                        color, end_color, image_url, thumbnail_url,
+                                        ended, participants, extra_config, data, ends_at
+                                 FROM ${pgConfig.tables.giveaways}
+                                 WHERE guild_id = $1`,
+                                [parsedKey.guildId]
+                            );
+                        } else {
+                            throw err;
+                        }
+                    }
+
+                    return giveawayResult.rows.map((row) => {
+                        const base = (row.data && typeof row.data === 'object') ? { ...row.data } : {};
+                        const extra = (row.extra_config && typeof row.extra_config === 'object') ? row.extra_config : {};
+                        const sqlParticipants = Array.isArray(row.participants) ? row.participants : null;
+                        const dataParticipants = Array.isArray(base.participants) ? base.participants : null;
+                        const mergedParticipants = (dataParticipants && dataParticipants.length >= (sqlParticipants?.length || 0))
+                            ? dataParticipants
+                            : (sqlParticipants || []);
+                        const endsAtMs = base.endsAt ?? base.endTime ?? (row.ends_at instanceof Date ? row.ends_at.getTime() : (Number(row.ends_at) || null));
+
+                        return {
+                            ...extra,
+                            ...base,
+                            messageId: base.messageId || row.message_id,
+                            guildId: base.guildId || row.guild_id || parsedKey.guildId,
+                            channelId: base.channelId || row.channel_id || null,
+                            hostId: base.hostId || row.host_id || null,
+                            prize: base.prize || row.prize || 'Giveaway Prize',
+                            winnerCount: Number(base.winnerCount ?? row.winners_count ?? row.winner_count ?? 1) || 1,
+                            economyAmount: Number(base.economyAmount ?? row.economy_amount ?? 0) || 0,
+                            pingRoleId: base.pingRoleId ?? row.ping_role_id ?? null,
+                            requiredRoleId: base.requiredRoleId ?? row.required_role_id ?? null,
+                            requiredLevel: base.requiredLevel ?? row.required_level ?? null,
+                            extraEntriesRoleId: base.extraEntriesRoleId ?? row.extra_entries_role_id ?? null,
+                            extraEntriesBonus: Number(base.extraEntriesBonus ?? row.extra_entries_bonus ?? 0) || 0,
+                            claimTimeMs: Number(base.claimTimeMs ?? base.claimTime ?? row.claim_time ?? 0) || 0,
+                            winnerRoleId: base.winnerRoleId ?? row.winner_role_id ?? null,
+                            color: base.color ?? row.color ?? '#8B5CF6',
+                            endColor: base.endColor ?? row.end_color ?? null,
+                            imageUrl: base.imageUrl ?? row.image_url ?? null,
+                            thumbnailUrl: base.thumbnailUrl ?? row.thumbnail_url ?? null,
+                            ended: Boolean(base.ended ?? base.isEnded ?? row.ended),
+                            isEnded: Boolean(base.isEnded ?? base.ended ?? row.ended),
+                            participants: mergedParticipants,
+                            participantEntries: (base.participantEntries && typeof base.participantEntries === 'object') ? base.participantEntries : {},
+                            endTime: endsAtMs,
+                            endsAt: endsAtMs,
+                        };
+                    });
+                }
                 
                 case 'welcome_config':
                     const welcomeResult = await this._query(
@@ -805,95 +878,28 @@ class PostgreSQLDatabase {
                     return true;
                 
                 case 'guild_giveaways': {
-                    await this._query(
-                        `INSERT INTO ${pgConfig.tables.guilds} (id, created_at) 
-                         VALUES ($1, CURRENT_TIMESTAMP) 
-                         ON CONFLICT (id) DO NOTHING`,
-                        [parsedKey.guildId]
-                    );
-
                     const giveaways = Array.isArray(value)
                         ? value
                         : (value && typeof value === 'object' ? Object.values(value) : []);
 
-                    const runGiveawayWrite = async () => {
+                    const keepIds = [];
+                    for (const giveaway of giveaways) {
+                        if (!giveaway?.messageId) continue;
+                        const msgId = String(giveaway.messageId);
+                        keepIds.push(msgId);
+                        const ok = await this.upsertGiveaway(parsedKey.guildId, giveaway);
+                        if (!ok) {
+                            return false;
+                        }
+                    }
+
+                    if (keepIds.length === 0) {
                         await this._query(`DELETE FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1`, [parsedKey.guildId]);
-
-                        for (const giveaway of giveaways) {
-                            if (!giveaway?.messageId) {
-                                continue;
-                            }
-                            const endsAtMs = giveaway.endsAt || giveaway.endTime || null;
-                            const endsAtDate = endsAtMs ? normalizeTimestampInput(endsAtMs, null) : null;
-                            await this._query(
-                                `INSERT INTO ${pgConfig.tables.giveaways} (
-                                    guild_id, message_id, channel_id, host_id, prize, winner_count,
-                                    economy_amount, ping_role_id, required_role_id, required_level,
-                                    extra_entries_role_id, extra_entries_bonus, claim_time, winner_role_id,
-                                    color, end_color, image_url, thumbnail_url, ended, data, ends_at
-                                ) VALUES (
-                                    $1, $2, $3, $4, $5, $6,
-                                    $7, $8, $9, $10,
-                                    $11, $12, $13, $14,
-                                    $15, $16, $17, $18, $19, $20, $21
-                                )
-                                ON CONFLICT (guild_id, message_id) DO UPDATE SET
-                                    channel_id = EXCLUDED.channel_id,
-                                    host_id = EXCLUDED.host_id,
-                                    prize = EXCLUDED.prize,
-                                    winner_count = EXCLUDED.winner_count,
-                                    economy_amount = EXCLUDED.economy_amount,
-                                    ping_role_id = EXCLUDED.ping_role_id,
-                                    required_role_id = EXCLUDED.required_role_id,
-                                    required_level = EXCLUDED.required_level,
-                                    extra_entries_role_id = EXCLUDED.extra_entries_role_id,
-                                    extra_entries_bonus = EXCLUDED.extra_entries_bonus,
-                                    claim_time = EXCLUDED.claim_time,
-                                    winner_role_id = EXCLUDED.winner_role_id,
-                                    color = EXCLUDED.color,
-                                    end_color = EXCLUDED.end_color,
-                                    image_url = EXCLUDED.image_url,
-                                    thumbnail_url = EXCLUDED.thumbnail_url,
-                                    ended = EXCLUDED.ended,
-                                    data = EXCLUDED.data,
-                                    ends_at = EXCLUDED.ends_at,
-                                    updated_at = CURRENT_TIMESTAMP`,
-                                [
-                                    parsedKey.guildId,
-                                    String(giveaway.messageId),
-                                    giveaway.channelId || null,
-                                    giveaway.hostId || null,
-                                    giveaway.prize || null,
-                                    Number(giveaway.winnerCount) || 1,
-                                    Math.max(0, Math.floor(Number(giveaway.economyAmount) || 0)),
-                                    giveaway.pingRoleId || null,
-                                    giveaway.requiredRoleId || null,
-                                    giveaway.requiredLevel ? Number(giveaway.requiredLevel) : null,
-                                    giveaway.extraEntriesRoleId || null,
-                                    Number(giveaway.extraEntriesBonus) || 0,
-                                    Math.max(0, Math.floor(Number(giveaway.claimTimeMs ?? giveaway.claimTime) || 0)),
-                                    giveaway.winnerRoleId || null,
-                                    giveaway.color || null,
-                                    giveaway.endColor || null,
-                                    giveaway.imageUrl || null,
-                                    giveaway.thumbnailUrl || null,
-                                    Boolean(giveaway.ended || giveaway.isEnded),
-                                    giveaway,
-                                    endsAtDate,
-                                ]
-                            );
-                        }
-                    };
-
-                    try {
-                        await runGiveawayWrite();
-                    } catch (gwErr) {
-                        if (gwErr?.code === '42P01' || gwErr?.code === '42703') {
-                            await this.ensureGiveawaysTable();
-                            await runGiveawayWrite();
-                        } else {
-                            throw gwErr;
-                        }
+                    } else {
+                        await this._query(
+                            `DELETE FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1 AND NOT (message_id = ANY($2::text[]))`,
+                            [parsedKey.guildId, keepIds]
+                        );
                     }
                     return true;
                 }
@@ -1328,6 +1334,7 @@ class PostgreSQLDatabase {
                 host_id VARCHAR(20),
                 prize TEXT,
                 winner_count INTEGER DEFAULT 1,
+                winners_count INTEGER DEFAULT 1,
                 economy_amount BIGINT DEFAULT 0,
                 ping_role_id VARCHAR(20),
                 required_role_id VARCHAR(20),
@@ -1341,6 +1348,8 @@ class PostgreSQLDatabase {
                 image_url TEXT,
                 thumbnail_url TEXT,
                 ended BOOLEAN DEFAULT false,
+                participants JSONB NOT NULL DEFAULT '[]',
+                extra_config JSONB NOT NULL DEFAULT '{}',
                 data JSONB NOT NULL DEFAULT '{}',
                 ends_at TIMESTAMP,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -1350,10 +1359,13 @@ class PostgreSQLDatabase {
             )
         `);
         const extraColumns = [
+            'guild_id VARCHAR(20)',
+            'message_id VARCHAR(20)',
             'channel_id VARCHAR(20)',
             'host_id VARCHAR(20)',
             'prize TEXT',
             'winner_count INTEGER DEFAULT 1',
+            'winners_count INTEGER DEFAULT 1',
             'economy_amount BIGINT DEFAULT 0',
             'ping_role_id VARCHAR(20)',
             'required_role_id VARCHAR(20)',
@@ -1367,13 +1379,241 @@ class PostgreSQLDatabase {
             'image_url TEXT',
             'thumbnail_url TEXT',
             'ended BOOLEAN DEFAULT false',
+            "participants JSONB NOT NULL DEFAULT '[]'",
+            "extra_config JSONB NOT NULL DEFAULT '{}'",
             "data JSONB NOT NULL DEFAULT '{}'",
             'ends_at TIMESTAMP',
+            'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+            'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
         ];
         for (const colDef of extraColumns) {
             await this._query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${colDef}`);
         }
+
+        await this._query(
+            `CREATE UNIQUE INDEX IF NOT EXISTS idx_giveaways_guild_message_unique ON ${table}(guild_id, message_id)`
+        ).catch((idxErr) => {
+            logger.warn(`Could not ensure unique index on ${table}(guild_id, message_id): ${idxErr?.message}`);
+        });
+
+        const colInfo = await this._query(
+            `SELECT column_name, data_type FROM information_schema.columns WHERE table_name = $1`,
+            [table]
+        ).catch(() => ({ rows: [] }));
+        const endsAtCol = (colInfo.rows || []).find((r) => r.column_name === 'ends_at');
+        const endsAtType = String(endsAtCol?.data_type || '').toLowerCase();
+        this._giveawaysSchemaInfo = {
+            endsAtIsNumeric: endsAtType === 'bigint' || endsAtType === 'integer' || endsAtType === 'numeric',
+        };
         return true;
+    }
+
+    async upsertGiveaway(guildId, giveaway) {
+        if (!this.isAvailable() || !guildId || !giveaway?.messageId) {
+            return false;
+        }
+
+        const runUpsert = async () => {
+            if (!this._giveawaysSchemaInfo) {
+                await this.ensureGiveawaysTable();
+            }
+            await this._query(
+                `INSERT INTO ${pgConfig.tables.guilds} (id, created_at)
+                 VALUES ($1, CURRENT_TIMESTAMP)
+                 ON CONFLICT (id) DO NOTHING`,
+                [guildId]
+            );
+
+            const endsAtMs = giveaway.endsAt || giveaway.endTime || null;
+            const endsAtValue = endsAtMs
+                ? (this._giveawaysSchemaInfo?.endsAtIsNumeric
+                    ? Math.floor(Number(endsAtMs))
+                    : normalizeTimestampInput(endsAtMs, null))
+                : null;
+
+            const participants = Array.isArray(giveaway.participants) ? giveaway.participants : [];
+            const extraConfig = {
+                requiredRoleId: giveaway.requiredRoleId || null,
+                requiredLevel: giveaway.requiredLevel || null,
+                extraEntriesRoleId: giveaway.extraEntriesRoleId || null,
+                extraEntriesBonus: Number(giveaway.extraEntriesBonus) || 0,
+                claimTimeMs: Number(giveaway.claimTimeMs ?? giveaway.claimTime) || 0,
+                winnerRoleId: giveaway.winnerRoleId || null,
+                color: giveaway.color || null,
+                endColor: giveaway.endColor || null,
+                imageUrl: giveaway.imageUrl || null,
+                thumbnailUrl: giveaway.thumbnailUrl || null,
+                participantEntries: (giveaway.participantEntries && typeof giveaway.participantEntries === 'object') ? giveaway.participantEntries : {},
+                winners: Array.isArray(giveaway.winners) ? giveaway.winners : [],
+            };
+            const winnerCount = Number(giveaway.winnerCount ?? giveaway.winnersCount ?? 1) || 1;
+
+            const params = [
+                guildId,
+                String(giveaway.messageId),
+                giveaway.channelId || null,
+                giveaway.hostId || null,
+                giveaway.prize || null,
+                winnerCount,
+                winnerCount,
+                Math.max(0, Math.floor(Number(giveaway.economyAmount) || 0)),
+                giveaway.pingRoleId || null,
+                giveaway.requiredRoleId || null,
+                giveaway.requiredLevel ? Number(giveaway.requiredLevel) : null,
+                giveaway.extraEntriesRoleId || null,
+                Number(giveaway.extraEntriesBonus) || 0,
+                Math.max(0, Math.floor(Number(giveaway.claimTimeMs ?? giveaway.claimTime) || 0)),
+                giveaway.winnerRoleId || null,
+                giveaway.color || null,
+                giveaway.endColor || null,
+                giveaway.imageUrl || null,
+                giveaway.thumbnailUrl || null,
+                Boolean(giveaway.ended || giveaway.isEnded),
+                JSON.stringify(participants),
+                JSON.stringify(extraConfig),
+                giveaway,
+                endsAtValue,
+            ];
+
+            try {
+                await this._query(
+                    `INSERT INTO ${pgConfig.tables.giveaways} (
+                        guild_id, message_id, channel_id, host_id, prize,
+                        winner_count, winners_count, economy_amount, ping_role_id,
+                        required_role_id, required_level, extra_entries_role_id,
+                        extra_entries_bonus, claim_time, winner_role_id,
+                        color, end_color, image_url, thumbnail_url,
+                        ended, participants, extra_config, data, ends_at
+                    ) VALUES (
+                        $1, $2, $3, $4, $5,
+                        $6, $7, $8, $9,
+                        $10, $11, $12,
+                        $13, $14, $15,
+                        $16, $17, $18, $19,
+                        $20, $21::jsonb, $22::jsonb, $23, $24
+                    )
+                    ON CONFLICT (guild_id, message_id) DO UPDATE SET
+                        channel_id = EXCLUDED.channel_id,
+                        host_id = EXCLUDED.host_id,
+                        prize = EXCLUDED.prize,
+                        winner_count = EXCLUDED.winner_count,
+                        winners_count = EXCLUDED.winners_count,
+                        economy_amount = EXCLUDED.economy_amount,
+                        ping_role_id = EXCLUDED.ping_role_id,
+                        required_role_id = EXCLUDED.required_role_id,
+                        required_level = EXCLUDED.required_level,
+                        extra_entries_role_id = EXCLUDED.extra_entries_role_id,
+                        extra_entries_bonus = EXCLUDED.extra_entries_bonus,
+                        claim_time = EXCLUDED.claim_time,
+                        winner_role_id = EXCLUDED.winner_role_id,
+                        color = EXCLUDED.color,
+                        end_color = EXCLUDED.end_color,
+                        image_url = EXCLUDED.image_url,
+                        thumbnail_url = EXCLUDED.thumbnail_url,
+                        ended = EXCLUDED.ended,
+                        participants = EXCLUDED.participants,
+                        extra_config = EXCLUDED.extra_config,
+                        data = EXCLUDED.data,
+                        ends_at = EXCLUDED.ends_at,
+                        updated_at = CURRENT_TIMESTAMP`,
+                    params
+                );
+            } catch (conflictErr) {
+                if (conflictErr?.code === '42P10') {
+                    // Fallback when legacy table lacks matching unique constraint on (guild_id, message_id)
+                    const upd = await this._query(
+                        `UPDATE ${pgConfig.tables.giveaways} SET
+                            channel_id = $3, host_id = $4, prize = $5,
+                            winner_count = $6, winners_count = $7, economy_amount = $8, ping_role_id = $9,
+                            required_role_id = $10, required_level = $11, extra_entries_role_id = $12,
+                            extra_entries_bonus = $13, claim_time = $14, winner_role_id = $15,
+                            color = $16, end_color = $17, image_url = $18, thumbnail_url = $19,
+                            ended = $20, participants = $21::jsonb, extra_config = $22::jsonb,
+                            data = $23, ends_at = $24, updated_at = CURRENT_TIMESTAMP
+                         WHERE guild_id = $1 AND message_id = $2`,
+                        params
+                    );
+                    if (!upd.rowCount) {
+                        await this._query(
+                            `INSERT INTO ${pgConfig.tables.giveaways} (
+                                guild_id, message_id, channel_id, host_id, prize,
+                                winner_count, winners_count, economy_amount, ping_role_id,
+                                required_role_id, required_level, extra_entries_role_id,
+                                extra_entries_bonus, claim_time, winner_role_id,
+                                color, end_color, image_url, thumbnail_url,
+                                ended, participants, extra_config, data, ends_at
+                            ) VALUES (
+                                $1, $2, $3, $4, $5,
+                                $6, $7, $8, $9,
+                                $10, $11, $12,
+                                $13, $14, $15,
+                                $16, $17, $18, $19,
+                                $20, $21::jsonb, $22::jsonb, $23, $24
+                            )`,
+                            params
+                        );
+                    }
+                } else {
+                    throw conflictErr;
+                }
+            }
+        };
+
+        try {
+            await runUpsert();
+            return true;
+        } catch (err) {
+            if (err?.code === '42P01' || err?.code === '42703') {
+                try {
+                    await this.ensureGiveawaysTable();
+                    await runUpsert();
+                    return true;
+                } catch (retryErr) {
+                    logger.error('Giveaway DB error (after migration retry):', {
+                        code: retryErr?.code,
+                        message: retryErr?.message,
+                        detail: retryErr?.detail,
+                        constraint: retryErr?.constraint,
+                        stack: retryErr?.stack,
+                        guildId,
+                        messageId: giveaway?.messageId,
+                    });
+                    return false;
+                }
+            }
+            logger.error('Giveaway DB error:', {
+                code: err?.code,
+                message: err?.message,
+                detail: err?.detail,
+                constraint: err?.constraint,
+                stack: err?.stack,
+                guildId,
+                messageId: giveaway?.messageId,
+            });
+            return false;
+        }
+    }
+
+    async deleteGiveawayRow(guildId, messageId) {
+        if (!this.isAvailable() || !guildId || !messageId) {
+            return false;
+        }
+        try {
+            const res = await this._query(
+                `DELETE FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1 AND message_id = $2`,
+                [guildId, String(messageId)]
+            );
+            return (res.rowCount || 0) > 0;
+        } catch (err) {
+            logger.error('Giveaway DB delete error:', {
+                code: err?.code,
+                message: err?.message,
+                stack: err?.stack,
+                guildId,
+                messageId,
+            });
+            return false;
+        }
     }
 
     async ensureAutomodStrikesTable() {

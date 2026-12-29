@@ -3,6 +3,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { logger } from './logger.js';
 import { TitanBotError, ErrorTypes } from './errorHandler.js';
+import { pgDb } from './postgresDatabase.js';
 import { unwrapReplitData } from './database.js';
 import { 
     createGiveawayEmbed as createGiveawayEmbedService,
@@ -63,6 +64,16 @@ export async function saveGiveaway(client, guildId, giveawayData) {
             );
         }
 
+        if (client.db.isAvailable?.() && pgDb.isAvailable()) {
+            const ok = await pgDb.upsertGiveaway(guildId, giveawayData);
+            if (!ok) {
+                logger.error(`Giveaway DB upsert failed for message ${giveawayData.messageId} in guild ${guildId}`);
+                return false;
+            }
+            logger.debug(`Saved giveaway ${giveawayData.messageId} in guild ${guildId} (PostgreSQL upsert)`);
+            return true;
+        }
+
         const key = giveawayKey(guildId);
         const giveaways = await getGuildGiveaways(client, guildId);
 
@@ -100,6 +111,10 @@ export async function deleteGiveaway(client, guildId, messageId) {
                 'Cannot delete giveaway without a message ID.',
                 { messageId }
             );
+        }
+
+        if (client.db.isAvailable?.() && pgDb.isAvailable()) {
+            return await pgDb.deleteGiveawayRow(guildId, String(messageId));
         }
 
         const key = giveawayKey(guildId);
