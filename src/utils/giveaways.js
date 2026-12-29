@@ -67,7 +67,10 @@ export async function saveGiveaway(client, guildId, giveawayData) {
         if (client.db.isAvailable?.() && pgDb.isAvailable()) {
             const ok = await pgDb.upsertGiveaway(guildId, giveawayData);
             if (!ok) {
-                logger.error(`Giveaway DB upsert failed for message ${giveawayData.messageId} in guild ${guildId}`);
+                logger.error('Giveaway Start DB Error: pgDb.upsertGiveaway returned false', {
+                    guildId,
+                    messageId: giveawayData.messageId,
+                });
                 return false;
             }
             logger.debug(`Saved giveaway ${giveawayData.messageId} in guild ${guildId} (PostgreSQL upsert)`);
@@ -82,14 +85,21 @@ export async function saveGiveaway(client, guildId, giveawayData) {
         
         const ok = await client.db.set(key, giveawayMap);
         if (!ok) {
-            logger.error(`Failed saving giveaway ${giveawayData.messageId} in guild ${guildId}: db.set returned false`);
+            logger.error(`Giveaway Start DB Error: db.set returned false for ${giveawayData.messageId} in guild ${guildId}`);
             return false;
         }
         
         logger.debug(`Saved giveaway ${giveawayData.messageId} in guild ${guildId}`);
         return true;
     } catch (error) {
-        logger.error(`Error saving giveaway in guild ${guildId}:`, error);
+        logger.error('Giveaway Start DB Error:', {
+            message: error?.message,
+            code: error?.code,
+            detail: error?.detail,
+            stack: error?.stack,
+            guildId,
+            messageId: giveawayData?.messageId,
+        });
         if (error instanceof TitanBotError) {
             throw error;
         }

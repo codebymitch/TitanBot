@@ -10,6 +10,7 @@ import {
   buildWizardEmbed,
   cleanupPreviousSetupMessage,
   CURRENT_SETUP_VERSION,
+  hasManageChannelsPermission,
   parseWizardStateFromMessage,
   postSetupAnnouncements,
   removeGuildSetup,
@@ -360,6 +361,66 @@ const setupOpenWizardHandler = {
   },
 };
 
+async function handleSetupCustomizeButton(interaction, client, args) {
+  try {
+    const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+    if (!auth.guild) {
+      await interaction.reply({
+        content: 'Could not resolve that server. Please run `/setup wizard` directly inside your server.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+
+    if (!auth.ok) {
+      await interaction.reply({
+        content: 'Only the **Server Owner** or an **Administrator** can open the Fallen Angel setup wizard.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+
+    const isOwnerDm = !interaction.guild;
+    if (!hasManageChannelsPermission(auth.guild)) {
+      const missingPayload = {
+        embeds: [
+          createGameEmbed({
+            title: '⚠️ Missing Permissions',
+            description: 'I need the **Manage Channels** permission to create categories and channels.',
+            color: 'warning',
+          }),
+        ],
+        ...(isOwnerDm ? { components: [] } : { flags: MessageFlags.Ephemeral }),
+      };
+      if (isOwnerDm) {
+        await interaction.update(missingPayload).catch(() => null);
+      } else {
+        await interaction.reply(missingPayload).catch(() => null);
+      }
+      return;
+    }
+
+    if (isOwnerDm) {
+      const selectedKeys = [...ALL_MODULE_KEYS];
+      await interaction.update({
+        embeds: [buildWizardEmbed(auth.guild, selectedKeys, true, { isOwnerDm: true })],
+        components: buildWizardComponents(auth.guild.id, selectedKeys, true, false),
+      }).catch(() => null);
+      return;
+    }
+
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await runInteractiveSetupWizard({
+      guild: auth.guild,
+      client,
+      interaction,
+      isOwnerDm: false,
+    });
+  } catch (error) {
+    logger.warn('Error in setup_customize button:', error?.message || error);
+  }
+}
+
 async function handleStatelessSyncButton(interaction, client, args) {
   let lockGuildId = args?.[0] || interaction.guildId || null;
   if (lockGuildId && activeSetupLocks.has(lockGuildId)) {
@@ -440,6 +501,14 @@ async function handleStatelessSyncButton(interaction, client, args) {
       return;
     }
 
+    await saveGuildChannelLocks(client, auth.guild.id, {
+      ...(result.locks || {}),
+      lastSyncedVersion: CURRENT_SETUP_VERSION,
+      lastPromptedVersion: Math.max(Number(result.locks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+      lastSetupDmId: isDmMessage ? null : (result.locks?.lastSetupDmId || null),
+      lastSetupChannelId: isDmMessage ? null : (result.locks?.lastSetupChannelId || null),
+    }).catch(() => null);
+
     const fields = [];
     if ((result.renamedItems || []).length > 0) {
       fields.push({ name: '✏️ Renamed', value: result.renamedItems.slice(0, 12).map((x) => `• ${x}`).join('\n').slice(0, 1024), inline: false });
@@ -461,7 +530,7 @@ async function handleStatelessSyncButton(interaction, client, args) {
           fields,
         }),
       ],
-      ...(isDmMessage ? { components: originalComponents } : {}),
+      ...(isDmMessage ? { components: [] } : {}),
     }).catch(() => null);
   } catch (error) {
     logger.warn('Error in setup sync button:', error?.message || error);
@@ -477,6 +546,11 @@ const setupSyncHandler = {
   execute: handleStatelessSyncButton,
 };
 
+const setupSyncApproveHandler = {
+  name: 'setup_sync_approve',
+  execute: handleStatelessSyncButton,
+};
+
 const setupSyncConfirmHandler = {
   name: 'setup_sync_confirm',
   execute: handleStatelessSyncButton,
@@ -487,25 +561,55 @@ const setupQuickSyncHandler = {
   execute: handleStatelessSyncButton,
 };
 
+async function handleSetupDismissButton(interaction, client, args) {
+  try {
+    const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+    if (auth.guild && !auth.ok) {
+      await interaction.reply({
+        content: 'Only the **Server Owner** or an **Administrator** can dismiss this setup prompt.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+
+    const guildId = auth.guild?.id || args?.[0] || interaction.guildId;
+    if (guildId) {
+      const locks = await getGuildChannelLocks(client, guildId).catch(() => null);
+      await saveGuildChannelLocks(client, guildId, {
+        ...(locks || {}),
+        lastPromptedVersion: Math.max(Number(locks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+        lastSetupDmId: null,
+        lastSetupChannelId: null,
+      }).catch(() => null);
+    }
+
+    await interaction.deferUpdate().catch(() => null);
+    const deleted = await interaction.message?.delete?.().then(() => true).catch(() => false);
+    if (!deleted) {
+      await interaction.editReply({
+        embeds: [
+          createGameEmbed({
+            title: '✖️ Prompt Ignored',
+            description: 'No channels, roles, or panels were changed. Run `/setup sync` or `/setup wizard` anytime.',
+            color: 0x64748B,
+          }),
+        ],
+        components: [],
+      }).catch(() => null);
+    }
+  } catch (error) {
+    logger.debug('Error dismissing setup card:', error?.message || error);
+  }
+}
+
 const setupCardDismissHandler = {
   name: 'setup_card_dismiss',
-  async execute(interaction, client, args) {
-    try {
-      const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
-      if (auth.guild && !auth.ok) {
-        await interaction.reply({
-          content: 'Only the **Server Owner** or an **Administrator** can dismiss this setup card.',
-          flags: MessageFlags.Ephemeral,
-        }).catch(() => null);
-        return;
-      }
+  execute: handleSetupDismissButton,
+};
 
-      await interaction.deferUpdate().catch(() => null);
-      await interaction.message?.delete?.().catch(() => null);
-    } catch (error) {
-      logger.debug('Error dismissing setup card:', error?.message || error);
-    }
-  },
+const setupDismissHandler = {
+  name: 'setup_dismiss',
+  execute: handleSetupDismissButton,
 };
 
 async function handleWizardToggleModule(interaction, client, args) {
@@ -758,14 +862,19 @@ async function handleWizardBuild(interaction, client, args) {
       components: [],
     }).catch(() => null);
 
-    if (isOwnerDm) {
-      await saveGuildChannelLocks(client, guild.id, {
-        ...(buildResult.locks || {}),
-        lastSyncedVersion: CURRENT_SETUP_VERSION,
-        lastSetupDmId: interaction.message?.id || null,
-        lastSetupChannelId: interaction.channelId || null,
-      }).catch(() => null);
-    } else if (!guideChannelId) {
+    await saveGuildChannelLocks(client, guild.id, {
+      ...(buildResult.locks || {}),
+      lastSyncedVersion: CURRENT_SETUP_VERSION,
+      lastPromptedVersion: Math.max(Number(buildResult.locks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+      ...(isOwnerDm
+        ? {
+            lastSetupDmId: interaction.message?.id || null,
+            lastSetupChannelId: interaction.channelId || null,
+          }
+        : {}),
+    }).catch(() => null);
+
+    if (!isOwnerDm && !guideChannelId) {
       await interaction.followUp({
         embeds: [buildQuickStartGuideEmbed(buildResult.locks)],
         flags: MessageFlags.Ephemeral,
@@ -808,9 +917,12 @@ export default [
   syncCancelHandler,
   setupOpenWizardHandler,
   setupSyncHandler,
+  setupSyncApproveHandler,
   setupSyncConfirmHandler,
   setupQuickSyncHandler,
   setupCardDismissHandler,
+  setupDismissHandler,
+  { name: 'setup_customize', execute: handleSetupCustomizeButton },
   { name: 'setup_toggle', execute: handleWizardToggleModule },
   { name: 'setup_build', execute: handleWizardBuild },
   { name: 'setup_wiz_everyone', execute: handleWizardToggleEveryone },

@@ -3,8 +3,8 @@ import { logger } from '../utils/logger.js';
 import { getGuildConfig, setGuildConfig } from '../services/config/guildConfig.js';
 import { getGuildChannelLocks } from '../services/channelLockService.js';
 import {
+  hasConfiguredGuildLocks,
   sendGuildCreateNotifications,
-  suppressDefaultSystemMessages,
 } from '../services/channelSetupService.js';
 
 export default {
@@ -18,21 +18,11 @@ export default {
         memberCount: guild.memberCount,
       });
 
-      await suppressDefaultSystemMessages(guild);
-
       const config = await getGuildConfig(client, guild.id);
       await setGuildConfig(client, guild.id, config);
 
       const existingLocks = await getGuildChannelLocks(client, guild.id);
-      const isAlreadyConfigured = Boolean(
-        existingLocks && (
-          existingLocks.lastSyncedVersion > 0 ||
-          existingLocks.economyChannelId ||
-          existingLocks.gamesChannelId ||
-          existingLocks.rulesChannelId ||
-          existingLocks.ticketChannelId
-        )
-      );
+      const isAlreadyConfigured = hasConfiguredGuildLocks(existingLocks);
 
       const notifyRes = await sendGuildCreateNotifications(guild, client, { isAlreadyConfigured });
       logger.info('Guild join notifications dispatched', {

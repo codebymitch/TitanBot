@@ -1333,12 +1333,14 @@ class PostgreSQLDatabase {
                 channel_id VARCHAR(20),
                 host_id VARCHAR(20),
                 prize TEXT,
+                winners JSONB NOT NULL DEFAULT '[]',
                 winner_count INTEGER DEFAULT 1,
                 winners_count INTEGER DEFAULT 1,
                 economy_amount BIGINT DEFAULT 0,
                 ping_role_id VARCHAR(20),
                 required_role_id VARCHAR(20),
                 required_level INTEGER,
+                extra_entries JSONB NOT NULL DEFAULT '{}',
                 extra_entries_role_id VARCHAR(20),
                 extra_entries_bonus INTEGER DEFAULT 0,
                 claim_time BIGINT DEFAULT 0,
@@ -1352,6 +1354,7 @@ class PostgreSQLDatabase {
                 extra_config JSONB NOT NULL DEFAULT '{}',
                 data JSONB NOT NULL DEFAULT '{}',
                 ends_at TIMESTAMP,
+                end_time BIGINT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (guild_id) REFERENCES ${pgConfig.tables.guilds}(id) ON DELETE CASCADE,
@@ -1359,17 +1362,22 @@ class PostgreSQLDatabase {
             )
         `);
         const extraColumns = [
-            'guild_id VARCHAR(20)',
             'message_id VARCHAR(20)',
+            'guild_id VARCHAR(20)',
             'channel_id VARCHAR(20)',
             'host_id VARCHAR(20)',
             'prize TEXT',
+            "winners JSONB DEFAULT '[]'",
             'winner_count INTEGER DEFAULT 1',
             'winners_count INTEGER DEFAULT 1',
+            'ends_at TIMESTAMP',
+            'end_time BIGINT',
+            'ended BOOLEAN DEFAULT false',
             'economy_amount BIGINT DEFAULT 0',
             'ping_role_id VARCHAR(20)',
             'required_role_id VARCHAR(20)',
             'required_level INTEGER',
+            "extra_entries JSONB DEFAULT '{}'",
             'extra_entries_role_id VARCHAR(20)',
             'extra_entries_bonus INTEGER DEFAULT 0',
             'claim_time BIGINT DEFAULT 0',
@@ -1378,16 +1386,65 @@ class PostgreSQLDatabase {
             'end_color VARCHAR(32)',
             'image_url TEXT',
             'thumbnail_url TEXT',
-            'ended BOOLEAN DEFAULT false',
-            "participants JSONB NOT NULL DEFAULT '[]'",
-            "extra_config JSONB NOT NULL DEFAULT '{}'",
-            "data JSONB NOT NULL DEFAULT '{}'",
-            'ends_at TIMESTAMP',
+            "participants JSONB DEFAULT '[]'",
+            "extra_config JSONB DEFAULT '{}'",
+            "data JSONB DEFAULT '{}'",
             'created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
             'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
         ];
         for (const colDef of extraColumns) {
-            await this._query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${colDef}`);
+            try {
+                await this._query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${colDef}`);
+            } catch (colErr) {
+                logger.warn(`Giveaways column migration warning (${colDef}): ${colErr?.message}`);
+            }
+        }
+
+        const nullableColumns = [
+            'guild_id',
+            'channel_id',
+            'host_id',
+            'prize',
+            'winners',
+            'winner_count',
+            'winners_count',
+            'ends_at',
+            'end_time',
+            'ended',
+            'economy_amount',
+            'ping_role_id',
+            'required_role_id',
+            'required_level',
+            'extra_entries',
+            'extra_entries_role_id',
+            'extra_entries_bonus',
+            'claim_time',
+            'winner_role_id',
+            'color',
+            'end_color',
+            'image_url',
+            'thumbnail_url',
+            'participants',
+            'extra_config',
+            'data',
+            'created_at',
+            'updated_at',
+            'title',
+            'description',
+            'duration',
+            'duration_ms',
+        ];
+        for (const colName of nullableColumns) {
+            try {
+                await this._query(`
+                    DO $$ BEGIN
+                        ALTER TABLE ${table} ALTER COLUMN ${colName} DROP NOT NULL;
+                    EXCEPTION WHEN undefined_column THEN NULL;
+                    END $$;
+                `);
+            } catch (dropErr) {
+                logger.warn(`Giveaways DROP NOT NULL warning (${colName}): ${dropErr?.message}`);
+            }
         }
 
         await this._query(
@@ -1396,14 +1453,46 @@ class PostgreSQLDatabase {
             logger.warn(`Could not ensure unique index on ${table}(guild_id, message_id): ${idxErr?.message}`);
         });
 
-        const colInfo = await this._query(
-            `SELECT column_name, data_type FROM information_schema.columns WHERE table_name = $1`,
+        let colInfo = await this._query(
+            `SELECT column_name, data_type, is_nullable, column_default
+             FROM information_schema.columns
+             WHERE table_schema = current_schema() AND table_name = $1`,
             [table]
         ).catch(() => ({ rows: [] }));
-        const endsAtCol = (colInfo.rows || []).find((r) => r.column_name === 'ends_at');
-        const endsAtType = String(endsAtCol?.data_type || '').toLowerCase();
+        if (!colInfo.rows?.length) {
+            colInfo = await this._query(
+                `SELECT column_name, data_type, is_nullable, column_default
+                 FROM information_schema.columns
+                 WHERE table_name = $1`,
+                [table]
+            ).catch(() => ({ rows: [] }));
+        }
+
+        const findCol = (name) => (colInfo.rows || []).find((r) => r.column_name === name);
+        const isNumericType = (dt) => ['bigint', 'integer', 'smallint', 'numeric', 'double precision', 'real'].includes(String(dt || '').toLowerCase());
+        const isJsonType = (dt) => ['json', 'jsonb'].includes(String(dt || '').toLowerCase());
+
+        const endsAtCol = findCol('ends_at');
+        const endTimeCol = findCol('end_time');
+        const winnersCol = findCol('winners');
+        const extraEntriesCol = findCol('extra_entries');
+        const createdAtCol = findCol('created_at');
+        const idCol = findCol('id');
+
         this._giveawaysSchemaInfo = {
-            endsAtIsNumeric: endsAtType === 'bigint' || endsAtType === 'integer' || endsAtType === 'numeric',
+            endsAtIsNumeric: isNumericType(endsAtCol?.data_type),
+            endTimeIsNumeric: endTimeCol ? isNumericType(endTimeCol.data_type) : true,
+            winnersIsNumeric: isNumericType(winnersCol?.data_type),
+            winnersIsJson: !winnersCol || isJsonType(winnersCol?.data_type),
+            extraEntriesIsNumeric: isNumericType(extraEntriesCol?.data_type),
+            extraEntriesIsJson: !extraEntriesCol || isJsonType(extraEntriesCol?.data_type),
+            createdAtIsNumeric: isNumericType(createdAtCol?.data_type),
+            idNeedsExplicitText: Boolean(
+                idCol &&
+                idCol.is_nullable === 'NO' &&
+                !idCol.column_default &&
+                !isNumericType(idCol.data_type)
+            ),
         };
         return true;
     }
@@ -1417,6 +1506,7 @@ class PostgreSQLDatabase {
             if (!this._giveawaysSchemaInfo) {
                 await this.ensureGiveawaysTable();
             }
+            const schemaInfo = this._giveawaysSchemaInfo || {};
             await this._query(
                 `INSERT INTO ${pgConfig.tables.guilds} (id, created_at)
                  VALUES ($1, CURRENT_TIMESTAMP)
@@ -1425,13 +1515,37 @@ class PostgreSQLDatabase {
             );
 
             const endsAtMs = giveaway.endsAt || giveaway.endTime || null;
+            const endsAtNumeric = endsAtMs ? Math.floor(Number(endsAtMs)) : null;
+            const endsAtTimestamp = endsAtMs ? normalizeTimestampInput(endsAtMs, null) : null;
             const endsAtValue = endsAtMs
-                ? (this._giveawaysSchemaInfo?.endsAtIsNumeric
-                    ? Math.floor(Number(endsAtMs))
-                    : normalizeTimestampInput(endsAtMs, null))
+                ? (schemaInfo.endsAtIsNumeric ? endsAtNumeric : endsAtTimestamp)
+                : null;
+            const endTimeValue = endsAtMs
+                ? (schemaInfo.endTimeIsNumeric ? endsAtNumeric : endsAtTimestamp)
                 : null;
 
+            const createdAtMs = giveaway.createdAt ? new Date(giveaway.createdAt).getTime() : Date.now();
+            const createdAtValue = schemaInfo.createdAtIsNumeric
+                ? Math.floor(Number.isFinite(createdAtMs) ? createdAtMs : Date.now())
+                : normalizeTimestampInput(giveaway.createdAt || Date.now(), new Date());
+
             const participants = Array.isArray(giveaway.participants) ? giveaway.participants : [];
+            const winnersArr = Array.isArray(giveaway.winners) ? giveaway.winners : [];
+            const winnerCount = Number(giveaway.winnerCount ?? giveaway.winnersCount ?? 1) || 1;
+            const winnersValue = schemaInfo.winnersIsNumeric
+                ? winnerCount
+                : JSON.stringify(winnersArr);
+
+            const extraEntriesObj = giveaway.extraEntriesRoleId
+                ? {
+                    roleId: giveaway.extraEntriesRoleId,
+                    bonus: Number(giveaway.extraEntriesBonus) || 1,
+                }
+                : {};
+            const extraEntriesValue = schemaInfo.extraEntriesIsNumeric
+                ? (Number(giveaway.extraEntriesBonus) || 0)
+                : JSON.stringify(extraEntriesObj);
+
             const extraConfig = {
                 requiredRoleId: giveaway.requiredRoleId || null,
                 requiredLevel: giveaway.requiredLevel || null,
@@ -1444,22 +1558,31 @@ class PostgreSQLDatabase {
                 imageUrl: giveaway.imageUrl || null,
                 thumbnailUrl: giveaway.thumbnailUrl || null,
                 participantEntries: (giveaway.participantEntries && typeof giveaway.participantEntries === 'object') ? giveaway.participantEntries : {},
-                winners: Array.isArray(giveaway.winners) ? giveaway.winners : [],
+                winners: winnersArr,
             };
-            const winnerCount = Number(giveaway.winnerCount ?? giveaway.winnersCount ?? 1) || 1;
 
+            const columns = [
+                'guild_id', 'message_id', 'channel_id', 'host_id', 'prize',
+                'winners', 'winner_count', 'winners_count', 'economy_amount', 'ping_role_id',
+                'required_role_id', 'required_level', 'extra_entries', 'extra_entries_role_id',
+                'extra_entries_bonus', 'claim_time', 'winner_role_id',
+                'color', 'end_color', 'image_url', 'thumbnail_url',
+                'ended', 'participants', 'extra_config', 'data', 'ends_at', 'end_time', 'created_at',
+            ];
             const params = [
                 guildId,
                 String(giveaway.messageId),
                 giveaway.channelId || null,
                 giveaway.hostId || null,
                 giveaway.prize || null,
+                winnersValue,
                 winnerCount,
                 winnerCount,
                 Math.max(0, Math.floor(Number(giveaway.economyAmount) || 0)),
                 giveaway.pingRoleId || null,
                 giveaway.requiredRoleId || null,
                 giveaway.requiredLevel ? Number(giveaway.requiredLevel) : null,
+                extraEntriesValue,
                 giveaway.extraEntriesRoleId || null,
                 Number(giveaway.extraEntriesBonus) || 0,
                 Math.max(0, Math.floor(Number(giveaway.claimTimeMs ?? giveaway.claimTime) || 0)),
@@ -1471,85 +1594,62 @@ class PostgreSQLDatabase {
                 Boolean(giveaway.ended || giveaway.isEnded),
                 JSON.stringify(participants),
                 JSON.stringify(extraConfig),
-                giveaway,
+                JSON.stringify(giveaway),
                 endsAtValue,
+                endTimeValue,
+                createdAtValue,
             ];
+
+            if (schemaInfo.idNeedsExplicitText) {
+                columns.push('id');
+                params.push(String(giveaway.messageId));
+            }
+
+            const placeholders = params.map((_, idx) => {
+                const col = columns[idx];
+                if (col === 'participants' || col === 'extra_config' || col === 'data') {
+                    return `$${idx + 1}::jsonb`;
+                }
+                if (col === 'winners' && schemaInfo.winnersIsJson) {
+                    return `$${idx + 1}::jsonb`;
+                }
+                if (col === 'extra_entries' && schemaInfo.extraEntriesIsJson) {
+                    return `$${idx + 1}::jsonb`;
+                }
+                return `$${idx + 1}`;
+            });
+
+            const updateAssignments = columns
+                .filter((col) => col !== 'guild_id' && col !== 'message_id' && col !== 'created_at' && col !== 'id')
+                .map((col) => `${col} = EXCLUDED.${col}`);
+            updateAssignments.push('updated_at = CURRENT_TIMESTAMP');
 
             try {
                 await this._query(
-                    `INSERT INTO ${pgConfig.tables.giveaways} (
-                        guild_id, message_id, channel_id, host_id, prize,
-                        winner_count, winners_count, economy_amount, ping_role_id,
-                        required_role_id, required_level, extra_entries_role_id,
-                        extra_entries_bonus, claim_time, winner_role_id,
-                        color, end_color, image_url, thumbnail_url,
-                        ended, participants, extra_config, data, ends_at
-                    ) VALUES (
-                        $1, $2, $3, $4, $5,
-                        $6, $7, $8, $9,
-                        $10, $11, $12,
-                        $13, $14, $15,
-                        $16, $17, $18, $19,
-                        $20, $21::jsonb, $22::jsonb, $23, $24
-                    )
-                    ON CONFLICT (guild_id, message_id) DO UPDATE SET
-                        channel_id = EXCLUDED.channel_id,
-                        host_id = EXCLUDED.host_id,
-                        prize = EXCLUDED.prize,
-                        winner_count = EXCLUDED.winner_count,
-                        winners_count = EXCLUDED.winners_count,
-                        economy_amount = EXCLUDED.economy_amount,
-                        ping_role_id = EXCLUDED.ping_role_id,
-                        required_role_id = EXCLUDED.required_role_id,
-                        required_level = EXCLUDED.required_level,
-                        extra_entries_role_id = EXCLUDED.extra_entries_role_id,
-                        extra_entries_bonus = EXCLUDED.extra_entries_bonus,
-                        claim_time = EXCLUDED.claim_time,
-                        winner_role_id = EXCLUDED.winner_role_id,
-                        color = EXCLUDED.color,
-                        end_color = EXCLUDED.end_color,
-                        image_url = EXCLUDED.image_url,
-                        thumbnail_url = EXCLUDED.thumbnail_url,
-                        ended = EXCLUDED.ended,
-                        participants = EXCLUDED.participants,
-                        extra_config = EXCLUDED.extra_config,
-                        data = EXCLUDED.data,
-                        ends_at = EXCLUDED.ends_at,
-                        updated_at = CURRENT_TIMESTAMP`,
+                    `INSERT INTO ${pgConfig.tables.giveaways} (${columns.join(', ')})
+                     VALUES (${placeholders.join(', ')})
+                     ON CONFLICT (guild_id, message_id) DO UPDATE SET
+                     ${updateAssignments.join(', ')}`,
                     params
                 );
             } catch (conflictErr) {
                 if (conflictErr?.code === '42P10') {
-                    // Fallback when legacy table lacks matching unique constraint on (guild_id, message_id)
+                    const directUpdateAssignments = columns
+                        .map((col, idx) => ({ col, ph: placeholders[idx] }))
+                        .filter(({ col }) => col !== 'guild_id' && col !== 'message_id' && col !== 'created_at' && col !== 'id')
+                        .map(({ col, ph }) => `${col} = ${ph}`);
+                    directUpdateAssignments.push('updated_at = CURRENT_TIMESTAMP');
+
                     const upd = await this._query(
-                        `UPDATE ${pgConfig.tables.giveaways} SET
-                            channel_id = $3, host_id = $4, prize = $5,
-                            winner_count = $6, winners_count = $7, economy_amount = $8, ping_role_id = $9,
-                            required_role_id = $10, required_level = $11, extra_entries_role_id = $12,
-                            extra_entries_bonus = $13, claim_time = $14, winner_role_id = $15,
-                            color = $16, end_color = $17, image_url = $18, thumbnail_url = $19,
-                            ended = $20, participants = $21::jsonb, extra_config = $22::jsonb,
-                            data = $23, ends_at = $24, updated_at = CURRENT_TIMESTAMP
+                        `UPDATE ${pgConfig.tables.giveaways}
+                         SET ${directUpdateAssignments.join(', ')}
                          WHERE guild_id = $1 AND message_id = $2`,
                         params
                     );
                     if (!upd.rowCount) {
                         await this._query(
-                            `INSERT INTO ${pgConfig.tables.giveaways} (
-                                guild_id, message_id, channel_id, host_id, prize,
-                                winner_count, winners_count, economy_amount, ping_role_id,
-                                required_role_id, required_level, extra_entries_role_id,
-                                extra_entries_bonus, claim_time, winner_role_id,
-                                color, end_color, image_url, thumbnail_url,
-                                ended, participants, extra_config, data, ends_at
-                            ) VALUES (
-                                $1, $2, $3, $4, $5,
-                                $6, $7, $8, $9,
-                                $10, $11, $12,
-                                $13, $14, $15,
-                                $16, $17, $18, $19,
-                                $20, $21::jsonb, $22::jsonb, $23, $24
-                            )`,
+                            `INSERT INTO ${pgConfig.tables.giveaways} (${columns.join(', ')})
+                             VALUES (${placeholders.join(', ')})`,
                             params
                         );
                     }
@@ -1563,15 +1663,16 @@ class PostgreSQLDatabase {
             await runUpsert();
             return true;
         } catch (err) {
-            if (err?.code === '42P01' || err?.code === '42703') {
+            if (err?.code === '42P01' || err?.code === '42703' || err?.code === '23502' || err?.code === '42804') {
                 try {
+                    this._giveawaysSchemaInfo = null;
                     await this.ensureGiveawaysTable();
                     await runUpsert();
                     return true;
                 } catch (retryErr) {
-                    logger.error('Giveaway DB error (after migration retry):', {
-                        code: retryErr?.code,
+                    logger.error('Giveaway Start DB Error:', {
                         message: retryErr?.message,
+                        code: retryErr?.code,
                         detail: retryErr?.detail,
                         constraint: retryErr?.constraint,
                         stack: retryErr?.stack,
@@ -1581,9 +1682,9 @@ class PostgreSQLDatabase {
                     return false;
                 }
             }
-            logger.error('Giveaway DB error:', {
-                code: err?.code,
+            logger.error('Giveaway Start DB Error:', {
                 message: err?.message,
+                code: err?.code,
                 detail: err?.detail,
                 constraint: err?.constraint,
                 stack: err?.stack,
@@ -1902,6 +2003,7 @@ class PostgreSQLDatabase {
                 created_category_ids JSONB DEFAULT '[]',
                 created_role_ids JSONB DEFAULT '[]',
                 last_synced_version INTEGER NOT NULL DEFAULT 0,
+                last_prompted_version INTEGER NOT NULL DEFAULT 0,
                 last_setup_dm_id VARCHAR(20),
                 last_setup_channel_id VARCHAR(20),
                 enforce_channels BOOLEAN NOT NULL DEFAULT true,
@@ -1947,6 +2049,7 @@ class PostgreSQLDatabase {
             "created_category_ids JSONB DEFAULT '[]'",
             "created_role_ids JSONB DEFAULT '[]'",
             'last_synced_version INTEGER NOT NULL DEFAULT 0',
+            'last_prompted_version INTEGER NOT NULL DEFAULT 0',
             'last_setup_dm_id VARCHAR(20)',
             'last_setup_channel_id VARCHAR(20)',
         ];
@@ -2000,6 +2103,7 @@ class PostgreSQLDatabase {
             createdCategoryIds: Array.isArray(row.created_category_ids) ? row.created_category_ids : [],
             createdRoleIds: Array.isArray(row.created_role_ids) ? row.created_role_ids : [],
             lastSyncedVersion: Number(row.last_synced_version) || 0,
+            lastPromptedVersion: Number(row.last_prompted_version) || 0,
             lastSetupDmId: row.last_setup_dm_id || null,
             lastSetupChannelId: row.last_setup_channel_id || null,
             enforceChannels: row.enforce_channels !== false,
@@ -2023,7 +2127,7 @@ class PostgreSQLDatabase {
                    wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
                    activity_info_message_id, economy_info_message_id, music_guide_message_id,
                    ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
-                   last_synced_version, last_setup_dm_id, last_setup_channel_id,
+                   last_synced_version, last_prompted_version, last_setup_dm_id, last_setup_channel_id,
                    enforce_channels, created_at, updated_at
             FROM ${pgConfig.tables.guild_channel_locks}
             WHERE guild_id = $1
@@ -2067,8 +2171,8 @@ class PostgreSQLDatabase {
                      activity_info_message_id, economy_info_message_id, music_guide_message_id,
                      ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                      last_synced_version, last_setup_dm_id, last_setup_channel_id,
-                     enforce_channels, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, CURRENT_TIMESTAMP)
+                     enforce_channels, last_prompted_version, updated_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, CURRENT_TIMESTAMP)
                  ON CONFLICT (guild_id) DO UPDATE SET
                     category_id = EXCLUDED.category_id,
                     economy_channel_id = EXCLUDED.economy_channel_id,
@@ -2110,6 +2214,7 @@ class PostgreSQLDatabase {
                     created_category_ids = EXCLUDED.created_category_ids,
                     created_role_ids = EXCLUDED.created_role_ids,
                     last_synced_version = EXCLUDED.last_synced_version,
+                    last_prompted_version = EXCLUDED.last_prompted_version,
                     last_setup_dm_id = EXCLUDED.last_setup_dm_id,
                     last_setup_channel_id = EXCLUDED.last_setup_channel_id,
                     enforce_channels = EXCLUDED.enforce_channels,
@@ -2124,7 +2229,7 @@ class PostgreSQLDatabase {
                            wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
                            activity_info_message_id, economy_info_message_id, music_guide_message_id,
                            ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
-                           last_synced_version, last_setup_dm_id, last_setup_channel_id,
+                           last_synced_version, last_prompted_version, last_setup_dm_id, last_setup_channel_id,
                            enforce_channels, created_at, updated_at`,
                 [
                     guildId,
@@ -2171,6 +2276,7 @@ class PostgreSQLDatabase {
                     lockData.lastSetupDmId ?? null,
                     lockData.lastSetupChannelId ?? null,
                     lockData.enforceChannels !== false,
+                    Number(lockData.lastPromptedVersion) || 0,
                 ]
             );
             return this._mapGuildChannelLockRow(res.rows[0]);
@@ -2207,7 +2313,7 @@ class PostgreSQLDatabase {
                            wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
                            activity_info_message_id, economy_info_message_id, music_guide_message_id,
                            ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
-                           last_synced_version, last_setup_dm_id, last_setup_channel_id,
+                           last_synced_version, last_prompted_version, last_setup_dm_id, last_setup_channel_id,
                            enforce_channels, created_at, updated_at`,
                 [guildId, Boolean(enforceChannels)]
             );

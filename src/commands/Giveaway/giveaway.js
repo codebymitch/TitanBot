@@ -618,12 +618,28 @@ export default {
             try {
               saved = await saveGiveaway(client, interaction.guildId, finalGiveaway);
             } catch (saveErr) {
+              logger.error('Giveaway Start DB Error:', {
+                message: saveErr?.message,
+                code: saveErr?.code,
+                detail: saveErr?.detail,
+                stack: saveErr?.stack,
+                guildId: interaction.guildId,
+                messageId: sentMsg.id,
+              });
               await sentMsg.delete().catch(() => null);
               throw saveErr;
             }
             if (!saved) {
+              const persistErr = new Error(`Failed to persist giveaway ${sentMsg.id} to PostgreSQL.`);
+              logger.error('Giveaway Start DB Error:', {
+                message: persistErr.message,
+                code: 'GIVEAWAY_PERSIST_FALSE',
+                detail: 'saveGiveaway returned false',
+                guildId: interaction.guildId,
+                messageId: sentMsg.id,
+              });
               await sentMsg.delete().catch(() => null);
-              throw new Error(`Failed to persist giveaway ${sentMsg.id} to PostgreSQL.`);
+              throw persistErr;
             }
 
             await sentMsg
@@ -652,13 +668,13 @@ export default {
 
             await btnInt
               .editReply({
-                content: `✅ Successfully started that giveaway! [Jump to Giveaway](${sentMsg.url})`,
+                content: `✅ Giveaway started! [Jump to Giveaway](${sentMsg.url})`,
                 embeds: [],
                 components: [],
               })
               .catch(() =>
                 interaction.editReply({
-                  content: `✅ Successfully started that giveaway! [Jump to Giveaway](${sentMsg.url})`,
+                  content: `✅ Giveaway started! [Jump to Giveaway](${sentMsg.url})`,
                   embeds: [],
                   components: [],
                 }),
