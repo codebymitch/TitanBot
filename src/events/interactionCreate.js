@@ -19,6 +19,10 @@ import { resolveSlashAccessKey } from '../utils/messageAdapter.js';
 import { isCollectorManagedComponent } from '../utils/collectorComponents.js';
 import { ResponseCoordinator } from '../utils/responseCoordinator.js';
 import { enforceDefaultCommandPermissions } from '../utils/permissionGuard.js';
+import {
+  buildChannelRestrictionEmbed,
+  checkCommandChannelLock,
+} from '../services/channelLockService.js';
 
 const COMMAND_ERROR_SUBTYPES = {
   warn: 'warn_failed',
@@ -170,6 +174,27 @@ export default {
             });
             if (!permissionAllowed) {
               return;
+            }
+
+            if (interaction.guild) {
+              const lockCheck = await checkCommandChannelLock(
+                client,
+                interaction.guild,
+                interaction.channelId,
+                interaction.commandName,
+              );
+              if (!lockCheck.allowed) {
+                const restrictEmbed = buildChannelRestrictionEmbed(
+                  interaction.commandName,
+                  lockCheck.requiredChannelId,
+                  lockCheck.channelType,
+                );
+                await InteractionHelper.safeReply(interaction, {
+                  embeds: [restrictEmbed],
+                  flags: MessageFlags.Ephemeral,
+                });
+                return;
+              }
             }
 
             await command.execute(interaction, guildConfig, client);

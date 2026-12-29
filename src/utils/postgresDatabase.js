@@ -1191,6 +1191,153 @@ class PostgreSQLDatabase {
         }
     }
 
+    async ensureGuildChannelLocksTable() {
+        if (!this.isAvailable()) {
+            return false;
+        }
+        await this.pool.query(`
+            CREATE TABLE IF NOT EXISTS ${pgConfig.tables.guild_channel_locks} (
+                guild_id VARCHAR(20) PRIMARY KEY,
+                category_id VARCHAR(20),
+                economy_channel_id VARCHAR(20),
+                crime_channel_id VARCHAR(20),
+                games_channel_id VARCHAR(20),
+                enforce_channels BOOLEAN NOT NULL DEFAULT true,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (guild_id) REFERENCES ${pgConfig.tables.guilds}(id) ON DELETE CASCADE
+            )
+        `);
+        return true;
+    }
+
+    _mapGuildChannelLockRow(row) {
+        if (!row) return null;
+        return {
+            guildId: row.guild_id,
+            categoryId: row.category_id || null,
+            economyChannelId: row.economy_channel_id || null,
+            crimeChannelId: row.crime_channel_id || null,
+            gamesChannelId: row.games_channel_id || null,
+            enforceChannels: row.enforce_channels !== false,
+            createdAt: row.created_at || null,
+            updatedAt: row.updated_at || null,
+        };
+    }
+
+    async getGuildChannelLocks(guildId) {
+        if (!this.isAvailable() || !guildId) {
+            return null;
+        }
+        const query = `
+            SELECT guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id, enforce_channels, created_at, updated_at
+            FROM ${pgConfig.tables.guild_channel_locks}
+            WHERE guild_id = $1
+            LIMIT 1
+        `;
+        try {
+            const res = await this.pool.query(query, [guildId]);
+            return res.rows.length > 0 ? this._mapGuildChannelLockRow(res.rows[0]) : null;
+        } catch (error) {
+            if (error?.code === '42P01') {
+                await this.ensureGuildChannelLocksTable();
+                const retry = await this.pool.query(query, [guildId]);
+                return retry.rows.length > 0 ? this._mapGuildChannelLockRow(retry.rows[0]) : null;
+            }
+            logger.error(`Error fetching guild_channel_locks for ${guildId}:`, error);
+            return null;
+        }
+    }
+
+    async upsertGuildChannelLocks(guildId, lockData = {}) {
+        if (!this.isAvailable() || !guildId) {
+            return null;
+        }
+        const runUpsert = async () => {
+            await this.pool.query(
+                `INSERT INTO ${pgConfig.tables.guilds} (id, created_at)
+                 VALUES ($1, CURRENT_TIMESTAMP)
+                 ON CONFLICT (id) DO NOTHING`,
+                [guildId]
+            );
+            const res = await this.pool.query(
+                `INSERT INTO ${pgConfig.tables.guild_channel_locks}
+                    (guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id, enforce_channels, updated_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)
+                 ON CONFLICT (guild_id) DO UPDATE SET
+                    category_id = EXCLUDED.category_id,
+                    economy_channel_id = EXCLUDED.economy_channel_id,
+                    crime_channel_id = EXCLUDED.crime_channel_id,
+                    games_channel_id = EXCLUDED.games_channel_id,
+                    enforce_channels = EXCLUDED.enforce_channels,
+                    updated_at = CURRENT_TIMESTAMP
+                 RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id, enforce_channels, created_at, updated_at`,
+                [
+                    guildId,
+                    lockData.categoryId ?? null,
+                    lockData.economyChannelId ?? null,
+                    lockData.crimeChannelId ?? null,
+                    lockData.gamesChannelId ?? null,
+                    lockData.enforceChannels !== false,
+                ]
+            );
+            return this._mapGuildChannelLockRow(res.rows[0]);
+        };
+
+        try {
+            return await runUpsert();
+        } catch (error) {
+            if (error?.code === '42P01') {
+                await this.ensureGuildChannelLocksTable();
+                return await runUpsert();
+            }
+            logger.error(`Error upserting guild_channel_locks for ${guildId}:`, error);
+            return null;
+        }
+    }
+
+    async setGuildChannelEnforcement(guildId, enforceChannels) {
+        if (!this.isAvailable() || !guildId) {
+            return null;
+        }
+        try {
+            const res = await this.pool.query(
+                `UPDATE ${pgConfig.tables.guild_channel_locks}
+                 SET enforce_channels = $2, updated_at = CURRENT_TIMESTAMP
+                 WHERE guild_id = $1
+                 RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id, enforce_channels, created_at, updated_at`,
+                [guildId, Boolean(enforceChannels)]
+            );
+            return res.rows.length > 0 ? this._mapGuildChannelLockRow(res.rows[0]) : null;
+        } catch (error) {
+            if (error?.code === '42P01') {
+                await this.ensureGuildChannelLocksTable();
+                return null;
+            }
+            logger.error(`Error updating enforce_channels for ${guildId}:`, error);
+            return null;
+        }
+    }
+
+    async deleteGuildChannelLocks(guildId) {
+        if (!this.isAvailable() || !guildId) {
+            return false;
+        }
+        try {
+            await this.pool.query(
+                `DELETE FROM ${pgConfig.tables.guild_channel_locks} WHERE guild_id = $1`,
+                [guildId]
+            );
+            return true;
+        } catch (error) {
+            if (error?.code === '42P01') {
+                return true;
+            }
+            logger.error(`Error deleting guild_channel_locks for ${guildId}:`, error);
+            return false;
+        }
+    }
+
     async getInfo() {
         try {
             if (!this.isAvailable()) {

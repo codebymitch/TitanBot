@@ -188,6 +188,18 @@ export const tableStatements = [
         expires_at TIMESTAMP,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.guild_channel_locks} (
+        guild_id VARCHAR(20) PRIMARY KEY,
+        category_id VARCHAR(20),
+        economy_channel_id VARCHAR(20),
+        crime_channel_id VARCHAR(20),
+        games_channel_id VARCHAR(20),
+        enforce_channels BOOLEAN NOT NULL DEFAULT true,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (guild_id) REFERENCES ${t.guilds}(id) ON DELETE CASCADE
+    )`,
 ];
 
 export const indexStatements = [
@@ -243,4 +255,5 @@ export const triggerDefinitions = [
     { name: 'update_giveaways_updated_at', table: t.giveaways },
     { name: 'update_tickets_updated_at', table: t.tickets },
     { name: 'update_afk_status_updated_at', table: t.afk_status },
+    { name: 'update_guild_channel_locks_updated_at', table: t.guild_channel_locks },
 ];

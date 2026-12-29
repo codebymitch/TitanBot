@@ -20,6 +20,10 @@ import {
   isValidCountingMessage,
   recordCorrectCount,
 } from '../services/countingGameService.js';
+import {
+  buildChannelRestrictionEmbed,
+  checkCommandChannelLock,
+} from '../services/channelLockService.js';
 
 const MESSAGE_XP_RATE_LIMIT_ATTEMPTS = 12;
 const MESSAGE_XP_RATE_LIMIT_WINDOW_MS = 10000;
@@ -143,6 +147,22 @@ async function handlePrefixCommand(message, client, preloadedGuildConfig = null)
         color: 'error',
       });
       await message.channel.send({ embeds: [embed] }).catch(() => {});
+      return;
+    }
+
+    const lockCheck = await checkCommandChannelLock(
+      client,
+      message.guild,
+      message.channel.id,
+      resolvedCommandName,
+    );
+    if (!lockCheck.allowed) {
+      const restrictEmbed = buildChannelRestrictionEmbed(
+        resolvedCommandName,
+        lockCheck.requiredChannelId,
+        lockCheck.channelType,
+      );
+      await message.channel.send({ embeds: [restrictEmbed] }).catch(() => {});
       return;
     }
 

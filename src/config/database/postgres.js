@@ -19,6 +19,7 @@ const configuredTables = {
     ticket_transcripts: 'ticket_transcripts',
     temp_data: 'temp_data',
     cache_data: 'cache_data',
+    guild_channel_locks: 'guild_channel_locks',
 };
 
 const allowedTableIdentifiers = new Set([
@@ -39,6 +40,7 @@ const allowedTableIdentifiers = new Set([
     'ticket_transcripts',
     'temp_data',
     'cache_data',
+    'guild_channel_locks',
 ]);
 
 const validatedTables = Object.fromEntries(
