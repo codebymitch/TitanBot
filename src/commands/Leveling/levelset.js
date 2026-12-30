@@ -3,6 +3,7 @@ import { logger } from '../../utils/logger.js';
 import { TitanBotError, ErrorTypes } from '../../utils/errorHandler.js';
 import { checkUserPermissions } from '../../utils/permissionGuard.js';
 import { setUserLevel, getLevelingConfig } from '../../services/leveling/leveling.js';
+import { syncMemberLevelTierRole } from '../../services/progressionRoleService.js';
 import { createEmbed } from '../../utils/embeds.js';
 
 import { InteractionHelper } from '../../utils/interactionHelper.js';
@@ -63,12 +64,13 @@ export default {
     }
 
     const userData = await setUserLevel(client, interaction.guildId, targetUser.id, newLevel);
+    const tierSync = await syncMemberLevelTierRole(client, interaction.guild, member, userData.level).catch(() => null);
 
     await InteractionHelper.safeEditReply(interaction, {
       embeds: [
         createEmbed({
           title: 'Level Set',
-          description: `Successfully set ${targetUser.tag}'s level to **${newLevel}**.\n**Total XP:** ${userData.totalXp}`,
+          description: `Successfully set ${targetUser.tag}'s level to **${newLevel}**.\n**Total XP:** ${userData.totalXp}${tierSync?.unlockedRoleId ? `\n**Tier Role:** <@&${tierSync.unlockedRoleId}>` : ''}`,
           color: 'success'
         })
       ]

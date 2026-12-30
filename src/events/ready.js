@@ -27,6 +27,9 @@ export default {
 
       let index = 0;
       const updatePresence = () => {
+        if (client._musicPresenceActive) {
+          return;
+        }
         const activities = getActivities();
         client.user.setPresence({
           activities: [activities[index % activities.length]],
@@ -35,8 +38,23 @@ export default {
         index++;
       };
 
+      client._resetDefaultPresence = () => {
+        client._musicPresenceActive = false;
+        updatePresence();
+      };
+
       updatePresence();
       setInterval(updatePresence, 45_000);
+
+      if (client.application?.emojis?.fetch) {
+        const fetchedEmojis = await client.application.emojis.fetch().catch((err) => {
+          logger.warn('Failed to fetch Application Emojis on ClientReady:', err?.message || err);
+          return null;
+        });
+        if (fetchedEmojis) {
+          startupLog(`Cached ${fetchedEmojis.size} Application Emoji(s)`);
+        }
+      }
 
       const loadedCommandNames = Array.from(client.commands.keys()).sort((a, b) => a.localeCompare(b));
       const funCommandNames = Array.from(client.commands.values())

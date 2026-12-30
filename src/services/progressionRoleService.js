@@ -388,7 +388,7 @@ export function buildLevelTierGuideLines(levelTierRoles = {}, guild = null) {
     const roleId = levelTierRoles?.[String(tier.level)] ||
       guild?.roles?.cache?.find((r) => r.name.toLowerCase() === tier.name.toLowerCase())?.id;
     const mention = roleId ? `<@&${roleId}>` : `**${tier.name}**`;
-    return `• **Level ${tier.level}+** ▸ ${mention}`;
+    return `• **Level ${tier.level}+** — ${mention}`;
   }).join('\n');
 }
 

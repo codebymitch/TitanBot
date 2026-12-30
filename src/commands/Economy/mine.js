@@ -8,6 +8,7 @@ import {
 } from '../../utils/economy.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { evaluateAndAwardAchievements } from '../../services/progressionRoleService.js';
 
 const MINE_COOLDOWN = 60 * 60 * 1000;
 const BASE_MIN_REWARD = 400;
@@ -87,6 +88,10 @@ export default {
       incrementEconomyStat(userData, 'mineEarned', finalEarned);
 
       await setEconomyData(client, guildId, userId, userData);
+      await evaluateAndAwardAchievements(client, interaction.guild, interaction.member, userData, {
+        channel: interaction.channel,
+        announce: true,
+      }).catch(() => {});
 
       const embed = successEmbed(
         'Mining Expedition Successful',

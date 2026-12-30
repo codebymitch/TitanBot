@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { MessageFlags, PermissionFlagsBits } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { successEmbed } from '../../utils/embeds.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { botHasPermission } from '../../utils/permissionGuard.js';
@@ -13,7 +13,7 @@ import {
     buildQueuePaginationRow,
     getQueuePageSize,
 } from './musicEmbeds.js';
-import { refreshPlayerMessage } from './playerHandler.js';
+import { clearMusicBotPresence, refreshPlayerMessage } from './playerHandler.js';
 
 const YOUTUBE_URL_PATTERN = /(?:youtube\.com|youtu\.be)/i;
 const PLAYER_CONNECT_TIMEOUT_MS = 12_000;
@@ -599,8 +599,21 @@ export function buildNowPlayingReply(client, guildId) {
         throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'Nothing is playing right now.');
     }
     const guildData = getGuildMusicData(guildId);
+    const components = [];
+    if (player.guildId && player.voiceChannel) {
+        components.push(
+            new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                    .setStyle(ButtonStyle.Link)
+                    .setLabel('Join Music Lounge')
+                    .setEmoji('🔊')
+                    .setURL(`https://discord.com/channels/${player.guildId}/${player.voiceChannel}`),
+            ),
+        );
+    }
     return {
         embeds: [buildNowPlayingEmbed(player.current, player, guildData)],
+        ...(components.length > 0 ? { components } : {}),
     };
 }
 
@@ -623,6 +636,7 @@ export function buildQueueReply(client, guildId, page = 0) {
 
 export async function destroyPlayerSession(client, guildId, player, guildData, { forceDisconnect = false } = {}) {
     clearUpdateInterval(guildData);
+    clearMusicBotPresence(client, guildId);
     if (guildData.idleTimeout) {
         clearTimeout(guildData.idleTimeout);
         guildData.idleTimeout = null;

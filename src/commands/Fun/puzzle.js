@@ -20,6 +20,7 @@ import {
   setEconomyData,
   toDiscordTimestamp,
 } from '../../utils/economy.js';
+import { evaluateAndAwardAchievements } from '../../services/progressionRoleService.js';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 const PUZZLE_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
@@ -192,6 +193,10 @@ async function runSoloPuzzle(interaction, client) {
         userData.wallet = (userData.wallet || 0) + puzzle.rewardCoins;
         incrementEconomyStat(userData, 'puzzlesWon', 1);
         await setEconomyData(client, guildId, userId, userData);
+        await evaluateAndAwardAchievements(client, interaction.guild, interaction.member, userData, {
+          channel: interaction.channel,
+          announce: true,
+        }).catch(() => {});
 
         const nextUnlock = await setPuzzleCooldown(client, guildId, userId);
         const banner = await buildWinBannerAttachment(
@@ -503,6 +508,13 @@ async function runDuelPuzzle(interaction, client) {
             }
             incrementEconomyStat(winnerData, 'puzzlesWon', 1);
             await setEconomyData(client, guildId, winnerUser.id, winnerData);
+            const winnerMember = await interaction.guild?.members?.fetch(winnerUser.id).catch(() => null);
+            if (winnerMember) {
+              await evaluateAndAwardAchievements(client, interaction.guild, winnerMember, winnerData, {
+                channel: interaction.channel,
+                announce: true,
+              }).catch(() => {});
+            }
 
             const revealed = buildPuzzleButtons('game_puz_duel', puzzle.choices, {
               revealed: true,

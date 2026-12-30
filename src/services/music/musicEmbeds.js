@@ -57,19 +57,23 @@ export function buildNowPlayingEmbed(track, player, guildData) {
 
     const position = formatDuration(player?.position || 0);
     const duration = formatDuration(track?.info?.length || 0);
+    const fields = [
+        { name: 'Artist', value: track?.info?.author || 'Unknown', inline: true },
+        { name: 'Requester', value: requesterLabel, inline: true },
+        { name: 'Progress', value: `${position} / ${duration}`, inline: true },
+        { name: 'Volume', value: `${guildData?.volume ?? 75}%`, inline: true },
+        { name: 'Loop', value: getLoopLabel(guildData?.loop), inline: true },
+        { name: 'Queue', value: `${player?.queue?.length || 0} track(s)`, inline: true },
+    ];
+    if (player?.voiceChannel) {
+        fields.push({ name: 'Voice Channel', value: `🔊 <#${player.voiceChannel}>`, inline: true });
+    }
 
     return createEmbed({
         title: 'Now Playing',
         description: track?.info?.title || 'Unknown track',
         color: 'primary',
-        fields: [
-            { name: 'Artist', value: track?.info?.author || 'Unknown', inline: true },
-            { name: 'Requester', value: requesterLabel, inline: true },
-            { name: 'Progress', value: `${position} / ${duration}`, inline: true },
-            { name: 'Volume', value: `${guildData?.volume ?? 75}%`, inline: true },
-            { name: 'Loop', value: getLoopLabel(guildData?.loop), inline: true },
-            { name: 'Queue', value: `${player?.queue?.length || 0} track(s)`, inline: true },
-        ],
+        fields,
         thumbnail: getTrackArtwork(track),
         footer: player?.paused ? 'Paused' : 'Playing',
     });
@@ -138,7 +142,7 @@ export function buildPlayerButtonRows(player, guildData) {
             .setEmoji('🔀'),
     );
 
-    const row2 = new ActionRowBuilder().addComponents(
+    const row2Components = [
         new ButtonBuilder()
             .setCustomId(MUSIC_BUTTON_IDS.LOOP)
             .setLabel('Loop')
@@ -159,7 +163,19 @@ export function buildPlayerButtonRows(player, guildData) {
             .setLabel('Queue')
             .setStyle(ButtonStyle.Secondary)
             .setEmoji('📋'),
-    );
+    ];
+
+    if (player?.guildId && player?.voiceChannel) {
+        row2Components.push(
+            new ButtonBuilder()
+                .setStyle(ButtonStyle.Link)
+                .setLabel('Join Music Lounge')
+                .setEmoji('🔊')
+                .setURL(`https://discord.com/channels/${player.guildId}/${player.voiceChannel}`),
+        );
+    }
+
+    const row2 = new ActionRowBuilder().addComponents(...row2Components);
 
     return [row1, row2];
 }

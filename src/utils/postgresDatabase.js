@@ -334,6 +334,9 @@ class PostgreSQLDatabase {
         await this.ensureAutomodStrikesTable().catch((err) =>
             logger.warn('Could not auto-migrate automod_strikes table:', err?.message)
         );
+        await this.ensureCustomCommandsTable().catch((err) =>
+            logger.warn('Could not auto-migrate custom_commands table:', err?.message)
+        );
         await this.createIndexes();
         await this.createAuditTriggers();
     }
@@ -2683,6 +2686,114 @@ class PostgreSQLDatabase {
             logger.warn(`Error fetching guild criminals for ${guildId}:`, error?.message || error);
             return [];
         }
+    }
+
+    async ensureCustomCommandsTable() {
+        if (!this.isAvailable()) {
+            return false;
+        }
+        const table = pgConfig.tables.custom_commands;
+        await this._query(`
+            CREATE TABLE IF NOT EXISTS ${table} (
+                guild_id VARCHAR(20) NOT NULL,
+                name VARCHAR(64) NOT NULL,
+                response TEXT NOT NULL,
+                title VARCHAR(256),
+                created_by VARCHAR(20),
+                uses INTEGER DEFAULT 0,
+                created_at TIMESTAMPTZ DEFAULT NOW(),
+                updated_at TIMESTAMPTZ DEFAULT NOW(),
+                PRIMARY KEY (guild_id, name)
+            )
+        `);
+        return true;
+    }
+
+    async upsertCustomCommand({ guildId, name, response, title = null, createdBy = null }) {
+        if (!this.isAvailable() || !guildId || !name) return null;
+        await this.ensureCustomCommandsTable();
+        const table = pgConfig.tables.custom_commands;
+        const res = await this._query(
+            `INSERT INTO ${table} (guild_id, name, response, title, created_by, updated_at)
+             VALUES ($1, $2, $3, $4, $5, NOW())
+             ON CONFLICT (guild_id, name) DO UPDATE SET
+               response = EXCLUDED.response,
+               title = EXCLUDED.title,
+               created_by = COALESCE(EXCLUDED.created_by, ${table}.created_by),
+               updated_at = NOW()
+             RETURNING guild_id, name, response, title, created_by, uses, created_at, updated_at`,
+            [guildId, name, response, title, createdBy]
+        );
+        return res.rows[0] || null;
+    }
+
+    async getCustomCommand(guildId, name) {
+        if (!this.isAvailable() || !guildId || !name) return null;
+        await this.ensureCustomCommandsTable();
+        const res = await this._query(
+            `SELECT guild_id, name, response, title, created_by, uses, created_at, updated_at
+             FROM ${pgConfig.tables.custom_commands}
+             WHERE guild_id = $1 AND name = $2
+             LIMIT 1`,
+            [guildId, name]
+        );
+        if (!res.rows[0]) return null;
+        const r = res.rows[0];
+        return {
+            guildId: r.guild_id,
+            name: r.name,
+            response: r.response,
+            title: r.title,
+            createdBy: r.created_by,
+            uses: Number(r.uses || 0),
+            createdAt: r.created_at,
+            updatedAt: r.updated_at,
+        };
+    }
+
+    async listCustomCommands(guildId) {
+        if (!this.isAvailable() || !guildId) return [];
+        await this.ensureCustomCommandsTable();
+        const res = await this._query(
+            `SELECT guild_id, name, response, title, created_by, uses, created_at, updated_at
+             FROM ${pgConfig.tables.custom_commands}
+             WHERE guild_id = $1
+             ORDER BY name ASC`,
+            [guildId]
+        );
+        return res.rows.map((r) => ({
+            guildId: r.guild_id,
+            name: r.name,
+            response: r.response,
+            title: r.title,
+            createdBy: r.created_by,
+            uses: Number(r.uses || 0),
+            createdAt: r.created_at,
+            updatedAt: r.updated_at,
+        }));
+    }
+
+    async deleteCustomCommand(guildId, name) {
+        if (!this.isAvailable() || !guildId || !name) return false;
+        await this.ensureCustomCommandsTable();
+        const res = await this._query(
+            `DELETE FROM ${pgConfig.tables.custom_commands}
+             WHERE guild_id = $1 AND name = $2`,
+            [guildId, name]
+        );
+        return (res.rowCount || 0) > 0;
+    }
+
+    async incrementCustomCommandUses(guildId, name) {
+        if (!this.isAvailable() || !guildId || !name) return false;
+        await this.ensureCustomCommandsTable();
+        await this._query(
+            `UPDATE ${pgConfig.tables.custom_commands}
+             SET uses = COALESCE(uses, 0) + 1, updated_at = NOW()
+             WHERE guild_id = $1 AND name = $2`,
+            [guildId, name]
+        );
+        return true;
     }
 
     async getInfo() {

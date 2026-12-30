@@ -11,6 +11,7 @@ import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHan
 import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { botConfig } from '../../config/bot.js';
+import { evaluateAndAwardAchievements } from '../../services/progressionRoleService.js';
 
 const WORK_COOLDOWN = botConfig.economy?.cooldowns?.work ?? 30 * 60 * 1000;
 const MIN_WORK_AMOUNT = botConfig.economy?.workMin ?? 50;
@@ -101,6 +102,10 @@ export default {
       incrementEconomyStat(userData, 'workEarned', earned);
 
       await setEconomyData(client, guildId, userId, userData);
+      await evaluateAndAwardAchievements(client, interaction.guild, interaction.member, userData, {
+        channel: interaction.channel,
+        announce: true,
+      }).catch(() => {});
 
       logger.info('[ECONOMY_TRANSACTION] Work completed', {
         userId,

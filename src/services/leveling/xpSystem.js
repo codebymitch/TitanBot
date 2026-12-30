@@ -54,8 +54,10 @@ export const addXp = wrapServiceBoundary(async function addXp(client, guild, mem
     }
 
     if (didLevelUp) {
+      const tierSync = await syncMemberLevelTierRole(client, guild, member, levelData.level).catch(() => null);
+
       if (config.announceLevelUp) {
-        await sendLevelUpAnnouncement(client, guild, member, levelData, initialLevel, config);
+        await sendLevelUpAnnouncement(client, guild, member, levelData, initialLevel, config, tierSync);
       }
 
       try {
@@ -70,6 +72,7 @@ export const addXp = wrapServiceBoundary(async function addXp(client, guild, mem
               formatLogLine('New Level', levelData.level.toString()),
               formatLogLine('Levels Gained', (levelData.level - initialLevel).toString()),
               formatLogLine('Total XP', levelData.totalXp.toString()),
+              ...(tierSync?.unlockedRoleId ? [formatLogLine('Level Tier', `<@&${tierSync.unlockedRoleId}>`)] : []),
             ],
             userId: member.user.id,
           },
@@ -149,7 +152,7 @@ async function resolveLevelChannel(client, guild, config) {
   return null;
 }
 
-async function sendLevelUpAnnouncement(client, guild, member, levelData, oldLevel, config) {
+async function sendLevelUpAnnouncement(client, guild, member, levelData, oldLevel, config, tierSync = null) {
   try {
     const levelUpChannel = await resolveLevelChannel(client, guild, config);
 
@@ -167,6 +170,11 @@ async function sendLevelUpAnnouncement(client, guild, member, levelData, oldLeve
     const messageText = `<@${member.id}> reached **Level ${levelData.level}**`;
     const canAttach = permissions.has(PermissionFlagsBits.AttachFiles);
     const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
+    const tierLine = tierSync?.unlockedRoleId
+      ? (tierSync.newlyAwarded
+          ? `\n🎉 **Tier Role Unlocked:** <@&${tierSync.unlockedRoleId}>`
+          : `\n🏅 **Current Tier:** <@&${tierSync.unlockedRoleId}>`)
+      : '';
 
     if (canAttach && canEmbed) {
       const cardBuffer = await renderLevelUpCard({
@@ -174,6 +182,7 @@ async function sendLevelUpAnnouncement(client, guild, member, levelData, oldLeve
         oldLevel,
         newLevel: levelData.level,
         avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 256 }),
+        tierName: tierSync?.tier?.name || null,
       });
 
       if (cardBuffer) {
@@ -182,7 +191,7 @@ async function sendLevelUpAnnouncement(client, guild, member, levelData, oldLeve
           .setColor(0x38BDF8)
           .setTitle('🔥 Level Up')
           .setDescription([
-            `<@${member.id}> leveled up from **${oldLevel}** to **${levelData.level}**.`,
+            `<@${member.id}> leveled up from **${oldLevel}** to **${levelData.level}**.${tierLine}`,
             '───────────────',
             `Total XP: **${Number(levelData.totalXp || 0).toLocaleString()}**`,
           ].join('\n'))
@@ -204,7 +213,7 @@ async function sendLevelUpAnnouncement(client, guild, member, levelData, oldLeve
       const fallbackEmbed = new EmbedBuilder()
         .setColor(0x38BDF8)
         .setTitle('🔥 Level Up')
-        .setDescription(`<@${member.id}> leveled up from **${oldLevel}** to **${levelData.level}**.`)
+        .setDescription(`<@${member.id}> leveled up from **${oldLevel}** to **${levelData.level}**.${tierLine}`)
         .setTimestamp();
       await levelUpChannel.send({
         content: `<@${member.id}>`,

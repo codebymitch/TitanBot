@@ -1,6 +1,7 @@
 import { createGameEmbed } from '../commands/Fun/modules/gameUtils.js';
 import { getEconomyData, incrementEconomyStat, setEconomyData } from '../utils/economy.js';
 import { getGuildChannelLocks } from './channelLockService.js';
+import { evaluateAndAwardAchievements } from './progressionRoleService.js';
 
 export const CASINO_BET_PRESETS = [100, 250, 500, 1000, 2500, 5000, 10000, 25000];
 export const DEFAULT_CASINO_BET = 100;
@@ -92,6 +93,7 @@ export async function resolveCasinoWager(
     }
     userData.wallet = wallet - parsed;
     incrementEconomyStat(userData, 'gambleWagered', parsed);
+    incrementEconomyStat(userData, 'casinoRounds', 1);
     await setEconomyData(client, guildId, userId, userData);
     return {
       ok: true,
@@ -108,6 +110,7 @@ export async function resolveCasinoWager(
     const bet = wallet >= defaultBet ? defaultBet : wallet;
     userData.wallet = wallet - bet;
     incrementEconomyStat(userData, 'gambleWagered', bet);
+    incrementEconomyStat(userData, 'casinoRounds', 1);
     await setEconomyData(client, guildId, userId, userData);
     return {
       ok: true,
@@ -120,6 +123,8 @@ export async function resolveCasinoWager(
   }
 
   // New / $0 balance user: free house-sponsored starter stake so they can play & win real coins immediately
+  incrementEconomyStat(userData, 'casinoRounds', 1);
+  await setEconomyData(client, guildId, userId, userData);
   return {
     ok: true,
     bet: defaultBet,
@@ -147,6 +152,22 @@ export async function creditCasinoPayout(client, guildId, userId, payoutAmount, 
     incrementEconomyStat(userData, 'gambleLosses', 1);
   }
   await setEconomyData(client, guildId, userId, userData);
+
+  if (guildId && userId) {
+    const guild = client?.guilds?.cache?.get(guildId);
+    if (guild) {
+      const member = await guild.members.fetch(userId).catch(() => null);
+      const locks = await getGuildChannelLocks(client, guildId).catch(() => null);
+      const ch = locks?.casinoChannelId ? guild.channels.cache.get(locks.casinoChannelId) : null;
+      if (member) {
+        await evaluateAndAwardAchievements(client, guild, member, userData, {
+          channel: ch || null,
+          announce: true,
+        }).catch(() => {});
+      }
+    }
+  }
+
   return userData;
 }
 

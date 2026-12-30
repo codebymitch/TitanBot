@@ -1377,6 +1377,10 @@ async function replaceAndPinAutoPanelMessage({
 
   if (existingAutoMsg) {
     if (panelHashKey && currentHash && panelHashes[panelHashKey] === currentHash) {
+      if (pin && !existingAutoMsg.pinned && perms?.has?.(PermissionFlagsBits.ManageMessages)) {
+        await existingAutoMsg.pin().catch(() => null);
+        await cleanupRecentPinSystemNotice(channel, client);
+      }
       autoMap[autoKey] = existingAutoMsg.id;
       return {
         status: 'unchanged',
@@ -1766,7 +1770,7 @@ export async function ensureActivityInfoPanel(guild, client, locks, { force = fa
       },
       {
         name: '🔥 Level Progression Tiers (Auto-Unlocked)',
-        value: levelTierLines.join('\n'),
+        value: Array.isArray(levelTierLines) ? levelTierLines.join('\n') : String(levelTierLines),
         inline: false,
       },
     ],
@@ -1974,7 +1978,7 @@ export async function ensureEconomyInfoPanel(guild, client, locks, { force = fal
       },
       {
         name: '🏆 Lifestyle & Grind Roles (Auto-Unlocked)',
-        value: achievementLines.join('\n'),
+        value: Array.isArray(achievementLines) ? achievementLines.join('\n') : String(achievementLines),
         inline: false,
       },
     ],
@@ -2294,13 +2298,14 @@ export async function ensureLevelGuidePanel(guild, client, locks, { force = fals
   }
 
   const tierLines = buildLevelTierGuideLines(locks?.levelTierRoles || {}, guild);
+  const formattedTierLines = Array.isArray(tierLines) ? tierLines.join('\n') : String(tierLines);
   const buildLevelEmbed = () => createGameEmbed({
     title: '🔥 Level Progression Tiers',
     description: [
       'Chat actively to earn XP and unlock exclusive **Level Tier Roles** automatically!',
       'Each milestone upgrades your role cleanly and replaces lower tier badges.',
       '',
-      ...tierLines,
+      formattedTierLines,
     ].join('\n'),
     color: 0xF59E0B,
     footer: 'Fallen Angel Leveling • Auto-Panel',
@@ -2314,7 +2319,7 @@ export async function ensureLevelGuidePanel(guild, client, locks, { force = fals
     locks,
     autoKey: 'level_guide_auto_msg_id',
     panelHashKey: 'level_guide',
-    hashSource: { embeds: [baseEmbed.toJSON()] },
+    hashSource: { templateVersion: 2, embeds: [baseEmbed.toJSON()] },
     legacyMsgId: locks?.autoPanelMessages?.level_guide_auto_msg_id || null,
     titleHints: ['level progression tiers', 'level tiers'],
     force,
@@ -4239,6 +4244,15 @@ export function buildQuickStartGuideEmbed(locks) {
       value: 'Use `/role create`, `/role permissions`, `/role give`, `/role remove`, and `/role autorole` anytime.',
       inline: false,
     },
+    {
+      name: '✨ Emojis & Custom Commands',
+      value: [
+        '• `/emojis browse` — Browse 135+ Fallen Angel emojis & install them to your server in 1 click',
+        '• `/emojis send` — Post any static or animated bot emoji in chat (no Nitro needed!)',
+        '• `/customcmd` — Create & trigger reusable server tags/responses anytime',
+      ].join('\n'),
+      inline: false,
+    },
   );
 
   return createGameEmbed({
@@ -4264,7 +4278,7 @@ export function buildMinimalistOwnerCompletionEmbed(guild, locks = {}) {
       '',
       '**2. Assign Staff:** Use `/role give` to assign `@Admin`, `@Moderator`, and `@Support Staff`.',
       '',
-      '**3. Ready to Go:** Everything else is automated — you\'re all set, enjoy!',
+      '**3. Ready to Go:** Everything else is automated — try `/emojis browse` to install Fallen Angel\'s emoji pack or `/emojis send` anytime!',
     ].join('\n'),
     color: 0x10B981,
     thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,

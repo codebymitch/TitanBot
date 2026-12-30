@@ -2,6 +2,8 @@ import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import { TitanBotError, ErrorTypes } from '../../utils/errorHandler.js';
 import { getUserLevelData, getLevelingConfig, getXpForLevel } from '../../services/leveling/leveling.js';
+import { getLevelTierForLevel } from '../../services/progressionRoleService.js';
+import { getGuildChannelLocks } from '../../services/channelLockService.js';
 
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 export default {
@@ -57,6 +59,12 @@ export default {
     const xpNeeded = getXpForLevel(safeUserData.level + 1);
     const progress = xpNeeded > 0 ? Math.floor((safeUserData.xp / xpNeeded) * 100) : 0;
     const progressBar = createProgressBar(progress, 20);
+    const currentTier = getLevelTierForLevel(safeUserData.level);
+    const locks = await getGuildChannelLocks(client, interaction.guildId).catch(() => null);
+    const tierRoleId = currentTier ? locks?.levelTierRoles?.[currentTier.key] : null;
+    const tierDisplay = currentTier
+      ? (tierRoleId ? `<@&${tierRoleId}>` : `**${currentTier.name}**`)
+      : '*Unranked (Reach Level 2)*';
 
     const embed = new EmbedBuilder()
       .setTitle(`${member.displayName}'s Rank`)
@@ -76,6 +84,11 @@ export default {
           name: 'Total XP',
           value: safeUserData.totalXp.toString(),
           inline: true
+        },
+        {
+          name: 'Current Tier',
+          value: tierDisplay,
+          inline: false
         },
         {
           name: `Progress to Level ${safeUserData.level + 1}`,

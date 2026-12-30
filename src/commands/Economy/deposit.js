@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { successEmbed, buildUserErrorEmbed } from '../../utils/embeds.js';
 import { getEconomyData, setEconomyData, getMaxBankCapacity } from '../../utils/economy.js';
+import { evaluateAndAwardAchievements } from '../../services/progressionRoleService.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
@@ -144,8 +145,14 @@ export default {
 
             userData.wallet -= depositAmount;
             userData.bank += depositAmount;
+            userData.stats = userData.stats || {};
+            userData.stats.maxBankBalance = Math.max(Number(userData.stats.maxBankBalance) || 0, userData.bank);
 
             await setEconomyData(client, guildId, userId, userData);
+            await evaluateAndAwardAchievements(client, interaction.guild, interaction.member, userData, {
+                channel: interaction.channel,
+                announce: true,
+            }).catch(() => {});
 
             const embed = successEmbed(
                 'Deposit Successful',

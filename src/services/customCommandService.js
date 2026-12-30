@@ -1,114 +1,117 @@
-// customCommandService.js — safe prefix-triggered custom commands without eval/template injection
-
-import { EmbedBuilder } from 'discord.js';
+import { pgDb } from '../utils/postgresDatabase.js';
 import { logger } from '../utils/logger.js';
 
-const customCommandCooldowns = new Map();
-const MAX_COOLDOWN_ENTRIES = 10_000;
+const KV_PREFIX = 'custom_commands:';
 
-export function findMatchingCustomCommand(guildConfig, commandName) {
-  const list = guildConfig?.customCommands;
-  if (!Array.isArray(list) || list.length === 0) return null;
-  const target = String(commandName || '').normalize('NFKC').trim().toLowerCase();
-  if (!target) return null;
-
-  return list.find(
-    (cmd) =>
-      cmd &&
-      cmd.enabled !== false &&
-      String(cmd.trigger || '').normalize('NFKC').trim().toLowerCase() === target
-  ) || null;
+export function normalizeCustomCommandName(rawName) {
+  return String(rawName || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9_-]/g, '')
+    .slice(0, 32);
 }
 
-function replaceSafeTokens(template, context) {
-  if (!template || typeof template !== 'string') return '';
-  const tokens = {
-    '{user}': context.userMention,
-    '{username}': context.username,
-    '{user.tag}': context.userTag,
-    '{server}': context.serverName,
-    '{channel}': context.channelMention,
-    '{args}': context.argsText,
-  };
-  let output = template;
-  for (const [token, value] of Object.entries(tokens)) {
-    output = output.split(token).join(value);
+async function getKvMap(client, guildId) {
+  if (!client?.db?.get || !guildId) return {};
+  const stored = await client.db.get(`${KV_PREFIX}${guildId}`, {}).catch(() => ({}));
+  return stored && typeof stored === 'object' ? { ...stored } : {};
+}
+
+async function setKvMap(client, guildId, map) {
+  if (!client?.db?.set || !guildId) return false;
+  await client.db.set(`${KV_PREFIX}${guildId}`, map).catch(() => {});
+  return true;
+}
+
+export async function listCustomCommands(client, guildId) {
+  if (!guildId) return [];
+  if (pgDb.isAvailable()) {
+    try {
+      const rows = await pgDb.listCustomCommands(guildId);
+      if (Array.isArray(rows)) return rows;
+    } catch (error) {
+      logger.warn(`Failed listing custom commands from PostgreSQL for ${guildId}:`, error?.message || error);
+    }
   }
-  return output.slice(0, 2000);
+  const map = await getKvMap(client, guildId);
+  return Object.values(map).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function executeCustomCommand(message, customCommand, args, client) {
-  try {
-    if (!customCommand || customCommand.enabled === false) return false;
+export async function getCustomCommand(client, guildId, rawName) {
+  const name = normalizeCustomCommandName(rawName);
+  if (!guildId || !name) return null;
 
-    if (Array.isArray(customCommand.allowedRoles) && customCommand.allowedRoles.length > 0) {
-      const hasRole = customCommand.allowedRoles.some((roleId) =>
-        message.member?.roles?.cache?.has(roleId)
-      );
-      if (!hasRole && message.guild.ownerId !== message.author.id) {
-        return false;
-      }
+  if (pgDb.isAvailable()) {
+    try {
+      const row = await pgDb.getCustomCommand(guildId, name);
+      if (row) return row;
+    } catch (error) {
+      logger.warn(`Failed fetching custom command "${name}" from PostgreSQL:`, error?.message || error);
     }
+  }
+  const map = await getKvMap(client, guildId);
+  return map[name] || null;
+}
 
-    const cooldownSec = Math.max(0, Number(customCommand.cooldownSec) || 0);
-    if (cooldownSec > 0) {
-      const key = `${message.guild.id}:${customCommand.id || customCommand.trigger}:${message.author.id}`;
-      const expiresAt = customCommandCooldowns.get(key) || 0;
-      if (Date.now() < expiresAt) {
-        return true;
-      }
-      if (customCommandCooldowns.size > MAX_COOLDOWN_ENTRIES) {
-        const first = customCommandCooldowns.keys().next().value;
-        if (first) customCommandCooldowns.delete(first);
-      }
-      customCommandCooldowns.set(key, Date.now() + cooldownSec * 1000);
-    }
+export async function createCustomCommand(client, guildId, { name, response, title = null, createdBy = null }) {
+  const normalized = normalizeCustomCommandName(name);
+  if (!normalized) {
+    throw new Error('Command name must contain at least one letter, number, hyphen, or underscore.');
+  }
+  const cleanResponse = String(response || '').trim();
+  if (!cleanResponse) {
+    throw new Error('Response text cannot be empty.');
+  }
 
-    const context = {
-      userMention: `<@${message.author.id}>`,
-      username: message.author.username || 'User',
-      userTag: message.author.tag || message.author.username || 'User',
-      serverName: message.guild?.name || 'Server',
-      channelMention: `<#${message.channel.id}>`,
-      argsText: Array.isArray(args) ? args.join(' ').slice(0, 500) : '',
-    };
+  const record = {
+    guildId,
+    name: normalized,
+    title: title ? String(title).trim().slice(0, 200) : null,
+    response: cleanResponse.slice(0, 3500),
+    createdBy: createdBy || null,
+    uses: 0,
+    updatedAt: new Date().toISOString(),
+  };
 
-    const payload = {};
-    const content = replaceSafeTokens(customCommand.response, context).trim();
-    if (content) {
-      payload.content = content;
-    }
+  if (pgDb.isAvailable()) {
+    await pgDb.upsertCustomCommand(record);
+  }
+  const map = await getKvMap(client, guildId);
+  const existingUses = Number(map[normalized]?.uses || 0);
+  map[normalized] = { ...record, uses: existingUses };
+  await setKvMap(client, guildId, map);
 
-    if (customCommand.embedTitle || customCommand.embedDescription) {
-      const embed = new EmbedBuilder();
-      if (customCommand.embedTitle) {
-        embed.setTitle(replaceSafeTokens(customCommand.embedTitle, context).slice(0, 256));
-      }
-      if (customCommand.embedDescription) {
-        embed.setDescription(replaceSafeTokens(customCommand.embedDescription, context).slice(0, 2000));
-      }
-      if (customCommand.embedColor && /^#[0-9a-fA-F]{6}$/.test(customCommand.embedColor)) {
-        embed.setColor(customCommand.embedColor);
-      } else {
-        embed.setColor('#5865F2');
-      }
-      payload.embeds = [embed];
-    }
+  return map[normalized];
+}
 
-    if (!payload.content && !payload.embeds) {
-      return false;
-    }
+export async function deleteCustomCommand(client, guildId, rawName) {
+  const normalized = normalizeCustomCommandName(rawName);
+  if (!guildId || !normalized) return false;
 
-    payload.allowedMentions = { parse: ['users'] };
+  let deleted = false;
+  if (pgDb.isAvailable()) {
+    deleted = await pgDb.deleteCustomCommand(guildId, normalized);
+  }
+  const map = await getKvMap(client, guildId);
+  if (map[normalized]) {
+    delete map[normalized];
+    await setKvMap(client, guildId, map);
+    deleted = true;
+  }
+  return deleted;
+}
 
-    if (customCommand.deleteTrigger) {
-      await message.delete().catch(() => {});
-    }
+export async function recordCustomCommandUse(client, guildId, rawName) {
+  const normalized = normalizeCustomCommandName(rawName);
+  if (!guildId || !normalized) return;
 
-    await message.channel.send(payload);
-    return true;
-  } catch (error) {
-    logger.error('Error executing custom command:', error);
-    return false;
+  if (pgDb.isAvailable()) {
+    await pgDb.incrementCustomCommandUses(guildId, normalized).catch(() => {});
+  }
+  const map = await getKvMap(client, guildId);
+  if (map[normalized]) {
+    map[normalized].uses = Number(map[normalized].uses || 0) + 1;
+    await setKvMap(client, guildId, map);
   }
 }

@@ -12,6 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import { isDiscordIframeContext } from "../utils/activityDetect";
+import { updateArcadeRichPresence } from "../utils/discordRichPresence";
 import "../styles/arcade.css";
 
 const ChessGame = lazy(() => import("../components/arcade/ChessGame"));
@@ -119,6 +120,7 @@ async function fetchConfiguredClientId() {
 export default function ActivityArcade({ onExitToHome }) {
   // Strictly null on initial load — NEVER auto-start a game.
   const [activeGameId, setActiveGameId] = useState(null);
+  const [sessionStart, setSessionStart] = useState(() => Date.now());
   const [iframeReloadKey, setIframeReloadKey] = useState(0);
   const [inDiscord] = useState(() => isDiscordIframeContext());
   const [sdkMode, setSdkMode] = useState(() =>
@@ -172,19 +174,32 @@ export default function ActivityArcade({ onExitToHome }) {
         ]);
         if (cancelled) return;
 
-        const { code } = await discordSdk.commands.authorize({
-          client_id: clientId,
-          response_type: "code",
-          state: "",
-          prompt: "none",
-          scope: ["identify", "guilds"],
-        });
+        let authCode = null;
+        try {
+          const authWithActivity = await discordSdk.commands.authorize({
+            client_id: clientId,
+            response_type: "code",
+            state: "",
+            prompt: "none",
+            scope: ["identify", "guilds", "rpc.activities.write"],
+          });
+          authCode = authWithActivity?.code;
+        } catch {
+          const fallbackAuth = await discordSdk.commands.authorize({
+            client_id: clientId,
+            response_type: "code",
+            state: "",
+            prompt: "none",
+            scope: ["identify", "guilds"],
+          });
+          authCode = fallbackAuth?.code;
+        }
         if (cancelled) return;
 
         const tokenRes = await fetch("/api/token", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code }),
+          body: JSON.stringify({ code: authCode }),
         });
 
         if (!tokenRes.ok) {
@@ -213,6 +228,7 @@ export default function ActivityArcade({ onExitToHome }) {
                 ? [auth.user]
                 : []
           );
+          setSessionStart(Date.now());
           setSdkMode("discord");
           setStatusNote("Discord Activity Live");
         }
@@ -262,12 +278,23 @@ export default function ActivityArcade({ onExitToHome }) {
     [activeGameId]
   );
 
+  useEffect(() => {
+    if (sdkMode !== "discord" || !sdkRef.current) return;
+    updateArcadeRichPresence(sdkRef.current, {
+      activeGame,
+      participantsCount: displayParticipants.length,
+      sessionStart,
+    });
+  }, [sdkMode, activeGame, displayParticipants.length, sessionStart]);
+
   const handleLaunchGame = (gameId) => {
     setIframeReloadKey(0);
+    setSessionStart(Date.now());
     setActiveGameId(gameId);
   };
 
   const handleBackToLobby = () => {
+    setSessionStart(Date.now());
     setActiveGameId(null);
   };
 

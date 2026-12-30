@@ -23,6 +23,7 @@ const configuredTables = {
     guild_channel_locks: 'guild_channel_locks',
     reaction_roles: 'reaction_roles',
     automod_strikes: 'automod_strikes',
+    custom_commands: 'custom_commands',
 };
 
 const allowedTableIdentifiers = new Set([
@@ -47,6 +48,7 @@ const allowedTableIdentifiers = new Set([
     'guild_channel_locks',
     'reaction_roles',
     'automod_strikes',
+    'custom_commands',
 ]);
 
 const validatedTables = Object.fromEntries(

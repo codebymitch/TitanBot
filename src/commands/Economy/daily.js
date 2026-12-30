@@ -11,6 +11,7 @@ import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHan
 import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { botConfig } from '../../config/bot.js';
+import { evaluateAndAwardAchievements } from '../../services/progressionRoleService.js';
 
 const DAILY_COOLDOWN = 24 * 60 * 60 * 1000;
 const STREAK_GRACE_WINDOW = 48 * 60 * 60 * 1000;
@@ -58,7 +59,7 @@ export default {
 
       const streakContinues = lastDaily > 0 && now - lastDaily <= STREAK_GRACE_WINDOW;
       const nextStreak = streakContinues ? (Number(userData.dailyStreak) || 0) + 1 : 1;
-      const streakBonusRate = Math.min(1.0, Math.max(0, (nextStreak - 1) * 0.1));
+      const streakBonusRate = Math.min(1.0, Math.max(0, (nextStreak - 1) / 6));
       const streakBonus = Math.floor(DAILY_AMOUNT * streakBonusRate);
 
       const guildConfig = await getGuildConfig(client, guildId);
@@ -68,39 +69,54 @@ export default {
       );
       const premiumBonus = hasPremiumRole ? Math.floor(DAILY_AMOUNT * PREMIUM_BONUS_PERCENTAGE) : 0;
 
+      const bankBalance = Math.max(0, Math.floor(Number(userData.bank) || 0));
+      const bankInterest = bankBalance >= 25000 ? Math.min(2500, Math.floor(bankBalance * 0.02)) : 0;
+
       const earned = DAILY_AMOUNT + streakBonus + premiumBonus;
 
       userData.wallet = Math.max(0, Math.floor((userData.wallet || 0) + earned));
+      if (bankInterest > 0) {
+        userData.bank = bankBalance + bankInterest;
+      }
       userData.lastDaily = now;
       userData.dailyStreak = nextStreak;
       userData.cooldowns = userData.cooldowns || {};
       userData.cooldowns.daily = now;
+      userData.stats = userData.stats || {};
+      userData.stats.maxDailyStreak = Math.max(Number(userData.stats.maxDailyStreak) || 0, nextStreak);
       incrementEconomyStat(userData, 'dailyClaimed', 1);
-      incrementEconomyStat(userData, 'dailyEarned', earned);
+      incrementEconomyStat(userData, 'dailyEarned', earned + bankInterest);
 
       await setEconomyData(client, guildId, userId, userData);
+      await evaluateAndAwardAchievements(client, interaction.guild, interaction.member, userData, {
+        channel: interaction.channel,
+        announce: true,
+      }).catch(() => {});
 
       logger.info('[ECONOMY_TRANSACTION] Daily claimed', {
         userId,
         guildId,
         amount: earned,
+        bankInterest,
         streak: nextStreak,
         newWallet: userData.wallet,
         hasPremium: hasPremiumRole,
         timestamp: new Date().toISOString(),
       });
 
+      const multiplier = (1 + streakBonusRate).toFixed(2).replace(/\.00$/, '');
       const breakdown = [`Base: **$${DAILY_AMOUNT.toLocaleString()}**`];
-      if (streakBonus > 0) breakdown.push(`Streak Bonus: **+$${streakBonus.toLocaleString()}**`);
-      if (premiumBonus > 0) breakdown.push(`Premium Bonus: **+$${premiumBonus.toLocaleString()}**`);
+      if (streakBonus > 0) breakdown.push(`Streak (${multiplier}x): **+$${streakBonus.toLocaleString()}**`);
+      if (premiumBonus > 0) breakdown.push(`Premium: **+$${premiumBonus.toLocaleString()}**`);
+      if (bankInterest > 0) breakdown.push(`Investor Interest (to Bank): **+$${bankInterest.toLocaleString()}**`);
 
       const embed = successEmbed(
         'Daily Claimed',
         `You claimed **$${earned.toLocaleString()}**!\n${breakdown.join(' · ')}`,
       ).addFields(
-        { name: 'Coins Gained', value: `+$${earned.toLocaleString()}`, inline: true },
+        { name: 'Coins Gained', value: `+$${(earned + bankInterest).toLocaleString()}`, inline: true },
         { name: 'Updated Wallet', value: `$${userData.wallet.toLocaleString()}`, inline: true },
-        { name: 'Daily Streak', value: `${nextStreak} day${nextStreak === 1 ? '' : 's'}`, inline: true },
+        { name: 'Daily Streak', value: `${nextStreak} day${nextStreak === 1 ? '' : 's'} (${multiplier}x)`, inline: true },
         { name: 'Next Claim', value: toDiscordTimestamp(now + DAILY_COOLDOWN, 'R'), inline: true },
       );
 

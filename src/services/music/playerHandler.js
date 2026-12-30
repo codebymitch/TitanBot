@@ -1,5 +1,6 @@
 // Player event handlers for Riffy. Adapted from Musicify playerHandler (Apache-2.0).
 
+import { ActivityType } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import { getGuildMusicData, clearUpdateInterval } from './playerStore.js';
 import {
@@ -9,6 +10,38 @@ import {
 
 const UPDATE_INTERVAL_MS = 15 * 1000;
 const IDLE_DISCONNECT_MS = 30 * 1000;
+
+export function setMusicBotPresence(client, track) {
+    if (!client?.user?.setPresence || !track) return;
+    const rawTitle = String(track?.info?.title || 'Music').trim();
+    const displayTitle = rawTitle.slice(0, 110) || 'Music';
+    client._musicPresenceActive = true;
+    try {
+        client.user.setPresence({
+            activities: [{ name: `🎵 ${displayTitle}`, type: ActivityType.Listening }],
+            status: 'online',
+        });
+    } catch {
+        // non-critical presence update failure
+    }
+}
+
+export function clearMusicBotPresence(client, excludeGuildId = null) {
+    if (!client) return;
+    const activePlayers = client.riffy?.players ? [...client.riffy.players.values()] : [];
+    const otherActive = activePlayers.find(
+        (p) => p.guildId !== excludeGuildId && (p.playing || p.paused) && p.current,
+    );
+    if (otherActive?.current) {
+        setMusicBotPresence(client, otherActive.current);
+        return;
+    }
+    if (typeof client._resetDefaultPresence === 'function') {
+        client._resetDefaultPresence();
+    } else {
+        client._musicPresenceActive = false;
+    }
+}
 
 async function editOrSendPlayerMessage(client, guildData, channelId, embed, components) {
     const channel = client.channels.cache.get(channelId);
@@ -142,6 +175,8 @@ export function setupPlayerHandler(client) {
                 guildData.idleTimeout = null;
             }
 
+            setMusicBotPresence(client, track);
+
             const embed = buildNowPlayingEmbed(track, player, guildData);
             const components = buildPlayerButtonRows(player, guildData);
             const channelId = guildData.playerChannelId || player.textChannel;
@@ -161,6 +196,8 @@ export function setupPlayerHandler(client) {
                 player.autoplay(player);
                 return;
             }
+
+            clearMusicBotPresence(client, player.guildId);
 
             if (guildData.playerMessageId && guildData.playerChannelId) {
                 try {
@@ -200,6 +237,7 @@ export function setupPlayerHandler(client) {
     client.riffy.on('playerDisconnect', async (player) => {
         const guildData = getGuildMusicData(player.guildId);
         clearUpdateInterval(guildData);
+        clearMusicBotPresence(client, player.guildId);
 
         if (guildData.playerMessageId && guildData.playerChannelId) {
             try {

@@ -7,6 +7,7 @@ import {
   toDiscordTimestamp,
 } from '../../utils/economy.js';
 import { handleBetAutocomplete, postCasinoWinShowcase, resolveCasinoWager } from '../../services/casinoService.js';
+import { evaluateAndAwardAchievements } from '../../services/progressionRoleService.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
@@ -115,6 +116,10 @@ export default {
       userData.cooldowns.gamble = now;
 
       await setEconomyData(client, guildId, userId, userData);
+      await evaluateAndAwardAchievements(client, interaction.guild, interaction.member, userData, {
+        channel: interaction.channel,
+        announce: true,
+      }).catch(() => {});
 
       if (win && payout > 0) {
         await postCasinoWinShowcase({

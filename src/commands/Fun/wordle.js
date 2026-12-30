@@ -12,6 +12,8 @@ import {
   sendInitialGameMessage,
 } from './modules/gameUtils.js';
 import { WORDLE_WORDS, evaluateWordleGuess } from './modules/wordleWords.js';
+import { getEconomyData, incrementEconomyStat, setEconomyData } from '../../utils/economy.js';
+import { evaluateAndAwardAchievements } from '../../services/progressionRoleService.js';
 
 const MAX_ATTEMPTS = 6;
 const INACTIVITY_MS = 90_000;
@@ -46,7 +48,7 @@ export default {
     .setDescription('Play a solo 5-letter Wordle guessing game in chat (6 attempts).'),
   category: 'Fun',
 
-  async execute(interaction) {
+  async execute(interaction, _config, client) {
     if (!interaction.channel?.createMessageCollector) {
       return await interaction.reply({
         embeds: [
@@ -122,6 +124,18 @@ export default {
             ],
             components: [actionRow],
           });
+          if (interaction.guildId && interaction.member) {
+            const botClient = client || interaction.client;
+            const userData = await getEconomyData(botClient, interaction.guildId, interaction.user.id).catch(() => null);
+            if (userData) {
+              incrementEconomyStat(userData, 'wordleWins', 1);
+              await setEconomyData(botClient, interaction.guildId, interaction.user.id, userData).catch(() => {});
+              await evaluateAndAwardAchievements(botClient, interaction.guild, interaction.member, userData, {
+                channel: interaction.channel,
+                announce: true,
+              }).catch(() => {});
+            }
+          }
           stopBoth('won');
           return;
         }
