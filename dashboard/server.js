@@ -47,6 +47,11 @@ function serveProductionFile(req, res, pathname) {
   }
 
   applySecurityHeaders(res);
+  res.removeHeader('X-Frame-Options');
+  res.setHeader(
+    'Content-Security-Policy',
+    "frame-ancestors 'self' https://discord.com https://*.discord.com https://*.discordsays.com"
+  );
   if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
     res.writeHead(200, { 'Content-Type': mimeType(filePath) });
     fs.createReadStream(filePath).pipe(res);

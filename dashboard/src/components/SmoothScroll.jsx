@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef } from
 import Lenis from "lenis";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { isActivityRoute } from "../utils/activityDetect";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -18,6 +19,10 @@ export default function SmoothScroll({ children }) {
   const lenisRef = useRef(null);
 
   useEffect(() => {
+    if (isActivityRoute()) {
+      return;
+    }
+
     const prefersReduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;

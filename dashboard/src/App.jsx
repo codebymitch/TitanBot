@@ -1,13 +1,18 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { apiRequest } from "./api";
 import ServerSelector from "./components/ServerSelector";
 import MemberPortal from "./components/MemberPortal";
 import DashboardShell from "./components/DashboardShell";
 import LandingPage from "./pages/LandingPage";
 import { ShimmerText } from "./components/motion/MotionPrimitives";
+import { isActivityRoute } from "./utils/activityDetect";
+
+const ActivityArcade = lazy(() => import("./pages/ActivityArcade"));
 
 export default function App() {
-  const [screen, setScreen] = useState("loading");
+  const [screen, setScreen] = useState(() =>
+    isActivityRoute() ? "activity" : "loading"
+  );
   const [session, setSession] = useState(null);
   const [selectedServer, setSelectedServer] = useState(null);
   const [installingId, setInstallingId] = useState(null);
@@ -65,6 +70,11 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (isActivityRoute()) {
+      setScreen("activity");
+      return;
+    }
+
     const params = new URLSearchParams(window.location.search);
     const view = params.get("view");
     const guildId = params.get("guild");
@@ -76,6 +86,18 @@ export default function App() {
     } else {
       setScreen("landing");
     }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (isActivityRoute()) {
+        setScreen("activity");
+      } else {
+        setScreen("landing");
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
   async function refreshGuilds() {
@@ -119,6 +141,28 @@ export default function App() {
 
   function logout() {
     window.location.href = "/auth/logout";
+  }
+
+  if (screen === "activity") {
+    return (
+      <Suspense
+        fallback={
+          <div className="loading-screen" aria-busy="true">
+            <div className="loading-logo">
+              <ShimmerText>FALLENANGEL ARCADE</ShimmerText>
+            </div>
+            <div className="loading-line" />
+          </div>
+        }
+      >
+        <ActivityArcade
+          onExitToHome={() => {
+            window.history.pushState({}, "", "/");
+            setScreen("landing");
+          }}
+        />
+      </Suspense>
+    );
   }
 
   if (screen === "loading") {

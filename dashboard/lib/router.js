@@ -402,7 +402,77 @@ async function routeApiRequest(req, res, pathname, url) {
     return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
   }
 
-  // CSRF & Origin validation on all mutating /api/* routes
+  // Discord Embedded App SDK config (exposes public clientId already configured in Vercel)
+  if (pathname === '/api/activity/config' && req.method === 'GET') {
+    return sendJson(req, res, 200, {
+      clientId: cfg.clientId || null,
+    });
+  }
+
+  // Discord Embedded App SDK OAuth2 code -> access_token exchange (stateless, no session cookie)
+  if (pathname === '/api/token' && req.method === 'POST') {
+    const origin = req.headers.origin ? String(req.headers.origin).replace(/\/$/, '') : null;
+    if (origin) {
+      let originAllowed = false;
+      try {
+        const parsedOrigin = new URL(origin);
+        const host = parsedOrigin.hostname.toLowerCase();
+        const frontendHost = (() => {
+          try {
+            return new URL(cfg.frontendUrl).hostname.toLowerCase();
+          } catch {
+            return '';
+          }
+        })();
+        originAllowed =
+          host === 'localhost' ||
+          host === '127.0.0.1' ||
+          host === frontendHost ||
+          host.endsWith('.discordsays.com') ||
+          host.endsWith('.discord.com') ||
+          host === 'discord.com' ||
+          host.endsWith('.vercel.app');
+      } catch {
+        originAllowed = false;
+      }
+      if (!originAllowed) {
+        return sendJson(req, res, 403, { error: 'Blocked cross-origin token request.' });
+      }
+    }
+
+    if (!cfg.clientId || !cfg.clientSecret) {
+      return sendJson(req, res, 500, { error: 'Discord OAuth credentials are not configured.' });
+    }
+
+    const body = await readJsonBody(req);
+    const code = typeof body?.code === 'string' ? body.code.trim() : '';
+    if (!code || code.length > 512) {
+      return sendJson(req, res, 400, { error: 'Missing or invalid authorization code.' });
+    }
+
+    try {
+      const tokenParams = new URLSearchParams({
+        client_id: cfg.clientId,
+        client_secret: cfg.clientSecret,
+        grant_type: 'authorization_code',
+        code,
+      });
+      const tokenData = await discordRequest(OAUTH_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: tokenParams,
+      });
+      return sendJson(req, res, 200, {
+        access_token: tokenData.access_token,
+      });
+    } catch (error) {
+      console.error('Discord Activity token exchange error:', error);
+      const status = error?.statusCode && error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 502;
+      return sendJson(req, res, status, { error: 'Failed to exchange Discord Activity authorization code.' });
+    }
+  }
+
+  // CSRF & Origin validation on all other mutating /api/* routes
   if (pathname.startsWith('/api/') && isMutating) {
     const csrfCheck = verifyCsrfAndOrigin(req, cfg.frontendUrl);
     if (!csrfCheck.ok) {

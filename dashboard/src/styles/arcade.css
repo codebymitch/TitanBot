@@ -1,0 +1,720 @@
+/* ==========================================================================
+   FALLEN ANGEL ARCADE — Dark Neon Discord Activity Stylesheet
+   Zero external heavy assets, GPU-composited transitions, mobile-first touch
+   ========================================================================== */
+
+.fa-arcade-root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  background:
+    radial-gradient(circle at 18% 0%, rgba(88, 101, 242, 0.16), transparent 44%),
+    radial-gradient(circle at 82% 100%, rgba(56, 189, 248, 0.11), transparent 46%),
+    #050508;
+  color: var(--fa-text-primary, #f2f3f7);
+  font-family: var(--fa-font-sans, "Inter", system-ui, sans-serif);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Top Bar */
+.fa-arcade-topbar {
+  flex-shrink: 0;
+  min-height: 56px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(9, 10, 16, 0.88);
+  border-bottom: 1px solid rgba(120, 136, 255, 0.18);
+  backdrop-filter: blur(12px);
+  z-index: 20;
+}
+
+.fa-arcade-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fa-arcade-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, rgba(88, 101, 242, 0.28), rgba(56, 189, 248, 0.16));
+  border: 1px solid rgba(120, 136, 255, 0.45);
+  box-shadow: 0 0 18px rgba(88, 101, 242, 0.28);
+  flex-shrink: 0;
+}
+
+.fa-arcade-logo img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.fa-arcade-title-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fa-arcade-title {
+  font-family: var(--fa-font-display, "Syne", sans-serif);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #f4f6ff;
+  white-space: nowrap;
+}
+
+.fa-arcade-sub {
+  font-family: var(--fa-font-mono, monospace);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #8b95b5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fa-arcade-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+  flex-shrink: 0;
+}
+
+.fa-arcade-status-dot.browser {
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+.fa-arcade-status-dot.connecting {
+  background: #fbbf24;
+  box-shadow: 0 0 8px #fbbf24;
+}
+
+/* Game Switcher */
+.fa-arcade-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px;
+}
+
+.fa-arcade-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.fa-arcade-tab {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+  color: #9aa3bd;
+  padding: 7px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.fa-arcade-tab:hover {
+  color: #f2f3f7;
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(120, 136, 255, 0.35);
+}
+
+.fa-arcade-tab:active {
+  transform: scale(0.97);
+}
+
+.fa-arcade-tab.active {
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(88, 101, 242, 0.32), rgba(56, 189, 248, 0.18));
+  border-color: rgba(120, 136, 255, 0.65);
+  box-shadow: 0 0 20px rgba(88, 101, 242, 0.25);
+}
+
+/* Participants & Actions */
+.fa-arcade-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.fa-participants-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  background: rgba(16, 18, 28, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.fa-participant-stack {
+  display: flex;
+  align-items: center;
+}
+
+.fa-participant-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid #090a10;
+  background: #1d2236;
+  color: #e4e8ff;
+  font-size: 10px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  margin-left: -6px;
+}
+
+.fa-participant-avatar:first-child {
+  margin-left: 0;
+}
+
+.fa-participant-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fa-participant-count {
+  font-family: var(--fa-font-mono, monospace);
+  font-size: 11px;
+  color: #cfd5eb;
+  white-space: nowrap;
+}
+
+.fa-arcade-exit-btn {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #b4bcd3;
+  padding: 7px 11px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.fa-arcade-exit-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+
+/* Main Stage */
+.fa-arcade-stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.fa-game-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  border-radius: 16px;
+  border: 1px solid rgba(120, 136, 255, 0.2);
+  background: rgba(8, 9, 15, 0.92);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+.fa-game-toolbar {
+  flex-shrink: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: rgba(12, 14, 22, 0.86);
+}
+
+.fa-game-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fa-game-badge {
+  font-family: var(--fa-font-mono, monospace);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(88, 101, 242, 0.18);
+  border: 1px solid rgba(120, 136, 255, 0.35);
+  color: #b7c2ff;
+}
+
+.fa-game-controls-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fa-pill-btn {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #c5cce0;
+  padding: 6px 11px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.14s ease;
+}
+
+.fa-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+
+.fa-pill-btn.active {
+  background: rgba(88, 101, 242, 0.28);
+  border-color: rgba(120, 136, 255, 0.65);
+  color: #fff;
+}
+
+.fa-pill-btn.primary {
+  background: linear-gradient(135deg, #5865f2, #3b82f6);
+  border-color: transparent;
+  color: #fff;
+}
+
+.fa-pill-btn.primary:hover {
+  filter: brightness(1.1);
+}
+
+/* Canvas Viewport */
+.fa-canvas-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: #050509;
+  touch-action: none;
+}
+
+.fa-canvas-viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* Overlay Prompts (Start / KO / Game Over) */
+.fa-game-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(5, 6, 11, 0.72);
+  backdrop-filter: blur(6px);
+  z-index: 10;
+  padding: 20px;
+  text-align: center;
+}
+
+.fa-overlay-kicker {
+  font-family: var(--fa-font-mono, monospace);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #38bdf8;
+}
+
+.fa-overlay-title {
+  font-family: var(--fa-font-display, "Syne", sans-serif);
+  font-size: clamp(28px, 5vw, 52px);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  margin: 0;
+  background: linear-gradient(180deg, #ffffff 0%, #a5b4fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.fa-overlay-sub {
+  font-size: 13px;
+  color: #9da6c2;
+  max-width: 440px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.fa-arcade-cta {
+  border: 0;
+  background: linear-gradient(135deg, #5865f2, #0ea5e9);
+  color: #fff;
+  padding: 11px 22px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 10px 30px rgba(88, 101, 242, 0.4);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.fa-arcade-cta:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.fa-arcade-cta:active {
+  transform: scale(0.97);
+}
+
+/* HUD for 3D Racer */
+.fa-hud-strip {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  z-index: 6;
+  gap: 10px;
+}
+
+.fa-hud-card {
+  background: rgba(8, 10, 18, 0.78);
+  border: 1px solid rgba(120, 136, 255, 0.25);
+  border-radius: 10px;
+  padding: 8px 12px;
+  backdrop-filter: blur(8px);
+}
+
+.fa-hud-label {
+  font-family: var(--fa-font-mono, monospace);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: #8c96b8;
+  text-transform: uppercase;
+}
+
+.fa-hud-val {
+  font-family: var(--fa-font-mono, monospace);
+  font-size: 18px;
+  font-weight: 700;
+  color: #f4f6ff;
+}
+
+/* Touch Controls Bar */
+.fa-touch-bar {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  background: rgba(9, 10, 16, 0.94);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  touch-action: none;
+}
+
+.fa-touch-cluster {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fa-touch-btn {
+  min-width: 44px;
+  height: 40px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(120, 136, 255, 0.28);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e6eaff;
+  font-family: var(--fa-font-mono, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  transition: background 0.08s ease, transform 0.08s ease;
+}
+
+.fa-touch-btn:active,
+.fa-touch-btn.pressed {
+  background: rgba(88, 101, 242, 0.45);
+  border-color: #7888ff;
+  transform: scale(0.95);
+}
+
+.fa-touch-btn.atk-light {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.fa-touch-btn.atk-heavy {
+  border-color: rgba(244, 63, 94, 0.45);
+  background: rgba(244, 63, 94, 0.15);
+}
+
+.fa-touch-btn.atk-special {
+  border-color: rgba(168, 85, 247, 0.55);
+  background: rgba(168, 85, 247, 0.2);
+}
+
+.fa-key-hint {
+  font-family: var(--fa-font-mono, monospace);
+  font-size: 10px;
+  color: #78819e;
+}
+
+/* Chess Layout */
+.fa-chess-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 14px;
+  padding: 14px;
+  overflow: auto;
+  align-items: center;
+}
+
+.fa-chess-board-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+.fa-chess-board {
+  width: min(100%, 490px, 66dvh);
+  aspect-ratio: 1 / 1;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid rgba(120, 136, 255, 0.35);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+}
+
+.fa-chess-sq {
+  position: relative;
+  border: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(22px, 4.2vw, 36px);
+  line-height: 1;
+  transition: background 0.1s ease;
+}
+
+.fa-chess-sq.light {
+  background: #23283b;
+}
+
+.fa-chess-sq.dark {
+  background: #121521;
+}
+
+.fa-chess-sq.selected {
+  background: rgba(88, 101, 242, 0.55) !important;
+}
+
+.fa-chess-sq.last-move {
+  box-shadow: inset 0 0 0 2px rgba(56, 189, 248, 0.45);
+}
+
+.fa-chess-sq.in-check {
+  background: radial-gradient(circle, rgba(244, 63, 94, 0.72), rgba(190, 18, 60, 0.42)) !important;
+}
+
+.fa-chess-dot {
+  width: 28%;
+  height: 28%;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, 0.62);
+  pointer-events: none;
+}
+
+.fa-chess-capture-ring {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  border: 3px solid rgba(248, 113, 113, 0.75);
+  pointer-events: none;
+}
+
+.fa-chess-piece.white {
+  color: #f8fafc;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.75), 0 0 12px rgba(56, 189, 248, 0.35);
+}
+
+.fa-chess-piece.black {
+  color: #a5b4fc;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 10px rgba(129, 140, 248, 0.3);
+}
+
+.fa-chess-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  max-height: 490px;
+  background: rgba(13, 15, 24, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.fa-chess-moves {
+  flex: 1;
+  min-height: 110px;
+  overflow-y: auto;
+  font-family: var(--fa-font-mono, monospace);
+  font-size: 11px;
+  color: #b4bcd3;
+  display: grid;
+  grid-template-columns: 28px 1fr 1fr;
+  gap: 4px 8px;
+  align-content: start;
+}
+
+/* Tetris Layout */
+.fa-tetris-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.fa-tetris-canvas-box {
+  height: min(100%, 560px);
+  aspect-ratio: 1 / 2;
+  border-radius: 10px;
+  border: 2px solid rgba(56, 189, 248, 0.35);
+  background: #06070d;
+  box-shadow: 0 0 36px rgba(56, 189, 248, 0.14);
+  overflow: hidden;
+}
+
+.fa-tetris-canvas-box canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.fa-tetris-side {
+  width: 175px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fa-tetris-panel {
+  background: rgba(13, 15, 24, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+/* Responsive adjustments */
+@media (max-width: 820px) {
+  .fa-arcade-topbar {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .fa-arcade-tabs {
+    order: 3;
+    width: 100%;
+    padding-top: 2px;
+  }
+
+  .fa-arcade-stage {
+    padding: 8px;
+  }
+
+  .fa-chess-layout {
+    grid-template-columns: 1fr;
+    padding: 10px;
+  }
+
+  .fa-chess-sidebar {
+    max-height: 220px;
+  }
+
+  .fa-tetris-layout {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .fa-tetris-canvas-box {
+    height: min(62dvh, 430px);
+  }
+
+  .fa-tetris-side {
+    width: 100%;
+    max-width: 340px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .fa-key-hint {
+    display: none;
+  }
+}
