@@ -22,6 +22,7 @@ import { successEmbed } from '../../utils/embeds.js';
 import { logger } from '../../utils/logger.js';
 import { TitanBotError, replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 import { getColor } from '../../config/bot.js';
+import { localizeDatesInText, handleTimezoneAutocomplete } from '../../utils/timeFormatter.js';
 
 const MAX_FIELDS = 25;
 const IDLE_TIMEOUT = 900_000; 
@@ -67,21 +68,23 @@ function resolveEmbedColor(value) {
 
 function buildPreviewEmbed(state) {
     const embed = new EmbedBuilder();
+    const tz = state.timezone || 'UTC';
+    const loc = (v) => (v ? localizeDatesInText(v, tz) : v);
 
-    if (state.title)       embed.setTitle(state.title.substring(0, 256));
-    if (state.description) embed.setDescription(state.description.substring(0, 4096));
+    if (state.title)       embed.setTitle(loc(state.title).substring(0, 256));
+    if (state.description) embed.setDescription(loc(state.description).substring(0, 4096));
 
     embed.setColor(resolveEmbedColor(state.color));
 
     if (state.author?.name) {
-        const obj = { name: state.author.name.substring(0, 256) };
+        const obj = { name: loc(state.author.name).substring(0, 256) };
         if (state.author.iconUrl && isValidUrl(state.author.iconUrl)) obj.iconURL = state.author.iconUrl;
         if (state.author.url   && isValidUrl(state.author.url))      obj.url     = state.author.url;
         embed.setAuthor(obj);
     }
 
     if (state.footer?.text) {
-        const obj = { text: state.footer.text.substring(0, 2048) };
+        const obj = { text: loc(state.footer.text).substring(0, 2048) };
         if (state.footer.iconUrl && isValidUrl(state.footer.iconUrl)) obj.iconURL = state.footer.iconUrl;
         embed.setFooter(obj);
     }
@@ -90,7 +93,15 @@ function buildPreviewEmbed(state) {
     if (state.image     && isValidUrl(state.image))     embed.setImage(state.image);
     if (state.timestamp) embed.setTimestamp();
 
-    if (state.fields.length > 0) embed.addFields(state.fields.slice(0, 25));
+    if (state.fields.length > 0) {
+        embed.addFields(
+            state.fields.slice(0, 25).map((f) => ({
+                ...f,
+                name: loc(f.name).substring(0, 256),
+                value: loc(f.value).substring(0, 1024),
+            })),
+        );
+    }
 
     if (
         !state.title &&
@@ -1043,7 +1054,18 @@ export default {
     data: new SlashCommandBuilder()
         .setName('embedbuilder')
         .setDescription('Build and post a fully custom embed with live preview')
+        .addStringOption((option) =>
+            option
+                .setName('timezone')
+                .setDescription('Source timezone for dates in your embed (default: UTC)')
+                .setAutocomplete(true)
+                .setRequired(false),
+        )
         .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+
+    async autocomplete(interaction) {
+        return handleTimezoneAutocomplete(interaction);
+    },
 
     async execute(interaction) {
         try {
@@ -1053,6 +1075,7 @@ export default {
             if (!deferSuccess) return;
 
             const guild = interaction.guild;
+            const timezone = interaction.options.getString('timezone') || 'UTC';
 
             const state = {
                 title:       null,
@@ -1064,6 +1087,7 @@ export default {
                 image:       null,
                 timestamp:   false,
                 fields:      [],
+                timezone,
             };
 
             await refreshDashboard(interaction, state);

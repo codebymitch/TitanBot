@@ -10,6 +10,7 @@ import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 import { sanitizeInput } from '../../utils/validation.js';
+import { localizeDatesInText, handleTimezoneAutocomplete } from '../../utils/timeFormatter.js';
 
 const TEXT_CHANNEL_TYPES = [
     ChannelType.GuildText,
@@ -36,7 +37,7 @@ export default {
         .addStringOption((option) =>
             option
                 .setName('message')
-                .setDescription('The message the bot should send')
+                .setDescription('The message the bot should send (dates/times auto-localize!)')
                 .setRequired(true)
                 .setMaxLength(2000),
         )
@@ -47,10 +48,21 @@ export default {
                 .addChannelTypes(...TEXT_CHANNEL_TYPES)
                 .setRequired(false),
         )
+        .addStringOption((option) =>
+            option
+                .setName('timezone')
+                .setDescription('Source timezone for dates in your message (default: UTC)')
+                .setAutocomplete(true)
+                .setRequired(false),
+        )
         .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
         .setDMPermission(false),
     category: 'moderation',
     abuseProtection: { maxAttempts: 8, windowMs: 60_000 },
+
+    async autocomplete(interaction) {
+        return handleTimezoneAutocomplete(interaction);
+    },
 
     async execute(interaction, _config, client) {
         const deferSuccess = await InteractionHelper.safeDefer(interaction, {
@@ -66,7 +78,9 @@ export default {
         }
 
         const rawMessage = interaction.options.getString('message');
-        const message = sanitizeInput(rawMessage, 2000);
+        const timezone = interaction.options.getString('timezone') || 'UTC';
+        const sanitized = sanitizeInput(rawMessage, 2000);
+        const message = sanitized ? localizeDatesInText(sanitized, timezone).slice(0, 2000) : '';
 
         if (!message) {
             return replyUserError(interaction, {

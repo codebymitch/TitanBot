@@ -5,6 +5,7 @@ import {
   ALL_CATEGORY_MODULE_KEYS,
   ALL_CUSTOMIZER_ROLE_KEYS,
   ALL_MODULE_KEYS,
+  buildMinimalistOwnerCompletionEmbed,
   buildQuickStartGuideEmbed,
   buildRoleAnnouncementEmbed,
   buildSelectedModules,
@@ -230,30 +231,42 @@ const syncApplyHandler = {
         lastSetupChannelId: null,
       }).catch(() => null);
 
+      const isDmMessage = !interaction.guild;
+      if (isDmMessage) {
+        await postSetupAnnouncements(guild, result.locks, result.roleSetupResult, {
+          communityResult: result.communityResult,
+        }).catch(() => null);
+      }
+
+      const formatStatus = (st) => (st === 'unchanged' ? 'unchanged (skipped)' : st);
       const createdLines = (result.createdItems || []).length > 0
         ? result.createdItems.slice(0, 15).map((item) => `• ${item}`).join('\n')
         : '• All selected existing channels & categories were linked cleanly without duplicating anything.';
 
       const panelStatus = [];
-      if (result.panelReport?.rules) panelStatus.push(`• **Server Rules:** ${result.panelReport.rules}`);
-      if (result.panelReport?.reactionRoles) panelStatus.push(`• **Reaction Roles:** ${result.panelReport.reactionRoles}`);
-      if (result.panelReport?.ticketPanel) panelStatus.push(`• **Ticket Panel:** ${result.panelReport.ticketPanel}`);
-      if (result.panelReport?.activityInfo) panelStatus.push(`• **Activity Info:** ${result.panelReport.activityInfo}`);
-      if (result.panelReport?.economyInfo) panelStatus.push(`• **Economy Info & Most Wanted:** ${result.panelReport.economyInfo}`);
+      if (result.panelReport?.rules) panelStatus.push(`• **Server Rules:** ${formatStatus(result.panelReport.rules)}`);
+      if (result.panelReport?.reactionRoles) panelStatus.push(`• **Reaction Roles:** ${formatStatus(result.panelReport.reactionRoles)}`);
+      if (result.panelReport?.birthdayPanel) panelStatus.push(`• **Birthday Registry:** ${formatStatus(result.panelReport.birthdayPanel)}`);
+      if (result.panelReport?.levelGuide) panelStatus.push(`• **Level Tiers Guide:** ${formatStatus(result.panelReport.levelGuide)}`);
+      if (result.panelReport?.ticketPanel) panelStatus.push(`• **Ticket Panel:** ${formatStatus(result.panelReport.ticketPanel)}`);
+      if (result.panelReport?.activityInfo) panelStatus.push(`• **Activity Info:** ${formatStatus(result.panelReport.activityInfo)}`);
+      if (result.panelReport?.economyInfo) panelStatus.push(`• **Economy Info & Most Wanted:** ${formatStatus(result.panelReport.economyInfo)}`);
 
-      const summaryEmbed = createGameEmbed({
-        title: `✅ Sync Applied — ${guild.name}`,
-        description: `Approved channels and panels were synced cleanly to Setup **v${CURRENT_SETUP_VERSION}**.`,
-        color: 0x10B981,
-        fields: [
-          { name: '📂 Channels & Roles', value: createdLines.slice(0, 1024), inline: false },
-          ...(panelStatus.length > 0
-            ? [{ name: '📌 Panels & Guides', value: panelStatus.join('\n').slice(0, 1024), inline: false }]
-            : []),
-        ],
-      });
+      const summaryEmbed = isDmMessage
+        ? buildMinimalistOwnerCompletionEmbed(guild, result.locks)
+        : createGameEmbed({
+            title: `✅ Sync Applied — ${guild.name}`,
+            description: `Approved channels and panels were synced cleanly to Setup **v${CURRENT_SETUP_VERSION}**.`,
+            color: 0x10B981,
+            fields: [
+              { name: '📂 Channels & Roles', value: createdLines.slice(0, 1024), inline: false },
+              ...(panelStatus.length > 0
+                ? [{ name: '📌 Panels & Guides (Smart Diff)', value: panelStatus.join('\n').slice(0, 1024), inline: false }]
+                : []),
+            ],
+          });
 
-      const deleted = await interaction.message?.delete?.().then(() => true).catch(() => false);
+      const deleted = isDmMessage ? false : await interaction.message?.delete?.().then(() => true).catch(() => false);
       if (deleted && interaction.channel) {
         const sentSummary = await interaction.channel.send({ embeds: [summaryEmbed] }).catch(() => null);
         if (sentSummary && interaction.guild) {
@@ -556,6 +569,12 @@ async function handleStatelessSyncButton(interaction, client, args) {
       lastSetupChannelId: isDmMessage ? null : (result.locks?.lastSetupChannelId || null),
     }).catch(() => null);
 
+    if (isDmMessage) {
+      await postSetupAnnouncements(auth.guild, result.locks, result.roleSetupResult, {
+        communityResult: result.communityResult,
+      }).catch(() => null);
+    }
+
     const fields = [];
     if ((result.renamedItems || []).length > 0) {
       fields.push({ name: '✏️ Renamed', value: result.renamedItems.slice(0, 12).map((x) => `• ${x}`).join('\n').slice(0, 1024), inline: false });
@@ -567,16 +586,18 @@ async function handleStatelessSyncButton(interaction, client, args) {
       fields.push({ name: '🫧 Event Stage Note', value: result.stageFallbackNote, inline: false });
     }
 
-    await interaction.editReply({
-      content: '',
-      embeds: [
-        createGameEmbed({
+    const replyEmbed = isDmMessage
+      ? buildMinimalistOwnerCompletionEmbed(auth.guild, result.locks)
+      : createGameEmbed({
           title: `✅ Sync Complete — ${auth.guild.name}`,
           description: `Reconciled channels, roles, layout order, and embedded panel banners (Setup **v${CURRENT_SETUP_VERSION}**).`,
           color: 0x10B981,
           fields,
-        }),
-      ],
+        });
+
+    await interaction.editReply({
+      content: '',
+      embeds: [replyEmbed],
       ...(isDmMessage ? { components: [] } : {}),
     }).catch(() => null);
   } catch (error) {
@@ -902,39 +923,45 @@ async function handleWizardBuild(interaction, client, args) {
     const guideChannelId = await postSetupAnnouncements(guild, buildResult.locks, buildResult.roleSetupResult, {
       communityResult: buildResult.communityResult,
     });
-    const summaryFields = buildResult.builtModules.map((mod) => ({
-      name: `✅ ${mod.label}`,
-      value: mod.channelIds.map((id) => `<#${id}>`).join(' · '),
-      inline: false,
-    }));
 
-    if (guideChannelId) {
-      summaryFields.push({
-        name: '📖 Admin Quick-Start Guide',
-        value: `Posted in <#${guideChannelId}>`,
+    let replyEmbeds;
+    if (isOwnerDm) {
+      replyEmbeds = [buildMinimalistOwnerCompletionEmbed(guild, buildResult.locks)];
+    } else {
+      const summaryFields = buildResult.builtModules.map((mod) => ({
+        name: `✅ ${mod.label}`,
+        value: mod.channelIds.map((id) => `<#${id}>`).join(' · '),
         inline: false,
-      });
-    }
+      }));
 
-    if (buildResult.stageFallbackNote) {
-      summaryFields.push({
-        name: '🫧 Event Stage Note',
-        value: buildResult.stageFallbackNote,
-        inline: false,
-      });
-    }
+      if (guideChannelId) {
+        summaryFields.push({
+          name: '📖 Admin Quick-Start Guide',
+          value: `Posted in <#${guideChannelId}>`,
+          inline: false,
+        });
+      }
 
-    const replyEmbeds = [
-      createGameEmbed({
-        title: `✅ Setup Complete — ${guild.name}`,
-        description: 'Selected modules were built, pinned panels posted with embedded banners, and saved to PostgreSQL.',
-        color: 'success',
-        fields: summaryFields,
-      }),
-    ];
+      if (buildResult.stageFallbackNote) {
+        summaryFields.push({
+          name: '🫧 Event Stage Note',
+          value: buildResult.stageFallbackNote,
+          inline: false,
+        });
+      }
 
-    if (buildResult.roleSetupResult) {
-      replyEmbeds.push(buildRoleAnnouncementEmbed(buildResult.roleSetupResult));
+      replyEmbeds = [
+        createGameEmbed({
+          title: `✅ Setup Complete — ${guild.name}`,
+          description: 'Selected modules were built, pinned panels posted with embedded banners, and saved to PostgreSQL.',
+          color: 'success',
+          fields: summaryFields,
+        }),
+      ];
+
+      if (buildResult.roleSetupResult) {
+        replyEmbeds.push(buildRoleAnnouncementEmbed(buildResult.roleSetupResult));
+      }
     }
 
     await interaction.editReply({
@@ -1155,81 +1182,90 @@ async function handleCustomizerApply(interaction, client, args) {
       serverMode: state.serverMode,
     });
 
-    const summaryFields = [];
-    if (buildResult.builtModules.length > 0) {
-      for (const mod of buildResult.builtModules) {
+    if (isOwnerDm) {
+      await interaction.editReply({
+        content: '',
+        attachments: [],
+        embeds: [buildMinimalistOwnerCompletionEmbed(guild, buildResult.locks)],
+        components: [],
+      }).catch(() => null);
+    } else {
+      const summaryFields = [];
+      if (buildResult.builtModules.length > 0) {
+        for (const mod of buildResult.builtModules) {
+          summaryFields.push({
+            name: `✅ ${mod.label}`,
+            value: mod.channelIds.map((id) => `<#${id}>`).join(' · '),
+            inline: false,
+          });
+        }
+      }
+
+      if (state.serverMode === 'public') {
+        const communityStatus = buildResult.communityResult?.enabled
+          ? '✅ Discord Community mode enabled (`📖・server-rules` & `📣・announcement`), `🫧・Event` created as Stage Channel, and Onboarding & Discovery Checklist posted.'
+          : buildResult.communityResult?.alreadyEnabled
+            ? '✅ Community mode active, `🫧・Event` Stage Channel ready, and Onboarding & Discovery Checklist posted.'
+            : `⚠️ Could not auto-enable Discord Community (${buildResult.communityResult?.reason || 'check permissions'}).`;
         summaryFields.push({
-          name: `✅ ${mod.label}`,
-          value: mod.channelIds.map((id) => `<#${id}>`).join(' · '),
+          name: '🌐 Public Community Mode',
+          value: communityStatus,
+          inline: false,
+        });
+      } else {
+        summaryFields.push({
+          name: '🔒 Private Server Mode',
+          value: 'Server privacy left untouched · `🫧・Event` configured as a standard Voice Channel.',
           inline: false,
         });
       }
-    }
 
-    if (state.serverMode === 'public') {
-      const communityStatus = buildResult.communityResult?.enabled
-        ? '✅ Discord Community mode enabled (`📖・server-rules` & `📣・announcement`), `🫧・Event` created as Stage Channel, and Onboarding & Discovery Checklist posted.'
-        : buildResult.communityResult?.alreadyEnabled
-          ? '✅ Community mode active, `🫧・Event` Stage Channel ready, and Onboarding & Discovery Checklist posted.'
-          : `⚠️ Could not auto-enable Discord Community (${buildResult.communityResult?.reason || 'check permissions'}).`;
-      summaryFields.push({
-        name: '🌐 Public Community Mode',
-        value: communityStatus,
-        inline: false,
+      if (guideChannelId) {
+        summaryFields.push({
+          name: '📖 Admin Guide & Checklist',
+          value: `Posted in <#${guideChannelId}>`,
+          inline: false,
+        });
+      }
+
+      const bannerFile = await buildSetupBannerAttachment({
+        title: 'SETUP APPLIED',
+        subtitle: `${guild.name} • Live & Synced to PostgreSQL`,
+        badge: state.serverMode === 'public' ? 'PUBLIC COMMUNITY' : 'PRIVATE SERVER',
+        accentColor: '#10B981',
+        secondaryColor: '#06B6D4',
       });
-    } else {
-      summaryFields.push({
-        name: '🔒 Private Server Mode',
-        value: 'Server privacy left untouched · `🫧・Event` configured as a standard Voice Channel.',
-        inline: false,
+
+      const summaryEmbed = createGameEmbed({
+        title: `✅ Setup & Sync Complete — ${guild.name}`,
+        description: [
+          `Applied **${buildResult.builtModules.length}** categories, **${buildResult.roleSetupResult?.roles?.length || 0}** roles, and Auto-Panels **${state.autoPanels ? 'ON' : 'OFF'}**.`,
+          '',
+          '• Voice Activities are restricted exclusively to `🎮・Activity & Games`.',
+          '• Everything created is tracked in PostgreSQL.',
+        ].join('\n'),
+        color: 0x10B981,
+        fields: summaryFields.slice(0, 20),
+        thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
+        footer: `Setup v${CURRENT_SETUP_VERSION} · Re-open anytime via /setup sync`,
       });
+      if (bannerFile) {
+        summaryEmbed.setImage('attachment://setup-banner.png');
+      }
+
+      const replyEmbeds = [summaryEmbed];
+      if (buildResult.roleSetupResult?.roles?.length > 0) {
+        replyEmbeds.push(buildRoleAnnouncementEmbed(buildResult.roleSetupResult));
+      }
+
+      await interaction.editReply({
+        content: '',
+        attachments: [],
+        embeds: replyEmbeds,
+        components: [],
+        ...(bannerFile ? { files: [bannerFile] } : {}),
+      }).catch(() => null);
     }
-
-    if (guideChannelId) {
-      summaryFields.push({
-        name: '📖 Admin Guide & Checklist',
-        value: `Posted in <#${guideChannelId}>`,
-        inline: false,
-      });
-    }
-
-    const bannerFile = await buildSetupBannerAttachment({
-      title: 'SETUP APPLIED',
-      subtitle: `${guild.name} • Live & Synced to PostgreSQL`,
-      badge: state.serverMode === 'public' ? 'PUBLIC COMMUNITY' : 'PRIVATE SERVER',
-      accentColor: '#10B981',
-      secondaryColor: '#06B6D4',
-    });
-
-    const summaryEmbed = createGameEmbed({
-      title: `✅ Setup & Sync Complete — ${guild.name}`,
-      description: [
-        `Applied **${buildResult.builtModules.length}** categories, **${buildResult.roleSetupResult?.roles?.length || 0}** roles, and Auto-Panels **${state.autoPanels ? 'ON' : 'OFF'}**.`,
-        '',
-        '• Voice Activities are restricted exclusively to `🎮・Activity & Games`.',
-        '• Everything created is tracked in PostgreSQL.',
-      ].join('\n'),
-      color: 0x10B981,
-      fields: summaryFields.slice(0, 20),
-      thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
-      footer: `Setup v${CURRENT_SETUP_VERSION} · Re-open anytime via /setup sync`,
-    });
-    if (bannerFile) {
-      summaryEmbed.setImage('attachment://setup-banner.png');
-    }
-
-    const replyEmbeds = [summaryEmbed];
-    if (buildResult.roleSetupResult?.roles?.length > 0) {
-      replyEmbeds.push(buildRoleAnnouncementEmbed(buildResult.roleSetupResult));
-    }
-
-    await interaction.editReply({
-      content: '',
-      attachments: [],
-      embeds: replyEmbeds,
-      components: [],
-      ...(bannerFile ? { files: [bannerFile] } : {}),
-    }).catch(() => null);
 
     await saveGuildChannelLocks(client, guild.id, {
       ...(buildResult.locks || {}),

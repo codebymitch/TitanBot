@@ -3,6 +3,7 @@ import { createEmbed, errorEmbed, successEmbed, infoEmbed, warningEmbed } from '
 import { logger } from '../../utils/logger.js';
 import { getColor } from '../../config/bot.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { localizeDatesInText, handleTimezoneAutocomplete } from '../../utils/timeFormatter.js';
 const EMOJIS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
 const MAX_OPTIONS = 10;
 export default {
@@ -11,7 +12,7 @@ export default {
         .setDescription('Create a simple poll with up to 10 options')
         .addStringOption(option =>
             option.setName('question')
-                .setDescription('The poll question')
+                .setDescription('The poll question (dates/times auto-localize!)')
                 .setRequired(true))
         .addStringOption(option =>
             option.setName('option1')
@@ -56,7 +57,16 @@ export default {
         .addBooleanOption(option =>
             option.setName('anonymous')
                 .setDescription('Make the poll anonymous (default: false)')
+                .setRequired(false))
+        .addStringOption(option =>
+            option.setName('timezone')
+                .setDescription('Source timezone for any dates in the poll (default: UTC)')
+                .setAutocomplete(true)
                 .setRequired(false)),
+
+    async autocomplete(interaction) {
+        return handleTimezoneAutocomplete(interaction);
+    },
 
     async execute(interaction) {
         const deferSuccess = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
@@ -69,13 +79,14 @@ export default {
             return;
         }
 
-        const question = interaction.options.getString('question');
+        const timezone = interaction.options.getString('timezone') || 'UTC';
+        const question = localizeDatesInText(interaction.options.getString('question'), timezone);
         const isAnonymous = interaction.options.getBoolean('anonymous') || false;
 
         const options = [];
         for (let i = 1; i <= MAX_OPTIONS; i++) {
             const option = interaction.options.getString(`option${i}`);
-            if (option) options.push(option);
+            if (option) options.push(localizeDatesInText(option, timezone));
         }
 
         if (options.length < 2) {

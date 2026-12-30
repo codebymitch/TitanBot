@@ -146,21 +146,24 @@ export default {
         ? result.renamedItems.slice(0, 15).map((item) => `• ${item}`).join('\n')
         : '• All category and channel names already matched the latest layout.';
 
+      const formatStatus = (st) => (st === 'unchanged' ? 'unchanged (skipped)' : st);
       const panelStatus = [];
-      if (result.panelReport?.rules) panelStatus.push(`• **Server Rules** — ${result.panelReport.rules} (pinned)`);
-      if (result.panelReport?.reactionRoles) panelStatus.push(`• **Reaction Roles** — ${result.panelReport.reactionRoles} (pinned)`);
-      if (result.panelReport?.ticketPanel) panelStatus.push(`• **Ticket Panel** — ${result.panelReport.ticketPanel} (pinned)`);
-      if (result.panelReport?.activityInfo) panelStatus.push(`• **Activity Info** — ${result.panelReport.activityInfo} (pinned)`);
-      if (result.panelReport?.economyInfo) panelStatus.push(`• **Economy Info & Most Wanted** — ${result.panelReport.economyInfo}`);
+      if (result.panelReport?.rules) panelStatus.push(`• **Server Rules** — ${formatStatus(result.panelReport.rules)} (pinned)`);
+      if (result.panelReport?.reactionRoles) panelStatus.push(`• **Reaction Roles** — ${formatStatus(result.panelReport.reactionRoles)} (pinned)`);
+      if (result.panelReport?.birthdayPanel) panelStatus.push(`• **Birthday Registry** — ${formatStatus(result.panelReport.birthdayPanel)} (pinned)`);
+      if (result.panelReport?.levelGuide) panelStatus.push(`• **Level Tiers Guide** — ${formatStatus(result.panelReport.levelGuide)} (pinned)`);
+      if (result.panelReport?.ticketPanel) panelStatus.push(`• **Ticket Panel** — ${formatStatus(result.panelReport.ticketPanel)} (pinned)`);
+      if (result.panelReport?.activityInfo) panelStatus.push(`• **Activity Info** — ${formatStatus(result.panelReport.activityInfo)} (pinned)`);
+      if (result.panelReport?.economyInfo) panelStatus.push(`• **Economy Info & Most Wanted** — ${formatStatus(result.panelReport.economyInfo)}`);
       if (result.panelReport?.crimeCasinoPins > 0) panelStatus.push(`• **Crime & Casino Pins** — ${result.panelReport.crimeCasinoPins} refreshed`);
-      if (result.panelReport?.musicGuide) panelStatus.push(`• **Lounge Guide** — ${result.panelReport.musicGuide} (pinned)`);
+      if (result.panelReport?.musicGuide) panelStatus.push(`• **Lounge Guide** — ${formatStatus(result.panelReport.musicGuide)} (pinned)`);
 
       const fields = [
         { name: '✏️ Renamed in Place', value: renamedLines.slice(0, 1024), inline: false },
         { name: '📂 Created / Linked Channels', value: createdLines.slice(0, 1024), inline: false },
       ];
       if (panelStatus.length > 0) {
-        fields.push({ name: '📌 Refreshed Panels', value: panelStatus.join('\n').slice(0, 1024), inline: false });
+        fields.push({ name: '📌 Panels & Guides (Smart Diff)', value: panelStatus.join('\n').slice(0, 1024), inline: false });
       }
       if (result.stageFallbackNote) {
         fields.push({ name: '🫧 Event Stage Note', value: result.stageFallbackNote, inline: false });

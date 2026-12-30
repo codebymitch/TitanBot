@@ -166,7 +166,7 @@ export async function getGuildBirthdays(client, guildId) {
     }
 }
 
-export async function setBirthday(client, guildId, userId, month, day) {
+export async function setBirthday(client, guildId, userId, month, day, timezone = null) {
     try {
         if (!client.db || typeof client.db.set !== "function") {
             logger.error("Database client is not available for setBirthday.");
@@ -175,7 +175,11 @@ export async function setBirthday(client, guildId, userId, month, day) {
 
         const key = getGuildBirthdaysKey(guildId);
         const birthdays = await getGuildBirthdays(client, guildId);
-        birthdays[userId] = { month, day };
+        birthdays[userId] = {
+            month,
+            day,
+            ...(timezone ? { timezone: String(timezone).trim().slice(0, 64) } : {}),
+        };
         await client.db.set(key, birthdays);
         return true;
     } catch (error) {

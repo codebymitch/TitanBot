@@ -196,11 +196,21 @@ if (now - lastCreation < VOICE_CREATE_COOLDOWN_MS) {
                     return;
                 }
 
+                const memberActivityDenies = guild.roles.cache
+                    .filter((r) => {
+                        const n = r.name.toLowerCase();
+                        return n === 'member' || n === 'members' || n === '👤・member' || n.endsWith('・member');
+                    })
+                    .map((r) => ({
+                        id: r.id,
+                        deny: ['UseEmbeddedActivities']
+                    }));
+
                 const tempChannel = await guild.channels.create({
                     name: channelName,
-type: ChannelType.GuildVoice,
+                    type: ChannelType.GuildVoice,
                     parent: triggerChannel.parentId,
-userLimit: userLimit === 0 ? undefined : userLimit,
+                    userLimit: userLimit === 0 ? undefined : userLimit,
                     bitrate: bitrate,
                     permissionOverwrites: [
                         {
@@ -211,7 +221,8 @@ userLimit: userLimit === 0 ? undefined : userLimit,
                             id: guild.id,
                             allow: ['Connect', 'Speak'],
                             deny: ['UseEmbeddedActivities']
-                        }
+                        },
+                        ...memberActivityDenies
                     ]
                 });
 

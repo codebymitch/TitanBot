@@ -1,5 +1,5 @@
 import { EmbedBuilder } from 'discord.js';
-import { getUpcomingBirthdays } from '../../../services/birthdayService.js';
+import { getNextBirthdayUnix, getUpcomingBirthdays } from '../../../services/birthdayService.js';
 import { deleteBirthday } from '../../../utils/database.js';
 import { logger } from '../../../utils/logger.js';
 
@@ -28,15 +28,6 @@ export default {
                 continue;
             }
             displayIndex++;
-
-            let timeUntil = '';
-            if (birthday.daysUntil === 0) {
-                timeUntil = '🎉 **Today!**';
-            } else if (birthday.daysUntil === 1) {
-                timeUntil = '📅 **Tomorrow!**';
-            } else {
-                timeUntil = `In ${birthday.daysUntil} day${birthday.daysUntil > 1 ? 's' : ''}`;
-            }
         }
 
         if (displayIndex === 0) {
@@ -58,23 +49,19 @@ export default {
             }
             displayIndex++;
 
-            let timeUntil = '';
-            if (birthday.daysUntil === 0) {
-                timeUntil = '🎉 **Today!**';
-            } else if (birthday.daysUntil === 1) {
-                timeUntil = '📅 **Tomorrow!**';
-            } else {
-                timeUntil = `In ${birthday.daysUntil} day${birthday.daysUntil > 1 ? 's' : ''}`;
-            }
+            const nextUnix = getNextBirthdayUnix(birthday.month, birthday.day, birthday.timezone);
+            const timeUntil = birthday.daysUntil === 0
+                ? '🎉 **Today!**'
+                : `<t:${nextUnix}:D> (<t:${nextUnix}:R>)`;
 
-            birthdayList += `${displayIndex}. **${member.displayName}**\n<@${birthday.userId}>\n📅 **Date:** ${birthday.monthName} ${birthday.day}\n⏰ **Time:** ${timeUntil}\n\n`;
+            birthdayList += `${displayIndex}. **${member.displayName}** (<@${birthday.userId}>) — **${birthday.monthName} ${birthday.day}** · ${timeUntil}\n`;
         }
 
-        birthdayList += `Use /birthday set to add your birthday!`;
+        birthdayList += `\nUse /birthday set or the panel in #🎂・birthdays to add yours!`;
 
         const embed = new EmbedBuilder()
-            .setColor(0x00FF00)
-            .setTitle('Next 5 Upcoming Birthdays')
+            .setColor(0xEC4899)
+            .setTitle('🎂 Next 5 Upcoming Birthdays')
             .setDescription(birthdayList);
 
         await InteractionHelper.safeEditReply(interaction, {

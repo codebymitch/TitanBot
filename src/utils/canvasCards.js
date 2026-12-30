@@ -231,6 +231,7 @@ export async function renderLevelUpCard({
   oldLevel = 0,
   newLevel = 1,
   avatarUrl = null,
+  tierName = null,
 } = {}) {
   try {
     const canvasMod = await getCanvasModule();
@@ -330,7 +331,15 @@ export async function renderLevelUpCard({
     ctx.font = '700 24px sans-serif';
     ctx.fillStyle = '#38BDF8';
     const levelLabel = `${Number(oldLevel) || 0}  •  ${Number(newLevel) || 1}`;
-    ctx.fillText(levelLabel, 156, 124);
+    ctx.fillText(levelLabel, 156, 122);
+
+    if (tierName) {
+      const cleanTier = String(tierName).replace(/^[^\p{L}\p{N}]+/u, '').trim() || String(tierName);
+      ctx.font = '600 14px sans-serif';
+      ctx.fillStyle = '#FBBF24';
+      const tierFitted = fitText(ctx, `Tier: ${cleanTier}`, width - 180, 14, '600', 11);
+      ctx.fillText(tierFitted.text, 156, 144);
+    }
 
     return canvas.toBuffer('image/png');
   } catch (error) {

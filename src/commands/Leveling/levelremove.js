@@ -3,6 +3,7 @@ import { logger } from '../../utils/logger.js';
 import { TitanBotError, ErrorTypes } from '../../utils/errorHandler.js';
 import { checkUserPermissions } from '../../utils/permissionGuard.js';
 import { removeLevels, getUserLevelData, getLevelingConfig } from '../../services/leveling/leveling.js';
+import { syncMemberLevelTierRole } from '../../services/progressionRoleService.js';
 import { createEmbed } from '../../utils/embeds.js';
 
 import { InteractionHelper } from '../../utils/interactionHelper.js';
@@ -72,12 +73,13 @@ export default {
     }
 
     const updatedData = await removeLevels(client, interaction.guildId, targetUser.id, levelsToRemove);
+    const tierSync = await syncMemberLevelTierRole(client, interaction.guild, member, updatedData.level).catch(() => null);
 
     await InteractionHelper.safeEditReply(interaction, {
       embeds: [
         createEmbed({
           title: 'Levels Removed',
-          description: `Successfully removed ${levelsToRemove} levels from ${targetUser.tag}.\n**New Level:** ${updatedData.level}`,
+          description: `Successfully removed ${levelsToRemove} levels from ${targetUser.tag}.\n**New Level:** ${updatedData.level}${tierSync?.unlockedRoleId ? `\n**Tier Role:** <@&${tierSync.unlockedRoleId}>` : ''}`,
           color: 'success'
         })
       ]

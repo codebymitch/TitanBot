@@ -9,6 +9,7 @@ import { Mutex } from '../../utils/mutex.js';
 import { wrapServiceBoundary } from '../../utils/errorHandler.js';
 import { getGuildChannelLocks } from '../channelLockService.js';
 import { renderLevelUpCard } from '../../utils/canvasCards.js';
+import { syncMemberLevelTierRole } from '../progressionRoleService.js';
 
 /**
  * Award XP to a member. Returns null when XP is skipped (disabled/invalid amount).
