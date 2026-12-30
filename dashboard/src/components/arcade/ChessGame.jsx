@@ -1,11 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
+import { Chessboard } from "react-chessboard";
 import { ArrowUpDown, Cpu, RotateCcw, Undo2, Users } from "lucide-react";
-
-const PIECE_GLYPHS = {
-  w: { k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
-  b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" },
-};
 
 const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
 
@@ -48,7 +44,6 @@ function minimax(chess, depth, alpha, beta, maximizingWhite) {
   }
 
   const moves = chess.moves({ verbose: true });
-  // Order captures first for fast alpha-beta pruning
   moves.sort((a, b) => (b.captured ? 1 : 0) - (a.captured ? 1 : 0));
 
   if (maximizingWhite) {
@@ -62,18 +57,18 @@ function minimax(chess, depth, alpha, beta, maximizingWhite) {
       if (beta <= alpha) break;
     }
     return best;
-  } else {
-    let best = Infinity;
-    for (const m of moves) {
-      chess.move(m);
-      const val = minimax(chess, depth - 1, alpha, beta, true);
-      chess.undo();
-      if (val < best) best = val;
-      if (beta > best) beta = best;
-      if (beta <= alpha) break;
-    }
-    return best;
   }
+
+  let best = Infinity;
+  for (const m of moves) {
+    chess.move(m);
+    const val = minimax(chess, depth - 1, alpha, beta, true);
+    chess.undo();
+    if (val < best) best = val;
+    if (beta > best) beta = best;
+    if (beta <= alpha) break;
+  }
+  return best;
 }
 
 function pickBestAiMove(fen) {
@@ -98,43 +93,64 @@ function pickBestAiMove(fen) {
   return bestMove;
 }
 
+function findKingSquare(chess, color) {
+  const board = chess.board();
+  const files = "abcdefgh";
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const sq = board[r][c];
+      if (sq && sq.type === "k" && sq.color === color) {
+        return `${files[c]}${8 - r}`;
+      }
+    }
+  }
+  return null;
+}
+
 export default function ChessGame() {
   const chessRef = useRef(new Chess());
   const aiTimerRef = useRef(null);
+  const boardWrapRef = useRef(null);
 
   const [fen, setFen] = useState(() => chessRef.current.fen());
   const [mode, setMode] = useState("ai"); // 'ai' | 'pvp'
   const [flipped, setFlipped] = useState(false);
   const [selectedSq, setSelectedSq] = useState(null);
+  const [optionSquares, setOptionSquares] = useState({});
   const [lastMove, setLastMove] = useState(null);
-  const [pendingPromo, setPendingPromo] = useState(null); // { from, to }
+  const [moveFrom, setMoveFrom] = useState(null);
+  const [moveTo, setMoveTo] = useState(null);
+  const [showPromoDialog, setShowPromoDialog] = useState(false);
   const [aiThinking, setAiThinking] = useState(false);
+  const [boardWidth, setBoardWidth] = useState(440);
+
+  useEffect(() => {
+    const el = boardWrapRef.current;
+    if (!el) return;
+
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      const size = Math.floor(Math.max(240, Math.min(rect.width - 8, rect.height - 8, 500)));
+      if (Number.isFinite(size) && size >= 240) {
+        setBoardWidth(size);
+      }
+    };
+
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    window.addEventListener("resize", updateSize);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", updateSize);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
       if (aiTimerRef.current) clearTimeout(aiTimerRef.current);
     };
   }, []);
-
-  const board = useMemo(() => {
-    void fen;
-    return chessRef.current.board();
-  }, [fen]);
-
-  const legalMovesFromSelected = useMemo(() => {
-    void fen;
-    if (!selectedSq) return [];
-    return chessRef.current.moves({ square: selectedSq, verbose: true });
-  }, [fen, selectedSq]);
-
-  const legalTargetMap = useMemo(() => {
-    const map = new Map();
-    for (const m of legalMovesFromSelected) {
-      if (!map.has(m.to)) map.set(m.to, []);
-      map.get(m.to).push(m);
-    }
-    return map;
-  }, [legalMovesFromSelected]);
 
   const statusInfo = useMemo(() => {
     void fen;
@@ -144,10 +160,14 @@ export default function ChessGame() {
       return { over: true, text: `Checkmate · ${winner} Wins`, checkColor: c.turn() };
     }
     if (c.isStalemate()) return { over: true, text: "Stalemate · Draw", checkColor: null };
-    if (c.isThreefoldRepetition()) return { over: true, text: "Threefold Repetition · Draw", checkColor: null };
-    if (c.isInsufficientMaterial()) return { over: true, text: "Insufficient Material · Draw", checkColor: null };
+    if (c.isThreefoldRepetition()) {
+      return { over: true, text: "Threefold Repetition · Draw", checkColor: null };
+    }
+    if (c.isInsufficientMaterial()) {
+      return { over: true, text: "Insufficient Material · Draw", checkColor: null };
+    }
     if (c.isDraw()) return { over: true, text: "Draw", checkColor: null };
-    const turnLabel = c.turn() === "w" ? "White" : mode === "ai" ? "Fallen Angel AI" : "Black";
+    const turnLabel = c.turn() === "w" ? "White" : mode === "ai" ? "Chess AI" : "Black";
     const inCheck = c.inCheck();
     return {
       over: false,
@@ -186,16 +206,22 @@ export default function ChessGame() {
     }, 90);
   }, []);
 
-  const resetGame = useCallback((nextMode = mode) => {
-    if (aiTimerRef.current) clearTimeout(aiTimerRef.current);
-    chessRef.current = new Chess();
-    setSelectedSq(null);
-    setLastMove(null);
-    setPendingPromo(null);
-    setAiThinking(false);
-    setFen(chessRef.current.fen());
-    if (nextMode !== mode) setMode(nextMode);
-  }, [mode]);
+  const resetGame = useCallback(
+    (nextMode = mode) => {
+      if (aiTimerRef.current) clearTimeout(aiTimerRef.current);
+      chessRef.current = new Chess();
+      setSelectedSq(null);
+      setOptionSquares({});
+      setLastMove(null);
+      setMoveFrom(null);
+      setMoveTo(null);
+      setShowPromoDialog(false);
+      setAiThinking(false);
+      setFen(chessRef.current.fen());
+      if (nextMode !== mode) setMode(nextMode);
+    },
+    [mode]
+  );
 
   const undoMove = useCallback(() => {
     if (aiTimerRef.current) clearTimeout(aiTimerRef.current);
@@ -206,54 +232,167 @@ export default function ChessGame() {
       c.undo();
     }
     setSelectedSq(null);
-    setPendingPromo(null);
+    setOptionSquares({});
+    setMoveFrom(null);
+    setMoveTo(null);
+    setShowPromoDialog(false);
     setLastMove(null);
     setFen(c.fen());
   }, [mode]);
 
-  const commitMove = useCallback((from, to, promotion = undefined) => {
+  const computeMoveOptions = useCallback((square) => {
     const c = chessRef.current;
-    const moved = c.move({ from, to, promotion });
-    if (!moved) return;
-    setSelectedSq(null);
-    setPendingPromo(null);
-    setLastMove({ from: moved.from, to: moved.to });
-    setFen(c.fen());
-    scheduleAiIfNeeded(mode);
-  }, [mode, scheduleAiIfNeeded]);
+    const moves = c.moves({ square, verbose: true });
+    if (moves.length === 0) {
+      setOptionSquares({});
+      return false;
+    }
+    const styles = {
+      [square]: { backgroundColor: "rgba(88, 101, 242, 0.55)" },
+    };
+    for (const m of moves) {
+      const targetPiece = c.get(m.to);
+      styles[m.to] = {
+        background:
+          targetPiece && targetPiece.color !== c.get(square)?.color
+            ? "radial-gradient(circle, rgba(244, 63, 94, 0.65) 62%, transparent 64%)"
+            : "radial-gradient(circle, rgba(56, 189, 248, 0.62) 22%, transparent 24%)",
+        borderRadius: "50%",
+      };
+    }
+    setOptionSquares(styles);
+    return true;
+  }, []);
 
-  const onSquareClick = (sqName, piece) => {
-    const c = chessRef.current;
-    if (c.isGameOver() || aiThinking) return;
-    if (mode === "ai" && c.turn() !== "w") return;
+  const executeMove = useCallback(
+    (from, to, promotion = "q") => {
+      const c = chessRef.current;
+      try {
+        const move = c.move({ from, to, promotion });
+        if (!move) return false;
+        setSelectedSq(null);
+        setOptionSquares({});
+        setMoveFrom(null);
+        setMoveTo(null);
+        setShowPromoDialog(false);
+        setLastMove({ from: move.from, to: move.to });
+        setFen(c.fen());
+        scheduleAiIfNeeded(mode);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [mode, scheduleAiIfNeeded]
+  );
 
-    if (selectedSq && legalTargetMap.has(sqName)) {
-      const options = legalTargetMap.get(sqName);
-      if (options.some((m) => m.promotion)) {
-        setPendingPromo({ from: selectedSq, to: sqName });
+  const onSquareClick = useCallback(
+    (square) => {
+      const c = chessRef.current;
+      if (c.isGameOver() || aiThinking) return;
+      if (mode === "ai" && c.turn() !== "w") return;
+
+      if (!selectedSq) {
+        const hasMoves = computeMoveOptions(square);
+        if (hasMoves) setSelectedSq(square);
         return;
       }
-      commitMove(selectedSq, sqName);
-      return;
-    }
 
-    if (piece && piece.color === c.turn()) {
-      setSelectedSq(sqName === selectedSq ? null : sqName);
-    } else {
-      setSelectedSq(null);
-    }
-  };
+      if (selectedSq === square) {
+        setSelectedSq(null);
+        setOptionSquares({});
+        return;
+      }
 
-  const rows = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
-  const cols = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
-  const files = "abcdefgh";
+      const moves = c.moves({ square: selectedSq, verbose: true });
+      const found = moves.find((m) => m.from === selectedSq && m.to === square);
+      if (!found) {
+        const hasMoves = computeMoveOptions(square);
+        setSelectedSq(hasMoves ? square : null);
+        return;
+      }
+
+      if (found.promotion) {
+        setMoveFrom(selectedSq);
+        setMoveTo(square);
+        setShowPromoDialog(true);
+        return;
+      }
+
+      executeMove(selectedSq, square);
+    },
+    [aiThinking, computeMoveOptions, executeMove, mode, selectedSq]
+  );
+
+  const onPieceDrop = useCallback(
+    (sourceSquare, targetSquare, piece) => {
+      const c = chessRef.current;
+      if (c.isGameOver() || aiThinking) return false;
+      if (mode === "ai" && c.turn() !== "w") return false;
+
+      const promotion = piece && piece[1] ? piece[1].toLowerCase() : "q";
+      return executeMove(sourceSquare, targetSquare, promotion);
+    },
+    [aiThinking, executeMove, mode]
+  );
+
+  const onPromotionPieceSelect = useCallback(
+    (piece, promoteFromSquare, promoteToSquare) => {
+      const from = promoteFromSquare || moveFrom;
+      const to = promoteToSquare || moveTo;
+      if (piece && from && to) {
+        return executeMove(from, to, piece[1].toLowerCase());
+      }
+      setShowPromoDialog(false);
+      setMoveFrom(null);
+      setMoveTo(null);
+      return false;
+    },
+    [executeMove, moveFrom, moveTo]
+  );
+
+  const isDraggablePiece = useCallback(
+    ({ piece }) => {
+      const c = chessRef.current;
+      if (c.isGameOver() || aiThinking) return false;
+      if (mode === "ai" && c.turn() !== "w") return false;
+      return piece.startsWith(c.turn());
+    },
+    [aiThinking, mode]
+  );
+
+  const customSquareStyles = useMemo(() => {
+    void fen;
+    const styles = { ...optionSquares };
+    if (lastMove) {
+      styles[lastMove.from] = {
+        ...styles[lastMove.from],
+        boxShadow: "inset 0 0 0 2px rgba(56, 189, 248, 0.55)",
+      };
+      styles[lastMove.to] = {
+        ...styles[lastMove.to],
+        boxShadow: "inset 0 0 0 2px rgba(56, 189, 248, 0.75)",
+      };
+    }
+    if (statusInfo.checkColor) {
+      const kingSq = findKingSquare(chessRef.current, statusInfo.checkColor);
+      if (kingSq) {
+        styles[kingSq] = {
+          ...styles[kingSq],
+          background:
+            "radial-gradient(circle, rgba(244, 63, 94, 0.78), rgba(190, 18, 60, 0.48))",
+        };
+      }
+    }
+    return styles;
+  }, [fen, lastMove, optionSquares, statusInfo.checkColor]);
 
   return (
     <>
       <div className="fa-game-toolbar">
         <div className="fa-game-meta">
-          <span className="fa-game-badge">CHESS.JS ENGINE</span>
-          <strong style={{ fontSize: 13 }}>Shadow Chess</strong>
+          <span className="fa-game-badge">CHESS.JS + REACT-CHESSBOARD</span>
+          <strong style={{ fontSize: 13 }}>Open-Source Chess</strong>
           <span className="fa-game-badge" style={{ color: statusInfo.over ? "#fbbf24" : "#cfd5eb" }}>
             {aiThinking ? "AI Thinking..." : statusInfo.text}
           </span>
@@ -274,7 +413,7 @@ export default function ChessGame() {
             onClick={() => resetGame("pvp")}
           >
             <Users size={13} />
-            Pass & Play
+            2-Player
           </button>
           <button type="button" className="fa-pill-btn" onClick={() => setFlipped((f) => !f)}>
             <ArrowUpDown size={13} />
@@ -292,60 +431,30 @@ export default function ChessGame() {
       </div>
 
       <div className="fa-chess-layout">
-        <div className="fa-chess-board-wrap" style={{ position: "relative" }}>
-          <div className="fa-chess-board" role="grid" aria-label="Chess Board">
-            {rows.map((r) =>
-              cols.map((c) => {
-                const sqName = `${files[c]}${8 - r}`;
-                const piece = board[r][c];
-                const isLight = (r + c) % 2 === 0;
-                const isSelected = selectedSq === sqName;
-                const isTarget = legalTargetMap.has(sqName);
-                const isLast = lastMove && (lastMove.from === sqName || lastMove.to === sqName);
-                const isCheckKing =
-                  piece && piece.type === "k" && statusInfo.checkColor === piece.color;
-
-                return (
-                  <button
-                    key={sqName}
-                    type="button"
-                    className={`fa-chess-sq ${isLight ? "light" : "dark"} ${
-                      isSelected ? "selected" : ""
-                    } ${isLast ? "last-move" : ""} ${isCheckKing ? "in-check" : ""}`}
-                    onClick={() => onSquareClick(sqName, piece)}
-                    aria-label={sqName}
-                  >
-                    {piece && (
-                      <span className={`fa-chess-piece ${piece.color === "w" ? "white" : "black"}`}>
-                        {PIECE_GLYPHS[piece.color][piece.type]}
-                      </span>
-                    )}
-                    {isTarget && !piece && <span className="fa-chess-dot" />}
-                    {isTarget && piece && <span className="fa-chess-capture-ring" />}
-                  </button>
-                );
-              })
-            )}
+        <div className="fa-chess-board-wrap" ref={boardWrapRef}>
+          <div style={{ width: boardWidth, maxWidth: "100%" }}>
+            <Chessboard
+              id="fallenangel-chess"
+              position={fen}
+              boardWidth={boardWidth}
+              boardOrientation={flipped ? "black" : "white"}
+              isDraggablePiece={isDraggablePiece}
+              onPieceDrop={onPieceDrop}
+              onSquareClick={onSquareClick}
+              onPromotionPieceSelect={onPromotionPieceSelect}
+              promotionToSquare={moveTo}
+              showPromotionDialog={showPromoDialog}
+              customSquareStyles={customSquareStyles}
+              customDarkSquareStyle={{ backgroundColor: "#1b2038" }}
+              customLightSquareStyle={{ backgroundColor: "#333c63" }}
+              customBoardStyle={{
+                borderRadius: "10px",
+                border: "2px solid rgba(120, 136, 255, 0.35)",
+                boxShadow: "0 18px 50px rgba(0, 0, 0, 0.65)",
+              }}
+              animationDuration={180}
+            />
           </div>
-
-          {pendingPromo && (
-            <div className="fa-game-overlay">
-              <span className="fa-overlay-kicker">PAWN PROMOTION</span>
-              <div style={{ display: "flex", gap: 10 }}>
-                {["q", "r", "b", "n"].map((promo) => (
-                  <button
-                    key={promo}
-                    type="button"
-                    className="fa-pill-btn primary"
-                    style={{ fontSize: 24, padding: "10px 16px" }}
-                    onClick={() => commitMove(pendingPromo.from, pendingPromo.to, promo)}
-                  >
-                    {PIECE_GLYPHS[chessRef.current.turn()][promo]}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
 
         <aside className="fa-chess-sidebar">
@@ -353,7 +462,7 @@ export default function ChessGame() {
           <div className="fa-chess-moves">
             {historyPairs.length === 0 ? (
               <span style={{ gridColumn: "1 / -1", color: "#6c7285" }}>
-                Click any piece to begin.
+                Drag or click any piece to begin.
               </span>
             ) : (
               historyPairs.map((p) => (
