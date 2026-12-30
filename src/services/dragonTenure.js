@@ -20,8 +20,9 @@ export function eligible(joined, now = Date.now()) {
  },0);
 }
 export async function syncDragonTenure(client) {
- const mode = process.env.DRAGON_TENURE_MODE;
- if (!['preview','live'].includes(mode) || running || !client.isReady()) return;
+ const mode = process.env.DRAGON_TENURE_MODE?.trim();
+ console.log('[DragonTenure] Scan requested; mode: ' + (['preview','live'].includes(mode) ? mode : 'missing or invalid'));
+ if (!['preview','live'].includes(mode) || running || !client.isReady()) { console.log('[DragonTenure] Scan skipped: disabled, busy, or client not ready'); return; }
  running = true;
  try {
   const guild = client.guilds.cache.get(process.env.DRAGON_TENURE_GUILD_ID);
@@ -30,16 +31,20 @@ export async function syncDragonTenure(client) {
   const me = await guild.members.fetchMe();
   if (!me.permissions.has(PermissionFlagsBits.ManageRoles) || ids.some(id => !guild.roles.cache.get(id)?.editable)) throw new Error('Missing or unmanageable Dragon Sect roles');
   const members = await guild.members.fetch();
+  let candidates = 0, changes = 0;
+  console.log(`[DragonTenure] Fetched ${members.size} members`);
   for (const member of members.values()) {
    if (member.user.bot || !member.joinedTimestamp || !member.manageable || member.permissions.has(PermissionFlagsBits.Administrator) || protectedIds.some(id=>member.roles.cache.has(id))) continue;
    const current = ranks.reduce((n,r,i)=>member.roles.cache.has(r[0])?i:n,-1);
    // Only confirmed guild members with an existing hierarchy role are eligible.
    if (current < 0) continue;
+   candidates++;
    const target = Math.max(current,eligible(member.joinedTimestamp));
    const desired = ranks[target].slice(0,2);
    const add = desired.filter(id=>!member.roles.cache.has(id));
    const remove = ids.filter(id=>!desired.includes(id)&&member.roles.cache.has(id));
    if (!add.length && !remove.length) continue;
+   changes++;
    try {
     logger.info(`Dragon tenure ${mode}: ${member.id} rank ${current} -> ${target}`);
     if (mode === 'live') {
@@ -48,6 +53,7 @@ export async function syncDragonTenure(client) {
     }
    } catch(error) { logger.error(`Dragon tenure member ${member.id}: ${error.message}`); }
   }
- } catch(error) { logger.error(`Dragon tenure: ${error.message}`); }
+  console.log(`[DragonTenure] Scan complete: ${members.size} scanned, ${candidates} eligible members, ${changes} proposed role changes; mode=${mode}`);
+ } catch(error) { console.error(`[DragonTenure] Scan failed: ${error.message}`); logger.error(`Dragon tenure: ${error.message}`); }
  finally { running = false; }
 }
