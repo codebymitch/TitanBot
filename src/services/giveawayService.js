@@ -5,7 +5,14 @@ import { logger } from '../utils/logger.js';
 import { TitanBotError, ErrorTypes } from '../utils/errorHandler.js';
 import { botConfig } from '../config/bot.js';
 import { createGameEmbed } from '../commands/Fun/modules/gameUtils.js';
-import { getEndedGiveaways, markGiveawayEnded } from '../utils/database.js';
+import {
+  createGiveaway,
+  getEndedGiveaways,
+  getGiveaway,
+  markGiveawayEnded,
+  updateGiveaway,
+} from '../utils/database.js';
+export { createGiveaway, getGiveaway, updateGiveaway };
 import { getGuildGiveaways, isGiveawayEnded, saveGiveaway } from '../utils/giveaways.js';
 import { getEconomyData, setEconomyData, incrementEconomyStat } from '../utils/economy.js';
 import { getGuildChannelLocks } from './channelLockService.js';

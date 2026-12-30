@@ -82,7 +82,7 @@ export const commandAliases = {
 
     'welcome': 'welcome',
     'greet': 'greet',
-    'goodbye': 'goodbye',
+    'goodbye': 'greet',
 
     'calc': 'calculate',
     'math': 'calculate',

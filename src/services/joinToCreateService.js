@@ -525,7 +525,8 @@ export async function createTemporaryChannel(guild, member, options = {}) {
                 },
                 {
                     id: guild.id,
-                    allow: [PermissionFlagsBits.Connect, PermissionFlagsBits.Speak]
+                    allow: [PermissionFlagsBits.Connect, PermissionFlagsBits.Speak],
+                    deny: [PermissionFlagsBits.UseEmbeddedActivities]
                 }
             ]
         });

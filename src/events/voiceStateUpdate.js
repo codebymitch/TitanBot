@@ -209,7 +209,8 @@ userLimit: userLimit === 0 ? undefined : userLimit,
                         },
                         {
                             id: guild.id,
-                            allow: ['Connect', 'Speak']
+                            allow: ['Connect', 'Speak'],
+                            deny: ['UseEmbeddedActivities']
                         }
                     ]
                 });

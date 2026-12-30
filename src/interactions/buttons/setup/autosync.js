@@ -2,20 +2,28 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionF
 import { createGameEmbed } from '../../../commands/Fun/modules/gameUtils.js';
 import {
   activeSetupLocks,
+  ALL_CATEGORY_MODULE_KEYS,
+  ALL_CUSTOMIZER_ROLE_KEYS,
   ALL_MODULE_KEYS,
   buildQuickStartGuideEmbed,
   buildRoleAnnouncementEmbed,
   buildSelectedModules,
+  buildSetupBannerAttachment,
+  buildSetupCustomizerPayload,
   buildWizardComponents,
   buildWizardEmbed,
   cleanupPreviousSetupMessage,
   CURRENT_SETUP_VERSION,
+  getDefaultSetupCustomizerState,
+  getSetupCustomizerState,
   hasManageChannelsPermission,
+  hydrateCustomizerStateFromMessage,
   parseWizardStateFromMessage,
   postSetupAnnouncements,
   removeGuildSetup,
   resolveGuildFromWizardInteraction,
   runInteractiveSetupWizard,
+  setSetupCustomizerState,
   SETUP_MODULES,
   syncAllConfiguredGuilds,
   syncGuildSetup,
@@ -409,10 +417,17 @@ async function handleSetupCustomizeButton(interaction, client, args) {
     }
 
     if (isOwnerDm) {
-      const selectedKeys = [...ALL_MODULE_KEYS];
-      await interaction.update({
-        embeds: [buildWizardEmbed(auth.guild, selectedKeys, true, { isOwnerDm: true })],
-        components: buildWizardComponents(auth.guild.id, selectedKeys, true, false),
+      await interaction.deferUpdate().catch(() => null);
+      const locks = await getGuildChannelLocks(client, auth.guild.id).catch(() => null);
+      const isSyncMode = Boolean(locks?.lastSyncedVersion || locks?.createdChannelIds?.length);
+      const state = await getSetupCustomizerState(client, auth.guild);
+      const customizerPayload = await buildSetupCustomizerPayload(auth.guild, state, {
+        isOwnerDm: true,
+        isSyncMode,
+      });
+      await interaction.editReply({
+        attachments: [],
+        ...customizerPayload,
       }).catch(() => null);
       return;
     }
@@ -423,6 +438,7 @@ async function handleSetupCustomizeButton(interaction, client, args) {
       client,
       interaction,
       isOwnerDm: false,
+      forceCustomizer: true,
     });
   } catch (error) {
     logger.warn('Error in setup_customize button:', error?.message || error);
@@ -879,7 +895,9 @@ async function handleWizardBuild(interaction, client, args) {
       return;
     }
 
-    const guideChannelId = await postSetupAnnouncements(guild, buildResult.locks, buildResult.roleSetupResult);
+    const guideChannelId = await postSetupAnnouncements(guild, buildResult.locks, buildResult.roleSetupResult, {
+      communityResult: buildResult.communityResult,
+    });
     const summaryFields = buildResult.builtModules.map((mod) => ({
       name: `✅ ${mod.label}`,
       value: mod.channelIds.map((id) => `<#${id}>`).join(' · '),
@@ -948,6 +966,286 @@ async function handleWizardBuild(interaction, client, args) {
   }
 }
 
+async function handleSetupModeChoice(interaction, client, args, serverMode) {
+  try {
+    await interaction.deferUpdate().catch(() => null);
+    const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+    if (!auth.guild) {
+      await interaction.followUp({
+        content: 'Could not resolve that server. Please run `/setup wizard` directly inside your server.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+    if (!auth.ok) {
+      await interaction.followUp({
+        content: 'Only the **Server Owner** or an **Administrator** can customize setup.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+
+    const current = await getSetupCustomizerState(client, auth.guild);
+    const nextState = { ...current, serverMode };
+    await setSetupCustomizerState(client, auth.guild.id, nextState);
+
+    const locks = await getGuildChannelLocks(client, auth.guild.id).catch(() => null);
+    const isSyncMode = Boolean(locks?.lastSyncedVersion || locks?.createdChannelIds?.length);
+    const payload = await buildSetupCustomizerPayload(auth.guild, nextState, {
+      isOwnerDm: !interaction.guild,
+      isSyncMode,
+    });
+
+    await interaction.editReply({
+      attachments: [],
+      ...payload,
+    }).catch(() => null);
+  } catch (error) {
+    logger.warn('Error in setup_mode button:', error?.message || error);
+  }
+}
+
+async function handleCustomizerToggle(interaction, client, args, action) {
+  try {
+    await interaction.deferUpdate().catch(() => null);
+    const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+    if (!auth.guild) {
+      await interaction.followUp({
+        content: 'Could not resolve that server. Please run `/setup wizard` directly inside your server.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+    if (!auth.ok) {
+      await interaction.followUp({
+        content: 'Only the **Server Owner** or an **Administrator** can customize setup.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+
+    const cachedState = await getSetupCustomizerState(client, auth.guild);
+    const state = hydrateCustomizerStateFromMessage(interaction.message, auth.guild, cachedState);
+    let nextState = state;
+
+    if (action === 'panels') {
+      nextState = { ...state, autoPanels: !state.autoPanels };
+    } else if (action === 'everyone') {
+      nextState = { ...state, hardenEveryone: !state.hardenEveryone };
+    } else if (action === 'all') {
+      nextState = {
+        ...state,
+        selectedCategoryKeys: [...ALL_CATEGORY_MODULE_KEYS],
+        selectedRoleKeys: [...ALL_CUSTOMIZER_ROLE_KEYS],
+      };
+    }
+
+    await setSetupCustomizerState(client, auth.guild.id, nextState);
+    const locks = await getGuildChannelLocks(client, auth.guild.id).catch(() => null);
+    const isSyncMode = Boolean(locks?.lastSyncedVersion || locks?.createdChannelIds?.length);
+    const payload = await buildSetupCustomizerPayload(auth.guild, nextState, {
+      isOwnerDm: !interaction.guild,
+      isSyncMode,
+    });
+
+    await interaction.editReply({
+      attachments: [],
+      ...payload,
+    }).catch(() => null);
+  } catch (error) {
+    logger.warn(`Error in setup_customizer_${action} button:`, error?.message || error);
+  }
+}
+
+async function handleCustomizerApply(interaction, client, args) {
+  let lockGuildId = args?.[0] || interaction.guildId || null;
+  if (lockGuildId && activeSetupLocks.has(lockGuildId)) {
+    await interaction.reply({
+      content: '⏳ Setup is already running for this server—please wait a few seconds!',
+      flags: MessageFlags.Ephemeral,
+    }).catch(() => null);
+    return;
+  }
+
+  let acquiredLock = false;
+  if (lockGuildId) {
+    activeSetupLocks.add(lockGuildId);
+    acquiredLock = true;
+  }
+
+  try {
+    const isOwnerDm = !interaction.guild;
+    await interaction.deferUpdate().catch(() => null);
+
+    const auth = await authorizeSetupInteraction(interaction, client, args?.[0]);
+    if (!auth.guild) {
+      await interaction.editReply({
+        content: 'Could not resolve that server. Please run `/setup wizard` directly inside your server.',
+        embeds: [],
+        components: [],
+      }).catch(() => null);
+      return;
+    }
+
+    if (!acquiredLock) {
+      lockGuildId = auth.guild.id;
+      if (activeSetupLocks.has(lockGuildId)) {
+        await interaction.editReply({
+          content: '⏳ Setup is already running for this server—please wait a few seconds!',
+          embeds: [],
+          components: [],
+        }).catch(() => null);
+        return;
+      }
+      activeSetupLocks.add(lockGuildId);
+      acquiredLock = true;
+    }
+
+    if (!auth.ok) {
+      await interaction.followUp({
+        content: 'Only the **Server Owner** or an **Administrator** can build server setup.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+
+    const guild = auth.guild;
+    const cachedState = await getSetupCustomizerState(client, guild);
+    const state = hydrateCustomizerStateFromMessage(interaction.message, guild, cachedState);
+
+    if (state.selectedCategoryKeys.length === 0 && state.selectedRoleKeys.length === 0) {
+      await interaction.followUp({
+        content: 'Please select at least one category or role from the dropdowns before clicking **Build / Sync Selected**.',
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => null);
+      return;
+    }
+
+    await interaction.editReply({
+      content: `⏳ **Building & syncing ${guild.name}...** Configuring selected categories, roles, voice permissions, and panels.`,
+      embeds: [],
+      components: [],
+      attachments: [],
+    }).catch(() => null);
+
+    const buildResult = await buildSelectedModules(guild, client, state.selectedCategoryKeys, {
+      hardenEveryone: state.hardenEveryone,
+      selectedRoleKeys: state.selectedRoleKeys,
+      serverMode: state.serverMode,
+      autoPanels: state.autoPanels,
+    });
+
+    if (!buildResult.success) {
+      const retryPayload = await buildSetupCustomizerPayload(guild, state, { isOwnerDm });
+      await interaction.editReply({
+        content: `❌ **Setup Failed:** ${buildResult.message || 'Could not complete server setup.'}`,
+        attachments: [],
+        ...retryPayload,
+      }).catch(() => null);
+      return;
+    }
+
+    const guideChannelId = await postSetupAnnouncements(guild, buildResult.locks, buildResult.roleSetupResult, {
+      communityResult: buildResult.communityResult,
+      serverMode: state.serverMode,
+    });
+
+    const summaryFields = [];
+    if (buildResult.builtModules.length > 0) {
+      for (const mod of buildResult.builtModules) {
+        summaryFields.push({
+          name: `✅ ${mod.label}`,
+          value: mod.channelIds.map((id) => `<#${id}>`).join(' · '),
+          inline: false,
+        });
+      }
+    }
+
+    if (state.serverMode === 'public') {
+      const communityStatus = buildResult.communityResult?.enabled
+        ? '✅ Discord Community mode enabled (`📖・server-rules` & `📣・announcement`), `🫧・Event` created as Stage Channel, and Onboarding & Discovery Checklist posted.'
+        : buildResult.communityResult?.alreadyEnabled
+          ? '✅ Community mode active, `🫧・Event` Stage Channel ready, and Onboarding & Discovery Checklist posted.'
+          : `⚠️ Could not auto-enable Discord Community (${buildResult.communityResult?.reason || 'check permissions'}).`;
+      summaryFields.push({
+        name: '🌐 Public Community Mode',
+        value: communityStatus,
+        inline: false,
+      });
+    } else {
+      summaryFields.push({
+        name: '🔒 Private Server Mode',
+        value: 'Server privacy left untouched · `🫧・Event` configured as a standard Voice Channel.',
+        inline: false,
+      });
+    }
+
+    if (guideChannelId) {
+      summaryFields.push({
+        name: '📖 Admin Guide & Checklist',
+        value: `Posted in <#${guideChannelId}>`,
+        inline: false,
+      });
+    }
+
+    const bannerFile = await buildSetupBannerAttachment({
+      title: 'SETUP APPLIED',
+      subtitle: `${guild.name} • Live & Synced to PostgreSQL`,
+      badge: state.serverMode === 'public' ? 'PUBLIC COMMUNITY' : 'PRIVATE SERVER',
+      accentColor: '#10B981',
+      secondaryColor: '#06B6D4',
+    });
+
+    const summaryEmbed = createGameEmbed({
+      title: `✅ Setup & Sync Complete — ${guild.name}`,
+      description: [
+        `Applied **${buildResult.builtModules.length}** categories, **${buildResult.roleSetupResult?.roles?.length || 0}** roles, and Auto-Panels **${state.autoPanels ? 'ON' : 'OFF'}**.`,
+        '',
+        '• Voice Activities are restricted exclusively to `🎮・Activity & Games`.',
+        '• Everything created is tracked in PostgreSQL.',
+      ].join('\n'),
+      color: 0x10B981,
+      fields: summaryFields.slice(0, 20),
+      thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
+      footer: `Setup v${CURRENT_SETUP_VERSION} · Re-open anytime via /setup sync`,
+    });
+    if (bannerFile) {
+      summaryEmbed.setImage('attachment://setup-banner.png');
+    }
+
+    const replyEmbeds = [summaryEmbed];
+    if (buildResult.roleSetupResult?.roles?.length > 0) {
+      replyEmbeds.push(buildRoleAnnouncementEmbed(buildResult.roleSetupResult));
+    }
+
+    await interaction.editReply({
+      content: '',
+      attachments: [],
+      embeds: replyEmbeds,
+      components: [],
+      ...(bannerFile ? { files: [bannerFile] } : {}),
+    }).catch(() => null);
+
+    await saveGuildChannelLocks(client, guild.id, {
+      ...(buildResult.locks || {}),
+      lastSyncedVersion: CURRENT_SETUP_VERSION,
+      lastPromptedVersion: Math.max(Number(buildResult.locks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+      ...(isOwnerDm
+        ? {
+            lastSetupDmId: interaction.message?.id || null,
+            lastSetupChannelId: interaction.channelId || null,
+          }
+        : {}),
+    }).catch(() => null);
+  } catch (error) {
+    logger.error('Error in setup_customizer_apply:', error);
+  } finally {
+    if (acquiredLock && lockGuildId) {
+      activeSetupLocks.delete(lockGuildId);
+    }
+  }
+}
+
 export function buildAutoSyncActionRow(guildId) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -982,6 +1280,12 @@ export default [
   setupCardDismissHandler,
   setupDismissHandler,
   { name: 'setup_customize', execute: handleSetupCustomizeButton },
+  { name: 'setup_mode_public', execute: (i, c, a) => handleSetupModeChoice(i, c, a, 'public') },
+  { name: 'setup_mode_private', execute: (i, c, a) => handleSetupModeChoice(i, c, a, 'private') },
+  { name: 'setup_customizer_panels', execute: (i, c, a) => handleCustomizerToggle(i, c, a, 'panels') },
+  { name: 'setup_customizer_everyone', execute: (i, c, a) => handleCustomizerToggle(i, c, a, 'everyone') },
+  { name: 'setup_customizer_all', execute: (i, c, a) => handleCustomizerToggle(i, c, a, 'all') },
+  { name: 'setup_customizer_apply', execute: handleCustomizerApply },
   { name: 'setup_toggle', execute: handleWizardToggleModule },
   { name: 'setup_build', execute: handleWizardBuild },
   { name: 'setup_wiz_everyone', execute: handleWizardToggleEveryone },

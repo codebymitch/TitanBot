@@ -85,6 +85,18 @@ export const tableStatements = [
         UNIQUE(guild_id, message_id)
     )`,
 
+    `CREATE TABLE IF NOT EXISTS ${t.giveaways_kv} (
+        id VARCHAR(64) PRIMARY KEY,
+        guild_id VARCHAR(32) NOT NULL,
+        message_id VARCHAR(32) NOT NULL,
+        ends_at BIGINT NOT NULL DEFAULT 0,
+        ended BOOLEAN NOT NULL DEFAULT false,
+        payload JSONB NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(guild_id, message_id)
+    )`,
+
     `CREATE TABLE IF NOT EXISTS ${t.tickets} (
         guild_id VARCHAR(20),
         channel_id VARCHAR(20) PRIMARY KEY,
@@ -219,6 +231,7 @@ export const tableStatements = [
         economy_channel_id VARCHAR(20),
         crime_channel_id VARCHAR(20),
         games_channel_id VARCHAR(20),
+        puzzle_channel_id VARCHAR(20),
         party_channel_id VARCHAR(20),
         events_channel_id VARCHAR(20),
         giveaways_channel_id VARCHAR(20),
@@ -298,6 +311,8 @@ export const indexStatements = [
     `CREATE INDEX IF NOT EXISTS idx_birthdays_month_day ON ${t.birthdays}(month, day)`,
     `CREATE INDEX IF NOT EXISTS idx_giveaways_guild_id ON ${t.giveaways}(guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_giveaways_ends_at ON ${t.giveaways}(ends_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_giveaways_kv_guild_id ON ${t.giveaways_kv}(guild_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_giveaways_kv_ended_ends_at ON ${t.giveaways_kv}(ended, ends_at)`,
     `CREATE INDEX IF NOT EXISTS idx_tickets_guild_id ON ${t.tickets}(guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_tickets_expires_at ON ${t.tickets}(expires_at)`,
     `CREATE INDEX IF NOT EXISTS idx_afk_status_guild_id ON ${t.afk_status}(guild_id)`,
@@ -344,6 +359,7 @@ export const triggerDefinitions = [
     { name: 'update_guild_users_updated_at', table: t.guild_users },
     { name: 'update_birthdays_updated_at', table: t.birthdays },
     { name: 'update_giveaways_updated_at', table: t.giveaways },
+    { name: 'update_giveaways_kv_updated_at', table: t.giveaways_kv },
     { name: 'update_tickets_updated_at', table: t.tickets },
     { name: 'update_afk_status_updated_at', table: t.afk_status },
     { name: 'update_guild_channel_locks_updated_at', table: t.guild_channel_locks },

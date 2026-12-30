@@ -328,6 +328,9 @@ class PostgreSQLDatabase {
         await this.ensureGiveawaysTable().catch((err) =>
             logger.warn('Could not auto-migrate giveaways table:', err?.message)
         );
+        await this.ensureGiveawaysKvTable().catch((err) =>
+            logger.warn('Could not auto-create giveaways_kv table:', err?.message)
+        );
         await this.ensureAutomodStrikesTable().catch((err) =>
             logger.warn('Could not auto-migrate automod_strikes table:', err?.message)
         );
@@ -681,22 +684,10 @@ class PostgreSQLDatabase {
                     return birthdays;
                 
                 case 'guild_giveaways': {
-                    let giveawayResult;
+                    const mergedByMessageId = new Map();
                     try {
-                        giveawayResult = await this._query(
-                            `SELECT message_id, guild_id, channel_id, host_id, prize,
-                                    winner_count, winners_count, economy_amount, ping_role_id,
-                                    required_role_id, required_level, extra_entries_role_id,
-                                    extra_entries_bonus, claim_time, winner_role_id,
-                                    color, end_color, image_url, thumbnail_url,
-                                    ended, participants, extra_config, data, ends_at
-                             FROM ${pgConfig.tables.giveaways}
-                             WHERE guild_id = $1`,
-                            [parsedKey.guildId]
-                        );
-                    } catch (err) {
-                        if (err?.code === '42P01' || err?.code === '42703') {
-                            await this.ensureGiveawaysTable();
+                        let giveawayResult;
+                        try {
                             giveawayResult = await this._query(
                                 `SELECT message_id, guild_id, channel_id, host_id, prize,
                                         winner_count, winners_count, economy_amount, ping_role_id,
@@ -708,50 +699,113 @@ class PostgreSQLDatabase {
                                  WHERE guild_id = $1`,
                                 [parsedKey.guildId]
                             );
+                        } catch (err) {
+                            if (err?.code === '42P01' || err?.code === '42703') {
+                                await this.ensureGiveawaysTable();
+                                giveawayResult = await this._query(
+                                    `SELECT message_id, guild_id, channel_id, host_id, prize,
+                                            winner_count, winners_count, economy_amount, ping_role_id,
+                                            required_role_id, required_level, extra_entries_role_id,
+                                            extra_entries_bonus, claim_time, winner_role_id,
+                                            color, end_color, image_url, thumbnail_url,
+                                            ended, participants, extra_config, data, ends_at
+                                     FROM ${pgConfig.tables.giveaways}
+                                     WHERE guild_id = $1`,
+                                    [parsedKey.guildId]
+                                );
+                            } else {
+                                throw err;
+                            }
+                        }
+
+                        for (const row of giveawayResult.rows || []) {
+                            let base = {};
+                            if (row.data && typeof row.data === 'object') {
+                                base = { ...row.data };
+                            } else if (typeof row.data === 'string') {
+                                try { base = JSON.parse(row.data); } catch {}
+                            }
+                            let extra = {};
+                            if (row.extra_config && typeof row.extra_config === 'object') {
+                                extra = row.extra_config;
+                            } else if (typeof row.extra_config === 'string') {
+                                try { extra = JSON.parse(row.extra_config); } catch {}
+                            }
+                            let sqlParticipants = Array.isArray(row.participants) ? row.participants : null;
+                            if (!sqlParticipants && typeof row.participants === 'string') {
+                                try {
+                                    const parsed = JSON.parse(row.participants);
+                                    if (Array.isArray(parsed)) sqlParticipants = parsed;
+                                } catch {}
+                            }
+                            const dataParticipants = Array.isArray(base.participants) ? base.participants : null;
+                            const mergedParticipants = (dataParticipants && dataParticipants.length >= (sqlParticipants?.length || 0))
+                                ? dataParticipants
+                                : (sqlParticipants || []);
+                            const endsAtMs = base.endsAt ?? base.endTime ?? (row.ends_at instanceof Date ? row.ends_at.getTime() : (Number(row.ends_at) || null));
+                            const msgId = String(base.messageId || row.message_id || '');
+                            if (!msgId) continue;
+
+                            mergedByMessageId.set(msgId, {
+                                ...extra,
+                                ...base,
+                                messageId: msgId,
+                                guildId: base.guildId || row.guild_id || parsedKey.guildId,
+                                channelId: base.channelId || row.channel_id || null,
+                                hostId: base.hostId || row.host_id || null,
+                                prize: base.prize || row.prize || 'Giveaway Prize',
+                                winnerCount: Number(base.winnerCount ?? row.winners_count ?? row.winner_count ?? 1) || 1,
+                                economyAmount: Number(base.economyAmount ?? row.economy_amount ?? 0) || 0,
+                                pingRoleId: base.pingRoleId ?? row.ping_role_id ?? null,
+                                requiredRoleId: base.requiredRoleId ?? row.required_role_id ?? null,
+                                requiredLevel: base.requiredLevel ?? row.required_level ?? null,
+                                extraEntriesRoleId: base.extraEntriesRoleId ?? row.extra_entries_role_id ?? null,
+                                extraEntriesBonus: Number(base.extraEntriesBonus ?? row.extra_entries_bonus ?? 0) || 0,
+                                claimTimeMs: Number(base.claimTimeMs ?? base.claimTime ?? row.claim_time ?? 0) || 0,
+                                winnerRoleId: base.winnerRoleId ?? row.winner_role_id ?? null,
+                                color: base.color ?? row.color ?? '#8B5CF6',
+                                endColor: base.endColor ?? row.end_color ?? null,
+                                imageUrl: base.imageUrl ?? row.image_url ?? null,
+                                thumbnailUrl: base.thumbnailUrl ?? row.thumbnail_url ?? null,
+                                ended: Boolean(base.ended ?? base.isEnded ?? row.ended),
+                                isEnded: Boolean(base.isEnded ?? base.ended ?? row.ended),
+                                participants: mergedParticipants,
+                                participantEntries: (base.participantEntries && typeof base.participantEntries === 'object') ? base.participantEntries : {},
+                                endTime: endsAtMs,
+                                endsAt: endsAtMs,
+                            });
+                        }
+                    } catch (err) {
+                        const shortCode = err?.code || 'SQL_ERR';
+                        console.error('[Giveaway Read SQL Error]', {
+                            message: err?.message,
+                            code: err?.code,
+                            detail: err?.detail,
+                            column: err?.column,
+                            guildId: parsedKey.guildId,
+                        });
+                        logger.debug(`[GW_READ:${shortCode}] Legacy giveaways select failed, using giveaways_kv fallback: ${err?.message}`);
+                    }
+
+                    const kvRows = await this.getGuildGiveawaysKv(parsedKey.guildId);
+                    for (const kvItem of kvRows) {
+                        if (!kvItem?.messageId) continue;
+                        const msgId = String(kvItem.messageId);
+                        const existing = mergedByMessageId.get(msgId);
+                        if (!existing) {
+                            mergedByMessageId.set(msgId, kvItem);
                         } else {
-                            throw err;
+                            const kvTime = Number(kvItem.updatedAtMs || kvItem.rerolledAt || kvItem.endedAt || 0);
+                            const exTime = Number(existing.updatedAtMs || existing.rerolledAt || existing.endedAt || 0);
+                            const kvParticipants = Array.isArray(kvItem.participants) ? kvItem.participants.length : 0;
+                            const exParticipants = Array.isArray(existing.participants) ? existing.participants.length : 0;
+                            if (kvTime >= exTime || kvParticipants > exParticipants || (kvItem.ended && !existing.ended)) {
+                                mergedByMessageId.set(msgId, { ...existing, ...kvItem });
+                            }
                         }
                     }
 
-                    return giveawayResult.rows.map((row) => {
-                        const base = (row.data && typeof row.data === 'object') ? { ...row.data } : {};
-                        const extra = (row.extra_config && typeof row.extra_config === 'object') ? row.extra_config : {};
-                        const sqlParticipants = Array.isArray(row.participants) ? row.participants : null;
-                        const dataParticipants = Array.isArray(base.participants) ? base.participants : null;
-                        const mergedParticipants = (dataParticipants && dataParticipants.length >= (sqlParticipants?.length || 0))
-                            ? dataParticipants
-                            : (sqlParticipants || []);
-                        const endsAtMs = base.endsAt ?? base.endTime ?? (row.ends_at instanceof Date ? row.ends_at.getTime() : (Number(row.ends_at) || null));
-
-                        return {
-                            ...extra,
-                            ...base,
-                            messageId: base.messageId || row.message_id,
-                            guildId: base.guildId || row.guild_id || parsedKey.guildId,
-                            channelId: base.channelId || row.channel_id || null,
-                            hostId: base.hostId || row.host_id || null,
-                            prize: base.prize || row.prize || 'Giveaway Prize',
-                            winnerCount: Number(base.winnerCount ?? row.winners_count ?? row.winner_count ?? 1) || 1,
-                            economyAmount: Number(base.economyAmount ?? row.economy_amount ?? 0) || 0,
-                            pingRoleId: base.pingRoleId ?? row.ping_role_id ?? null,
-                            requiredRoleId: base.requiredRoleId ?? row.required_role_id ?? null,
-                            requiredLevel: base.requiredLevel ?? row.required_level ?? null,
-                            extraEntriesRoleId: base.extraEntriesRoleId ?? row.extra_entries_role_id ?? null,
-                            extraEntriesBonus: Number(base.extraEntriesBonus ?? row.extra_entries_bonus ?? 0) || 0,
-                            claimTimeMs: Number(base.claimTimeMs ?? base.claimTime ?? row.claim_time ?? 0) || 0,
-                            winnerRoleId: base.winnerRoleId ?? row.winner_role_id ?? null,
-                            color: base.color ?? row.color ?? '#8B5CF6',
-                            endColor: base.endColor ?? row.end_color ?? null,
-                            imageUrl: base.imageUrl ?? row.image_url ?? null,
-                            thumbnailUrl: base.thumbnailUrl ?? row.thumbnail_url ?? null,
-                            ended: Boolean(base.ended ?? base.isEnded ?? row.ended),
-                            isEnded: Boolean(base.isEnded ?? base.ended ?? row.ended),
-                            participants: mergedParticipants,
-                            participantEntries: (base.participantEntries && typeof base.participantEntries === 'object') ? base.participantEntries : {},
-                            endTime: endsAtMs,
-                            endsAt: endsAtMs,
-                        };
-                    });
+                    return [...mergedByMessageId.values()];
                 }
                 
                 case 'welcome_config':
@@ -1471,11 +1525,15 @@ class PostgreSQLDatabase {
         const findCol = (name) => (colInfo.rows || []).find((r) => r.column_name === name);
         const isNumericType = (dt) => ['bigint', 'integer', 'smallint', 'numeric', 'double precision', 'real'].includes(String(dt || '').toLowerCase());
         const isJsonType = (dt) => ['json', 'jsonb'].includes(String(dt || '').toLowerCase());
+        const isArrayType = (dt) => String(dt || '').toLowerCase() === 'array';
 
         const endsAtCol = findCol('ends_at');
         const endTimeCol = findCol('end_time');
         const winnersCol = findCol('winners');
+        const participantsCol = findCol('participants');
         const extraEntriesCol = findCol('extra_entries');
+        const extraConfigCol = findCol('extra_config');
+        const dataCol = findCol('data');
         const createdAtCol = findCol('created_at');
         const idCol = findCol('id');
 
@@ -1484,8 +1542,13 @@ class PostgreSQLDatabase {
             endTimeIsNumeric: endTimeCol ? isNumericType(endTimeCol.data_type) : true,
             winnersIsNumeric: isNumericType(winnersCol?.data_type),
             winnersIsJson: !winnersCol || isJsonType(winnersCol?.data_type),
+            winnersIsArray: isArrayType(winnersCol?.data_type),
+            participantsIsJson: !participantsCol || isJsonType(participantsCol?.data_type),
+            participantsIsArray: isArrayType(participantsCol?.data_type),
             extraEntriesIsNumeric: isNumericType(extraEntriesCol?.data_type),
             extraEntriesIsJson: !extraEntriesCol || isJsonType(extraEntriesCol?.data_type),
+            extraConfigIsJson: !extraConfigCol || isJsonType(extraConfigCol?.data_type),
+            dataIsJson: !dataCol || isJsonType(dataCol?.data_type),
             createdAtIsNumeric: isNumericType(createdAtCol?.data_type),
             idNeedsExplicitText: Boolean(
                 idCol &&
@@ -1495,6 +1558,210 @@ class PostgreSQLDatabase {
             ),
         };
         return true;
+    }
+
+    async ensureGiveawaysKvTable() {
+        if (!this.isAvailable()) {
+            return false;
+        }
+        const table = pgConfig.tables.giveaways_kv;
+        await this._query(`
+            CREATE TABLE IF NOT EXISTS ${table} (
+                id VARCHAR(64) PRIMARY KEY,
+                guild_id VARCHAR(32) NOT NULL,
+                message_id VARCHAR(32) NOT NULL,
+                ends_at BIGINT NOT NULL DEFAULT 0,
+                ended BOOLEAN NOT NULL DEFAULT false,
+                payload JSONB NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(guild_id, message_id)
+            )
+        `);
+        await this._query(`CREATE INDEX IF NOT EXISTS idx_giveaways_kv_guild_id ON ${table}(guild_id)`).catch(() => {});
+        await this._query(`CREATE INDEX IF NOT EXISTS idx_giveaways_kv_ended_ends_at ON ${table}(ended, ends_at)`).catch(() => {});
+        return true;
+    }
+
+    _logGiveawaySqlError(stage, err, context = {}) {
+        const shortCode = err?.code || 'SQL_ERR';
+        const errPayload = {
+            message: err?.message || String(err),
+            code: err?.code || null,
+            detail: err?.detail || null,
+            column: err?.column || null,
+            constraint: err?.constraint || null,
+            ...context,
+        };
+        console.error(`[Giveaway ${stage} SQL Error]`, errPayload);
+        logger.error(`Giveaway ${stage} DB Error [${shortCode}]: ${errPayload.message}`, errPayload);
+        logger.debug(`[GW_DB:${shortCode}] stage=${stage} col=${errPayload.column || 'n/a'} detail=${errPayload.detail || 'n/a'}`);
+        return shortCode;
+    }
+
+    async upsertGiveawayKv(guildId, giveaway) {
+        if (!this.isAvailable() || !guildId || !giveaway?.messageId) {
+            return false;
+        }
+        const messageId = String(giveaway.messageId);
+        const endsAtMs = Math.max(0, Math.floor(Number(giveaway.endsAt ?? giveaway.endTime ?? 0) || 0));
+        const ended = Boolean(giveaway.ended || giveaway.isEnded);
+        const payloadObj = {
+            ...giveaway,
+            guildId: String(guildId),
+            messageId,
+            endsAt: endsAtMs,
+            endTime: endsAtMs,
+            ended,
+            isEnded: ended,
+            updatedAtMs: Date.now(),
+        };
+
+        const runKvUpsert = async () => {
+            await this._query(
+                `INSERT INTO ${pgConfig.tables.giveaways_kv}
+                    (id, guild_id, message_id, ends_at, ended, payload, updated_at)
+                 VALUES ($1, $2, $3, $4, $5, $6::jsonb, CURRENT_TIMESTAMP)
+                 ON CONFLICT (id) DO UPDATE SET
+                    guild_id = EXCLUDED.guild_id,
+                    message_id = EXCLUDED.message_id,
+                    ends_at = EXCLUDED.ends_at,
+                    ended = EXCLUDED.ended,
+                    payload = EXCLUDED.payload,
+                    updated_at = CURRENT_TIMESTAMP`,
+                [messageId, String(guildId), messageId, endsAtMs, ended, JSON.stringify(payloadObj)]
+            );
+        };
+
+        try {
+            await runKvUpsert();
+            return true;
+        } catch (err) {
+            if (err?.code === '42P01' || err?.code === '42703') {
+                await this.ensureGiveawaysKvTable();
+                await runKvUpsert();
+                return true;
+            }
+            this._logGiveawaySqlError('KV_UPSERT', err, { guildId, messageId });
+            return false;
+        }
+    }
+
+    async getGiveawayKv(guildId, messageId) {
+        if (!this.isAvailable() || !messageId) return null;
+        try {
+            const res = guildId
+                ? await this._query(
+                    `SELECT payload FROM ${pgConfig.tables.giveaways_kv} WHERE guild_id = $1 AND message_id = $2 LIMIT 1`,
+                    [String(guildId), String(messageId)]
+                )
+                : await this._query(
+                    `SELECT payload FROM ${pgConfig.tables.giveaways_kv} WHERE message_id = $1 OR id = $1 LIMIT 1`,
+                    [String(messageId)]
+                );
+            return res.rows?.[0]?.payload || null;
+        } catch (err) {
+            if (err?.code === '42P01') {
+                await this.ensureGiveawaysKvTable().catch(() => {});
+                return null;
+            }
+            this._logGiveawaySqlError('KV_GET', err, { guildId, messageId });
+            return null;
+        }
+    }
+
+    async getGuildGiveawaysKv(guildId) {
+        if (!this.isAvailable() || !guildId) return [];
+        try {
+            const res = await this._query(
+                `SELECT payload FROM ${pgConfig.tables.giveaways_kv} WHERE guild_id = $1`,
+                [String(guildId)]
+            );
+            return (res.rows || []).map((r) => r.payload).filter(Boolean);
+        } catch (err) {
+            if (err?.code === '42P01') {
+                await this.ensureGiveawaysKvTable().catch(() => {});
+                return [];
+            }
+            this._logGiveawaySqlError('KV_LIST', err, { guildId });
+            return [];
+        }
+    }
+
+    async getEndedGiveawaysKv(now = Date.now()) {
+        if (!this.isAvailable()) return [];
+        try {
+            const res = await this._query(
+                `SELECT id, guild_id, message_id, ends_at, payload
+                 FROM ${pgConfig.tables.giveaways_kv}
+                 WHERE ended = false AND ends_at > 0 AND ends_at <= $1
+                 ORDER BY ends_at ASC`,
+                [Math.floor(Number(now) || Date.now())]
+            );
+            return (res.rows || []).map((row) => ({
+                id: row.id || row.message_id,
+                guild_id: row.guild_id,
+                message_id: row.message_id,
+                data: row.payload,
+                ends_at: new Date(Number(row.ends_at)),
+            }));
+        } catch (err) {
+            if (err?.code === '42P01') {
+                await this.ensureGiveawaysKvTable().catch(() => {});
+                return [];
+            }
+            this._logGiveawaySqlError('KV_ENDED', err);
+            return [];
+        }
+    }
+
+    async markGiveawayEndedKv(giveawayId, endedData = {}) {
+        if (!this.isAvailable() || !giveawayId) return false;
+        try {
+            const existing = await this.getGiveawayKv(endedData?.guildId || null, String(giveawayId));
+            const merged = {
+                ...(existing || {}),
+                ...(endedData || {}),
+                messageId: String(endedData?.messageId || existing?.messageId || giveawayId),
+                ended: true,
+                isEnded: true,
+                updatedAtMs: Date.now(),
+            };
+            const guildId = String(merged.guildId || endedData?.guildId || '');
+            if (guildId) {
+                return await this.upsertGiveawayKv(guildId, merged);
+            }
+            await this._query(
+                `UPDATE ${pgConfig.tables.giveaways_kv}
+                 SET ended = true, payload = $1::jsonb, updated_at = CURRENT_TIMESTAMP
+                 WHERE message_id = $2 OR id = $2`,
+                [JSON.stringify(merged), String(giveawayId)]
+            );
+            return true;
+        } catch (err) {
+            this._logGiveawaySqlError('KV_MARK_ENDED', err, { giveawayId });
+            return false;
+        }
+    }
+
+    async deleteGiveawayKv(guildId, messageId) {
+        if (!this.isAvailable() || !messageId) return false;
+        try {
+            const res = guildId
+                ? await this._query(
+                    `DELETE FROM ${pgConfig.tables.giveaways_kv} WHERE guild_id = $1 AND message_id = $2`,
+                    [String(guildId), String(messageId)]
+                )
+                : await this._query(
+                    `DELETE FROM ${pgConfig.tables.giveaways_kv} WHERE message_id = $1 OR id = $1`,
+                    [String(messageId)]
+                );
+            return (res.rowCount || 0) > 0;
+        } catch (err) {
+            if (err?.code === '42P01') return false;
+            this._logGiveawaySqlError('KV_DELETE', err, { guildId, messageId });
+            return false;
+        }
     }
 
     async upsertGiveaway(guildId, giveaway) {
@@ -1529,12 +1796,15 @@ class PostgreSQLDatabase {
                 ? Math.floor(Number.isFinite(createdAtMs) ? createdAtMs : Date.now())
                 : normalizeTimestampInput(giveaway.createdAt || Date.now(), new Date());
 
-            const participants = Array.isArray(giveaway.participants) ? giveaway.participants : [];
-            const winnersArr = Array.isArray(giveaway.winners) ? giveaway.winners : [];
+            const participants = Array.isArray(giveaway.participants) ? giveaway.participants.map(String) : [];
+            const winnersArr = Array.isArray(giveaway.winners) ? giveaway.winners.map(String) : [];
             const winnerCount = Number(giveaway.winnerCount ?? giveaway.winnersCount ?? 1) || 1;
             const winnersValue = schemaInfo.winnersIsNumeric
                 ? winnerCount
-                : JSON.stringify(winnersArr);
+                : (schemaInfo.winnersIsArray ? winnersArr : JSON.stringify(winnersArr));
+            const participantsValue = schemaInfo.participantsIsArray
+                ? participants
+                : JSON.stringify(participants);
 
             const extraEntriesObj = giveaway.extraEntriesRoleId
                 ? {
@@ -1570,10 +1840,10 @@ class PostgreSQLDatabase {
                 'ended', 'participants', 'extra_config', 'data', 'ends_at', 'end_time', 'created_at',
             ];
             const params = [
-                guildId,
+                String(guildId),
                 String(giveaway.messageId),
-                giveaway.channelId || null,
-                giveaway.hostId || null,
+                giveaway.channelId ? String(giveaway.channelId) : null,
+                giveaway.hostId ? String(giveaway.hostId) : null,
                 giveaway.prize || null,
                 winnersValue,
                 winnerCount,
@@ -1592,7 +1862,7 @@ class PostgreSQLDatabase {
                 giveaway.imageUrl || null,
                 giveaway.thumbnailUrl || null,
                 Boolean(giveaway.ended || giveaway.isEnded),
-                JSON.stringify(participants),
+                participantsValue,
                 JSON.stringify(extraConfig),
                 JSON.stringify(giveaway),
                 endsAtValue,
@@ -1607,7 +1877,13 @@ class PostgreSQLDatabase {
 
             const placeholders = params.map((_, idx) => {
                 const col = columns[idx];
-                if (col === 'participants' || col === 'extra_config' || col === 'data') {
+                if (col === 'participants' && schemaInfo.participantsIsJson) {
+                    return `$${idx + 1}::jsonb`;
+                }
+                if (col === 'extra_config' && schemaInfo.extraConfigIsJson) {
+                    return `$${idx + 1}::jsonb`;
+                }
+                if (col === 'data' && schemaInfo.dataIsJson) {
                     return `$${idx + 1}::jsonb`;
                 }
                 if (col === 'winners' && schemaInfo.winnersIsJson) {
@@ -1633,7 +1909,7 @@ class PostgreSQLDatabase {
                     params
                 );
             } catch (conflictErr) {
-                if (conflictErr?.code === '42P10') {
+                if (conflictErr?.code === '42P10' || conflictErr?.code === '23505') {
                     const directUpdateAssignments = columns
                         .map((col, idx) => ({ col, ph: placeholders[idx] }))
                         .filter(({ col }) => col !== 'guild_id' && col !== 'message_id' && col !== 'created_at' && col !== 'id')
@@ -1661,36 +1937,26 @@ class PostgreSQLDatabase {
 
         try {
             await runUpsert();
+            await this.upsertGiveawayKv(guildId, giveaway).catch(() => false);
             return true;
         } catch (err) {
-            if (err?.code === '42P01' || err?.code === '42703' || err?.code === '23502' || err?.code === '42804') {
+            this._logGiveawaySqlError('Start', err, { guildId, messageId: giveaway?.messageId });
+            if (err?.code === '42P01' || err?.code === '42703' || err?.code === '23502' || err?.code === '42804' || err?.code === '22P02') {
                 try {
                     this._giveawaysSchemaInfo = null;
                     await this.ensureGiveawaysTable();
                     await runUpsert();
+                    await this.upsertGiveawayKv(guildId, giveaway).catch(() => false);
                     return true;
                 } catch (retryErr) {
-                    logger.error('Giveaway Start DB Error:', {
-                        message: retryErr?.message,
-                        code: retryErr?.code,
-                        detail: retryErr?.detail,
-                        constraint: retryErr?.constraint,
-                        stack: retryErr?.stack,
-                        guildId,
-                        messageId: giveaway?.messageId,
-                    });
-                    return false;
+                    this._logGiveawaySqlError('Start_Retry', retryErr, { guildId, messageId: giveaway?.messageId });
                 }
             }
-            logger.error('Giveaway Start DB Error:', {
-                message: err?.message,
-                code: err?.code,
-                detail: err?.detail,
-                constraint: err?.constraint,
-                stack: err?.stack,
-                guildId,
-                messageId: giveaway?.messageId,
-            });
+            const kvSaved = await this.upsertGiveawayKv(guildId, giveaway);
+            if (kvSaved) {
+                logger.warn(`[GW_FALLBACK] Saved giveaway ${giveaway?.messageId} to giveaways_kv after legacy table error.`);
+                return true;
+            }
             return false;
         }
     }
@@ -1699,22 +1965,18 @@ class PostgreSQLDatabase {
         if (!this.isAvailable() || !guildId || !messageId) {
             return false;
         }
+        let deletedPrimary = false;
         try {
             const res = await this._query(
                 `DELETE FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1 AND message_id = $2`,
                 [guildId, String(messageId)]
             );
-            return (res.rowCount || 0) > 0;
+            deletedPrimary = (res.rowCount || 0) > 0;
         } catch (err) {
-            logger.error('Giveaway DB delete error:', {
-                code: err?.code,
-                message: err?.message,
-                stack: err?.stack,
-                guildId,
-                messageId,
-            });
-            return false;
+            this._logGiveawaySqlError('Delete', err, { guildId, messageId });
         }
+        const deletedKv = await this.deleteGiveawayKv(guildId, messageId).catch(() => false);
+        return deletedPrimary || deletedKv;
     }
 
     async ensureAutomodStrikesTable() {
@@ -1967,6 +2229,7 @@ class PostgreSQLDatabase {
                 economy_channel_id VARCHAR(20),
                 crime_channel_id VARCHAR(20),
                 games_channel_id VARCHAR(20),
+                puzzle_channel_id VARCHAR(20),
                 party_channel_id VARCHAR(20),
                 events_channel_id VARCHAR(20),
                 giveaways_channel_id VARCHAR(20),
@@ -2013,6 +2276,7 @@ class PostgreSQLDatabase {
             )
         `);
         const extraColumns = [
+            'puzzle_channel_id VARCHAR(20)',
             'party_channel_id VARCHAR(20)',
             'events_channel_id VARCHAR(20)',
             'giveaways_channel_id VARCHAR(20)',
@@ -2067,6 +2331,7 @@ class PostgreSQLDatabase {
             economyChannelId: row.economy_channel_id || null,
             crimeChannelId: row.crime_channel_id || null,
             gamesChannelId: row.games_channel_id || null,
+            puzzleChannelId: row.puzzle_channel_id || null,
             partyChannelId: row.party_channel_id || null,
             eventsChannelId: row.events_channel_id || null,
             giveawaysChannelId: row.giveaways_channel_id || null,
@@ -2117,7 +2382,7 @@ class PostgreSQLDatabase {
             return null;
         }
         const query = `
-            SELECT guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
+            SELECT guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id, puzzle_channel_id,
                    party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
                    transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
                    members_counter_channel_id, status_channel_id,
@@ -2160,7 +2425,7 @@ class PostgreSQLDatabase {
             );
             const res = await this._query(
                 `INSERT INTO ${pgConfig.tables.guild_channel_locks}
-                    (guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
+                    (guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id, puzzle_channel_id,
                      party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
                      transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
                      members_counter_channel_id, status_channel_id,
@@ -2172,12 +2437,13 @@ class PostgreSQLDatabase {
                      ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                      last_synced_version, last_setup_dm_id, last_setup_channel_id,
                      enforce_channels, last_prompted_version, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, CURRENT_TIMESTAMP)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, CURRENT_TIMESTAMP)
                  ON CONFLICT (guild_id) DO UPDATE SET
                     category_id = EXCLUDED.category_id,
                     economy_channel_id = EXCLUDED.economy_channel_id,
                     crime_channel_id = EXCLUDED.crime_channel_id,
                     games_channel_id = EXCLUDED.games_channel_id,
+                    puzzle_channel_id = EXCLUDED.puzzle_channel_id,
                     party_channel_id = EXCLUDED.party_channel_id,
                     events_channel_id = EXCLUDED.events_channel_id,
                     giveaways_channel_id = EXCLUDED.giveaways_channel_id,
@@ -2219,7 +2485,7 @@ class PostgreSQLDatabase {
                     last_setup_channel_id = EXCLUDED.last_setup_channel_id,
                     enforce_channels = EXCLUDED.enforce_channels,
                     updated_at = CURRENT_TIMESTAMP
-                 RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
+                 RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id, puzzle_channel_id,
                            party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
                            transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
                            members_counter_channel_id, status_channel_id,
@@ -2237,6 +2503,7 @@ class PostgreSQLDatabase {
                     lockData.economyChannelId ?? null,
                     lockData.crimeChannelId ?? null,
                     lockData.gamesChannelId ?? null,
+                    lockData.puzzleChannelId ?? null,
                     lockData.partyChannelId ?? null,
                     lockData.eventsChannelId ?? null,
                     lockData.giveawaysChannelId ?? null,
@@ -2303,7 +2570,7 @@ class PostgreSQLDatabase {
                 `UPDATE ${pgConfig.tables.guild_channel_locks}
                  SET enforce_channels = $2, updated_at = CURRENT_TIMESTAMP
                  WHERE guild_id = $1
-                 RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id,
+                 RETURNING guild_id, category_id, economy_channel_id, crime_channel_id, games_channel_id, puzzle_channel_id,
                            party_channel_id, events_channel_id, giveaways_channel_id, ticket_channel_id,
                            transcripts_channel_id, staff_channel_id, mod_logs_channel_id, member_logs_channel_id,
                            members_counter_channel_id, status_channel_id,

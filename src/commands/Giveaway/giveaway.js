@@ -618,26 +618,48 @@ export default {
             try {
               saved = await saveGiveaway(client, interaction.guildId, finalGiveaway);
             } catch (saveErr) {
-              logger.error('Giveaway Start DB Error:', {
+              const shortCode = saveErr?.code || 'SQL_ERR';
+              console.error('[Giveaway Start DB Error]', {
                 message: saveErr?.message,
                 code: saveErr?.code,
                 detail: saveErr?.detail,
+                column: saveErr?.column,
+                guildId: interaction.guildId,
+                messageId: sentMsg.id,
+              });
+              logger.error(`Giveaway Start DB Error [${shortCode}]:`, {
+                message: saveErr?.message,
+                code: saveErr?.code,
+                detail: saveErr?.detail,
+                column: saveErr?.column,
                 stack: saveErr?.stack,
                 guildId: interaction.guildId,
                 messageId: sentMsg.id,
               });
+              logger.debug(`[GW_START:${shortCode}] ${saveErr?.message}`);
               await sentMsg.delete().catch(() => null);
               throw saveErr;
             }
             if (!saved) {
               const persistErr = new Error(`Failed to persist giveaway ${sentMsg.id} to PostgreSQL.`);
-              logger.error('Giveaway Start DB Error:', {
+              persistErr.code = 'GIVEAWAY_PERSIST_FALSE';
+              console.error('[Giveaway Start DB Error]', {
                 message: persistErr.message,
-                code: 'GIVEAWAY_PERSIST_FALSE',
+                code: persistErr.code,
                 detail: 'saveGiveaway returned false',
+                column: null,
                 guildId: interaction.guildId,
                 messageId: sentMsg.id,
               });
+              logger.error('Giveaway Start DB Error [GIVEAWAY_PERSIST_FALSE]:', {
+                message: persistErr.message,
+                code: 'GIVEAWAY_PERSIST_FALSE',
+                detail: 'saveGiveaway returned false',
+                column: null,
+                guildId: interaction.guildId,
+                messageId: sentMsg.id,
+              });
+              logger.debug(`[GW_START:GIVEAWAY_PERSIST_FALSE] messageId=${sentMsg.id}`);
               await sentMsg.delete().catch(() => null);
               throw persistErr;
             }

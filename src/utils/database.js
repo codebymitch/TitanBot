@@ -268,6 +268,105 @@ async function getEndedGiveawaysFromKv(client) {
     return ended.sort((a, b) => new Date(a.ends_at) - new Date(b.ends_at));
 }
 
+export async function createGiveaway(client, guildId, giveawayData) {
+    if (!guildId || !giveawayData?.messageId) {
+        return false;
+    }
+
+    const wrapper = client?.db;
+    if (isPostgresSqlReady(wrapper) || pgDb.isAvailable()) {
+        try {
+            const ok = await pgDb.upsertGiveaway(guildId, giveawayData);
+            if (ok) return true;
+        } catch (err) {
+            const shortCode = err?.code || 'SQL_ERR';
+            console.error('[createGiveaway SQL Error]', {
+                message: err?.message,
+                code: err?.code,
+                detail: err?.detail,
+                column: err?.column,
+                guildId,
+                messageId: giveawayData?.messageId,
+            });
+            logger.error(`createGiveaway DB Error [${shortCode}]: ${err?.message}`, {
+                code: err?.code,
+                detail: err?.detail,
+                column: err?.column,
+                guildId,
+                messageId: giveawayData?.messageId,
+            });
+            logger.debug(`[GW_CREATE:${shortCode}] Falling back to giveaways_kv for ${giveawayData?.messageId}`);
+        }
+
+        try {
+            const kvOk = await pgDb.upsertGiveawayKv(guildId, giveawayData);
+            if (kvOk) return true;
+        } catch (kvErr) {
+            console.error('[createGiveaway giveaways_kv Error]', {
+                message: kvErr?.message,
+                code: kvErr?.code,
+                detail: kvErr?.detail,
+                column: kvErr?.column,
+                guildId,
+                messageId: giveawayData?.messageId,
+            });
+        }
+    }
+
+    if (wrapper && typeof wrapper.get === 'function' && typeof wrapper.set === 'function') {
+        const key = `guild:${guildId}:giveaways`;
+        const current = unwrapReplitData(await wrapper.get(key, {})) || {};
+        const map = Array.isArray(current)
+            ? Object.fromEntries(current.filter((g) => g?.messageId).map((g) => [g.messageId, g]))
+            : { ...current };
+        map[giveawayData.messageId] = giveawayData;
+        return Boolean(await wrapper.set(key, map));
+    }
+
+    return false;
+}
+
+export async function getGiveaway(client, guildId, messageId) {
+    if (!messageId) return null;
+    try {
+        if (pgDb.isAvailable()) {
+            const kvHit = await pgDb.getGiveawayKv(guildId, String(messageId));
+            if (kvHit) return kvHit;
+        }
+        const wrapper = client?.db;
+        if (guildId && wrapper && typeof wrapper.get === 'function') {
+            const raw = unwrapReplitData(await wrapper.get(`guild:${guildId}:giveaways`, {})) || {};
+            const list = Array.isArray(raw) ? raw : Object.values(raw);
+            return list.find((g) => String(g?.messageId) === String(messageId)) || null;
+        }
+        return null;
+    } catch (err) {
+        console.error('[getGiveaway SQL Error]', {
+            message: err?.message,
+            code: err?.code,
+            detail: err?.detail,
+            column: err?.column,
+            guildId,
+            messageId,
+        });
+        logger.debug(`[GW_GET:${err?.code || 'ERR'}] ${err?.message}`);
+        return pgDb.isAvailable() ? await pgDb.getGiveawayKv(guildId, String(messageId)).catch(() => null) : null;
+    }
+}
+
+export async function updateGiveaway(client, guildId, messageId, updates = {}) {
+    if (!messageId) return false;
+    const existing = await getGiveaway(client, guildId, messageId).catch(() => null);
+    const merged = {
+        ...(existing || {}),
+        ...(updates || {}),
+        guildId: guildId || existing?.guildId || updates?.guildId,
+        messageId: String(messageId),
+    };
+    if (!merged.guildId) return false;
+    return await createGiveaway(client, merged.guildId, merged);
+}
+
 export async function getEndedGiveaways(client) {
     try {
         const wrapper = client?.db;
@@ -275,29 +374,53 @@ export async function getEndedGiveaways(client) {
             return [];
         }
 
-        if (isPostgresSqlReady(wrapper)) {
+        if (isPostgresSqlReady(wrapper) || pgDb.isAvailable()) {
             const { pgConfig } = await import('../config/database/postgres.js');
-
-            const result = await wrapper.db.pool.query(
-                `SELECT id, guild_id, message_id, data, ends_at 
-                 FROM ${pgConfig.tables.giveaways} 
-                 WHERE COALESCE(ended, false) = false
-                 AND COALESCE((data->>'ended')::boolean, false) = false`,
-            );
-
+            const pool = wrapper?.db?.pool || pgDb.pool;
             const now = Date.now();
-            return (result.rows || [])
-                .filter((row) => {
+            const byMessageId = new Map();
+
+            try {
+                const result = await pool.query(
+                    `SELECT id, guild_id, message_id, data, ends_at 
+                     FROM ${pgConfig.tables.giveaways} 
+                     WHERE COALESCE(ended, false) = false
+                     AND COALESCE((data->>'ended')::boolean, false) = false`,
+                );
+
+                for (const row of result.rows || []) {
                     const rawEnd = row.data?.endsAt ?? row.data?.endTime ?? row.ends_at;
-                    if (!rawEnd) return false;
+                    if (!rawEnd) continue;
                     const endMs = rawEnd instanceof Date ? rawEnd.getTime() : (Number(rawEnd) || new Date(rawEnd).getTime());
-                    return Number.isFinite(endMs) && endMs <= now;
-                })
-                .sort((a, b) => {
-                    const aMs = new Date(a.data?.endsAt ?? a.data?.endTime ?? a.ends_at).getTime();
-                    const bMs = new Date(b.data?.endsAt ?? b.data?.endTime ?? b.ends_at).getTime();
-                    return aMs - bMs;
+                    if (Number.isFinite(endMs) && endMs <= now) {
+                        const msgId = String(row.message_id || row.data?.messageId || row.id);
+                        byMessageId.set(msgId, row);
+                    }
+                }
+            } catch (err) {
+                const shortCode = err?.code || 'SQL_ERR';
+                console.error('[getEndedGiveaways SQL Error]', {
+                    message: err?.message,
+                    code: err?.code,
+                    detail: err?.detail,
+                    column: err?.column,
                 });
+                logger.debug(`[GW_ENDED:${shortCode}] Legacy giveaways query failed; reading giveaways_kv fallback`);
+            }
+
+            const kvEnded = await pgDb.getEndedGiveawaysKv(now).catch(() => []);
+            for (const row of kvEnded) {
+                const msgId = String(row.message_id || row.id);
+                if (!byMessageId.has(msgId)) {
+                    byMessageId.set(msgId, row);
+                }
+            }
+
+            return [...byMessageId.values()].sort((a, b) => {
+                const aMs = new Date(a.data?.endsAt ?? a.data?.endTime ?? a.ends_at).getTime();
+                const bMs = new Date(b.data?.endsAt ?? b.data?.endTime ?? b.ends_at).getTime();
+                return aMs - bMs;
+            });
         }
 
         if (wrapper.isDegraded?.()) {
@@ -306,6 +429,12 @@ export async function getEndedGiveaways(client) {
 
         return await getEndedGiveawaysFromKv(client);
     } catch (error) {
+        console.error('[getEndedGiveaways Fatal Error]', {
+            message: error?.message,
+            code: error?.code,
+            detail: error?.detail,
+            column: error?.column,
+        });
         logger.error('Error getting ended giveaways:', error);
         try {
             return await getEndedGiveawaysFromKv(client);
@@ -322,16 +451,29 @@ export async function markGiveawayEnded(client, giveawayId, endedData) {
             return false;
         }
 
-        if (isPostgresSqlReady(wrapper)) {
+        if (isPostgresSqlReady(wrapper) || pgDb.isAvailable()) {
             const { pgConfig } = await import('../config/database/postgres.js');
+            const pool = wrapper?.db?.pool || pgDb.pool;
+            try {
+                await pool.query(
+                    `UPDATE ${pgConfig.tables.giveaways} 
+                     SET data = $1, ended = true, updated_at = NOW() 
+                     WHERE message_id = $2::text OR id::text = $2::text`,
+                    [endedData, String(giveawayId)],
+                );
+            } catch (err) {
+                const shortCode = err?.code || 'SQL_ERR';
+                console.error('[markGiveawayEnded SQL Error]', {
+                    message: err?.message,
+                    code: err?.code,
+                    detail: err?.detail,
+                    column: err?.column,
+                    giveawayId,
+                });
+                logger.debug(`[GW_END_MARK:${shortCode}] Updating giveaways_kv fallback for ${giveawayId}`);
+            }
 
-            await wrapper.db.pool.query(
-                `UPDATE ${pgConfig.tables.giveaways} 
-                 SET data = $1, ended = true, updated_at = NOW() 
-                 WHERE message_id = $2::text OR id::text = $2::text`,
-                [endedData, String(giveawayId)],
-            );
-
+            await pgDb.markGiveawayEndedKv(String(giveawayId), endedData).catch(() => false);
             return true;
         }
 
@@ -343,6 +485,13 @@ export async function markGiveawayEnded(client, giveawayId, endedData) {
         const { saveGiveaway } = await import('./giveaways.js');
         return saveGiveaway(client, guildId, endedData);
     } catch (error) {
+        console.error('[markGiveawayEnded Error]', {
+            message: error?.message,
+            code: error?.code,
+            detail: error?.detail,
+            column: error?.column,
+            giveawayId,
+        });
         logger.error('Error marking giveaway as ended:', error);
         return false;
     }

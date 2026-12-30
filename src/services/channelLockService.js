@@ -49,6 +49,10 @@ export const GAMES_LOCKED_COMMANDS = new Set([
   'guessnumber',
 ]);
 
+export const PUZZLE_LOCKED_COMMANDS = new Set([
+  'puzzle',
+]);
+
 export const PARTY_LOCKED_COMMANDS = new Set([
   'trivia',
   'fight',
@@ -109,6 +113,7 @@ export function getRequiredChannelType(commandName) {
   if (CRIME_LOCKED_COMMANDS.has(normalized)) return 'crime';
   if (CASINO_LOCKED_COMMANDS.has(normalized)) return 'casino';
   if (GAMES_LOCKED_COMMANDS.has(normalized)) return 'games';
+  if (PUZZLE_LOCKED_COMMANDS.has(normalized)) return 'puzzle';
   if (PARTY_LOCKED_COMMANDS.has(normalized)) return 'party';
   if (LEVEL_LOCKED_COMMANDS.has(normalized)) return 'level';
   if (EVENTS_LOCKED_COMMANDS.has(normalized)) return 'events';
@@ -209,6 +214,7 @@ export async function saveGuildChannelLocks(client, guildId, lockData) {
       economyChannelId: lockData.economyChannelId ?? null,
       crimeChannelId: lockData.crimeChannelId ?? null,
       gamesChannelId: lockData.gamesChannelId ?? null,
+      puzzleChannelId: lockData.puzzleChannelId ?? null,
       partyChannelId: lockData.partyChannelId ?? null,
       eventsChannelId: lockData.eventsChannelId ?? null,
       giveawaysChannelId: lockData.giveawaysChannelId ?? null,
@@ -345,6 +351,7 @@ export async function checkCommandChannelLock(
     crime: locks.crimeChannelId,
     casino: locks.casinoChannelId || locks.createdIds?.channels?.casinoChannelId || locks.crimeChannelId,
     games: locks.gamesChannelId,
+    puzzle: locks.puzzleChannelId || locks.createdIds?.channels?.puzzleChannelId || locks.gamesChannelId,
     party: locks.partyChannelId || locks.gamesChannelId,
     level: locks.levelChannelId || locks.createdIds?.channels?.levelChannelId || locks.gamesChannelId,
     events: locks.eventsChannelId,
@@ -391,6 +398,7 @@ export function buildChannelRestrictionEmbed(commandName, requiredChannelId, cha
     crime: 'Crime & Bail',
     casino: 'Casino Floor',
     games: 'Mini-Games',
+    puzzle: 'Puzzle Arena',
     party: 'Party & Trivia',
     level: 'Leveling & Rank',
     events: 'Events & Polls',
