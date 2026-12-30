@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -2369,6 +2370,7 @@ export async function buildSelectedModules(
     createdRoleIds: [...trackedRoles],
     lastSyncedVersion: CURRENT_SETUP_VERSION,
     lastPromptedVersion: Math.max(Number(existingLocks.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+    lastNotifiedSetupHash: CURRENT_SETUP_HASH,
     lastSetupDmId: existingLocks.lastSetupDmId || null,
     lastSetupChannelId: existingLocks.lastSetupChannelId || null,
     enforceChannels: existingLocks.enforceChannels ?? true,
@@ -2794,6 +2796,7 @@ export async function linkExistingGuildChannelsWithoutCreating(guild, client) {
     createdRoleIds: [...(existingLocks.createdRoleIds || [])],
     lastSyncedVersion: existingLocks.lastSyncedVersion || 0,
     lastPromptedVersion: existingLocks.lastPromptedVersion || 0,
+    lastNotifiedSetupHash: existingLocks.lastNotifiedSetupHash || null,
     lastSetupDmId: existingLocks.lastSetupDmId || null,
     lastSetupChannelId: existingLocks.lastSetupChannelId || null,
     enforceChannels: existingLocks.enforceChannels ?? true,
@@ -3138,6 +3141,7 @@ export async function applySelectedSyncPlan(guild, client, plan) {
       ...(diff.locks || {}),
       lastSyncedVersion: CURRENT_SETUP_VERSION,
       lastPromptedVersion: Math.max(Number(diff.locks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+      lastNotifiedSetupHash: CURRENT_SETUP_HASH,
     });
     await enforceGuildSetupLayout(guild, saved);
     return {
@@ -3278,106 +3282,32 @@ export async function buildSetupBannerAttachment({
   return new AttachmentBuilder(buffer, { name: 'setup-banner.png' });
 }
 
-export async function buildOwnerSyncSummaryDmPayload(guild, { syncResult = null, isInitialSetup = false } = {}) {
-  const createdCount = syncResult?.createdItems?.length || 0;
-  const renamedCount = syncResult?.renamedItems?.length || 0;
-
-  const lines = isInitialSetup
-    ? [
-        `**${guild.name}** is ready for setup.`,
-        '',
-        '• **Customize & Build** — Pick categories, channels, roles, and auto-panels',
-        '',
-        '• **Quick Setup** — Install the full layout in one click',
-        '',
-        '• **Sync Existing** — Link existing channels without duplicating anything',
-      ]
-    : [
-        `Sync complete for **${guild.name}** (**v${CURRENT_SETUP_VERSION}**).`,
-        '',
-        `• **Renamed:** ${renamedCount}   ·   **Created / Linked:** ${createdCount}`,
-        '',
-        '• **Pinned Panels:** Rules, Self-Roles, Tickets, Arcade, Economy & Lounge refreshed',
-      ];
-
-  if (syncResult?.stageFallbackNote) {
-    lines.push('', syncResult.stageFallbackNote);
-  }
-
-  const embed = createGameEmbed({
-    title: isInitialSetup ? `🪽 Setup Ready — ${guild.name}` : `🔄 Server Synced — ${guild.name}`,
-    description: lines.join('\n'),
-    color: isInitialSetup ? 0x8B5CF6 : 0x06B6D4,
-    thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
-    footer: 'Owner & Admin Locked · Controls stay active',
-  });
-
-  const bannerFile = await buildSetupBannerAttachment({
-    title: isInitialSetup ? 'FALLEN ANGEL SETUP' : 'SERVER SYNC COMPLETE',
-    subtitle: `${guild.name} • Setup v${CURRENT_SETUP_VERSION}`,
-    badge: isInitialSetup ? 'INITIAL SETUP' : 'SYNC UPDATE',
-    accentColor: isInitialSetup ? '#8B5CF6' : '#06B6D4',
-    secondaryColor: isInitialSetup ? '#06B6D4' : '#10B981',
-  });
-  if (bannerFile) {
-    embed.setImage('attachment://setup-banner.png');
-  }
-
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`setup_customize:${guild.id}`)
-      .setLabel('Customize & Build')
-      .setEmoji('🛠️')
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId(`setup_sync:${guild.id}`)
-      .setLabel(isInitialSetup ? 'Sync Existing' : 'Re-Sync Server')
-      .setEmoji('🔄')
-      .setStyle(ButtonStyle.Success),
-    new ButtonBuilder()
-      .setCustomId(`setup_build:${guild.id}`)
-      .setLabel(isInitialSetup ? 'Quick Setup' : 'Repair Missing')
-      .setEmoji('🚀')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`setup_dismiss:${guild.id}`)
-      .setLabel('Dismiss')
-      .setStyle(ButtonStyle.Secondary),
-  );
-
-  return {
-    embeds: [embed],
-    components: [row],
-    files: bannerFile ? [bannerFile] : [],
-  };
-}
-
 export async function buildUpdateAvailableDmPayload(guild, { isConfigured = false } = {}) {
   const lines = [
-    `Fallen Angel **v${CURRENT_SETUP_VERSION}** is ready for **${guild.name}**.`,
+    `Fallen Angel **v${CURRENT_SETUP_VERSION}** has a new setup/panel update ready for **${guild.name}**.`,
     '',
     'Nothing has been changed automatically — review or customize before syncing.',
     '',
     isConfigured
-      ? '• **Approve & Sync** — Reconcile channels, voice permissions, layout & panels'
-      : '• **Approve & Sync** — Link or build the updated layout and guides',
+      ? '• **✅ Approve & Sync** — Reconcile channels, voice permissions, layout & panels'
+      : '• **✅ Approve & Sync** — Link or build the updated layout and guides',
     '',
-    '• **Customize & Sync** — Toggle every category, role & auto-panel first',
+    '• **🛠️ Customize Modules** — Toggle every category, role & auto-panel first',
     '',
-    '• **Ignore** — Keep your server completely untouched',
+    '• **✖️ Ignore** — Keep your server completely untouched',
   ];
 
   const embed = createGameEmbed({
-    title: `🔄 Sync Update Available (v${CURRENT_SETUP_VERSION}) — ${guild.name}`,
+    title: `🔄 Update Available — ${guild.name}`,
     description: lines.join('\n'),
     color: 0x06B6D4,
     thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
-    footer: 'Ask-First Protection · Nothing changes without your approval',
+    footer: `Ask-First Protection · Setup ${CURRENT_SETUP_HASH.slice(0, 8)} · Nothing changes without your approval`,
   });
 
   const bannerFile = await buildSetupBannerAttachment({
     title: `FALLEN ANGEL v${CURRENT_SETUP_VERSION}`,
-    subtitle: `${guild.name} • Sync & Layout Customizer`,
+    subtitle: `${guild.name} • Setup Update Available`,
     badge: 'UPDATE READY',
     accentColor: '#06B6D4',
     secondaryColor: '#8B5CF6',
@@ -3394,7 +3324,7 @@ export async function buildUpdateAvailableDmPayload(guild, { isConfigured = fals
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId(`setup_customize:${guild.id}`)
-      .setLabel('Customize & Sync')
+      .setLabel('Customize Modules')
       .setEmoji('🛠️')
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
@@ -3416,12 +3346,24 @@ async function cleanupPreviousGuildDms(owner, client, guild, existingLocks = nul
   try {
     const dmChannel = owner.dmChannel || (await owner.createDM().catch(() => null));
     if (!dmChannel?.messages?.fetch) return;
-    const recent = await dmChannel.messages.fetch({ limit: 15 }).catch(() => null);
+    const recent = await dmChannel.messages.fetch({ limit: 50 }).catch(() => null);
     if (!recent) return;
 
     const guildToken = `:${guild.id}`;
+    const promptTitlePrefixes = [
+      '🔄 Update Available',
+      '🔄 Sync Update Available',
+      '🔄 Interactive Sync',
+      '🛠️',
+      '🪽',
+      '🔄 Server Synced',
+    ];
     for (const msg of recent.values()) {
       if (msg.author?.id !== client?.user?.id) continue;
+      if (existingLocks?.lastSetupDmId && msg.id === existingLocks.lastSetupDmId) {
+        await msg.delete().catch(() => null);
+        continue;
+      }
       const hasMatchingComponent = msg.components?.some((row) =>
         row.components?.some((c) => {
           const id = String(c.customId || '');
@@ -3429,7 +3371,11 @@ async function cleanupPreviousGuildDms(owner, client, guild, existingLocks = nul
         }),
       );
       const embedTitle = String(msg.embeds?.[0]?.title || '');
-      const hasMatchingTitle = Boolean(guild.name && embedTitle.endsWith(`— ${guild.name}`));
+      const hasMatchingTitle = Boolean(
+        guild.name &&
+        embedTitle.endsWith(`— ${guild.name}`) &&
+        promptTitlePrefixes.some((prefix) => embedTitle.startsWith(prefix)),
+      );
       if (hasMatchingComponent || hasMatchingTitle) {
         await msg.delete().catch(() => null);
       }
@@ -3437,125 +3383,6 @@ async function cleanupPreviousGuildDms(owner, client, guild, existingLocks = nul
   } catch (err) {
     logger.debug(`Could not clean previous setup DMs for guild ${guild?.id}:`, err?.message || err);
   }
-}
-
-export async function sendOwnerSyncDm(guild, client, options = null) {
-  if (!guild) return { sent: false, dmDisabled: false };
-  const isLegacySyncResult = options && !('syncResult' in options) && !('isInitialSetup' in options);
-  const syncResult = isLegacySyncResult ? options : (options?.syncResult ?? null);
-  const isInitialSetup = Boolean(!isLegacySyncResult && options?.isInitialSetup);
-
-  try {
-    const owner = await guild.fetchOwner();
-    if (!owner) {
-      logger.warn(`[SYNC DM] Could not fetch owner of ${guild.name} (${guild.id}); skipping Owner DM.`);
-      return { sent: false, dmDisabled: false };
-    }
-
-    const existingLocks = await getGuildChannelLocks(client, guild.id).catch(() => null);
-    await cleanupPreviousGuildDms(owner, client, guild, existingLocks);
-
-    const payload = await buildOwnerSyncSummaryDmPayload(guild, { syncResult, isInitialSetup });
-    const sent = await owner.send(payload);
-    await saveGuildChannelLocks(client, guild.id, {
-      ...(existingLocks || {}),
-      lastPromptedVersion: Math.max(Number(existingLocks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
-      lastSetupDmId: sent?.id || null,
-      lastSetupChannelId: sent?.channelId || null,
-    }).catch(() => null);
-    logger.info(`[SYNC DM] Sent to owner of ${guild.name} (${guild.id})`);
-    return { sent: true, dmDisabled: false, messageId: sent?.id || null };
-  } catch (error) {
-    if (error?.code === 50007) {
-      logger.warn(`[SYNC DM] Could not DM owner of ${guild.name} (${guild.id}): Discord DMs disabled (50007)`);
-      return { sent: false, dmDisabled: true };
-    }
-    logger.warn(`[SYNC DM] Failed for owner of ${guild.name} (${guild.id}):`, error?.message || error);
-    return { sent: false, dmDisabled: false };
-  }
-}
-
-export async function syncAllConfiguredGuilds(
-  client,
-  { targetGuild = null, forcePanels = true, sendOwnerDms = true } = {},
-) {
-  const summary = {
-    scanned: 0,
-    synced: 0,
-    panelsPosted: 0,
-    dmsSent: 0,
-    dmsClosed: 0,
-    errors: 0,
-    targetResult: null,
-  };
-  if (!client?.guilds?.cache) return summary;
-
-  const guilds = [...client.guilds.cache.values()];
-
-  for (let idx = 0; idx < guilds.length; idx++) {
-    const guild = guilds[idx];
-    summary.scanned += 1;
-
-    if (idx > 0) {
-      await sleep(450);
-    }
-
-    try {
-      await getGuildConfig(client, guild.id).catch(() => null);
-      const existing = await getGuildChannelLocks(client, guild.id);
-      const isTarget = Boolean(targetGuild && guild.id === targetGuild.id);
-      const isConfigured = Boolean(
-        hasConfiguredGuildLocks(existing) || hasDetectedSetupChannels(guild) || isTarget,
-      );
-
-      if (!isConfigured) {
-        if (sendOwnerDms) {
-          const dmRes = await sendOwnerSyncDm(guild, client, { syncResult: null, isInitialSetup: true });
-          if (dmRes.sent) summary.dmsSent += 1;
-          if (dmRes.dmDisabled) summary.dmsClosed += 1;
-        }
-        continue;
-      }
-
-      await suppressDefaultSystemMessages(guild);
-      const result = await syncGuildSetup(guild, client, { forcePanels });
-      if (isTarget) {
-        summary.targetResult = result;
-      }
-
-      await scheduleSetupMemberCountUpdate(client, guild).catch(() => null);
-
-      if (result?.success) {
-        summary.synced += 1;
-        const pr = result.panelReport || {};
-        for (const val of [pr.rules, pr.reactionRoles, pr.ticketPanel, pr.activityInfo, pr.economyInfo, pr.musicGuide]) {
-          if (val === 'posted') summary.panelsPosted += 1;
-        }
-        summary.panelsPosted += Number(pr.crimeCasinoPins || 0);
-
-        if (sendOwnerDms) {
-          const dmRes = await sendOwnerSyncDm(guild, client, { syncResult: result, isInitialSetup: false });
-          if (dmRes.sent) summary.dmsSent += 1;
-          if (dmRes.dmDisabled) summary.dmsClosed += 1;
-        }
-      } else {
-        summary.errors += 1;
-        if (sendOwnerDms) {
-          const dmRes = await sendOwnerSyncDm(guild, client, {
-            syncResult: result,
-            isInitialSetup: !hasConfiguredGuildLocks(existing),
-          });
-          if (dmRes.sent) summary.dmsSent += 1;
-          if (dmRes.dmDisabled) summary.dmsClosed += 1;
-        }
-      }
-    } catch (error) {
-      summary.errors += 1;
-      logger.warn(`Setup sync failed for guild "${guild.name}" (${guild.id}):`, error?.message || error);
-    }
-  }
-
-  return summary;
 }
 
 export async function reconcileConfiguredGuildsOnStartup(client) {
@@ -3568,8 +3395,16 @@ export async function reconcileConfiguredGuildsOnStartup(client) {
     dmsSent: 0,
     dmsClosed: 0,
     errors: 0,
+    setupHash: CURRENT_SETUP_HASH,
   };
   if (!client?.guilds?.cache) return summary;
+
+  if (!pgDb.isAvailable()) {
+    logger.warn('[UPDATE DM] PostgreSQL is unavailable; skipping startup update prompts to avoid duplicate DMs.');
+    return summary;
+  }
+
+  await pgDb.ensureGuildChannelLocksTable().catch(() => null);
 
   const guilds = [...client.guilds.cache.values()];
 
@@ -3578,11 +3413,25 @@ export async function reconcileConfiguredGuildsOnStartup(client) {
     summary.scanned += 1;
 
     try {
-      const existing = await getGuildChannelLocks(client, guild.id).catch(() => null);
-      const lastPromptedVersion = Number(existing?.lastPromptedVersion || 0);
+      const existing = await getGuildChannelLocks(client, guild.id);
+      const lastNotifiedHash = existing?.lastNotifiedSetupHash || null;
 
-      if (lastPromptedVersion >= CURRENT_SETUP_VERSION) {
+      if (lastNotifiedHash === CURRENT_SETUP_HASH) {
         summary.skippedAlreadyPrompted += 1;
+        continue;
+      }
+
+      // 1. Save last_notified_setup_hash = CURRENT_SETUP_HASH in PostgreSQL immediately
+      // so restarting without code changes never sends duplicate DMs.
+      const savedLocks = await saveGuildChannelLocks(client, guild.id, {
+        ...(existing || {}),
+        lastNotifiedSetupHash: CURRENT_SETUP_HASH,
+        lastPromptedVersion: Math.max(Number(existing?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+      });
+
+      if (!savedLocks || savedLocks.lastNotifiedSetupHash !== CURRENT_SETUP_HASH) {
+        summary.errors += 1;
+        logger.warn(`[UPDATE DM] Failed to persist last_notified_setup_hash for ${guild.name} (${guild.id}); skipping DM.`);
         continue;
       }
 
@@ -3603,8 +3452,10 @@ export async function reconcileConfiguredGuildsOnStartup(client) {
         continue;
       }
 
+      // 2. Delete any previous sync prompt DM for this guild.id in the owner's DM channel.
       await cleanupPreviousGuildDms(owner, client, guild, existing);
 
+      // 3. Send ONE clean Update Available DM for this server.
       let sent = null;
       let dmDisabled = false;
       try {
@@ -3612,7 +3463,9 @@ export async function reconcileConfiguredGuildsOnStartup(client) {
         sent = await owner.send(payload);
         summary.prompted += 1;
         summary.dmsSent += 1;
-        logger.info(`[UPDATE DM] Sent v${CURRENT_SETUP_VERSION} approval prompt to owner of ${guild.name} (${guild.id})`);
+        logger.info(
+          `[UPDATE DM] Sent Update Available DM (${CURRENT_SETUP_HASH.slice(0, 12)}) to owner of ${guild.name} (${guild.id})`,
+        );
       } catch (dmErr) {
         if (dmErr?.code === 50007) {
           dmDisabled = true;
@@ -3626,10 +3479,10 @@ export async function reconcileConfiguredGuildsOnStartup(client) {
       }
 
       await saveGuildChannelLocks(client, guild.id, {
-        ...(existing || {}),
-        lastPromptedVersion: CURRENT_SETUP_VERSION,
-        lastSetupDmId: sent?.id || (dmDisabled ? null : existing?.lastSetupDmId || null),
-        lastSetupChannelId: sent?.channelId || (dmDisabled ? null : existing?.lastSetupChannelId || null),
+        ...savedLocks,
+        lastNotifiedSetupHash: CURRENT_SETUP_HASH,
+        lastSetupDmId: sent?.id || (dmDisabled ? null : savedLocks.lastSetupDmId || null),
+        lastSetupChannelId: sent?.channelId || (dmDisabled ? null : savedLocks.lastSetupChannelId || null),
       }).catch(() => null);
     } catch (error) {
       summary.errors += 1;
@@ -4041,6 +3894,37 @@ export function buildCommunityOnboardingChecklistEmbed(guild, locks = {}, commun
     footer: 'Fallen Angel Community Setup · Admin Reference',
   });
 }
+
+export function computeCurrentSetupHash() {
+  const payload = {
+    version: CURRENT_SETUP_VERSION,
+    categoryOrder: CATEGORY_LAYOUT_ORDER,
+    roles: ROLE_SUITE_DEFINITIONS,
+    pingRoles: PING_ROLE_DEFINITIONS,
+    customizerRoles: CUSTOMIZER_ROLE_OPTIONS,
+    modules: SETUP_MODULES,
+    rulesEmbeds: buildDefaultRulesEmbeds(null).map((e) => e.toJSON()),
+    panelTemplates: [
+      buildDefaultRulesEmbeds.toString(),
+      ensureServerRulesPanel.toString(),
+      ensureReactionRolesPanel.toString(),
+      ensureTicketPanel.toString(),
+      ensureActivityInfoPanel.toString(),
+      ensureEconomyInfoPanel.toString(),
+      ensureCrimeAndCasinoPinnedRules.toString(),
+      ensureMusicGuidePanel.toString(),
+      buildMostWantedEmbed.toString(),
+      buildQuickStartGuideEmbed.toString(),
+      buildCommunityOnboardingChecklistEmbed.toString(),
+    ],
+  };
+  const serialized = JSON.stringify(payload, (_key, value) =>
+    typeof value === 'bigint' ? value.toString() : value,
+  );
+  return crypto.createHash('sha256').update(serialized).digest('hex');
+}
+
+export const CURRENT_SETUP_HASH = computeCurrentSetupHash();
 
 export async function postSetupAnnouncements(guild, locks, roleSetupResult, { communityResult = null, serverMode = null } = {}) {
   if (!guild || !locks) return null;
@@ -4754,6 +4638,7 @@ export async function sendGuildCreateNotifications(guild, client, { isAlreadyCon
         await saveGuildChannelLocks(client, guild.id, {
           ...(existingLocks || {}),
           lastPromptedVersion: Math.max(Number(existingLocks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+          lastNotifiedSetupHash: existingLocks?.lastNotifiedSetupHash || CURRENT_SETUP_HASH,
           lastSetupDmId: sentDm.id,
           lastSetupChannelId: sentDm.channelId,
         }).catch(() => null);
@@ -4781,6 +4666,7 @@ export async function sendGuildCreateNotifications(guild, client, { isAlreadyCon
           await saveGuildChannelLocks(client, guild.id, {
             ...(existingLocks || {}),
             lastPromptedVersion: Math.max(Number(existingLocks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+            lastNotifiedSetupHash: existingLocks?.lastNotifiedSetupHash || CURRENT_SETUP_HASH,
           }).catch(() => null);
         }
       }

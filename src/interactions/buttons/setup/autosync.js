@@ -13,6 +13,7 @@ import {
   buildWizardComponents,
   buildWizardEmbed,
   cleanupPreviousSetupMessage,
+  CURRENT_SETUP_HASH,
   CURRENT_SETUP_VERSION,
   getDefaultSetupCustomizerState,
   getSetupCustomizerState,
@@ -25,7 +26,6 @@ import {
   runInteractiveSetupWizard,
   setSetupCustomizerState,
   SETUP_MODULES,
-  syncAllConfiguredGuilds,
   syncGuildSetup,
 } from '../../../services/channelSetupService.js';
 import { getGuildChannelLocks, saveGuildChannelLocks } from '../../../services/channelLockService.js';
@@ -225,6 +225,7 @@ const syncApplyHandler = {
       await saveGuildChannelLocks(client, guild.id, {
         ...(result.locks || {}),
         lastSyncedVersion: CURRENT_SETUP_VERSION,
+        lastNotifiedSetupHash: CURRENT_SETUP_HASH,
         lastSetupDmId: null,
         lastSetupChannelId: null,
       }).catch(() => null);
@@ -281,6 +282,7 @@ const syncSkipHandler = {
           await saveGuildChannelLocks(client, guildId, {
             ...locks,
             lastSyncedVersion: CURRENT_SETUP_VERSION,
+            lastNotifiedSetupHash: CURRENT_SETUP_HASH,
             lastSetupDmId: null,
             lastSetupChannelId: null,
           }).catch(() => null);
@@ -549,6 +551,7 @@ async function handleStatelessSyncButton(interaction, client, args) {
       ...(result.locks || {}),
       lastSyncedVersion: CURRENT_SETUP_VERSION,
       lastPromptedVersion: Math.max(Number(result.locks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+      lastNotifiedSetupHash: CURRENT_SETUP_HASH,
       lastSetupDmId: isDmMessage ? null : (result.locks?.lastSetupDmId || null),
       lastSetupChannelId: isDmMessage ? null : (result.locks?.lastSetupChannelId || null),
     }).catch(() => null);
@@ -639,6 +642,7 @@ async function handleSetupDismissButton(interaction, client, args) {
       await saveGuildChannelLocks(client, guildId, {
         ...(locks || {}),
         lastPromptedVersion: Math.max(Number(locks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+        lastNotifiedSetupHash: locks?.lastNotifiedSetupHash || CURRENT_SETUP_HASH,
         lastSetupDmId: null,
         lastSetupChannelId: null,
       }).catch(() => null);
@@ -943,6 +947,7 @@ async function handleWizardBuild(interaction, client, args) {
       ...(buildResult.locks || {}),
       lastSyncedVersion: CURRENT_SETUP_VERSION,
       lastPromptedVersion: Math.max(Number(buildResult.locks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+      lastNotifiedSetupHash: CURRENT_SETUP_HASH,
       ...(isOwnerDm
         ? {
             lastSetupDmId: interaction.message?.id || null,
@@ -1230,6 +1235,7 @@ async function handleCustomizerApply(interaction, client, args) {
       ...(buildResult.locks || {}),
       lastSyncedVersion: CURRENT_SETUP_VERSION,
       lastPromptedVersion: Math.max(Number(buildResult.locks?.lastPromptedVersion) || 0, CURRENT_SETUP_VERSION),
+      lastNotifiedSetupHash: CURRENT_SETUP_HASH,
       ...(isOwnerDm
         ? {
             lastSetupDmId: interaction.message?.id || null,

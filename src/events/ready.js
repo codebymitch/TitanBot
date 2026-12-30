@@ -98,7 +98,7 @@ export default {
 
       const setupSyncSummary = await reconcileConfiguredGuildsOnStartup(client);
       startupLog(
-        `Setup update prompts: scanned ${setupSyncSummary.scanned} guilds, prompted ${setupSyncSummary.prompted || 0}, dmsSent ${setupSyncSummary.dmsSent || 0}, skipped ${setupSyncSummary.skippedAlreadyPrompted || 0}, errors ${setupSyncSummary.errors}`
+        `Setup update prompts (hash ${String(setupSyncSummary.setupHash || '').slice(0, 12)}): scanned ${setupSyncSummary.scanned} guilds, prompted ${setupSyncSummary.prompted || 0}, dmsSent ${setupSyncSummary.dmsSent || 0}, skipped ${setupSyncSummary.skippedAlreadyPrompted || 0}, errors ${setupSyncSummary.errors}`
       );
 
       await checkGiveaways(client).catch((err) => {

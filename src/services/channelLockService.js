@@ -252,6 +252,7 @@ export async function saveGuildChannelLocks(client, guildId, lockData) {
       createdRoleIds: Array.isArray(lockData.createdRoleIds) ? lockData.createdRoleIds : [],
       lastSyncedVersion: Number(lockData.lastSyncedVersion) || 0,
       lastPromptedVersion: Number(lockData.lastPromptedVersion) || 0,
+      lastNotifiedSetupHash: lockData.lastNotifiedSetupHash ?? null,
       lastSetupDmId: lockData.lastSetupDmId ?? null,
       lastSetupChannelId: lockData.lastSetupChannelId ?? null,
       enforceChannels: lockData.enforceChannels !== false,

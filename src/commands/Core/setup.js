@@ -9,12 +9,13 @@ import {
   setGuildChannelEnforcement,
 } from '../../services/channelLockService.js';
 import {
+  activeSetupLocks,
   buildQuickStartGuideEmbed,
   CURRENT_SETUP_VERSION,
   ensureServerRulesPanel,
   removeGuildSetup,
   runInteractiveSetupWizard,
-  syncAllConfiguredGuilds,
+  scheduleSetupMemberCountUpdate,
   syncGuildSetup,
 } from '../../services/channelSetupService.js';
 
@@ -34,11 +35,6 @@ export default {
       subcommand
         .setName('sync')
         .setDescription('Link & rename existing channels, create missing ones, sort layout, and refresh pinned panels'),
-    )
-    .addSubcommand((subcommand) =>
-      subcommand
-        .setName('resync')
-        .setDescription('Re-sync & repair all categories, channels, roles, layout, and pinned panels across servers'),
     )
     .addSubcommand((subcommand) =>
       subcommand
@@ -111,13 +107,30 @@ export default {
       return;
     }
 
-    if (subcommand === 'sync' || subcommand === 'resync') {
-      const multiSummary = await syncAllConfiguredGuilds(client, {
-        targetGuild: guild,
-        forcePanels: true,
-        sendOwnerDms: true,
-      });
-      const result = multiSummary.targetResult || (await syncGuildSetup(guild, client, { forcePanels: true }));
+    if (subcommand === 'sync') {
+      if (activeSetupLocks.has(guild.id)) {
+        return await InteractionHelper.safeEditReply(interaction, {
+          embeds: [
+            createGameEmbed({
+              title: '⏳ Setup Already Running',
+              description: `Setup or sync is already running for **${guild.name}**. Please wait a few seconds and try again.`,
+              color: 'warning',
+            }),
+          ],
+        });
+      }
+
+      activeSetupLocks.add(guild.id);
+      let result = null;
+      try {
+        await getGuildConfig(client, guild.id).catch(() => null);
+        result = await syncGuildSetup(guild, client, { forcePanels: true });
+        if (result?.success) {
+          await scheduleSetupMemberCountUpdate(client, guild).catch(() => null);
+        }
+      } finally {
+        activeSetupLocks.delete(guild.id);
+      }
 
       if (!result?.success) {
         return await replyUserError(interaction, {
@@ -152,17 +165,12 @@ export default {
       if (result.stageFallbackNote) {
         fields.push({ name: '🫧 Event Stage Note', value: result.stageFallbackNote, inline: false });
       }
-      fields.push({
-        name: '🌐 Multi-Server Sync & Owner DMs',
-        value: `Synced **${multiSummary.synced}/${multiSummary.scanned}** configured server(s) · Owner DMs delivered: **${multiSummary.dmsSent}**${multiSummary.dmsClosed > 0 ? ` (${multiSummary.dmsClosed} had DMs disabled)` : ''}`,
-        inline: false,
-      });
 
       return await InteractionHelper.safeEditReply(interaction, {
         embeds: [
           createGameEmbed({
             title: `✅ Sync Complete — ${guild.name}`,
-            description: `Reconciled categories, channels, roles, layout order, and embedded panel banners (Setup **v${CURRENT_SETUP_VERSION}**).`,
+            description: `Reconciled categories, channels, roles, layout order, and embedded panel banners for **${guild.name}** (Setup **v${CURRENT_SETUP_VERSION}**).`,
             color: 'success',
             fields,
           }),

@@ -269,6 +269,7 @@ export const tableStatements = [
         created_role_ids JSONB DEFAULT '[]',
         last_synced_version INTEGER NOT NULL DEFAULT 0,
         last_prompted_version INTEGER NOT NULL DEFAULT 0,
+        last_notified_setup_hash VARCHAR(64),
         last_setup_dm_id VARCHAR(20),
         last_setup_channel_id VARCHAR(20),
         enforce_channels BOOLEAN NOT NULL DEFAULT true,

@@ -2267,6 +2267,7 @@ class PostgreSQLDatabase {
                 created_role_ids JSONB DEFAULT '[]',
                 last_synced_version INTEGER NOT NULL DEFAULT 0,
                 last_prompted_version INTEGER NOT NULL DEFAULT 0,
+                last_notified_setup_hash VARCHAR(64),
                 last_setup_dm_id VARCHAR(20),
                 last_setup_channel_id VARCHAR(20),
                 enforce_channels BOOLEAN NOT NULL DEFAULT true,
@@ -2314,6 +2315,7 @@ class PostgreSQLDatabase {
             "created_role_ids JSONB DEFAULT '[]'",
             'last_synced_version INTEGER NOT NULL DEFAULT 0',
             'last_prompted_version INTEGER NOT NULL DEFAULT 0',
+            'last_notified_setup_hash VARCHAR(64)',
             'last_setup_dm_id VARCHAR(20)',
             'last_setup_channel_id VARCHAR(20)',
         ];
@@ -2369,6 +2371,7 @@ class PostgreSQLDatabase {
             createdRoleIds: Array.isArray(row.created_role_ids) ? row.created_role_ids : [],
             lastSyncedVersion: Number(row.last_synced_version) || 0,
             lastPromptedVersion: Number(row.last_prompted_version) || 0,
+            lastNotifiedSetupHash: row.last_notified_setup_hash || null,
             lastSetupDmId: row.last_setup_dm_id || null,
             lastSetupChannelId: row.last_setup_channel_id || null,
             enforceChannels: row.enforce_channels !== false,
@@ -2392,7 +2395,7 @@ class PostgreSQLDatabase {
                    wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
                    activity_info_message_id, economy_info_message_id, music_guide_message_id,
                    ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
-                   last_synced_version, last_prompted_version, last_setup_dm_id, last_setup_channel_id,
+                   last_synced_version, last_prompted_version, last_notified_setup_hash, last_setup_dm_id, last_setup_channel_id,
                    enforce_channels, created_at, updated_at
             FROM ${pgConfig.tables.guild_channel_locks}
             WHERE guild_id = $1
@@ -2436,8 +2439,8 @@ class PostgreSQLDatabase {
                      activity_info_message_id, economy_info_message_id, music_guide_message_id,
                      ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
                      last_synced_version, last_setup_dm_id, last_setup_channel_id,
-                     enforce_channels, last_prompted_version, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, CURRENT_TIMESTAMP)
+                     enforce_channels, last_prompted_version, last_notified_setup_hash, updated_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, CURRENT_TIMESTAMP)
                  ON CONFLICT (guild_id) DO UPDATE SET
                     category_id = EXCLUDED.category_id,
                     economy_channel_id = EXCLUDED.economy_channel_id,
@@ -2481,6 +2484,7 @@ class PostgreSQLDatabase {
                     created_role_ids = EXCLUDED.created_role_ids,
                     last_synced_version = EXCLUDED.last_synced_version,
                     last_prompted_version = EXCLUDED.last_prompted_version,
+                    last_notified_setup_hash = EXCLUDED.last_notified_setup_hash,
                     last_setup_dm_id = EXCLUDED.last_setup_dm_id,
                     last_setup_channel_id = EXCLUDED.last_setup_channel_id,
                     enforce_channels = EXCLUDED.enforce_channels,
@@ -2495,7 +2499,7 @@ class PostgreSQLDatabase {
                            wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
                            activity_info_message_id, economy_info_message_id, music_guide_message_id,
                            ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
-                           last_synced_version, last_prompted_version, last_setup_dm_id, last_setup_channel_id,
+                           last_synced_version, last_prompted_version, last_notified_setup_hash, last_setup_dm_id, last_setup_channel_id,
                            enforce_channels, created_at, updated_at`,
                 [
                     guildId,
@@ -2544,6 +2548,7 @@ class PostgreSQLDatabase {
                     lockData.lastSetupChannelId ?? null,
                     lockData.enforceChannels !== false,
                     Number(lockData.lastPromptedVersion) || 0,
+                    lockData.lastNotifiedSetupHash ?? null,
                 ]
             );
             return this._mapGuildChannelLockRow(res.rows[0]);
@@ -2580,7 +2585,7 @@ class PostgreSQLDatabase {
                            wanted_board_message_id, crime_rules_message_id, casino_rules_message_id,
                            activity_info_message_id, economy_info_message_id, music_guide_message_id,
                            ping_role_ids, auto_panel_messages, created_ids, created_channel_ids, created_category_ids, created_role_ids,
-                           last_synced_version, last_prompted_version, last_setup_dm_id, last_setup_channel_id,
+                           last_synced_version, last_prompted_version, last_notified_setup_hash, last_setup_dm_id, last_setup_channel_id,
                            enforce_channels, created_at, updated_at`,
                 [guildId, Boolean(enforceChannels)]
             );
