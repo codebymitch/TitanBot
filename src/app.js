@@ -249,6 +249,7 @@ class TitanBot extends Client {
   }
 
   setupCronJobs() {
+    console.log('[DragonTenure] Scheduler initialized; daily check at 6 AM Eastern');
     cron.schedule('0 6 * * *', () => syncDragonTenure(this), { timezone: 'America/New_York' });
     if (this.isReady()) void syncDragonTenure(this);
     else this.once('clientReady', () => void syncDragonTenure(this));
