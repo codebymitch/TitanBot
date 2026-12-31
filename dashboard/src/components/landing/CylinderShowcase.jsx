@@ -186,7 +186,7 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
           const cardRx = Number(el.dataset.rx || 0);
           const cardRy = Number(el.dataset.ry || 0);
           if (p.hoveredCard === i) {
-            el.style.transform = `rotateY(${i * stepDeg}deg) translate3d(0, -10px, ${radius + 26}px) rotateX(${cardRx}deg) rotateY(${cardRy}deg) scale(1.03)`;
+            el.style.transform = `rotateY(${i * stepDeg}deg) translate3d(0, -4px, ${radius + 16}px) rotateX(${cardRx}deg) rotateY(${cardRy}deg) scale(1.02)`;
           } else {
             el.style.transform = `rotateY(${i * stepDeg}deg) translate3d(0, 0, ${radius}px)`;
           }
@@ -319,7 +319,7 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
             aria-label="Rotate carousel left"
             onClick={() => rotateBy(45)}
           >
-            <ChevronLeft size={16} />
+            <ChevronLeft size={16} strokeWidth={2.2} />
           </button>
           <span className="fa-cyl-hint">DRAG TO ROTATE · 6 CORE FEATURES</span>
           <button
@@ -328,7 +328,7 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
             aria-label="Rotate carousel right"
             onClick={() => rotateBy(-45)}
           >
-            <ChevronRight size={16} />
+            <ChevronRight size={16} strokeWidth={2.2} />
           </button>
         </div>
       </div>
@@ -357,7 +357,7 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
                     {card.index} · {card.tag}
                   </span>
                   <span className={`fa-cyl-icon fa-cyl-icon-${card.accent}`}>
-                    <Icon size={18} />
+                    <Icon size={18} strokeWidth={2.2} />
                   </span>
                 </div>
 
@@ -371,10 +371,11 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
                   </div>
                   <button
                     type="button"
-                    className="fa-cyl-open-btn sapphire-3d-btn"
+                    className="fa-cyl-open-btn sapphire-3d-btn btn-3d"
                     onClick={onDashboard}
                   >
-                    Configure <ArrowRight size={13} />
+                    <span>Configure</span>
+                    <ArrowRight size={13} strokeWidth={2.2} />
                   </button>
                 </div>
               </article>
@@ -387,7 +388,7 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
       <div id="fa-portal" className="fa-portal-section">
         <div className="fa-portal-card fa-portal-clean">
           <div className="fa-portal-badge">
-            <Sparkles size={13} aria-hidden="true" />
+            <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
             <span>DISCORD LOGIN · INSTANT SERVER SYNC</span>
           </div>
 
@@ -417,16 +418,16 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
           <div className="fa-portal-actions">
             <button
               type="button"
-              className="sapphire-blue-btn sapphire-3d-btn sapphire-portal-cta"
+              className="sapphire-blue-btn btn-3d sapphire-portal-cta"
               onClick={onDashboard}
             >
               <span>Open Dashboard</span>
-              <ArrowRight size={16} aria-hidden="true" />
+              <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
             </button>
 
             <button
               type="button"
-              className="fa-btn fa-hero-secondary"
+              className="btn-3d btn-3d-dark fa-hero-secondary"
               onClick={onAddToDiscord}
             >
               Add to Discord

@@ -123,9 +123,21 @@ html.lenis body {
   letter-spacing: 0.22em;
 }
 
+.fa-landing-root .fa-brand-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #111216;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
 .fa-landing-root .fa-brand-icon {
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
   object-fit: contain;
   display: block;
 }
@@ -157,6 +169,7 @@ html.lenis body {
 /* Primary 3D Royal Blue Buttons */
 .fa-landing-root .fa-nav-dashboard,
 .fa-landing-root .fa-hero-button {
+  --lip-color: oklch(0.42 0.17 255);
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -169,11 +182,6 @@ html.lenis body {
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 600;
-  box-shadow:
-    inset 0 1px 0 oklch(0.85 0.08 255 / 0.32),
-    0 4px 0 oklch(0.42 0.17 255),
-    0 8px 16px rgba(0, 0, 0, 0.45);
-  transition: filter 140ms ease, transform 110ms ease, box-shadow 140ms ease;
 }
 
 .fa-landing-root .fa-hero-button {
@@ -183,23 +191,8 @@ html.lenis body {
   font-size: 13.5px;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .fa-landing-root .fa-hover-parent:hover > .fa-nav-dashboard,
-  .fa-landing-root .fa-hover-parent:hover > .fa-hero-button {
-    filter: brightness(1.07);
-  }
-}
-
-.fa-landing-root .fa-nav-dashboard:active,
-.fa-landing-root .fa-hero-button:active {
-  transform: translate3d(0, 3px, 0) !important;
-  box-shadow:
-    inset 0 1px 0 oklch(0.85 0.08 255 / 0.22),
-    0 1px 0 oklch(0.42 0.17 255),
-    0 3px 8px rgba(0, 0, 0, 0.38);
-}
-
 .fa-hero-secondary {
+  --lip-color: #0b0c10;
   height: 48px;
   min-height: 48px;
   display: inline-flex;
@@ -209,34 +202,20 @@ html.lenis body {
   padding: 0 22px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: #1c1e24;
+  background: #1b1d23;
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  will-change: transform;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 4px 0 #0e1014,
-    0 8px 16px rgba(0, 0, 0, 0.45);
-  transition: background-color 140ms ease, border-color 140ms ease, transform 110ms ease, box-shadow 140ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .fa-hero-secondary:hover {
-    background: #23262e;
+    background: #22252d;
     border-color: rgba(255, 255, 255, 0.2);
   }
-}
-
-.fa-hero-secondary:active {
-  transform: translate3d(0, 3px, 0) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 1px 0 #0e1014,
-    0 3px 8px rgba(0, 0, 0, 0.4);
 }
 
 /* ==========================================================================
@@ -310,16 +289,17 @@ html.lenis body {
 .fa-hero-lower {
   position: absolute;
   left: 50%;
-  bottom: clamp(58px, 8.5vh, 96px);
-  transform: translateX(-50%);
+  top: 380px;
+  bottom: auto;
+  transform: translate3d(-50%, 0, 0);
   z-index: 5;
   width: min(92%, 740px);
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 22px;
-  margin-top: 24px;
+  gap: 14px;
+  margin-top: 0;
 }
 
 .fa-hero-eyebrow {
@@ -916,9 +896,8 @@ html.lenis body {
   position: relative;
   z-index: 4;
   background: #070709;
-  padding: 80px clamp(20px, 5vw, 72px) 104px;
-  overflow-x: clip;
-  overflow-y: visible;
+  padding: 84px clamp(20px, 5vw, 72px) 108px;
+  overflow: visible;
 }
 
 .fa-cylinder-header {
@@ -984,11 +963,11 @@ html.lenis body {
 .fa-cylinder-stage {
   position: relative;
   width: 100%;
-  min-height: 540px;
+  min-height: 560px;
   height: auto;
   max-width: 1220px;
   margin: 0 auto 48px;
-  padding: 84px 0 92px;
+  padding: 96px 0 112px;
   perspective: 1500px;
   cursor: grab;
   user-select: none;
@@ -996,8 +975,6 @@ html.lenis body {
   display: grid;
   place-items: center;
   overflow: visible;
-  -webkit-mask-image: linear-gradient(to right, transparent, black 7%, black 93%, transparent);
-  mask-image: linear-gradient(to right, transparent, black 7%, black 93%, transparent);
 }
 
 .fa-cylinder-stage:active {
@@ -1137,37 +1114,31 @@ html.lenis body {
 }
 
 .fa-cyl-open-btn {
+  --lip-color: oklch(0.42 0.17 255);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 7px 12px;
-  border-radius: 8px;
-  border: 0;
-  background: #2563eb;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid oklch(0.68 0.16 255 / 0.45);
+  background: linear-gradient(180deg, oklch(0.61 0.18 255), oklch(0.54 0.18 255));
   color: #ffffff;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 140ms ease, transform 110ms ease;
-}
-
-.fa-cyl-open-btn:hover {
-  background: #1d4ed8;
-}
-
-.fa-cyl-open-btn:active {
-  transform: scale(0.96);
 }
 
 .fa-portal-clean {
-  background: #12141a;
+  background: #111216;
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .sapphire-portal-cta {
-  height: 44px;
+  height: 48px;
+  min-height: 48px;
   padding: 0 22px;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 
 .fa-footer-links {

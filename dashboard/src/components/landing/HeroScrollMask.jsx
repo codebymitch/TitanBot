@@ -28,34 +28,50 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
 
   const eyebrowRef = useRef(null);
   const taglineRef = useRef(null);
+  const lowerRef = useRef(null);
   const ctaRef = useRef(null);
   const openBtnRef = useRef(null);
   const addBtnRef = useRef(null);
   const progressBarRef = useRef(null);
   const scrollCueRef = useRef(null);
+  const cooldownUntilRef = useRef(0);
 
-  const { scrollTo } = useSmoothScroll();
+  const { scrollTo, getLenis } = useSmoothScroll();
 
-  // Header / Top Bar stays completely pinned on Hero; only slides up once scrolled past Hero
+  // Header stays strictly pinned on Hero; only hides/reveals below Hero with 16px delta deadzone
   useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
-    let prevY = window.scrollY;
+    let anchorY = window.scrollY;
+    let lastVisible = true;
     let ticking = false;
 
     const updateNav = () => {
       ticking = false;
       const y = window.scrollY;
       const heroH = sectionRef.current?.offsetHeight || window.innerHeight || 720;
-      const onHero = y < heroH * 0.82;
       const atTop = y < 14;
-      const visible = onHero || atTop || y < prevY;
-      prevY = y;
+
+      let nextVisible = lastVisible;
+      if (y <= heroH) {
+        nextVisible = true;
+        anchorY = y;
+      } else {
+        const delta = y - anchorY;
+        if (delta > 16) {
+          nextVisible = false;
+          anchorY = y;
+        } else if (delta < -16) {
+          nextVisible = true;
+          anchorY = y;
+        }
+      }
+      lastVisible = nextVisible;
 
       header.classList.toggle("fa-nav-top", atTop);
       header.classList.toggle("fa-nav-scrolled", !atTop);
-      header.classList.toggle("fa-nav-visible", visible);
-      header.classList.toggle("fa-nav-hidden", !visible);
+      header.classList.toggle("fa-nav-visible", nextVisible);
+      header.classList.toggle("fa-nav-hidden", !nextVisible);
     };
 
     const onScrollNav = () => {
@@ -95,15 +111,29 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const getTextMetrics = () => {
+      const baseFontSize = Math.max(44, Math.min(width * 0.064, 84));
+      const lineGap = baseFontSize * 1.02;
+      const centerY = Math.max(176, Math.min(height * 0.33, 300));
+      const textBottomY = centerY + lineGap * 0.52 + baseFontSize * 0.42;
+      return { baseFontSize, lineGap, centerY, textBottomY };
+    };
 
     const resize = () => {
       width = canvas.clientWidth || window.innerWidth;
       height = canvas.clientHeight || window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (lowerRef.current) {
+        const { textBottomY } = getTextMetrics();
+        const lowerTop = Math.min(Math.round(textBottomY + 20), Math.max(230, height - 300));
+        lowerRef.current.style.top = `${lowerTop}px`;
+      }
     };
 
     resize();
@@ -111,38 +141,38 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
 
     let lastUnlocked = false;
     const applyDomState = (p) => {
-      // Strict late opacity for pixel birds: ONLY fade in AFTER text mask completes (0.68..1.0)
+      // Strict late opacity for pixel birds: hidden until mask finishes (0.72..1.0)
       if (birdsWrapRef.current) {
-        if (p < 0.68) {
+        if (p < 0.72) {
           birdsWrapRef.current.style.opacity = "0";
           birdsWrapRef.current.style.visibility = "hidden";
           birdsWrapRef.current.style.pointerEvents = "none";
         } else {
-          const birdAlpha = Math.min(1, Math.max(0, (p - 0.68) / 0.32));
+          const birdAlpha = Math.min(1, Math.max(0, (p - 0.72) / 0.28));
           birdsWrapRef.current.style.visibility = "visible";
           birdsWrapRef.current.style.opacity = birdAlpha.toFixed(3);
           birdsWrapRef.current.style.pointerEvents = "none";
         }
       }
 
-      const contentP = Math.min(1, Math.max(0, (p - 0.34) / 0.42));
+      const contentP = Math.min(1, Math.max(0, (p - 0.36) / 0.42));
       const easedContent = 1 - Math.pow(1 - contentP, 3);
 
       if (eyebrowRef.current) {
         eyebrowRef.current.style.opacity = easedContent.toFixed(3);
-        eyebrowRef.current.style.transform = `translate3d(0, ${((1 - easedContent) * 14).toFixed(2)}px, 0)`;
+        eyebrowRef.current.style.transform = `translate3d(0, ${Math.round((1 - easedContent) * 14)}px, 0)`;
       }
 
       if (taglineRef.current) {
         taglineRef.current.style.opacity = easedContent.toFixed(3);
-        taglineRef.current.style.transform = `translate3d(0, ${((1 - easedContent) * 20).toFixed(2)}px, 0)`;
+        taglineRef.current.style.transform = `translate3d(0, ${Math.round((1 - easedContent) * 18)}px, 0)`;
       }
 
-      const ctaP = Math.min(1, Math.max(0, (p - 0.46) / 0.38));
+      const ctaP = Math.min(1, Math.max(0, (p - 0.48) / 0.36));
       const easedCta = 1 - Math.pow(1 - ctaP, 3);
       if (ctaRef.current) {
         ctaRef.current.style.opacity = easedCta.toFixed(3);
-        ctaRef.current.style.transform = `translate3d(0, ${((1 - easedCta) * 24).toFixed(2)}px, 0)`;
+        ctaRef.current.style.transform = `translate3d(0, ${Math.round((1 - easedCta) * 20)}px, 0)`;
         const unlocked = ctaP > 0.6;
         if (unlocked !== lastUnlocked) {
           lastUnlocked = unlocked;
@@ -171,7 +201,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
       if (hidden || !inView) return;
 
       const p = progressRef.current;
-      const maskPhase = Math.min(1, Math.max(0, p / 0.64));
+      const maskPhase = Math.min(1, Math.max(0, p / 0.68));
       const easedMask = 1 - Math.pow(1 - maskPhase, 3);
 
       const mediaReady = video && video.readyState >= 2;
@@ -181,12 +211,9 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
 
       ctx.clearRect(0, 0, width, height);
 
-      // Sized cleanly to clamp(2.75rem, 6.8vw, 5.5rem) -> 44px..88px so "LL" never overlaps lower copy
-      const baseFontSize = Math.max(44, Math.min(width * 0.068, 88));
-      const lineGap = baseFontSize * 1.04;
+      const { baseFontSize, lineGap, centerY } = getTextMetrics();
       const letterScale = 3.2 - easedMask * 2.2;
       const centerX = width * 0.5;
-      const centerY = Math.max(150, Math.min(height * 0.26, 235));
 
       if (maskPhase < 0.02 && src) {
         ctx.save();
@@ -263,8 +290,14 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
     };
 
     let tweenRaf = null;
+    const unlockScroll = () => {
+      isTransitioningRef.current = false;
+      if (typeof window !== "undefined") window.__faHeroLocked = false;
+      getLenis?.()?.start?.();
+    };
+
     const runHeroTransition = (targetStage, { instant = false } = {}) => {
-      const targetProgress = targetStage === "revealed" ? 1 : 0;
+      const targetProgress = targetStage === "masked" ? 1 : 0;
       if (tweenRaf !== null) {
         cancelAnimationFrame(tweenRaf);
         tweenRaf = null;
@@ -273,8 +306,8 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
       if (instant || prefersReduced) {
         heroStageRef.current = targetStage;
         progressRef.current = targetProgress;
-        isTransitioningRef.current = false;
-        if (typeof window !== "undefined") window.__faHeroLocked = false;
+        cooldownUntilRef.current = 0;
+        unlockScroll();
         applyDomState(targetProgress);
         scheduleFrame();
         return;
@@ -284,17 +317,18 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
       if (Math.abs(targetProgress - fromP) < 0.005) {
         heroStageRef.current = targetStage;
         progressRef.current = targetProgress;
-        isTransitioningRef.current = false;
-        if (typeof window !== "undefined") window.__faHeroLocked = false;
+        cooldownUntilRef.current = performance.now() + 280;
+        unlockScroll();
         applyDomState(targetProgress);
         return;
       }
 
       isTransitioningRef.current = true;
       if (typeof window !== "undefined") window.__faHeroLocked = true;
+      getLenis?.()?.stop?.();
       if (window.scrollY > 0) window.scrollTo(0, 0);
 
-      const duration = 750;
+      const duration = 650;
       const startTime = performance.now();
 
       const step = (now) => {
@@ -311,9 +345,10 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
           tweenRaf = null;
           progressRef.current = targetProgress;
           heroStageRef.current = targetStage;
-          isTransitioningRef.current = false;
-          if (typeof window !== "undefined") window.__faHeroLocked = false;
+          cooldownUntilRef.current = performance.now() + 280;
           applyDomState(targetProgress);
+          if (window.scrollY > 0) window.scrollTo(0, 0);
+          unlockScroll();
         }
       };
 
@@ -323,8 +358,8 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
     triggerTransitionRef.current = runHeroTransition;
 
     // Initialize hero state based on initial scroll offset or reduced motion
-    if (prefersReduced || window.scrollY > 12) {
-      heroStageRef.current = "revealed";
+    if (prefersReduced || window.scrollY > 40) {
+      heroStageRef.current = "masked";
       progressRef.current = 1;
       applyDomState(1);
     } else {
@@ -333,21 +368,30 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
       applyDomState(0);
     }
 
-    // One-scroll wheel, touch, and keyboard triggers
+    // One-scroll wheel, touch, and keyboard triggers in capture phase (runs BEFORE Lenis / native scroll)
     let touchStartY = 0;
     const onWheel = (e) => {
       if (isTransitioningRef.current) {
         e.preventDefault();
+        e.stopPropagation();
         return;
       }
       const dy = e.deltaY;
-      if (heroStageRef.current === "video" && window.scrollY <= 8 && dy > 0) {
+      // Swallow trailing inertia right after finishing transition while user stays on Hero
+      if (performance.now() < cooldownUntilRef.current && window.scrollY < 40) {
         e.preventDefault();
-        runHeroTransition("revealed");
+        e.stopPropagation();
         return;
       }
-      if (heroStageRef.current === "revealed" && window.scrollY <= 4 && dy < 0) {
+      if (heroStageRef.current === "video" && window.scrollY < 40 && dy > 0) {
         e.preventDefault();
+        e.stopPropagation();
+        runHeroTransition("masked");
+        return;
+      }
+      if (heroStageRef.current === "masked" && window.scrollY <= 6 && dy < 0) {
+        e.preventDefault();
+        e.stopPropagation();
         runHeroTransition("video");
       }
     };
@@ -361,17 +405,25 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
     const onTouchMove = (e) => {
       if (isTransitioningRef.current) {
         e.preventDefault();
+        e.stopPropagation();
         return;
       }
       if (!e.touches?.[0]) return;
       const dy = touchStartY - e.touches[0].clientY;
-      if (heroStageRef.current === "video" && window.scrollY <= 8 && dy > 6) {
+      if (performance.now() < cooldownUntilRef.current && window.scrollY < 40) {
         e.preventDefault();
-        runHeroTransition("revealed");
+        e.stopPropagation();
         return;
       }
-      if (heroStageRef.current === "revealed" && window.scrollY <= 4 && dy < -6) {
+      if (heroStageRef.current === "video" && window.scrollY < 40 && dy > 6) {
         e.preventDefault();
+        e.stopPropagation();
+        runHeroTransition("masked");
+        return;
+      }
+      if (heroStageRef.current === "masked" && window.scrollY <= 6 && dy < -6) {
+        e.preventDefault();
+        e.stopPropagation();
         runHeroTransition("video");
       }
     };
@@ -385,14 +437,14 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
       }
       if (
         heroStageRef.current === "video" &&
-        window.scrollY <= 8 &&
+        window.scrollY < 40 &&
         (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ")
       ) {
         e.preventDefault();
-        runHeroTransition("revealed");
+        runHeroTransition("masked");
       } else if (
-        heroStageRef.current === "revealed" &&
-        window.scrollY <= 4 &&
+        heroStageRef.current === "masked" &&
+        window.scrollY <= 6 &&
         (e.key === "ArrowUp" || e.key === "PageUp")
       ) {
         e.preventDefault();
@@ -400,9 +452,9 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
       }
     };
 
-    window.addEventListener("wheel", onWheel, { passive: false });
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: false });
+    window.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    window.addEventListener("touchstart", onTouchStart, { passive: true, capture: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: false, capture: true });
     window.addEventListener("keydown", onKeyDown);
 
     const io = new IntersectionObserver(
@@ -439,18 +491,19 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
       if (rafId !== null) cancelAnimationFrame(rafId);
       if (tweenRaf !== null) cancelAnimationFrame(tweenRaf);
       if (typeof window !== "undefined") window.__faHeroLocked = false;
+      getLenis?.()?.start?.();
       io.disconnect();
       window.removeEventListener("resize", resize);
-      window.removeEventListener("wheel", onWheel);
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("wheel", onWheel, true);
+      window.removeEventListener("touchstart", onTouchStart, true);
+      window.removeEventListener("touchmove", onTouchMove, true);
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
   const jumpPastHero = (targetSelector) => {
-    triggerTransitionRef.current?.("revealed", { instant: true });
+    triggerTransitionRef.current?.("masked", { instant: true });
     scrollTo(targetSelector);
   };
 
@@ -466,13 +519,15 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
           }}
           aria-label="Fallen Angel home"
         >
-          <img
-            src="/assets/fallenangel-wings.webp"
-            alt="Fallen Angel emblem"
-            width={32}
-            height={32}
-            className="fa-brand-icon"
-          />
+          <span className="fa-brand-badge">
+            <img
+              src="/assets/fallenangel-wings.webp"
+              alt="Fallen Angel emblem"
+              width={24}
+              height={24}
+              className="fa-brand-icon"
+            />
+          </span>
           <span>FALLEN ANGEL</span>
         </a>
 
@@ -493,11 +548,11 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
           </button>
           <button
             type="button"
-            className="sapphire-blue-btn sapphire-3d-btn"
+            className="sapphire-blue-btn btn-3d"
             onClick={onDashboard}
           >
             <span>Open Dashboard</span>
-            <ArrowUpRight size={15} strokeWidth={2} aria-hidden="true" />
+            <ArrowUpRight size={15} strokeWidth={2.2} aria-hidden="true" />
           </button>
         </nav>
       </header>
@@ -544,9 +599,9 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
             Fallen Angel — Build, moderate, and run your Discord server in one click.
           </h1>
 
-          <div className="fa-hero-lower">
+          <div ref={lowerRef} className="fa-hero-lower">
             <div ref={eyebrowRef} className="fa-hero-eyebrow">
-              <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
+              <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
               <span>The all-in-one Discord bot</span>
             </div>
 
@@ -568,17 +623,17 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
               <button
                 ref={openBtnRef}
                 type="button"
-                className="sapphire-blue-btn sapphire-3d-btn sapphire-portal-cta"
+                className="sapphire-blue-btn btn-3d sapphire-portal-cta"
                 onClick={onDashboard}
                 tabIndex={-1}
               >
                 <span>Open Dashboard</span>
-                <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+                <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
               </button>
               <button
                 ref={addBtnRef}
                 type="button"
-                className="fa-btn fa-hero-secondary"
+                className="btn-3d btn-3d-dark fa-hero-secondary"
                 onClick={onAddToDiscord}
                 tabIndex={-1}
               >
@@ -591,7 +646,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
             ref={scrollCueRef}
             type="button"
             className="fa-hero-scroll-cue fa-btn"
-            onClick={() => triggerTransitionRef.current?.("revealed")}
+            onClick={() => triggerTransitionRef.current?.("masked")}
             aria-label="Scroll to reveal Fallen Angel"
           >
             <span>SCROLL TO EXPLORE</span>

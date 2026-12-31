@@ -55,13 +55,6 @@ export default function ServerSelector({
 
   return (
     <main className="sapphire-picker-page">
-      {/* Subtle ambient bokeh shapes */}
-      <div className="sapphire-bokeh-layer" aria-hidden="true">
-        <div className="sapphire-bokeh sapphire-bokeh-gold" />
-        <div className="sapphire-bokeh sapphire-bokeh-blue" />
-        <div className="sapphire-bokeh sapphire-bokeh-soft" />
-      </div>
-
       <div className="sapphire-picker-center">
         {/* Top Brand Header */}
         <button type="button" className="sapphire-brand-header" onClick={onBack}>
@@ -86,7 +79,7 @@ export default function ServerSelector({
                   {avatarUrl ? <img src={avatarUrl} alt="" /> : displayName.charAt(0).toUpperCase()}
                 </span>
                 <span>{displayName}</span>
-                <ChevronDown size={13} style={{ color: '#9CA3AF' }} />
+                <ChevronDown size={13} strokeWidth={2.2} style={{ color: '#9CA3AF' }} />
               </button>
 
               {menuOpen && (
@@ -101,7 +94,7 @@ export default function ServerSelector({
                       onRefresh();
                     }}
                   >
-                    <RefreshCw size={14} className={refreshing ? 'fa-spin' : ''} />
+                    <RefreshCw size={14} strokeWidth={2.2} className={refreshing ? 'fa-spin' : ''} />
                     <span>{refreshing ? 'Refreshing...' : 'Refresh Servers'}</span>
                   </button>
                   <div className="sapphire-dropdown-sep" />
@@ -114,7 +107,7 @@ export default function ServerSelector({
                       onLogout();
                     }}
                   >
-                    <LogOut size={14} />
+                    <LogOut size={14} strokeWidth={2.2} />
                     <span>Log out</span>
                   </button>
                 </div>
@@ -161,11 +154,11 @@ export default function ServerSelector({
                     </div>
 
                     {isActive ? (
-                      <ChevronRight size={17} className="sapphire-row-chevron" />
+                      <ChevronRight size={17} strokeWidth={2.2} className="sapphire-row-chevron" />
                     ) : isInstalling ? (
                       <span className="spinner" />
                     ) : (
-                      <Plus size={17} className="sapphire-row-chevron" />
+                      <Plus size={17} strokeWidth={2.2} className="sapphire-row-chevron" />
                     )}
                   </button>
                 );

@@ -148,11 +148,11 @@
 }
 
 .sapphire-crest {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, rgba(245, 196, 24, 0.16), rgba(37, 99, 235, 0.22));
-  border: 1px solid rgba(245, 196, 24, 0.28);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #111216;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -322,33 +322,24 @@
   padding: 10px 13px;
   min-height: 58px;
   border-radius: 12px;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 0;
+  background-color: transparent;
   color: #ffffff;
   text-align: left;
   cursor: pointer;
-  transition: background-color 90ms linear, color 90ms linear;
+  contain: content;
+  will-change: background-color;
+  transition: background-color 60ms linear;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .sapphire-server-row:hover {
-    background: rgba(255, 255, 255, 0.065);
-    border-color: rgba(255, 255, 255, 0.14);
+    background-color: rgba(255, 255, 255, 0.06);
   }
-}
-
-.sapphire-server-row:active {
-  transform: scale(0.985);
 }
 
 .sapphire-server-row.inactive {
   opacity: 0.45;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .sapphire-server-row.inactive:hover {
-    opacity: 0.88;
-  }
 }
 
 .sapphire-server-left {
@@ -372,13 +363,6 @@
   place-items: center;
   overflow: hidden;
   flex-shrink: 0;
-  transition: border-color 140ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .sapphire-server-row.active:hover .sapphire-guild-icon {
-    border-color: rgba(245, 196, 24, 0.65);
-  }
 }
 
 .sapphire-guild-icon img {
@@ -403,14 +387,11 @@
 .sapphire-row-chevron {
   color: #9ca3af;
   flex-shrink: 0;
-  will-change: transform;
-  transition: color 140ms cubic-bezier(0.16, 1, 0.3, 1), transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .sapphire-server-row:hover .sapphire-row-chevron {
     color: #f5c418;
-    transform: translate3d(4px, 0, 0);
   }
 }
 
@@ -505,18 +486,19 @@
 }
 
 .sapphire-top-logo-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, rgba(245, 196, 24, 0.18), rgba(37, 99, 235, 0.24));
-  border: 1px solid rgba(245, 196, 24, 0.28);
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #111216;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   display: grid;
   place-items: center;
+  overflow: hidden;
 }
 
 .sapphire-top-logo-icon img {
-  width: 19px;
-  height: 19px;
+  width: 22px;
+  height: 22px;
   object-fit: contain;
 }
 
@@ -538,7 +520,7 @@
   font-weight: 600;
   max-width: 220px;
   cursor: pointer;
-  transition: background 150ms ease, border-color 150ms ease;
+  transition: background-color 60ms linear, border-color 120ms ease;
 }
 
 .sapphire-switcher-pill:hover {
@@ -557,7 +539,7 @@
   top: calc(100% + 8px);
   left: 0;
   width: 256px;
-  background: #16181f;
+  background: #14161c;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
   padding: 6px;
@@ -570,9 +552,16 @@
 .sapphire-switcher-list {
   max-height: 240px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.sapphire-switcher-list .sapphire-dropdown-item {
+  contain: content;
+  will-change: background-color;
+  transition: background-color 60ms linear;
 }
 
 /* Center Feature Search */
@@ -1554,9 +1543,10 @@
   color: #6b7280;
 }
 
-/* Primary Electric Royal Blue 3D Tactile Button (OKLCH, crisp 0 4px 0 physical lip) */
+/* Primary Electric Royal Blue 3D Tactile Button (OKLCH, crisp 0 5px 0 physical lip) */
 .sapphire-blue-btn,
 .sapphire-3d-btn {
+  --lip-color: oklch(0.42 0.17 255);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1573,12 +1563,16 @@
   white-space: nowrap;
   box-sizing: border-box;
   cursor: pointer;
-  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, box-shadow;
   box-shadow:
     inset 0 1px 0 oklch(0.85 0.08 255 / 0.32),
-    0 4px 0 oklch(0.42 0.17 255),
-    0 8px 16px rgba(0, 0, 0, 0.42);
-  transition: filter 140ms ease, transform 110ms ease, box-shadow 140ms ease;
+    0 5px 0 var(--lip-color),
+    0 10px 20px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 130ms ease;
 }
 
 .sapphire-portal-cta {
@@ -1591,17 +1585,22 @@
 @media (hover: hover) and (pointer: fine) {
   .sapphire-blue-btn:hover:not(:disabled),
   .sapphire-3d-btn:hover:not(:disabled) {
+    transform: translate3d(0, -2px, 0);
+    box-shadow:
+      inset 0 1px 0 oklch(0.88 0.08 255 / 0.38),
+      0 7px 0 var(--lip-color),
+      0 14px 24px rgba(0, 0, 0, 0.5);
     filter: brightness(1.06);
   }
 }
 
 .sapphire-blue-btn:active:not(:disabled),
 .sapphire-3d-btn:active:not(:disabled) {
-  transform: translate3d(0, 3px, 0) !important;
+  transform: translate3d(0, 3px, 0) scale(0.98) !important;
   box-shadow:
-    inset 0 1px 0 oklch(0.85 0.08 255 / 0.22),
-    0 1px 0 oklch(0.42 0.17 255),
-    0 3px 8px rgba(0, 0, 0, 0.36);
+    inset 0 1px 0 oklch(0.85 0.08 255 / 0.2),
+    0 2px 0 var(--lip-color),
+    0 4px 8px rgba(0, 0, 0, 0.4);
 }
 
 .sapphire-blue-btn:disabled,
@@ -2309,15 +2308,43 @@ html[data-motion="reduced"] *::after {
   left: 0;
   top: 4px;
   bottom: 4px;
+  pointer-events: none;
+  will-change: transform, width;
+  z-index: 0;
+}
+
+.sapphire-segmented-pill-inner {
+  display: block;
+  width: 100%;
+  height: 100%;
   border-radius: 10px;
   background: linear-gradient(180deg, oklch(0.61 0.18 255), oklch(0.54 0.18 255));
   border: 1px solid oklch(0.68 0.16 255 / 0.45);
   box-shadow:
     inset 0 1px 0 oklch(0.85 0.08 255 / 0.32),
     0 2px 6px rgba(0, 0, 0, 0.35);
-  pointer-events: none;
-  will-change: transform, width;
-  z-index: 0;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.sapphire-segmented-pill-inner.is-stretch-a {
+  animation: sapphireTabSquashA 250ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.sapphire-segmented-pill-inner.is-stretch-b {
+  animation: sapphireTabSquashB 250ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes sapphireTabSquashA {
+  0% { transform: scaleX(1) scaleY(1); }
+  45% { transform: scaleX(1.22) scaleY(0.86); }
+  100% { transform: scaleX(1) scaleY(1); }
+}
+
+@keyframes sapphireTabSquashB {
+  0% { transform: scaleX(1) scaleY(1); }
+  45% { transform: scaleX(1.22) scaleY(0.86); }
+  100% { transform: scaleX(1) scaleY(1); }
 }
 
 .sapphire-segmented-tab {
@@ -2651,7 +2678,14 @@ html[data-motion="reduced"] *::after {
   color: #f5c418;
 }
 
-/* 100dvh Viewport Consistency & Global 2px Icon Balance */
+/* 100dvh Viewport Consistency, Anti-Aliased Typography, 2.2px Icons & Global .btn-3d */
+html,
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
 .sapphire-picker-page,
 .sapphire-legal-page {
   min-height: 100dvh;
@@ -2661,8 +2695,56 @@ html[data-motion="reduced"] *::after {
 .sapphire-picker-page svg.lucide,
 .sapphire-dash-shell svg.lucide,
 .sapphire-docs-page svg.lucide,
-.fa-landing-root svg.lucide {
-  stroke-width: 2;
+.fa-landing-root svg.lucide,
+.fa-arcade-root svg.lucide {
+  stroke-width: 2.2;
+  shape-rendering: geometricPrecision;
+}
+
+.btn-3d {
+  --lip-color: oklch(0.42 0.17 255);
+  transform: translate3d(0, 0, 0);
+  will-change: transform, box-shadow;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 5px 0 var(--lip-color),
+    0 10px 20px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 130ms ease;
+}
+
+.btn-3d.btn-3d-dark {
+  --lip-color: #0b0c10;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 5px 0 var(--lip-color),
+    0 10px 20px rgba(0, 0, 0, 0.45);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-3d:hover:not(:disabled) {
+    transform: translate3d(0, -2px, 0);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 7px 0 var(--lip-color),
+      0 14px 24px rgba(0, 0, 0, 0.5);
+    filter: brightness(1.06);
+  }
+}
+
+.btn-3d:active:not(:disabled) {
+  transform: translate3d(0, 3px, 0) scale(0.98) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 2px 0 var(--lip-color),
+    0 4px 8px rgba(0, 0, 0, 0.4);
+}
+
+.btn-3d:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* ==========================================================================

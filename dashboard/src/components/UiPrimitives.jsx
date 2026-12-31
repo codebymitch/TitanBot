@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Check,
@@ -153,13 +154,21 @@ export function OdometerNumber({ value, prefix = '', suffix = '', className = ''
 }
 
 /* ==========================================================================
-   DETERMINISTIC MEASURED SLIDING PILL TABS (ZERO layoutId / FLYING BUGS)
+   DETERMINISTIC MEASURED SLIDING PILL TABS WITH SQUASH & STRETCH
    ========================================================================== */
 export function SegmentedTabs({ tabs = [], activeTab, onChange, className = '' }) {
   const listRef = useRef(null);
   const tabsRef = useRef(new Map());
   const hasMountedRef = useRef(false);
-  const [pillStyle, setPillStyle] = useState({ left: 0, width: 0, ready: false, animate: false });
+  const prevTabRef = useRef(activeTab);
+  const stretchToggleRef = useRef(false);
+  const [pillStyle, setPillStyle] = useState({
+    left: 0,
+    width: 0,
+    ready: false,
+    animate: false,
+    phase: 'idle',
+  });
 
   useLayoutEffect(() => {
     const activeBtn = tabsRef.current.get(activeTab);
@@ -167,14 +176,23 @@ export function SegmentedTabs({ tabs = [], activeTab, onChange, className = '' }
 
     const nextLeft = activeBtn.offsetLeft;
     const nextWidth = activeBtn.offsetWidth;
+    const tabChanged = prevTabRef.current !== activeTab;
+    prevTabRef.current = activeTab;
     const shouldAnimate = hasMountedRef.current && !isAppReducedMotion();
     hasMountedRef.current = true;
+
+    let phase = 'idle';
+    if (shouldAnimate && tabChanged) {
+      stretchToggleRef.current = !stretchToggleRef.current;
+      phase = stretchToggleRef.current ? 'a' : 'b';
+    }
 
     setPillStyle({
       left: nextLeft,
       width: nextWidth,
       ready: true,
       animate: shouldAnimate,
+      phase,
     });
   }, [activeTab, tabs]);
 
@@ -190,6 +208,7 @@ export function SegmentedTabs({ tabs = [], activeTab, onChange, className = '' }
           width: activeBtn.offsetWidth,
           ready: true,
           animate: false,
+          phase: 'idle',
         }));
       }
     });
@@ -206,12 +225,22 @@ export function SegmentedTabs({ tabs = [], activeTab, onChange, className = '' }
             aria-hidden="true"
             style={{
               width: `${pillStyle.width}px`,
-              transform: `translate3d(${pillStyle.left}px, 0, 0)`,
+              transform: `translate3d(${Math.round(pillStyle.left)}px, 0, 0)`,
               transition: pillStyle.animate
-                ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1)'
+                ? 'transform 250ms cubic-bezier(0.34, 1.56, 0.64, 1), width 250ms cubic-bezier(0.34, 1.56, 0.64, 1)'
                 : 'none',
             }}
-          />
+          >
+            <span
+              className={`sapphire-segmented-pill-inner ${
+                pillStyle.phase === 'a'
+                  ? 'is-stretch-a'
+                  : pillStyle.phase === 'b'
+                    ? 'is-stretch-b'
+                    : ''
+              }`}
+            />
+          </span>
         )}
         {tabs.map((item) => {
           const Icon = item.icon;
@@ -229,7 +258,7 @@ export function SegmentedTabs({ tabs = [], activeTab, onChange, className = '' }
               className={`sapphire-segmented-tab ${isActive ? 'active' : ''}`}
               onClick={() => onChange?.(item.key)}
             >
-              {Icon && <Icon size={15} strokeWidth={2} />}
+              {Icon && <Icon size={15} strokeWidth={2.2} />}
               <span>{item.label}</span>
               {item.badge !== undefined && item.badge !== null && (
                 <span className="sapphire-tab-badge">
@@ -247,7 +276,7 @@ export function SegmentedTabs({ tabs = [], activeTab, onChange, className = '' }
 export const SlidingTabBar = SegmentedTabs;
 
 /* ==========================================================================
-   CUSTOM SELECT DROPDOWN (REPLACES ALL NATIVE <select>)
+   CUSTOM SELECT DROPDOWN (PORTALED AT z-index: 9999, AUTO-FLIPPING)
    ========================================================================== */
 export function CustomSelect({
   options = [],
@@ -264,9 +293,11 @@ export function CustomSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
-  const [dropUp, setDropUp] = useState(false);
+  const [coords, setCoords] = useState({ top: 0, bottom: 0, left: 0, width: 220, dropUp: false });
 
   const wrapRef = useRef(null);
+  const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
   const searchInputRef = useRef(null);
 
   const allOptions = useMemo(() => {
@@ -288,31 +319,57 @@ export function CustomSelect({
     return allOptions.filter((o) => (o.label || '').toLowerCase().includes(q));
   }, [allOptions, query]);
 
+  const updatePosition = () => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const menuWidth = Math.max(Math.round(rect.width), 220);
+    const estMenuHeight = Math.min(316, Math.max(110, filtered.length * 38 + (showSearch ? 52 : 16)));
+    const shouldFlip = rect.bottom + estMenuHeight > window.innerHeight - 16 && rect.top > estMenuHeight * 0.55;
+    const clampedLeft = Math.min(
+      Math.max(8, Math.round(rect.left)),
+      Math.max(8, window.innerWidth - menuWidth - 8)
+    );
+    setCoords({
+      top: Math.round(rect.bottom + 6),
+      bottom: Math.round(window.innerHeight - rect.top + 6),
+      left: clampedLeft,
+      width: menuWidth,
+      dropUp: shouldFlip,
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (open) updatePosition();
+  }, [open, filtered.length, showSearch]);
+
   useEffect(() => {
     if (!open) return undefined;
-    if (wrapRef.current) {
-      const rect = wrapRef.current.getBoundingClientRect();
-      setDropUp(window.innerHeight - rect.bottom < 280 && rect.top > 280);
-    }
+    updatePosition();
     const selIndex = filtered.findIndex((o) => String(o.value ?? '') === String(value ?? ''));
     setActiveIdx(selIndex >= 0 ? selIndex : 0);
 
     const onDown = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
-        setOpen(false);
-      }
+      if (wrapRef.current?.contains(e.target) || popoverRef.current?.contains(e.target)) return;
+      setOpen(false);
     };
     const onKey = (e) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const onViewportChange = () => updatePosition();
+
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('resize', onViewportChange);
     if (showSearch) {
       requestAnimationFrame(() => searchInputRef.current?.focus());
     }
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onViewportChange, true);
+      window.removeEventListener('resize', onViewportChange);
     };
   }, [open, showSearch]);
 
@@ -343,6 +400,94 @@ export function CustomSelect({
     }
   };
 
+  const popoverNode =
+    open && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            ref={popoverRef}
+            className={`sapphire-select-popover is-portal ${coords.dropUp ? 'is-up' : ''}`}
+            role="listbox"
+            data-lenis-prevent
+            onKeyDown={handleKeyDown}
+            style={{
+              position: 'fixed',
+              zIndex: 9999,
+              left: `${coords.left}px`,
+              width: `${coords.width}px`,
+              ...(coords.dropUp
+                ? { bottom: `${coords.bottom}px`, top: 'auto', transformOrigin: 'bottom left' }
+                : { top: `${coords.top}px`, bottom: 'auto', transformOrigin: 'top left' }),
+            }}
+          >
+            {showSearch && (
+              <div className="sapphire-pill-search">
+                <Search size={14} strokeWidth={2.2} />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setActiveIdx(0);
+                  }}
+                  placeholder="Search..."
+                />
+                {query && (
+                  <button
+                    type="button"
+                    className="sapphire-search-clear"
+                    onClick={() => setQuery('')}
+                    aria-label="Clear search"
+                  >
+                    <X size={12} strokeWidth={2.2} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="sapphire-select-options sapphire-thin-scroll" data-lenis-prevent>
+              {filtered.length === 0 ? (
+                <div className="sapphire-pill-no-results">No options found</div>
+              ) : (
+                filtered.map((opt, idx) => {
+                  const isSelected = String(opt.value ?? '') === String(value ?? '');
+                  const isHighlighted = idx === activeIdx;
+                  return (
+                    <button
+                      key={`${opt.value ?? 'empty'}-${idx}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      disabled={opt.disabled}
+                      className={`sapphire-select-option ${isSelected ? 'is-selected' : ''} ${
+                        isHighlighted ? 'is-highlighted' : ''
+                      }`}
+                      onMouseEnter={() => setActiveIdx(idx)}
+                      onClick={() => pickOption(opt)}
+                    >
+                      <span className="sapphire-select-option-left">
+                        {opt.color && (
+                          <span
+                            className="sapphire-select-dot"
+                            style={{ background: opt.color }}
+                            aria-hidden="true"
+                          />
+                        )}
+                        {opt.prefix && <span className="sapphire-select-prefix">{opt.prefix}</span>}
+                        <span>{opt.label}</span>
+                        {opt.badge && <em className="fa-warn-tag">{opt.badge}</em>}
+                      </span>
+                      {isSelected && <Check size={14} strokeWidth={2.2} className="sapphire-pill-option-check" />}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <div
       className={`sapphire-select-wrap ${className}`}
@@ -350,6 +495,7 @@ export function CustomSelect({
       onKeyDown={handleKeyDown}
     >
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         aria-haspopup="listbox"
@@ -358,6 +504,7 @@ export function CustomSelect({
         className={`sapphire-select-trigger ${open ? 'is-open' : ''}`}
         onClick={() => {
           if (disabled) return;
+          if (!open) updatePosition();
           setOpen((o) => !o);
         }}
       >
@@ -376,89 +523,18 @@ export function CustomSelect({
         </span>
         <ChevronDown
           size={15}
-          strokeWidth={2}
+          strokeWidth={2.2}
           className={`sapphire-select-chevron ${open ? 'is-rotated' : ''}`}
         />
       </button>
 
-      {open && (
-        <div
-          className={`sapphire-select-popover ${dropUp ? 'is-up' : ''}`}
-          role="listbox"
-          data-lenis-prevent
-        >
-          {showSearch && (
-            <div className="sapphire-pill-search">
-              <Search size={14} strokeWidth={2} />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setActiveIdx(0);
-                }}
-                placeholder="Search..."
-              />
-              {query && (
-                <button
-                  type="button"
-                  className="sapphire-search-clear"
-                  onClick={() => setQuery('')}
-                  aria-label="Clear search"
-                >
-                  <X size={12} strokeWidth={2} />
-                </button>
-              )}
-            </div>
-          )}
-
-          <div className="sapphire-select-options sapphire-thin-scroll" data-lenis-prevent>
-            {filtered.length === 0 ? (
-              <div className="sapphire-pill-no-results">No options found</div>
-            ) : (
-              filtered.map((opt, idx) => {
-                const isSelected = String(opt.value ?? '') === String(value ?? '');
-                const isHighlighted = idx === activeIdx;
-                return (
-                  <button
-                    key={`${opt.value ?? 'empty'}-${idx}`}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    disabled={opt.disabled}
-                    className={`sapphire-select-option ${isSelected ? 'is-selected' : ''} ${
-                      isHighlighted ? 'is-highlighted' : ''
-                    }`}
-                    onMouseEnter={() => setActiveIdx(idx)}
-                    onClick={() => pickOption(opt)}
-                  >
-                    <span className="sapphire-select-option-left">
-                      {opt.color && (
-                        <span
-                          className="sapphire-select-dot"
-                          style={{ background: opt.color }}
-                          aria-hidden="true"
-                        />
-                      )}
-                      {opt.prefix && <span className="sapphire-select-prefix">{opt.prefix}</span>}
-                      <span>{opt.label}</span>
-                      {opt.badge && <em className="fa-warn-tag">{opt.badge}</em>}
-                    </span>
-                    {isSelected && <Check size={14} strokeWidth={2.2} className="sapphire-pill-option-check" />}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+      {popoverNode}
     </div>
   );
 }
 
 /* ==========================================================================
-   CUSTOM COLOR PICKER + SWATCH DISPLAY (REPLACES ALL <input type="color">)
+   CUSTOM COLOR PICKER + SWATCH DISPLAY (PORTALED AT z-index: 9999)
    ========================================================================== */
 const COLOR_PRESETS = [
   '#F5C418',
@@ -520,7 +596,11 @@ export function ColorPickerField({ value = '#2563EB', onChange, label = 'Pick co
   const [open, setOpen] = useState(false);
   const [hsv, setHsv] = useState(() => hexToHsv(normalized));
   const [hexDraft, setHexDraft] = useState(normalized);
+  const [coords, setCoords] = useState({ top: 0, bottom: 0, left: 0, dropUp: false });
+
   const wrapRef = useRef(null);
+  const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
   const sbRef = useRef(null);
   const hueRef = useRef(null);
 
@@ -529,19 +609,50 @@ export function ColorPickerField({ value = '#2563EB', onChange, label = 'Pick co
     setHsv(hexToHsv(normalized));
   }, [normalized]);
 
+  const updatePosition = () => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const estHeight = 304;
+    const popoverWidth = 248;
+    const shouldFlip = rect.bottom + estHeight > window.innerHeight - 16 && rect.top > estHeight * 0.65;
+    const clampedLeft = Math.min(
+      Math.max(8, Math.round(rect.left)),
+      Math.max(8, window.innerWidth - popoverWidth - 8)
+    );
+    setCoords({
+      top: Math.round(rect.bottom + 8),
+      bottom: Math.round(window.innerHeight - rect.top + 8),
+      left: clampedLeft,
+      dropUp: shouldFlip,
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (open) updatePosition();
+  }, [open]);
+
   useEffect(() => {
     if (!open) return undefined;
+    updatePosition();
     const onDown = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
+      if (wrapRef.current?.contains(e.target) || popoverRef.current?.contains(e.target)) return;
+      setOpen(false);
     };
     const onKey = (e) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const onViewportChange = () => updatePosition();
+
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('resize', onViewportChange);
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onViewportChange, true);
+      window.removeEventListener('resize', onViewportChange);
     };
   }, [open]);
 
@@ -571,15 +682,123 @@ export function ColorPickerField({ value = '#2563EB', onChange, label = 'Pick co
 
   const pureHueColor = hsvToHex(hsv.h, 1, 1);
 
+  const colorPopoverNode =
+    open && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            ref={popoverRef}
+            className="sapphire-color-popover is-portal"
+            data-lenis-prevent
+            style={{
+              position: 'fixed',
+              zIndex: 9999,
+              left: `${coords.left}px`,
+              ...(coords.dropUp
+                ? { bottom: `${coords.bottom}px`, top: 'auto', transformOrigin: 'bottom left' }
+                : { top: `${coords.top}px`, bottom: 'auto', transformOrigin: 'top left' }),
+            }}
+          >
+            <div
+              ref={sbRef}
+              className="sapphire-color-sb"
+              style={{ backgroundColor: pureHueColor }}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                handleSbPointer(e);
+              }}
+              onPointerMove={(e) => {
+                if (e.buttons === 1) handleSbPointer(e);
+              }}
+            >
+              <div className="sapphire-color-sb-white" />
+              <div className="sapphire-color-sb-black" />
+              <span
+                className="sapphire-color-reticle"
+                style={{
+                  left: `${(hsv.s * 100).toFixed(1)}%`,
+                  top: `${((1 - hsv.v) * 100).toFixed(1)}%`,
+                  backgroundColor: normalized,
+                }}
+              />
+            </div>
+
+            <div
+              ref={hueRef}
+              className="sapphire-color-hue"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                handleHuePointer(e);
+              }}
+              onPointerMove={(e) => {
+                if (e.buttons === 1) handleHuePointer(e);
+              }}
+            >
+              <span
+                className="sapphire-color-hue-thumb"
+                style={{ left: `${((hsv.h / 360) * 100).toFixed(1)}%` }}
+              />
+            </div>
+
+            <div className="sapphire-color-presets">
+              {COLOR_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  aria-label={`Select ${preset}`}
+                  className={`sapphire-color-preset-btn ${
+                    normalized === preset ? 'is-active' : ''
+                  }`}
+                  style={{ backgroundColor: preset }}
+                  onClick={() => {
+                    setHexDraft(preset);
+                    setHsv(hexToHsv(preset));
+                    onChange?.(preset);
+                  }}
+                />
+              ))}
+            </div>
+
+            <div className="sapphire-color-hex-row">
+              <span
+                className="sapphire-color-swatch-box"
+                style={{ backgroundColor: normalized }}
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                className="sapphire-color-hex-input"
+                maxLength={7}
+                value={hexDraft}
+                onChange={(e) => {
+                  const raw = e.target.value.toUpperCase();
+                  setHexDraft(raw);
+                  if (/^#[0-9A-F]{6}$/.test(raw)) {
+                    setHsv(hexToHsv(raw));
+                    onChange?.(raw);
+                  }
+                }}
+                placeholder="#2563EB"
+              />
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <div className="sapphire-color-picker-wrap" ref={wrapRef}>
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         aria-label={label}
         aria-expanded={open}
         className="sapphire-color-trigger"
-        onClick={() => !disabled && setOpen((o) => !o)}
+        onClick={() => {
+          if (disabled) return;
+          if (!open) updatePosition();
+          setOpen((o) => !o);
+        }}
       >
         <span
           className="sapphire-color-swatch-box"
@@ -589,97 +808,12 @@ export function ColorPickerField({ value = '#2563EB', onChange, label = 'Pick co
         <span className="sapphire-color-hex">{normalized}</span>
         <ChevronDown
           size={14}
-          strokeWidth={2}
+          strokeWidth={2.2}
           className={`sapphire-select-chevron ${open ? 'is-rotated' : ''}`}
         />
       </button>
 
-      {open && (
-        <div className="sapphire-color-popover" data-lenis-prevent>
-          <div
-            ref={sbRef}
-            className="sapphire-color-sb"
-            style={{ backgroundColor: pureHueColor }}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              handleSbPointer(e);
-            }}
-            onPointerMove={(e) => {
-              if (e.buttons === 1) handleSbPointer(e);
-            }}
-          >
-            <div className="sapphire-color-sb-white" />
-            <div className="sapphire-color-sb-black" />
-            <span
-              className="sapphire-color-reticle"
-              style={{
-                left: `${(hsv.s * 100).toFixed(1)}%`,
-                top: `${((1 - hsv.v) * 100).toFixed(1)}%`,
-                backgroundColor: normalized,
-              }}
-            />
-          </div>
-
-          <div
-            ref={hueRef}
-            className="sapphire-color-hue"
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              handleHuePointer(e);
-            }}
-            onPointerMove={(e) => {
-              if (e.buttons === 1) handleHuePointer(e);
-            }}
-          >
-            <span
-              className="sapphire-color-hue-thumb"
-              style={{ left: `${((hsv.h / 360) * 100).toFixed(1)}%` }}
-            />
-          </div>
-
-          <div className="sapphire-color-presets">
-            {COLOR_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                aria-label={`Select ${preset}`}
-                className={`sapphire-color-preset-btn ${
-                  normalized === preset ? 'is-active' : ''
-                }`}
-                style={{ backgroundColor: preset }}
-                onClick={() => {
-                  setHexDraft(preset);
-                  setHsv(hexToHsv(preset));
-                  onChange?.(preset);
-                }}
-              />
-            ))}
-          </div>
-
-          <div className="sapphire-color-hex-row">
-            <span
-              className="sapphire-color-swatch-box"
-              style={{ backgroundColor: normalized }}
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              className="sapphire-color-hex-input"
-              maxLength={7}
-              value={hexDraft}
-              onChange={(e) => {
-                const raw = e.target.value.toUpperCase();
-                setHexDraft(raw);
-                if (/^#[0-9A-F]{6}$/.test(raw)) {
-                  setHsv(hexToHsv(raw));
-                  onChange?.(raw);
-                }
-              }}
-              placeholder="#2563EB"
-            />
-          </div>
-        </div>
-      )}
+      {colorPopoverNode}
     </div>
   );
 }
@@ -798,7 +932,7 @@ export function ModuleHeader({ icon: Icon, title, description, helpText, docsSlu
             aria-label={`Read ${title} documentation`}
             title={helpText ? `${helpText} (Open Docs)` : `Open ${title} documentation`}
           >
-            <HelpCircle size={18} strokeWidth={2} />
+            <HelpCircle size={18} strokeWidth={2.2} />
           </a>
         </div>
       </div>
@@ -851,17 +985,17 @@ export function UnsavedChangesBar({ dirty, saving = false, onReset, onSave, save
       <div className="sapphire-unsaved-actions">
         {onReset && (
           <button type="button" className="sapphire-ghost-btn" onClick={onReset} disabled={saving}>
-            <RotateCcw size={15} strokeWidth={2} />
+            <RotateCcw size={15} strokeWidth={2.2} />
             <span>Reset</span>
           </button>
         )}
         <button
           type="button"
-          className="sapphire-blue-btn sapphire-3d-btn"
+          className="sapphire-blue-btn sapphire-3d-btn btn-3d"
           onClick={onSave}
           disabled={saving}
         >
-          <Save size={15} strokeWidth={2} />
+          <Save size={15} strokeWidth={2.2} />
           <span>{saving ? 'Saving...' : saveLabel}</span>
         </button>
       </div>
@@ -992,7 +1126,7 @@ export function RoleSelect({
   );
 }
 
-/* Sapphire Inline Pill Picker */
+/* Sapphire Inline Pill Picker (Portaled Popover at z-index: 9999) */
 export function InlinePillPicker({
   items = [],
   selectedIds = [],
@@ -1005,29 +1139,63 @@ export function InlinePillPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [coords, setCoords] = useState({ top: 0, bottom: 0, left: 0, width: 320, dropUp: false });
+
   const wrapRef = useRef(null);
+  const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
   const inputRef = useRef(null);
 
   const selectedSet = useMemo(() => new Set(selectedIds || []), [selectedIds]);
 
+  const updatePosition = () => {
+    const trigger = triggerRef.current || wrapRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const menuWidth = Math.min(340, window.innerWidth - 16);
+    const estHeight = 290;
+    const shouldFlip = rect.bottom + estHeight > window.innerHeight - 16 && rect.top > estHeight * 0.55;
+    const clampedLeft = Math.min(
+      Math.max(8, Math.round(rect.left)),
+      Math.max(8, window.innerWidth - menuWidth - 8)
+    );
+    setCoords({
+      top: Math.round(rect.bottom + 8),
+      bottom: Math.round(window.innerHeight - rect.top + 8),
+      left: clampedLeft,
+      width: menuWidth,
+      dropUp: shouldFlip,
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (open) updatePosition();
+  }, [open]);
+
   useEffect(() => {
     if (!open) return undefined;
+    updatePosition();
     const onDown = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
-        setOpen(false);
-      }
+      if (wrapRef.current?.contains(e.target) || popoverRef.current?.contains(e.target)) return;
+      setOpen(false);
     };
     const onKey = (e) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const onViewportChange = () => updatePosition();
+
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('resize', onViewportChange);
     requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onViewportChange, true);
+      window.removeEventListener('resize', onViewportChange);
     };
   }, [open]);
 
@@ -1051,6 +1219,82 @@ export function InlinePillPicker({
     }
   }
 
+  const pillPopoverNode =
+    open && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            ref={popoverRef}
+            className="sapphire-pill-popover is-portal"
+            role="listbox"
+            aria-multiselectable="true"
+            data-lenis-prevent
+            style={{
+              position: 'fixed',
+              zIndex: 9999,
+              left: `${coords.left}px`,
+              width: `${coords.width}px`,
+              ...(coords.dropUp
+                ? { bottom: `${coords.bottom}px`, top: 'auto', transformOrigin: 'bottom left' }
+                : { top: `${coords.top}px`, bottom: 'auto', transformOrigin: 'top left' }),
+            }}
+          >
+            <div className="sapphire-pill-search">
+              <Search size={14} strokeWidth={2.2} />
+              <input
+                ref={inputRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={placeholder || `Search ${type === 'role' ? 'roles' : 'channels'}...`}
+              />
+              {query && (
+                <button type="button" className="sapphire-search-clear" onClick={() => setQuery('')} aria-label="Clear">
+                  <X size={12} strokeWidth={2.2} />
+                </button>
+              )}
+            </div>
+
+            <div className="sapphire-pill-options sapphire-thin-scroll" data-lenis-prevent>
+              {filtered.slice(0, 60).map((item) => {
+                const checked = selectedSet.has(item.id);
+                const hierarchyBlocked = type === 'role' && (!item.botAssignable || !item.actorAssignable);
+                const roleColor = item.color && item.color !== '#000000' ? item.color : '#8b93a1';
+                const prefix = type === 'role' ? '@' : item.isVoice ? '🔊 ' : '#';
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={checked}
+                    disabled={onlySafeRoles && hierarchyBlocked}
+                    className={`sapphire-pill-option ${checked ? 'is-selected' : ''}`}
+                    onClick={() => toggle(item.id)}
+                  >
+                    <span className="sapphire-pill-option-left">
+                      {type === 'role' && (
+                        <span className="sapphire-pill-dot" style={{ background: roleColor }} aria-hidden="true" />
+                      )}
+                      <span>
+                        {prefix}
+                        {item.name}
+                      </span>
+                      {hierarchyBlocked && (
+                        <em className="fa-warn-tag">
+                          <ShieldAlert size={12} strokeWidth={2.2} /> Higher role
+                        </em>
+                      )}
+                    </span>
+                    {checked && <Check size={14} strokeWidth={2.2} className="sapphire-pill-option-check" />}
+                  </button>
+                );
+              })}
+              {filtered.length === 0 && <div className="sapphire-pill-no-results">No matches found</div>}
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <div className="sapphire-pill-picker" ref={wrapRef}>
       <div className="sapphire-pill-tray">
@@ -1073,7 +1317,7 @@ export function InlinePillPicker({
                 onClick={() => toggle(id)}
                 aria-label={`Remove ${item?.name || id}`}
               >
-                <X size={13} strokeWidth={2} />
+                <X size={13} strokeWidth={2.2} />
               </button>
             </span>
           );
@@ -1084,72 +1328,21 @@ export function InlinePillPicker({
         )}
 
         <button
+          ref={triggerRef}
           type="button"
           className={`sapphire-pill-add-btn ${open ? 'is-open' : ''}`}
           aria-expanded={open}
           aria-label={`Add ${type === 'role' ? 'role' : 'channel'}`}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => {
+            if (!open) updatePosition();
+            setOpen((o) => !o);
+          }}
         >
-          <Plus size={15} strokeWidth={2} />
+          <Plus size={15} strokeWidth={2.2} />
         </button>
       </div>
 
-      {open && (
-        <div className="sapphire-pill-popover" role="listbox" aria-multiselectable="true" data-lenis-prevent>
-          <div className="sapphire-pill-search">
-            <Search size={14} strokeWidth={2} />
-            <input
-              ref={inputRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={placeholder || `Search ${type === 'role' ? 'roles' : 'channels'}...`}
-            />
-            {query && (
-              <button type="button" className="sapphire-search-clear" onClick={() => setQuery('')} aria-label="Clear">
-                <X size={12} strokeWidth={2} />
-              </button>
-            )}
-          </div>
-
-          <div className="sapphire-pill-options sapphire-thin-scroll" data-lenis-prevent>
-            {filtered.slice(0, 60).map((item) => {
-              const checked = selectedSet.has(item.id);
-              const hierarchyBlocked = type === 'role' && (!item.botAssignable || !item.actorAssignable);
-              const roleColor = item.color && item.color !== '#000000' ? item.color : '#8b93a1';
-              const prefix = type === 'role' ? '@' : item.isVoice ? '🔊 ' : '#';
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="option"
-                  aria-selected={checked}
-                  disabled={onlySafeRoles && hierarchyBlocked}
-                  className={`sapphire-pill-option ${checked ? 'is-selected' : ''}`}
-                  onClick={() => toggle(item.id)}
-                >
-                  <span className="sapphire-pill-option-left">
-                    {type === 'role' && (
-                      <span className="sapphire-pill-dot" style={{ background: roleColor }} aria-hidden="true" />
-                    )}
-                    <span>
-                      {prefix}
-                      {item.name}
-                    </span>
-                    {hierarchyBlocked && (
-                      <em className="fa-warn-tag">
-                        <ShieldAlert size={12} strokeWidth={2} /> Higher role
-                      </em>
-                    )}
-                  </span>
-                  {checked && <Check size={14} strokeWidth={2.2} className="sapphire-pill-option-check" />}
-                </button>
-              );
-            })}
-            {filtered.length === 0 && <div className="sapphire-pill-no-results">No matches found</div>}
-          </div>
-        </div>
-      )}
+      {pillPopoverNode}
     </div>
   );
 }

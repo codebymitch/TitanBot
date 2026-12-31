@@ -404,7 +404,7 @@ export default function ChessGame() {
             className={`fa-pill-btn ${mode === "ai" ? "active" : ""}`}
             onClick={() => resetGame("ai")}
           >
-            <Cpu size={13} />
+            <Cpu size={13} strokeWidth={2.2} />
             vs AI
           </button>
           <button
@@ -412,19 +412,19 @@ export default function ChessGame() {
             className={`fa-pill-btn ${mode === "pvp" ? "active" : ""}`}
             onClick={() => resetGame("pvp")}
           >
-            <Users size={13} />
+            <Users size={13} strokeWidth={2.2} />
             2-Player
           </button>
           <button type="button" className="fa-pill-btn" onClick={() => setFlipped((f) => !f)}>
-            <ArrowUpDown size={13} />
+            <ArrowUpDown size={13} strokeWidth={2.2} />
             Flip
           </button>
           <button type="button" className="fa-pill-btn" onClick={undoMove}>
-            <Undo2 size={13} />
+            <Undo2 size={13} strokeWidth={2.2} />
             Undo
           </button>
           <button type="button" className="fa-pill-btn" onClick={() => resetGame(mode)}>
-            <RotateCcw size={13} />
+            <RotateCcw size={13} strokeWidth={2.2} />
             New
           </button>
         </div>
@@ -445,12 +445,12 @@ export default function ChessGame() {
               promotionToSquare={moveTo}
               showPromotionDialog={showPromoDialog}
               customSquareStyles={customSquareStyles}
-              customDarkSquareStyle={{ backgroundColor: "#1b2038" }}
-              customLightSquareStyle={{ backgroundColor: "#333c63" }}
+              customDarkSquareStyle={{ backgroundColor: "#141824" }}
+              customLightSquareStyle={{ backgroundColor: "#252b3d" }}
               customBoardStyle={{
                 borderRadius: "10px",
-                border: "2px solid rgba(120, 136, 255, 0.35)",
-                boxShadow: "0 18px 50px rgba(0, 0, 0, 0.65)",
+                border: "2px solid rgba(255, 255, 255, 0.14)",
+                boxShadow: "0 18px 50px rgba(0, 0, 0, 0.7)",
               }}
               animationDuration={180}
             />
@@ -475,8 +475,8 @@ export default function ChessGame() {
             )}
           </div>
           {statusInfo.over && (
-            <button type="button" className="fa-arcade-cta" onClick={() => resetGame(mode)}>
-              <RotateCcw size={15} />
+            <button type="button" className="fa-arcade-cta btn-3d" onClick={() => resetGame(mode)}>
+              <RotateCcw size={15} strokeWidth={2.2} />
               Play New Match
             </button>
           )}

@@ -26,10 +26,10 @@
     filter var(--fa-dur-fast) var(--fa-ease-out);
 }
 
-.fa-btn:active:not(:disabled),
+.fa-btn:active:not(:disabled):not(.btn-3d),
 .fa-icon-btn:active:not(:disabled),
-.fa-nav-dashboard:active:not(:disabled),
-.fa-hero-button:active:not(:disabled),
+.fa-nav-dashboard:active:not(:disabled):not(.btn-3d),
+.fa-hero-button:active:not(:disabled):not(.btn-3d),
 .fa-discord-btn:active:not(:disabled),
 .fa-server-action:active:not(:disabled),
 .fa-dash-nav-btn:active:not(:disabled) {
@@ -328,7 +328,7 @@
   20% { transform: translate3d(-7px, 0, 0); }
   45% { transform: translate3d(5px, 0, 0); }
   70% { transform: translate3d(-3px, 0, 0); }
-  88% { transform: translate3d(1.5px, 0, 0); }
+  88% { transform: translate3d(2px, 0, 0); }
   100% { transform: translate3d(0, 0, 0); }
 }
 
