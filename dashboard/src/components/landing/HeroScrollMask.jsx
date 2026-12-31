@@ -504,96 +504,101 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
   return (
     <>
       <header ref={headerRef} className="fa-nav fa-nav-visible fa-nav-top">
-        <a
-          className="fa-brand"
-          href="/"
-          onClick={(e) => {
-            e.preventDefault();
-            scrollTo(0);
-          }}
-          aria-label="Fallen Angel home"
-        >
-          <span className="fa-brand-badge">
-            <img
-              src="/assets/fallenangel-wings.webp"
-              alt="Fallen Angel emblem"
-              width={24}
-              height={24}
-              className="fa-brand-icon"
-            />
-          </span>
-          <span>FALLEN ANGEL</span>
-        </a>
-
-        <nav className="fa-nav-links" aria-label="Primary navigation">
+        <div className="fa-nav-inner">
           <a
+            className="fa-brand"
             href="/"
-            className="fa-nav-link fa-btn is-active"
             onClick={(e) => {
               e.preventDefault();
               scrollTo(0);
             }}
+            aria-label="Fallen Angel home"
           >
-            Home
+            <span className="fa-brand-badge">
+              <img
+                src="/assets/fallenangel-wings.webp"
+                alt="Fallen Angel emblem"
+                width={24}
+                height={24}
+                className="fa-brand-icon"
+              />
+            </span>
+            <span className="fa-brand-wordmark">Fallen Angel</span>
           </a>
-          <a
-            href="/about"
-            className="fa-nav-link fa-btn"
-            onClick={(e) => {
-              if (onNavigate) {
+
+          <nav className="fa-nav-links" aria-label="Primary navigation">
+            <a
+              href="/"
+              className="fa-nav-link is-active"
+              onClick={(e) => {
                 e.preventDefault();
-                onNavigate('/about');
-              }
-            }}
-          >
-            About
-          </a>
-          <a
-            href="/status"
-            className="fa-nav-link fa-btn"
-            onClick={(e) => {
-              if (onNavigate) {
-                e.preventDefault();
-                onNavigate('/status');
-              }
-            }}
-          >
-            Status
-          </a>
-          <a
-            href="/pricing"
-            className="fa-nav-link fa-btn"
-            onClick={(e) => {
-              if (onPricing || onNavigate) {
-                e.preventDefault();
-                if (onNavigate) onNavigate('/pricing');
-                else onPricing?.();
-              }
-            }}
-          >
-            Pricing
-          </a>
-          <a
-            href="/docs"
-            className="fa-nav-link fa-btn"
-            onClick={(e) => {
-              if (onNavigate) {
-                e.preventDefault();
-                onNavigate('/docs');
-              }
-            }}
-          >
-            Docs
-          </a>
-          <button
-            type="button"
-            className="sapphire-blue-btn btn-3d"
-            onClick={onDashboard}
-          >
-            <span>Open Dashboard</span>
-            <ArrowUpRight size={15} strokeWidth={2.2} aria-hidden="true" />
-          </button>
-        </nav>
+                scrollTo(0);
+              }}
+            >
+              Home
+            </a>
+            <a
+              href="/about"
+              className="fa-nav-link"
+              onClick={(e) => {
+                if (onNavigate) {
+                  e.preventDefault();
+                  onNavigate('/about');
+                }
+              }}
+            >
+              About
+            </a>
+            <a
+              href="/status"
+              className="fa-nav-link"
+              onClick={(e) => {
+                if (onNavigate) {
+                  e.preventDefault();
+                  onNavigate('/status');
+                }
+              }}
+            >
+              Status
+            </a>
+            <a
+              href="/pricing"
+              className="fa-nav-link"
+              onClick={(e) => {
+                if (onPricing || onNavigate) {
+                  e.preventDefault();
+                  if (onNavigate) onNavigate('/pricing');
+                  else onPricing?.();
+                }
+              }}
+            >
+              Pricing
+            </a>
+            <a
+              href="/docs"
+              className="fa-nav-link"
+              onClick={(e) => {
+                if (onNavigate) {
+                  e.preventDefault();
+                  onNavigate('/docs');
+                }
+              }}
+            >
+              Docs
+            </a>
+          </nav>
+
+          <div className="fa-nav-actions">
+            <button
+              type="button"
+              className="fa-nav-cta"
+              onClick={onDashboard}
+            >
+              <span>Open Dashboard</span>
+              <ArrowUpRight size={15} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
       </header>
 
       <section

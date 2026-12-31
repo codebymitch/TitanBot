@@ -71,12 +71,11 @@ export default function PremiumPanel({
   // Free Quests State
   const [instaHandle, setInstaHandle] = useState(bundle?.entitlement?.instagramUsername || '');
   const [verifyingInsta, setVerifyingInsta] = useState(false);
-  const [topggConfirmed, setTopggConfirmed] = useState(false);
-  const [topggRating, setTopggRating] = useState(5);
   const [claimingTopgg, setClaimingTopgg] = useState(false);
   const [claimingMilestone, setClaimingMilestone] = useState(false);
   const [dropCode, setDropCode] = useState('');
   const [redeemingCode, setRedeemingCode] = useState(false);
+  const [paymentUnavailable, setPaymentUnavailable] = useState(false);
 
   // Bot Owner Private Audit Panel State
   const isBotOwner = Boolean(user?.isBotOwner);
@@ -105,6 +104,9 @@ export default function PremiumPanel({
       if (res?.entitlement) setEntitlement(res.entitlement);
       if (res?.plans) {
         setPlansData(res.plans);
+        if (res.plans.paymentAvailability && !res.plans.paymentAvailability.available) {
+          setPaymentUnavailable(true);
+        }
         if (!explicitCurr && res.plans.currency) {
           setCurrency(res.plans.currency);
         }
@@ -169,7 +171,7 @@ export default function PremiumPanel({
         setCheckoutBanner({
           type: 'info',
           title: 'Awaiting webhook confirmation',
-          message: 'Your payment provider webhook is taking a moment. Click Refresh Status above.',
+          message: 'Your payment provider webhook is taking a moment. Click Refresh above.',
         });
       }
     };
@@ -235,7 +237,12 @@ export default function PremiumPanel({
         autoScaleTier: true,
       });
     } catch (err) {
-      setError(err.message || 'Unable to start checkout.');
+      if (err?.status === 503 || err?.data?.available === false || String(err?.message || '').toLowerCase().includes('temporarily unavailable')) {
+        setPaymentUnavailable(true);
+        setError(null);
+      } else {
+        setError(err.message || 'Unable to start checkout.');
+      }
     } finally {
       setUpgrading(false);
     }
@@ -247,7 +254,12 @@ export default function PremiumPanel({
     try {
       await launchCheckout('/api/billing/upgrade-tier', { guildId, currency });
     } catch (err) {
-      setError(err.message || 'Unable to start prorated upgrade.');
+      if (err?.status === 503 || err?.data?.available === false || String(err?.message || '').toLowerCase().includes('temporarily unavailable')) {
+        setPaymentUnavailable(true);
+        setError(null);
+      } else {
+        setError(err.message || 'Unable to start prorated upgrade.');
+      }
     } finally {
       setProrating(false);
     }
@@ -286,7 +298,7 @@ export default function PremiumPanel({
     try {
       const res = await apiRequest(`/api/guilds/${guildId}/quests/topgg`, {
         method: 'POST',
-        body: { starRating: Number(topggRating) || 5, reviewConfirmed: Boolean(topggConfirmed) },
+        body: { starRating: 5, reviewConfirmed: true },
       });
       if (res?.entitlement) setEntitlement(res.entitlement);
       addToast?.({
@@ -402,36 +414,25 @@ export default function PremiumPanel({
   const isPro = Boolean(entitlement?.isPro);
 
   return (
-    <div className="sapphire-panel-stack">
+    <div className="sapphire-panel-stack fa-stack">
       <ModuleHeader
         icon={Crown}
         title={isPro ? 'FallenAngel Pro & Quests' : 'Unlock Pro (Free Quests & Plans)'}
         description="Unlock Fallen Angel Pro free with Instagram, Top.gg & Member Milestones—or subscribe per-server with UPI, GPay, Apple Pay, PayPal, or Cards."
         docsSlug="pro-billing"
         rightSlot={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {isPro && onOpenProCustomization && (
-              <button
-                type="button"
-                className="sapphire-gold-btn btn-3d"
-                onClick={onOpenProCustomization}
-              >
-                <Crown size={14} />
-                <span>Open Pro Customization</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="sapphire-ghost-btn"
-              onClick={async () => {
-                await fetchPlansAndStatus(currency);
-                await reloadBundle?.();
-              }}
-            >
-              <RefreshCw size={14} />
-              <span>Refresh</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            className="sapphire-icon-btn"
+            title="Refresh plans & server entitlement"
+            aria-label="Refresh plans & server entitlement"
+            onClick={async () => {
+              await fetchPlansAndStatus(currency);
+              await reloadBundle?.();
+            }}
+          >
+            <RefreshCw size={15} strokeWidth={2.2} />
+          </button>
         }
       />
 
@@ -486,7 +487,7 @@ export default function PremiumPanel({
           </div>
           <button
             type="button"
-            className="sapphire-gold-btn btn-3d"
+            className="sapphire-blue-btn btn-3d"
             disabled={prorating}
             onClick={handleProratedUpgrade}
           >
@@ -498,19 +499,32 @@ export default function PremiumPanel({
 
       {/* Free Quests Section */}
       <SettingsCard
-        title="Unlock Fallen Angel Pro Free — Community Quests"
-        description="Earn full per-server Pro days without a credit card. Pausing preserves every unused millisecond!"
+        title="Unlock Pro Free — Community Quests"
+        description="Earn full per-server Pro days without a credit card. Pausing preserves every unused millisecond."
         action={
-          <span className={`fa-plan-cap-pill ${isPro ? 'is-pro' : ''}`}>
-            {isPro && entitlement?.expiresAt
-              ? `Pro Active • ${formatRemainingDays(entitlement.remainingMs)} left`
-              : isPaused
-                ? `Paused • ${formatRemainingDays(entitlement.remainingMs)} saved`
-                : 'Free Tier Active'}
-          </span>
+          <div className="fa-quest-head-actions">
+            {isPro && onOpenProCustomization && (
+              <button
+                type="button"
+                className="sapphire-ghost-btn fa-quest-btn"
+                onClick={onOpenProCustomization}
+              >
+                <Crown size={14} style={{ color: '#F5C418' }} />
+                <span>Pro Customization</span>
+              </button>
+            )}
+            <span className={`fa-plan-cap-pill ${isPro ? 'is-pro' : ''}`}>
+              {isPro && entitlement?.expiresAt
+                ? `Pro Active • ${formatRemainingDays(entitlement.remainingMs)} left`
+                : isPaused
+                  ? `Paused • ${formatRemainingDays(entitlement.remainingMs)} saved`
+                  : 'Free Tier Active'}
+            </span>
+          </div>
         }
       >
         <SettingRow
+          className="fa-quest-row"
           title="1. Instagram Follow Quest (+7 Days Pro)"
           description={
             isPaused
@@ -521,13 +535,13 @@ export default function PremiumPanel({
           <form onSubmit={handleVerifyInstagram} className="fa-quest-inline-form">
             <input
               type="text"
-              className="sapphire-input"
+              className="sapphire-input fa-quest-input"
               value={instaHandle}
               onChange={(e) => setInstaHandle(e.target.value)}
-              placeholder="@instagram_username"
+              placeholder="@username"
               maxLength={40}
             />
-            <button type="submit" className="sapphire-blue-btn btn-3d" disabled={verifyingInsta}>
+            <button type="submit" className="sapphire-blue-btn btn-3d fa-quest-btn" disabled={verifyingInsta}>
               {isPaused ? <PlayCircle size={15} /> : <Instagram size={15} />}
               <span>
                 {verifyingInsta
@@ -541,40 +555,24 @@ export default function PremiumPanel({
         </SettingRow>
 
         <SettingRow
+          className="fa-quest-row"
           title="2. Top.gg Vote & 4–5★ Review Quest (+7 Days Pro)"
           description="Vote for Fallen Angel on Top.gg and leave a 4–5 star review to add +7 days cleanly."
         >
-          <div className="fa-quest-topgg-controls">
+          <div className="fa-quest-inline-form">
             <a
               href="https://top.gg"
               target="_blank"
               rel="noopener noreferrer"
-              className="sapphire-ghost-btn"
+              className="sapphire-ghost-btn fa-quest-btn"
             >
+              <span>Vote on Top.gg</span>
               <ExternalLink size={14} />
-              <span>Vote &amp; Review</span>
             </a>
-            <select
-              className="sapphire-input fa-rating-select"
-              value={topggRating}
-              onChange={(e) => setTopggRating(Number(e.target.value))}
-              aria-label="Review star rating"
-            >
-              <option value={5}>5 ★</option>
-              <option value={4}>4 ★</option>
-            </select>
-            <label className="fa-quest-check-label">
-              <input
-                type="checkbox"
-                checked={topggConfirmed}
-                onChange={(e) => setTopggConfirmed(e.target.checked)}
-              />
-              <span>Voted &amp; Reviewed</span>
-            </label>
             <button
               type="button"
-              className="sapphire-blue-btn btn-3d"
-              disabled={claimingTopgg || !topggConfirmed}
+              className="sapphire-blue-btn btn-3d fa-quest-btn"
+              disabled={claimingTopgg}
               onClick={handleClaimTopgg}
             >
               <Star size={14} />
@@ -584,42 +582,47 @@ export default function PremiumPanel({
         </SettingRow>
 
         <SettingRow
+          className="fa-quest-row"
           title="3. Server Growth Milestone (+14 Days Pro)"
           description={`Reach 50+ members in ${server?.name || 'your server'} to unlock a free 14-day Pro reward (${Math.min(memberCount, 50)} / 50 members).`}
         >
-          <button
-            type="button"
-            className="sapphire-gold-btn btn-3d"
-            disabled={claimingMilestone || entitlement?.milestone50Claimed || memberCount < 50}
-            onClick={handleClaimMilestone}
-          >
-            <Award size={15} />
-            <span>
-              {entitlement?.milestone50Claimed
-                ? 'Milestone Claimed'
-                : claimingMilestone
-                  ? 'Claiming...'
-                  : memberCount >= 50
-                    ? 'Claim +14 Days Pro'
-                    : `${memberCount}/50 Members`}
+          {entitlement?.milestone50Claimed ? (
+            <span className="fa-quest-status-pill is-claimed">
+              <CheckCircle2 size={14} />
+              <span>Milestone Claimed</span>
             </span>
-          </button>
+          ) : memberCount >= 50 ? (
+            <button
+              type="button"
+              className="sapphire-blue-btn btn-3d fa-quest-btn"
+              disabled={claimingMilestone}
+              onClick={handleClaimMilestone}
+            >
+              <Award size={15} />
+              <span>{claimingMilestone ? 'Claiming...' : 'Claim +14 Days'}</span>
+            </button>
+          ) : (
+            <span className="fa-quest-status-pill">
+              <span>{memberCount} / 50 Members</span>
+            </span>
+          )}
         </SettingRow>
 
         <SettingRow
+          className="fa-quest-row"
           title="4. Instagram Secret Drop Code"
           description="Catch limited drop codes on Instagram Stories/Reels (e.g. ANGEL50) or use /redeem in Discord."
         >
           <form onSubmit={handleRedeemCode} className="fa-quest-inline-form">
             <input
               type="text"
-              className="sapphire-input"
+              className="sapphire-input fa-quest-input"
               value={dropCode}
               onChange={(e) => setDropCode(e.target.value.toUpperCase())}
               placeholder="ANGEL50"
               maxLength={40}
             />
-            <button type="submit" className="sapphire-blue-btn btn-3d" disabled={redeemingCode}>
+            <button type="submit" className="sapphire-blue-btn btn-3d fa-quest-btn" disabled={redeemingCode}>
               <Ticket size={15} />
               <span>{redeemingCode ? 'Redeeming...' : 'Redeem Code'}</span>
             </button>
@@ -645,6 +648,8 @@ export default function PremiumPanel({
         featureFlags={bundle?.featureFlags || plansData?.featureFlags}
         onUpgradeClick={handleUpgradeServer}
         upgrading={upgrading}
+        showHelpLink={false}
+        paymentUnavailable={paymentUnavailable}
       />
 
       {/* Private Bot Owner Audit Panel (Strictly hidden unless user.isBotOwner === true) */}
@@ -655,13 +660,14 @@ export default function PremiumPanel({
           action={<span className="fa-plan-cap-pill is-pro"><ShieldAlert size={12} /> Bot Owner Only</span>}
         >
           <SettingRow
+            className="fa-quest-row"
             title="Create Secret Drop Code"
             description="Mint a limited-use promo code redeemable via /redeem or Dashboard."
           >
             <form onSubmit={handleCreateDropCode} className="fa-quest-inline-form">
               <input
                 type="text"
-                className="sapphire-input"
+                className="sapphire-input fa-quest-input"
                 placeholder="ANGEL50"
                 value={newCodeForm.code}
                 onChange={(e) => setNewCodeForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
@@ -685,19 +691,19 @@ export default function PremiumPanel({
                 onChange={(e) => setNewCodeForm((f) => ({ ...f, maxUses: e.target.value }))}
                 title="Max Uses"
               />
-              <button type="submit" className="sapphire-gold-btn btn-3d" disabled={creatingCode}>
+              <button type="submit" className="sapphire-blue-btn btn-3d fa-quest-btn" disabled={creatingCode}>
                 <Gift size={14} />
                 <span>{creatingCode ? 'Creating...' : 'Create Code'}</span>
               </button>
             </form>
           </SettingRow>
 
-          <div style={{ padding: '16px 22px' }}>
-            <h4 style={{ margin: '0 0 10px', color: '#FFFFFF', fontSize: 13.5 }}>
+          <div style={{ padding: '18px 24px' }}>
+            <h4 style={{ margin: '0 0 10px', color: '#FFFFFF', fontSize: 14.5 }}>
               Linked Instagram Handles ({auditData?.instagramLinks?.length || 0})
             </h4>
             {!auditData?.instagramLinks?.length ? (
-              <p className="fa-muted" style={{ margin: 0 }}>No Instagram quest claims recorded yet.</p>
+              <p className="fa-muted" style={{ margin: 0, fontSize: 14 }}>No Instagram quest claims recorded yet.</p>
             ) : (
               <div className="fa-table-list">
                 {auditData.instagramLinks.map((row) => {
@@ -715,7 +721,7 @@ export default function PremiumPanel({
                       {row.status === 'active' && (
                         <button
                           type="button"
-                          className="sapphire-ghost-btn"
+                          className="sapphire-ghost-btn fa-quest-btn"
                           disabled={pausingHandle === row.instagramUsername}
                           onClick={() => handleOwnerPauseInsta(row.instagramUsername)}
                         >

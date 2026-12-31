@@ -99,6 +99,7 @@ export default function PricingPage({
           plansData={plansData}
           featureFlags={plansData?.featureFlags}
           ctaLabel={activeGuild ? `Upgrade ${activeGuild.name}` : 'Login with Discord to Upgrade'}
+          paymentUnavailable={Boolean(plansData?.paymentAvailability && !plansData.paymentAvailability.available)}
           onUpgradeClick={() => {
             if (activeGuild && onOpenServerPremium) {
               onOpenServerPremium(activeGuild);

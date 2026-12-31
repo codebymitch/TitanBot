@@ -93,15 +93,13 @@ body.no-scrollbar::-webkit-scrollbar,
   left: 0;
   right: 0;
   z-index: 60;
-  height: 72px;
-  padding: 0 clamp(20px, 5vw, 72px);
+  height: 64px;
+  padding: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
   opacity: 1;
   animation: none;
-  border-bottom: 1px solid var(--fa-border-hairline);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   will-change: transform;
   transition:
     transform var(--fa-dur-slow) var(--fa-ease-out),
@@ -120,67 +118,14 @@ body.no-scrollbar::-webkit-scrollbar,
 }
 
 .fa-landing-root .fa-nav-top {
-  background: rgba(9, 9, 11, 0.72);
+  background: rgba(9, 9, 11, 0.78);
+  backdrop-filter: blur(12px);
 }
 
 .fa-landing-root .fa-nav-scrolled {
-  background: rgba(13, 14, 18, 0.96);
+  background: rgba(12, 13, 18, 0.96);
+  backdrop-filter: blur(14px);
   border-bottom-color: rgba(255, 255, 255, 0.12);
-}
-
-.fa-landing-root .fa-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 11px;
-  text-decoration: none;
-  color: var(--fa-text-primary);
-  font-family: var(--fa-font-display);
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.22em;
-}
-
-.fa-landing-root .fa-brand-badge {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #111216;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.fa-landing-root .fa-brand-icon {
-  width: 24px;
-  height: 24px;
-  object-fit: contain;
-  display: block;
-}
-
-.fa-nav-links {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.fa-nav-link {
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  background: transparent;
-  color: var(--fa-text-secondary);
-  font-size: 12.5px;
-  font-weight: 500;
-  border-radius: var(--fa-radius-xs);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .fa-nav-link:hover {
-    color: var(--fa-text-primary);
-    background: rgba(255, 255, 255, 0.05);
-  }
 }
 
 /* Primary 3D Royal Blue Buttons */

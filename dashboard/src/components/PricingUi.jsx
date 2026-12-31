@@ -157,10 +157,19 @@ export default function PricingUi({
   onUpgradeClick,
   upgrading = false,
   ctaLabel = null,
+  showHelpLink = true,
+  paymentUnavailable: explicitUnavailable = false,
 }) {
   const catalog = plansData?.catalog || FALLBACK_CATALOG;
   const currencyInfo = catalog[currency] || FALLBACK_CATALOG.USD;
   const activeTierDef = TIER_DEFS.find((t) => t.id === selectedTier) || TIER_DEFS[0];
+  const availability = plansData?.paymentAvailability;
+  const isGatewayConfigured = availability
+    ? currency === 'INR'
+      ? Boolean(availability.razorpay)
+      : Boolean(availability.stripe)
+    : true;
+  const paymentUnavailable = Boolean(explicitUnavailable || (availability && !isGatewayConfigured));
 
   const getTierPriceView = useMemo(() => {
     return (tierId) => {
@@ -194,7 +203,7 @@ export default function PricingUi({
   const promoLabel =
     featureFlags?.seasonalPromoBadge ||
     featureFlags?.seasonalPromoLabel ||
-    '🎉 Founding Server Offer: Lock in 20% off Yearly + Free Auto-Scaling Grace Period';
+    'Founding Server Offer: Lock in 20% off Yearly + Free Auto-Scaling Grace Period';
 
   const guildIcon = server?.icon
     ? `https://cdn.discordapp.com/icons/${server.id}/${server.icon}.png?size=64`
@@ -208,7 +217,7 @@ export default function PricingUi({
     <div className="fa-pricing-wrap">
       {promoEnabled && (
         <div className="fa-promo-banner" role="status">
-          <Sparkles size={15} style={{ color: '#F5C418', flexShrink: 0 }} />
+          <Sparkles size={14} style={{ color: '#F5C418', flexShrink: 0 }} />
           <span>{promoLabel}</span>
         </div>
       )}
@@ -239,14 +248,16 @@ export default function PricingUi({
             ))}
           </div>
 
-          <a
-            href="/docs/pro-billing"
-            className="sapphire-help-btn"
-            aria-label="Read Pro & Quest Unlock guide"
-            title="Pro Quests, Pause/Resume & Billing Guide"
-          >
-            ?
-          </a>
+          {showHelpLink && (
+            <a
+              href="/docs/pro-billing"
+              className="sapphire-help-btn"
+              aria-label="Read Pro & Quest Unlock guide"
+              title="Pro Quests, Pause/Resume & Billing Guide"
+            >
+              ?
+            </a>
+          )}
         </div>
       </div>
 
@@ -287,7 +298,7 @@ export default function PricingUi({
                     <span>{tier.hint}</span>
                     {isRecommended && (
                       <span className="fa-tier-your-plan">
-                        <Crown size={11} /> Your server&apos;s plan (when subscribing now)
+                        <Crown size={11} /> Your server&apos;s plan
                       </span>
                     )}
                   </div>
@@ -297,7 +308,7 @@ export default function PricingUi({
           </div>
         </div>
 
-        {/* Right Column: Active Plan Perks + Server Footer + 3D Upgrade CTA */}
+        {/* Right Column: Active Plan Perks + Server Footer + Checkout State */}
         <div className="fa-pricing-right">
           <div className="fa-pricing-right-top">
             <div className="fa-pricing-badge-row">
@@ -357,19 +368,28 @@ export default function PricingUi({
               )}
             </div>
 
-            <button
-              type="button"
-              className="sapphire-blue-btn btn-3d fa-upgrade-cta"
-              disabled={upgrading}
-              onClick={onUpgradeClick}
-            >
-              <Crown size={16} strokeWidth={2.3} />
-              <span>
-                {upgrading
-                  ? 'Opening Secure Checkout...'
-                  : ctaLabel || (isCurrentActiveTier ? 'Pro Active on This Server' : 'Upgrade This Server')}
-              </span>
-            </button>
+            {paymentUnavailable ? (
+              <div className="fa-payments-unavailable-box" role="status">
+                <strong>Online Payments Temporarily Unavailable</strong>
+                <p>
+                  Direct card &amp; UPI billing is currently paused while payment gateways are being finalized. Use the Free Community Quests or an Instagram Drop Code above to unlock full Pro perks immediately!
+                </p>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="sapphire-blue-btn btn-3d fa-upgrade-cta"
+                disabled={upgrading}
+                onClick={onUpgradeClick}
+              >
+                <Crown size={16} strokeWidth={2.3} />
+                <span>
+                  {upgrading
+                    ? 'Opening Secure Checkout...'
+                    : ctaLabel || (isCurrentActiveTier ? 'Pro Active on This Server' : 'Upgrade This Server')}
+                </span>
+              </button>
+            )}
 
             <div className="fa-payment-badges" aria-label="Supported payment methods">
               <span className="fa-pay-pill">
@@ -382,7 +402,7 @@ export default function PricingUi({
               </span>
             </div>
             <div className="fa-security-footnote">
-              <ShieldCheck size={13} style={{ color: '#2563EB' }} />
+              <ShieldCheck size={13} style={{ color: '#A1A1AA' }} />
               <span>Verified HMAC webhook provisioning • Discord App Subscriptions supported</span>
             </div>
           </div>

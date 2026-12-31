@@ -35,6 +35,20 @@ function getRazorpayAuth() {
   return { keyId, keySecret };
 }
 
+const PAYMENTS_UNAVAILABLE_MSG =
+  'Online payments are temporarily unavailable. Unlock Pro free via Community Quests or a Drop Code!';
+
+export function getPaymentGatewaysAvailability() {
+  const razorpay = Boolean(getRazorpayAuth());
+  const stripe = Boolean((process.env.STRIPE_SECRET_KEY || '').trim());
+  return {
+    available: razorpay || stripe,
+    razorpay,
+    stripe,
+    message: PAYMENTS_UNAVAILABLE_MSG,
+  };
+}
+
 export function getBillingPlansSnapshot({
   req = null,
   currencyHint = null,
@@ -64,6 +78,7 @@ export function getBillingPlansSnapshot({
     recommendedTier,
     memberCount: Math.max(0, Number(memberCount) || 0),
     featureFlags: FEATURE_FLAGS,
+    paymentAvailability: getPaymentGatewaysAvailability(),
     freeLimits: FREE_PLAN_LIMITS,
     proLimits: PRO_PLAN_LIMITS,
     tiers,
@@ -74,8 +89,9 @@ export function getBillingPlansSnapshot({
 async function createRazorpayOrder({ amountMinor, currency, receipt, notes }) {
   const auth = getRazorpayAuth();
   if (!auth) {
-    const err = new Error('Razorpay credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured.');
+    const err = new Error(PAYMENTS_UNAVAILABLE_MSG);
     err.statusCode = 503;
+    err.available = false;
     throw err;
   }
 
@@ -131,8 +147,9 @@ async function createStripeCheckoutSession({
 }) {
   const stripe = getStripeClient();
   if (!stripe) {
-    const err = new Error('Stripe secret key (STRIPE_SECRET_KEY) is not configured.');
+    const err = new Error(PAYMENTS_UNAVAILABLE_MSG);
     err.statusCode = 503;
+    err.available = false;
     throw err;
   }
 

@@ -10,10 +10,44 @@ import PricingPage from "./pages/PricingPage";
 import AboutPage from "./pages/AboutPage";
 import StatusPage from "./pages/StatusPage";
 import { ShimmerText } from "./components/motion/MotionPrimitives";
+import { useSmoothScroll } from "./components/SmoothScroll";
 import { isActivityRoute } from "./utils/activityDetect";
 import { applyWebSettings, loadWebSettings } from "./utils/webSettings";
 
 const ActivityArcade = lazy(() => import("./pages/ActivityArcade"));
+
+function ScrollToTop({ routeKey }) {
+  const { getLenis } = useSmoothScroll();
+
+  useEffect(() => {
+    const resetAllScrolls = () => {
+      const lenis = getLenis?.();
+      if (lenis && typeof lenis.scrollTo === "function") {
+        try {
+          lenis.scrollTo(0, { immediate: true });
+        } catch {}
+      }
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      }
+      if (typeof document !== "undefined") {
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+        document
+          .querySelectorAll(".sapphire-main, .sapphire-sidebar, .sapphire-scroll")
+          .forEach((el) => {
+            el.scrollTop = 0;
+          });
+      }
+    };
+
+    resetAllScrolls();
+    const rafId = requestAnimationFrame(resetAllScrolls);
+    return () => cancelAnimationFrame(rafId);
+  }, [routeKey, getLenis]);
+
+  return null;
+}
 
 function parseRouteFromLocation() {
   if (typeof window === "undefined") return { view: "landing", guildId: null };
@@ -358,151 +392,162 @@ export default function App() {
     window.location.href = "/auth/logout";
   }
 
-  if (screen === "activity") {
-    return (
-      <Suspense
-        fallback={
-          <div className="loading-screen" aria-busy="true">
-            <div className="loading-logo">
-              <ShimmerText>FALLENANGEL ARCADE</ShimmerText>
+  const routeKey = `${screen}:${docsSlug}:${selectedServer?.id || ""}:${dashboardInitialTab}`;
+
+  const renderScreen = () => {
+    if (screen === "activity") {
+      return (
+        <Suspense
+          fallback={
+            <div className="loading-screen" aria-busy="true">
+              <div className="loading-logo">
+                <ShimmerText>FALLENANGEL ARCADE</ShimmerText>
+              </div>
+              <div className="loading-line" />
             </div>
-            <div className="loading-line" />
-          </div>
-        }
-      >
-        <ActivityArcade />
-      </Suspense>
-    );
-  }
-
-  if (screen === "loading") {
-    return (
-      <div className="loading-screen" aria-busy="true">
-        <div className="loading-logo">
-          <ShimmerText>FALLENANGEL</ShimmerText>
-        </div>
-        <div className="loading-line" />
-      </div>
-    );
-  }
-
-  if (screen === "about") {
-    return <AboutPage onNavigate={navigateToPath} onDashboard={handleOpenDashboard} />;
-  }
-
-  if (screen === "status") {
-    return <StatusPage onNavigate={navigateToPath} onDashboard={handleOpenDashboard} />;
-  }
-
-  if (screen === "pricing") {
-    return (
-      <PricingPage
-        session={session}
-        onBack={navigateToLanding}
-        onNavigate={navigateToPath}
-        onDashboard={handleOpenDashboard}
-        onOpenServerPremium={(srv) => selectAdmin(srv, "premium")}
-        onLogin={() => {
-          window.location.href = "/auth/discord";
-        }}
-      />
-    );
-  }
-
-  if (screen === "docs") {
-    let rememberedGuild = selectedServer?.id || null;
-    if (!rememberedGuild) {
-      try {
-        rememberedGuild = sessionStorage.getItem("fa_last_guild_id");
-      } catch {}
+          }
+        >
+          <ActivityArcade />
+        </Suspense>
+      );
     }
-    return (
-      <DocsPage
-        activeSlug={docsSlug}
-        lastGuildId={rememberedGuild}
-        onSelectSlug={navigateToDocs}
-        onBackHome={(p) => (typeof p === "string" ? navigateToPath(p) : navigateToLanding())}
-        onBackDashboard={(guildId) => {
-          setScreen("loading");
-          fetchSessionAndRoute("dashboard", guildId);
-        }}
-      />
-    );
-  }
 
-  if (screen === "terms" || screen === "privacy") {
-    return (
-      <LegalPage
-        type={screen}
-        onBackHome={(p) => (typeof p === "string" ? navigateToPath(p) : navigateToLanding())}
-        onSwitchType={navigateToLegal}
-      />
-    );
-  }
+    if (screen === "loading") {
+      return (
+        <div className="loading-screen" aria-busy="true">
+          <div className="loading-logo">
+            <ShimmerText>FALLENANGEL</ShimmerText>
+          </div>
+          <div className="loading-line" />
+        </div>
+      );
+    }
 
-  if (screen === "landing") {
-    return (
-      <LandingPage
-        onAddToDiscord={() => {
-          window.location.href = "/auth/install?return_to=home";
-        }}
-        onDashboard={handleOpenDashboard}
-        onNavigateLegal={navigateToLegal}
-        onNavigatePricing={navigateToPricing}
-        onNavigate={navigateToPath}
-      />
-    );
-  }
+    if (screen === "about") {
+      return <AboutPage onNavigate={navigateToPath} onDashboard={handleOpenDashboard} />;
+    }
 
-  if (screen === "servers") {
-    return (
-      <ServerSelector
-        user={session?.user}
-        guilds={session?.guilds || []}
-        installingId={installingId}
-        refreshing={refreshingGuilds}
-        onRefresh={refreshGuilds}
-        onBack={navigateToLanding}
-        onSelectAdmin={selectAdmin}
-        onSelectMember={selectMember}
-        onInstall={installBot}
-        onLogout={logout}
-        onNavigateLegal={navigateToLegal}
-      />
-    );
-  }
+    if (screen === "status") {
+      return <StatusPage onNavigate={navigateToPath} onDashboard={handleOpenDashboard} />;
+    }
 
-  if (screen === "member" && selectedServer) {
-    return (
-      <MemberPortal
-        server={selectedServer}
-        guilds={session?.guilds || []}
-        user={session?.user}
-        onSelectMember={selectMember}
-        onBackToServers={navigateToServers}
-        onSwitchToAdmin={() => selectAdmin(selectedServer)}
-        onLanding={navigateToLanding}
-        onLogout={logout}
-      />
-    );
-  }
+    if (screen === "pricing") {
+      return (
+        <PricingPage
+          session={session}
+          onBack={navigateToLanding}
+          onNavigate={navigateToPath}
+          onDashboard={handleOpenDashboard}
+          onOpenServerPremium={(srv) => selectAdmin(srv, "premium")}
+          onLogin={() => {
+            window.location.href = "/auth/discord";
+          }}
+        />
+      );
+    }
 
-  if (screen === "dashboard" && selectedServer) {
-    return (
-      <DashboardShell
-        server={selectedServer}
-        guilds={session?.guilds || []}
-        user={session?.user}
-        initialTab={dashboardInitialTab}
-        onSelectServer={(srv) => selectAdmin(srv, "home")}
-        onInstallBot={installBot}
-        onSwitchServer={navigateToServers}
-        onLanding={navigateToLanding}
-        onSwitchToMember={() => selectMember(selectedServer)}
-        onLogout={logout}
-      />
-    );
-  }
+    if (screen === "docs") {
+      let rememberedGuild = selectedServer?.id || null;
+      if (!rememberedGuild) {
+        try {
+          rememberedGuild = sessionStorage.getItem("fa_last_guild_id");
+        } catch {}
+      }
+      return (
+        <DocsPage
+          activeSlug={docsSlug}
+          lastGuildId={rememberedGuild}
+          onSelectSlug={navigateToDocs}
+          onBackHome={(p) => (typeof p === "string" ? navigateToPath(p) : navigateToLanding())}
+          onBackDashboard={(guildId) => {
+            setScreen("loading");
+            fetchSessionAndRoute("dashboard", guildId);
+          }}
+        />
+      );
+    }
 
-  return null;
+    if (screen === "terms" || screen === "privacy") {
+      return (
+        <LegalPage
+          type={screen}
+          onBackHome={(p) => (typeof p === "string" ? navigateToPath(p) : navigateToLanding())}
+          onSwitchType={navigateToLegal}
+        />
+      );
+    }
+
+    if (screen === "landing") {
+      return (
+        <LandingPage
+          onAddToDiscord={() => {
+            window.location.href = "/auth/install?return_to=home";
+          }}
+          onDashboard={handleOpenDashboard}
+          onNavigateLegal={navigateToLegal}
+          onNavigatePricing={navigateToPricing}
+          onNavigate={navigateToPath}
+        />
+      );
+    }
+
+    if (screen === "servers") {
+      return (
+        <ServerSelector
+          user={session?.user}
+          guilds={session?.guilds || []}
+          installingId={installingId}
+          refreshing={refreshingGuilds}
+          onRefresh={refreshGuilds}
+          onBack={navigateToLanding}
+          onSelectAdmin={selectAdmin}
+          onSelectMember={selectMember}
+          onInstall={installBot}
+          onLogout={logout}
+          onNavigateLegal={navigateToLegal}
+        />
+      );
+    }
+
+    if (screen === "member" && selectedServer) {
+      return (
+        <MemberPortal
+          server={selectedServer}
+          guilds={session?.guilds || []}
+          user={session?.user}
+          onSelectMember={selectMember}
+          onBackToServers={navigateToServers}
+          onSwitchToAdmin={() => selectAdmin(selectedServer)}
+          onLanding={navigateToLanding}
+          onLogout={logout}
+        />
+      );
+    }
+
+    if (screen === "dashboard" && selectedServer) {
+      return (
+        <DashboardShell
+          server={selectedServer}
+          guilds={session?.guilds || []}
+          user={session?.user}
+          initialTab={dashboardInitialTab}
+          onSelectServer={(srv) => selectAdmin(srv, "home")}
+          onInstallBot={installBot}
+          onSwitchServer={navigateToServers}
+          onLanding={navigateToLanding}
+          onSwitchToMember={() => selectMember(selectedServer)}
+          onLogout={logout}
+        />
+      );
+    }
+
+    return null;
+  };
+
+  return (
+    <>
+      <ScrollToTop routeKey={routeKey} />
+      {renderScreen()}
+    </>
+  );
 }

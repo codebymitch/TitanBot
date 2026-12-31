@@ -271,6 +271,15 @@ export default function DashboardShell({
     loadBundle();
   }, [loadBundle, initialTab]);
 
+  useEffect(() => {
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTop = 0;
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
+  }, [tab, server?.id]);
+
   const patchConfig = useCallback(
     async (domain, patch, successMessage = 'Settings saved') => {
       const mySeq = ++patchSeqRef.current;

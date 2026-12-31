@@ -1261,6 +1261,14 @@ export async function handleApiRequest(req, res, pathname, url) {
         error: error.issues?.map((i) => i.message).join('; ') || 'Invalid input.',
       });
     }
+    if (error?.available === false) {
+      return sendJson(req, res, error.statusCode || 503, {
+        ok: false,
+        available: false,
+        message: error.message || 'Online payments are temporarily unavailable. Unlock Pro free via Community Quests or a Drop Code!',
+        error: error.message || 'Online payments are temporarily unavailable. Unlock Pro free via Community Quests or a Drop Code!',
+      });
+    }
     const status = error?.statusCode || 500;
     if (status >= 500) {
       console.error('FallenAngel dashboard API error:', error);
