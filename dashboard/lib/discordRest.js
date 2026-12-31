@@ -30,12 +30,24 @@ const circuit = {
 
 let botGuildIdsCache = { ids: null, expiresAt: 0 };
 let botUserCache = { user: null, expiresAt: 0 };
+const guildLiveCache = new Map();
+const GUILD_LIVE_TTL_MS = 60_000;
+
+export function invalidateGuildLiveCache(guildId) {
+  if (guildId) {
+    for (const key of guildLiveCache.keys()) {
+      if (key.startsWith(`${guildId}:`)) guildLiveCache.delete(key);
+    }
+  } else {
+    guildLiveCache.clear();
+  }
+}
 
 export function getBotToken() {
   return (process.env.DISCORD_TOKEN || process.env.DISCORD_BOT_TOKEN || '').trim();
 }
 
-export async function discordFetch(pathOrUrl, options = {}, { timeoutMs = 6000 } = {}) {
+export async function discordFetch(pathOrUrl, options = {}, { timeoutMs = 5000 } = {}) {
   if (circuit.openedAt > 0) {
     if (Date.now() - circuit.openedAt < circuit.resetMs) {
       const err = new Error('Discord API temporarily unavailable (circuit open).');
@@ -47,44 +59,39 @@ export async function discordFetch(pathOrUrl, options = {}, { timeoutMs = 6000 }
   }
 
   const url = pathOrUrl.startsWith('http') ? pathOrUrl : `${DISCORD_API}${pathOrUrl}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const signal = AbortSignal.timeout(timeoutMs);
 
+  const response = await fetch(url, { ...options, signal });
+  const text = await response.text();
+  let data = null;
   try {
-    const response = await fetch(url, { ...options, signal: controller.signal });
-    const text = await response.text();
-    let data = null;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      data = text;
-    }
-
-    if (!response.ok) {
-      if (response.status === 429 || response.status >= 500) {
-        circuit.failures += 1;
-        if (circuit.failures >= circuit.threshold) {
-          circuit.openedAt = Date.now();
-        }
-      }
-      const msg =
-        data && typeof data === 'object' && data.message
-          ? `Discord API ${response.status}: ${data.message}`
-          : `Discord API ${response.status}`;
-      const err = new Error(msg);
-      err.statusCode = response.status;
-      err.discordCode = data?.code || null;
-      throw err;
-    }
-
-    circuit.failures = 0;
-    return data;
-  } finally {
-    clearTimeout(timer);
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
   }
+
+  if (!response.ok) {
+    if (response.status === 429 || response.status >= 500) {
+      circuit.failures += 1;
+      if (circuit.failures >= circuit.threshold) {
+        circuit.openedAt = Date.now();
+      }
+    }
+    const msg =
+      data && typeof data === 'object' && data.message
+        ? `Discord API ${response.status}: ${data.message}`
+        : `Discord API ${response.status}`;
+    const err = new Error(msg);
+    err.statusCode = response.status;
+    err.discordCode = data?.code || null;
+    throw err;
+  }
+
+  circuit.failures = 0;
+  return data;
 }
 
-export async function botRest(path, options = {}, timeoutMs = 6000) {
+export async function botRest(path, options = {}, timeoutMs = 5000) {
   const token = getBotToken();
   if (!token) {
     const err = new Error('DISCORD_TOKEN is not configured in environment variables.');
@@ -243,66 +250,92 @@ function computeChannelBotCanSend(channel, guildId, botMember, roleMap, isBotAdm
 }
 
 export async function fetchGuildLiveMetadata(guildId, actorUserId = null, guildConfig = {}) {
-  const botUser = await fetchBotUser();
-  const [guild, rawChannels, rawRoles, rawEmojis] = await Promise.all([
-    botRest(`/guilds/${encodeURIComponent(guildId)}?with_counts=true`),
-    botRest(`/guilds/${encodeURIComponent(guildId)}/channels`),
-    botRest(`/guilds/${encodeURIComponent(guildId)}/roles`),
-    botRest(`/guilds/${encodeURIComponent(guildId)}/emojis`).catch(() => []),
-  ]);
+  const cacheKey = `${guildId}:${actorUserId || 'anon'}`;
+  const cached = guildLiveCache.get(cacheKey);
+  let snapshot = null;
+  if (cached && Date.now() < cached.expiresAt) {
+    snapshot = cached.data;
+  } else {
+    const botUser = await fetchBotUser();
+    const [guild, rawChannels, rawRoles, rawEmojis] = await Promise.all([
+      botRest(`/guilds/${encodeURIComponent(guildId)}?with_counts=true`),
+      botRest(`/guilds/${encodeURIComponent(guildId)}/channels`),
+      botRest(`/guilds/${encodeURIComponent(guildId)}/roles`),
+      botRest(`/guilds/${encodeURIComponent(guildId)}/emojis`).catch(() => []),
+    ]);
 
-  const roleMap = new Map((Array.isArray(rawRoles) ? rawRoles : []).map((r) => [String(r.id), r]));
+    const roleMap = new Map((Array.isArray(rawRoles) ? rawRoles : []).map((r) => [String(r.id), r]));
 
-  const [botPermInfo, actorPermInfo] = await Promise.all([
-    botUser?.id ? fetchMemberPermissions(guildId, botUser.id, guild, rawRoles) : Promise.resolve(null),
-    actorUserId ? fetchMemberPermissions(guildId, actorUserId, guild, rawRoles) : Promise.resolve(null),
-  ]);
+    const [botPermInfo, actorPermInfo] = await Promise.all([
+      botUser?.id ? fetchMemberPermissions(guildId, botUser.id, guild, rawRoles) : Promise.resolve(null),
+      actorUserId ? fetchMemberPermissions(guildId, actorUserId, guild, rawRoles) : Promise.resolve(null),
+    ]);
 
-  const botHighestPos = botPermInfo?.highestRolePosition ?? 999;
-  const isBotAdmin = Boolean(botPermInfo?.isAdmin);
-  const isOwner = actorUserId ? String(guild.owner_id) === String(actorUserId) : false;
-  const actorHighestPos = actorPermInfo?.highestRolePosition ?? 0;
+    const botHighestPos = botPermInfo?.highestRolePosition ?? 999;
+    const isBotAdmin = Boolean(botPermInfo?.isAdmin);
+    const isOwner = actorUserId ? String(guild.owner_id) === String(actorUserId) : false;
+    const actorHighestPos = actorPermInfo?.highestRolePosition ?? 0;
 
-  const channels = [...(Array.isArray(rawChannels) ? rawChannels : [])]
-    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-    .map((ch) => ({
-      id: ch.id,
-      name: ch.name,
-      type: ch.type,
-      parentId: ch.parent_id || null,
-      position: ch.position ?? 0,
-      isText: ch.type === 0 || ch.type === 5,
-      isVoice: ch.type === 2 || ch.type === 13,
-      isCategory: ch.type === 4,
-      botCanSend: computeChannelBotCanSend(ch, guildId, botPermInfo?.member, roleMap, isBotAdmin),
+    const channels = [...(Array.isArray(rawChannels) ? rawChannels : [])]
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+      .map((ch) => ({
+        id: ch.id,
+        name: ch.name,
+        type: ch.type,
+        parentId: ch.parent_id || null,
+        position: ch.position ?? 0,
+        isText: ch.type === 0 || ch.type === 5,
+        isVoice: ch.type === 2 || ch.type === 13,
+        isCategory: ch.type === 4,
+        botCanSend: computeChannelBotCanSend(ch, guildId, botPermInfo?.member, roleMap, isBotAdmin),
+      }));
+
+    const roles = [...(Array.isArray(rawRoles) ? rawRoles : [])]
+      .filter((r) => String(r.id) !== String(guildId))
+      .sort((a, b) => (b.position ?? 0) - (a.position ?? 0))
+      .map((r) => {
+        const perms = BigInt(r.permissions || '0');
+        const isDangerous = (perms & DANGEROUS_PERM_MASK) !== 0n;
+        const hexColor = r.color ? `#${Number(r.color).toString(16).padStart(6, '0')}` : '#000000';
+        return {
+          id: r.id,
+          name: r.name,
+          color: hexColor,
+          position: r.position ?? 0,
+          managed: Boolean(r.managed),
+          isDangerous,
+          botAssignable: !r.managed && (r.position ?? 0) < botHighestPos,
+          actorAssignable: isOwner || (r.position ?? 0) < actorHighestPos,
+        };
+      });
+
+    const emojis = [...(Array.isArray(rawEmojis) ? rawEmojis : [])].slice(0, 200).map((e) => ({
+      id: e.id,
+      name: e.name,
+      animated: Boolean(e.animated),
+      url: `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? 'gif' : 'png'}`,
+      identifier: e.animated ? `<a:${e.name}:${e.id}>` : `<:${e.name}:${e.id}>`,
     }));
 
-  const roles = [...(Array.isArray(rawRoles) ? rawRoles : [])]
-    .filter((r) => String(r.id) !== String(guildId))
-    .sort((a, b) => (b.position ?? 0) - (a.position ?? 0))
-    .map((r) => {
-      const perms = BigInt(r.permissions || '0');
-      const isDangerous = (perms & DANGEROUS_PERM_MASK) !== 0n;
-      const hexColor = r.color ? `#${Number(r.color).toString(16).padStart(6, '0')}` : '#000000';
-      return {
-        id: r.id,
-        name: r.name,
-        color: hexColor,
-        position: r.position ?? 0,
-        managed: Boolean(r.managed),
-        isDangerous,
-        botAssignable: !r.managed && (r.position ?? 0) < botHighestPos,
-        actorAssignable: isOwner || (r.position ?? 0) < actorHighestPos,
-      };
-    });
+    snapshot = {
+      guild: {
+        id: guild.id,
+        name: guild.name,
+        icon: guild.icon || null,
+        ownerId: guild.owner_id || null,
+        memberCount: guild.approximate_member_count || guild.member_count || 0,
+        botHighestRolePosition: botHighestPos,
+        actorHighestRolePosition: actorHighestPos,
+        isOwner,
+      },
+      channels,
+      roles,
+      emojis,
+    };
+    guildLiveCache.set(cacheKey, { data: snapshot, expiresAt: Date.now() + GUILD_LIVE_TTL_MS });
+  }
 
-  const emojis = [...(Array.isArray(rawEmojis) ? rawEmojis : [])].slice(0, 200).map((e) => ({
-    id: e.id,
-    name: e.name,
-    animated: Boolean(e.animated),
-    url: `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? 'gif' : 'png'}`,
-    identifier: e.animated ? `<a:${e.name}:${e.id}>` : `<:${e.name}:${e.id}>`,
-  }));
+  const { guild: cachedGuild, channels, roles, emojis } = snapshot;
 
   // Check panel message existence non-blockingly
   let ticketPanelExists = false;
@@ -338,15 +371,7 @@ export async function fetchGuildLiveMetadata(guildId, actorUserId = null, guildC
   }
 
   return {
-    guild: {
-      id: guild.id,
-      name: guild.name,
-      icon: guild.icon || null,
-      memberCount: guild.approximate_member_count || guild.member_count || 0,
-      botHighestRolePosition: botHighestPos,
-      actorHighestRolePosition: actorHighestPos,
-      isOwner,
-    },
+    guild: cachedGuild,
     channels,
     roles,
     emojis,
@@ -492,3 +517,35 @@ export async function executeModActionRest(guildId, action, targetUserId, reason
       return { actionLabel: 'User Warned', duration: null };
   }
 }
+
+export async function patchGuildBotProfile(guildId, { nick, avatar, banner, bio } = {}) {
+  const payload = {};
+  if (nick !== undefined) payload.nick = nick ? String(nick).slice(0, 32) : null;
+  if (avatar !== undefined) payload.avatar = avatar || null;
+  if (banner !== undefined) payload.banner = banner || null;
+  if (bio !== undefined) payload.bio = bio ? String(bio).slice(0, 190) : null;
+
+  const updated = await botRest(`/guilds/${encodeURIComponent(guildId)}/members/@me`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  invalidateGuildLiveCache(guildId);
+  return updated;
+}
+
+export async function sendOwnerDmRest(userId, contentOrEmbed) {
+  if (!userId) return null;
+  const dmChannel = await botRest('/users/@me/channels', {
+    method: 'POST',
+    body: JSON.stringify({ recipient_id: String(userId) }),
+  });
+  if (!dmChannel?.id) return null;
+  const body = typeof contentOrEmbed === 'string'
+    ? { content: contentOrEmbed }
+    : contentOrEmbed;
+  return botRest(`/channels/${encodeURIComponent(dmChannel.id)}/messages`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+

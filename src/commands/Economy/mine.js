@@ -9,6 +9,7 @@ import {
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { evaluateAndAwardAchievements } from '../../services/progressionRoleService.js';
+import { applyGuildCoinBoost } from '../../services/premiumService.js';
 
 const MINE_COOLDOWN = 60 * 60 * 1000;
 const BASE_MIN_REWARD = 400;
@@ -76,6 +77,11 @@ export default {
       } else if (hasPickaxe > 0) {
         finalEarned = Math.floor(baseEarned * PICKAXE_MULTIPLIER);
         multiplierMessage = '\nPickaxe Bonus: **+20%**';
+      }
+      const boostRes = await applyGuildCoinBoost(client, guildId, finalEarned);
+      finalEarned = boostRes.amount;
+      if (boostRes.boosted) {
+        multiplierMessage += '\n⚡ Server Pro Boost: **2× Coins**';
       }
 
       const location = MINE_LOCATIONS[Math.floor(Math.random() * MINE_LOCATIONS.length)];

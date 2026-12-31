@@ -1,7 +1,11 @@
+import { EmbedBuilder } from 'discord.js';
 import { pgDb } from '../utils/postgresDatabase.js';
 import { logger } from '../utils/logger.js';
+import { getGuildEntitlement } from './premiumService.js';
+import { FREE_PLAN_LIMITS } from '../config/premium.js';
 
 const KV_PREFIX = 'custom_commands:';
+const customCommandCooldowns = new Map();
 
 export function normalizeCustomCommandName(rawName) {
   return String(rawName || '')
@@ -64,6 +68,19 @@ export async function createCustomCommand(client, guildId, { name, response, tit
     throw new Error('Response text cannot be empty.');
   }
 
+  const [existingList, entitlement] = await Promise.all([
+    listCustomCommands(client, guildId),
+    getGuildEntitlement(client, guildId).catch(() => ({ isPro: false, limits: FREE_PLAN_LIMITS })),
+  ]);
+
+  const alreadyExists = existingList.some((cmd) => cmd.name.toLowerCase() === normalized);
+  const maxFree = entitlement?.limits?.customCommands ?? FREE_PLAN_LIMITS.customCommands;
+  if (!alreadyExists && !entitlement?.isPro && maxFree !== null && existingList.length >= maxFree) {
+    throw new Error(
+      `Free servers can create up to ${maxFree} custom commands. Upgrade to Fallen Angel Pro for unlimited custom commands!`
+    );
+  }
+
   const record = {
     guildId,
     name: normalized,
@@ -114,4 +131,73 @@ export async function recordCustomCommandUse(client, guildId, rawName) {
     map[normalized].uses = Number(map[normalized].uses || 0) + 1;
     await setKvMap(client, guildId, map);
   }
+}
+
+export function findMatchingCustomCommand(guildConfig, commandName) {
+  if (!guildConfig || !commandName) return null;
+  const list = Array.isArray(guildConfig.customCommands) ? guildConfig.customCommands : [];
+  const normalized = normalizeCustomCommandName(commandName);
+  if (!normalized) return null;
+  return (
+    list.find(
+      (cmd) => cmd && cmd.enabled !== false && normalizeCustomCommandName(cmd.trigger) === normalized
+    ) || null
+  );
+}
+
+function interpolateCustomText(text, message, args = []) {
+  return String(text || '')
+    .replace(/\{user\}/gi, `<@${message.author.id}>`)
+    .replace(/\{username\}/gi, message.author.username)
+    .replace(/\{server\}/gi, message.guild?.name || 'this server')
+    .replace(/\{memberCount\}/gi, String(message.guild?.memberCount || 0))
+    .replace(/\{args\}/gi, args.join(' '));
+}
+
+export async function executeCustomCommand(message, customCmd, args = [], _client = null) {
+  if (!message?.channel || !customCmd) return false;
+
+  const allowedRoles = Array.isArray(customCmd.allowedRoles) ? customCmd.allowedRoles : [];
+  if (allowedRoles.length > 0 && message.member) {
+    const hasRole = allowedRoles.some((rid) => message.member.roles.cache.has(rid));
+    if (!hasRole && !message.member.permissions?.has('Administrator')) {
+      return false;
+    }
+  }
+
+  const cooldownSec = Math.max(0, Number(customCmd.cooldownSec) || 0);
+  if (cooldownSec > 0) {
+    const key = `${message.guild.id}:${customCmd.trigger}:${message.author.id}`;
+    const until = customCommandCooldowns.get(key) || 0;
+    if (Date.now() < until) {
+      return false;
+    }
+    customCommandCooldowns.set(key, Date.now() + cooldownSec * 1000);
+    if (customCommandCooldowns.size > 5000) {
+      const first = customCommandCooldowns.keys().next().value;
+      if (first) customCommandCooldowns.delete(first);
+    }
+  }
+
+  const content = customCmd.response ? interpolateCustomText(customCmd.response, message, args).slice(0, 2000) : undefined;
+  let embeds = [];
+  if (customCmd.embedTitle || customCmd.embedDescription) {
+    const embed = new EmbedBuilder().setColor(customCmd.embedColor || '#2563EB');
+    if (customCmd.embedTitle) embed.setTitle(interpolateCustomText(customCmd.embedTitle, message, args).slice(0, 256));
+    if (customCmd.embedDescription) embed.setDescription(interpolateCustomText(customCmd.embedDescription, message, args).slice(0, 4000));
+    embeds = [embed];
+  }
+
+  if (!content && embeds.length === 0) return false;
+
+  await message.channel.send({
+    ...(content ? { content } : {}),
+    ...(embeds.length ? { embeds } : {}),
+  }).catch(() => {});
+
+  if (customCmd.deleteTrigger && message.deletable) {
+    await message.delete().catch(() => {});
+  }
+
+  return true;
 }

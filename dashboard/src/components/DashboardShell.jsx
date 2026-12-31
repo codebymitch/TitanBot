@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ClipboardList,
   Coins,
+  Crown,
   ExternalLink,
   Gift,
   Hammer,
@@ -46,6 +47,7 @@ import LevelingEconomyPanel from './panels/LevelingEconomyPanel';
 import GiveawaysBirthdaysPanel from './panels/GiveawaysBirthdaysPanel';
 import TicketsPanel from './panels/TicketsPanel';
 import LoggingPanel from './panels/LoggingPanel';
+import PremiumPanel from './panels/PremiumPanel';
 
 const PRIMARY_LINKS = [
   { key: 'general', label: 'General Settings', icon: Settings },
@@ -69,6 +71,7 @@ const MODULE_LINKS = [
 
 const FEATURE_SEARCH_INDEX = [
   { tab: 'home', title: 'Home Overview', hint: 'Welcome bento grid & quick actions' },
+  { tab: 'premium', title: 'FallenAngel Pro & Billing', hint: 'Upgrade server, UPI/Stripe checkout, bot profile & card art' },
   { tab: 'general', title: 'General Settings', hint: 'Prefix, Mod/Admin roles, Verification & Music DJ rules' },
   { tab: 'commands', title: 'Command Toggles', hint: 'Enable/disable slash commands, categories & channel rules' },
   { tab: 'messages', title: 'Messages & Auto-Panels', hint: 'Server Rules, Ticket Panel, Info Guides & Custom Embeds' },
@@ -89,6 +92,7 @@ export default function DashboardShell({
   server,
   guilds = [],
   user,
+  initialTab = 'home',
   onSelectServer,
   onInstallBot,
   onSwitchServer,
@@ -96,7 +100,7 @@ export default function DashboardShell({
   onSwitchToMember,
   onLogout,
 }) {
-  const [tab, setTab] = useState('home');
+  const [tab, setTab] = useState(initialTab || 'home');
   const [bundle, setBundle] = useState(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -262,9 +266,9 @@ export default function DashboardShell({
 
   useEffect(() => {
     pendingKeysRef.current.clear();
-    setTab('home');
+    setTab(initialTab || 'home');
     loadBundle();
-  }, [loadBundle]);
+  }, [loadBundle, initialTab]);
 
   const patchConfig = useCallback(
     async (domain, patch, successMessage = 'Settings saved') => {
@@ -466,6 +470,12 @@ export default function DashboardShell({
     setTab(nextTab);
     setMobileNavOpen(false);
     setSearchFocused(false);
+    if (typeof window !== 'undefined' && server?.id) {
+      const targetPath = nextTab === 'premium' ? `/dashboard/${server.id}/premium` : `/dashboard/${server.id}`;
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
+    }
     if (mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
     }
@@ -657,8 +667,22 @@ export default function DashboardShell({
           )}
         </div>
 
-        {/* Right User Dropdown */}
+        {/* Right Crown Upgrade Pill + User Dropdown */}
         <div className="sapphire-topbar-right" ref={userMenuRef}>
+          <button
+            type="button"
+            className={`fa-topbar-crown-pill ${bundle?.entitlement?.isPro ? 'is-pro' : ''}`}
+            onClick={() => selectTab('premium')}
+            title="FallenAngel Pro & Billing"
+          >
+            <Crown size={14} strokeWidth={2.3} />
+            <span>
+              {bundle?.entitlement?.isPro
+                ? `Pro • ${String(bundle.entitlement.tier || 'mini').toUpperCase()}`
+                : '👑 Upgrade'}
+            </span>
+          </button>
+
           <button
             type="button"
             className="sapphire-user-trigger"
@@ -811,6 +835,15 @@ export default function DashboardShell({
           <div className="sapphire-sidebar-footer">
             <button
               type="button"
+              className={`sapphire-nav-link ${tab === 'premium' ? 'active' : ''}`}
+              onClick={() => selectTab('premium')}
+            >
+              <Crown size={16} strokeWidth={2} style={{ color: '#F5C418' }} />
+              <span>FallenAngel Pro</span>
+            </button>
+
+            <button
+              type="button"
               className="sapphire-nav-link sapphire-nav-settings-btn"
               onClick={() => {
                 setMobileNavOpen(false);
@@ -840,9 +873,30 @@ export default function DashboardShell({
                   <span className="sapphire-breadcrumb-server">{server.name}</span>
                   <span className="sapphire-breadcrumb-sep">/</span>
                   <span className="sapphire-breadcrumb-module">
-                    {[...PRIMARY_LINKS, ...MODULE_LINKS].find((m) => m.key === tab)?.label || 'Module'}
+                    {tab === 'premium'
+                      ? 'FallenAngel Pro & Billing'
+                      : [...PRIMARY_LINKS, ...MODULE_LINKS].find((m) => m.key === tab)?.label || 'Module'}
                   </span>
                 </div>
+              </div>
+            )}
+
+            {bundle?.entitlement?.inGracePeriod && tab !== 'premium' && (
+              <div className="fa-grace-banner is-compact" role="alert">
+                <div className="fa-grace-copy">
+                  <Crown size={16} style={{ color: '#F5C418', flexShrink: 0 }} />
+                  <span>
+                    <strong>7-Day Growth Grace Period ({bundle.entitlement.graceDaysRemaining}d left):</strong>{' '}
+                    Your server outgrew the <b>{bundle.entitlement.tier}</b> bracket.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="sapphire-gold-btn btn-3d"
+                  onClick={() => selectTab('premium')}
+                >
+                  <span>Upgrade Tier</span>
+                </button>
               </div>
             )}
 
@@ -952,6 +1006,15 @@ export default function DashboardShell({
                 )}
 
                 {tab === 'logging' && <LoggingPanel bundle={bundle} patchConfig={patchConfig} />}
+
+                {tab === 'premium' && (
+                  <PremiumPanel
+                    server={server}
+                    bundle={bundle}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                    addToast={pushToast}
+                  />
+                )}
               </div>
             ) : null}
           </div>

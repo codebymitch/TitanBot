@@ -1245,19 +1245,47 @@ class PostgreSQLDatabase {
         }
     }
 
-    async listTicketTranscripts(guildId, { ownerUserId = null, limit = 50, offset = 0 } = {}) {
+    async isGuildProActive(guildId) {
+        if (!this.isAvailable() || !guildId) return false;
+        try {
+            const res = await this._query(
+                `SELECT tier, status, grace_period_until, current_period_end
+                 FROM ${pgConfig.tables.guild_subscriptions}
+                 WHERE guild_id = $1 LIMIT 1`,
+                [guildId]
+            );
+            const row = res.rows[0];
+            if (!row || !row.tier || row.tier === 'free') return false;
+            const now = Date.now();
+            if (row.status === 'active') {
+                const endMs = row.current_period_end ? new Date(row.current_period_end).getTime() : 0;
+                return !endMs || endMs > now - 86_400_000;
+            }
+            if (row.status === 'grace_period') {
+                const graceMs = row.grace_period_until ? new Date(row.grace_period_until).getTime() : 0;
+                return graceMs > now;
+            }
+            return false;
+        } catch {
+            return false;
+        }
+    }
+
+    async listTicketTranscripts(guildId, { ownerUserId = null, limit = 25, offset = 0 } = {}) {
         try {
             if (!this.isAvailable()) {
                 return [];
             }
-            const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+            const safeLimit = Math.min(Math.max(Number(limit) || 25, 1), 100);
             const safeOffset = Math.max(Number(offset) || 0, 0);
+            const isPro = await this.isGuildProActive(guildId);
+            const retentionClause = isPro ? '' : `AND created_at >= NOW() - INTERVAL '30 days'`;
 
             if (ownerUserId) {
                 const res = await this._query(
                     `SELECT id, guild_id, channel_id, ticket_number, channel_name, owner_user_id, closed_by_id, message_count, created_at
                      FROM ${pgConfig.tables.ticket_transcripts}
-                     WHERE guild_id = $1 AND owner_user_id = $2
+                     WHERE guild_id = $1 AND owner_user_id = $2 ${retentionClause}
                      ORDER BY created_at DESC
                      LIMIT $3 OFFSET $4`,
                     [guildId, ownerUserId, safeLimit, safeOffset]
@@ -1268,7 +1296,7 @@ class PostgreSQLDatabase {
             const res = await this._query(
                 `SELECT id, guild_id, channel_id, ticket_number, channel_name, owner_user_id, closed_by_id, message_count, created_at
                  FROM ${pgConfig.tables.ticket_transcripts}
-                 WHERE guild_id = $1
+                 WHERE guild_id = $1 ${retentionClause}
                  ORDER BY created_at DESC
                  LIMIT $2 OFFSET $3`,
                 [guildId, safeLimit, safeOffset]
@@ -1285,10 +1313,13 @@ class PostgreSQLDatabase {
             if (!this.isAvailable()) {
                 return null;
             }
+            const isPro = await this.isGuildProActive(guildId);
+            const retentionClause = isPro ? '' : `AND created_at >= NOW() - INTERVAL '30 days'`;
+
             if (ownerUserId) {
                 const res = await this._query(
                     `SELECT * FROM ${pgConfig.tables.ticket_transcripts}
-                     WHERE guild_id = $1 AND channel_id = $2 AND owner_user_id = $3
+                     WHERE guild_id = $1 AND channel_id = $2 AND owner_user_id = $3 ${retentionClause}
                      LIMIT 1`,
                     [guildId, channelId, ownerUserId]
                 );
@@ -1296,7 +1327,7 @@ class PostgreSQLDatabase {
             }
             const res = await this._query(
                 `SELECT * FROM ${pgConfig.tables.ticket_transcripts}
-                 WHERE guild_id = $1 AND channel_id = $2
+                 WHERE guild_id = $1 AND channel_id = $2 ${retentionClause}
                  LIMIT 1`,
                 [guildId, channelId]
             );

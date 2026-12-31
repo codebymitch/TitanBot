@@ -365,6 +365,27 @@ export default {
     }
 
     if (subcommand === 'create') {
+      const { getGuildEntitlement } = await import('../../services/premiumService.js');
+      const [existingGiveaways, entitlement] = await Promise.all([
+        getGuildGiveaways(client, interaction.guildId).catch(() => []),
+        getGuildEntitlement(client, interaction.guildId).catch(() => ({ isPro: false })),
+      ]);
+      const activeCount = (Array.isArray(existingGiveaways) ? existingGiveaways : []).filter(
+        (g) => !g.ended && !g.isEnded && !isGiveawayEnded(g),
+      ).length;
+      if (!entitlement?.isPro && activeCount >= 3) {
+        return InteractionHelper.safeEditReply(interaction, {
+          embeds: [
+            createGameEmbed({
+              title: '🎁 Free Giveaway Limit Reached (3/3 Active)',
+              description:
+                'Free servers can run up to **3 concurrent active giveaways**. End an existing giveaway or upgrade to **Fallen Angel Pro** for unlimited concurrent giveaways!',
+              color: 0xf5c418,
+            }),
+          ],
+        });
+      }
+
       const durationStr = interaction.options.getString('duration', true);
       const winnersRaw = interaction.options.getInteger('winners', true);
       const prizeRaw = interaction.options.getString('prize', true);

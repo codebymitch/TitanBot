@@ -303,12 +303,65 @@ export const tableStatements = [
         PRIMARY KEY (guild_id, user_id),
         FOREIGN KEY (guild_id) REFERENCES ${t.guilds}(id) ON DELETE CASCADE
     )`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.custom_commands} (
+        guild_id VARCHAR(20) NOT NULL,
+        name VARCHAR(64) NOT NULL,
+        response TEXT NOT NULL,
+        title VARCHAR(256),
+        created_by VARCHAR(20),
+        uses INTEGER DEFAULT 0,
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (guild_id, name),
+        FOREIGN KEY (guild_id) REFERENCES ${t.guilds}(id) ON DELETE CASCADE
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.guild_subscriptions} (
+        guild_id VARCHAR(20) PRIMARY KEY,
+        tier VARCHAR(20) NOT NULL DEFAULT 'free',
+        status VARCHAR(32) NOT NULL DEFAULT 'free',
+        billing_cycle VARCHAR(16) NOT NULL DEFAULT 'monthly',
+        currency VARCHAR(8) NOT NULL DEFAULT 'USD',
+        provider VARCHAR(32),
+        provider_customer_id TEXT,
+        provider_subscription_id TEXT,
+        discord_entitlement_id TEXT,
+        subscribed_member_limit INTEGER,
+        auto_scale_tier BOOLEAN NOT NULL DEFAULT true,
+        grace_period_until TIMESTAMPTZ,
+        grace_target_tier VARCHAR(20),
+        grace_notified_at TIMESTAMPTZ,
+        current_period_start TIMESTAMPTZ,
+        current_period_end TIMESTAMPTZ,
+        cancel_at_period_end BOOLEAN NOT NULL DEFAULT false,
+        custom_bot_profile JSONB NOT NULL DEFAULT '{}',
+        custom_cards JSONB NOT NULL DEFAULT '{}',
+        metadata JSONB NOT NULL DEFAULT '{}',
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (guild_id) REFERENCES ${t.guilds}(id) ON DELETE CASCADE
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.billing_events} (
+        event_id TEXT PRIMARY KEY,
+        provider VARCHAR(32) NOT NULL,
+        event_type TEXT NOT NULL,
+        guild_id VARCHAR(20),
+        amount_minor BIGINT NOT NULL DEFAULT 0,
+        currency VARCHAR(8),
+        status VARCHAR(32) NOT NULL DEFAULT 'processed',
+        payload JSONB NOT NULL DEFAULT '{}',
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    )`,
 ];
 
 export const indexStatements = [
     `CREATE INDEX IF NOT EXISTS idx_guild_users_guild_id ON ${t.guild_users}(guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_guild_users_user_id ON ${t.guild_users}(user_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_guild_users_guild_user ON ${t.guild_users}(guild_id, user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_birthdays_guild_id ON ${t.birthdays}(guild_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_birthdays_guild_user ON ${t.birthdays}(guild_id, user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_birthdays_month_day ON ${t.birthdays}(month, day)`,
     `CREATE INDEX IF NOT EXISTS idx_giveaways_guild_id ON ${t.giveaways}(guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_giveaways_ends_at ON ${t.giveaways}(ends_at)`,
@@ -317,14 +370,18 @@ export const indexStatements = [
     `CREATE INDEX IF NOT EXISTS idx_tickets_guild_id ON ${t.tickets}(guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_tickets_expires_at ON ${t.tickets}(expires_at)`,
     `CREATE INDEX IF NOT EXISTS idx_afk_status_guild_id ON ${t.afk_status}(guild_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_afk_status_guild_user ON ${t.afk_status}(guild_id, user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_afk_status_expires_at ON ${t.afk_status}(expires_at)`,
     `CREATE INDEX IF NOT EXISTS idx_user_levels_guild_id ON ${t.user_levels}(guild_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_user_levels_guild_user ON ${t.user_levels}(guild_id, user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_user_levels_xp ON ${t.user_levels}(xp)`,
     `CREATE INDEX IF NOT EXISTS idx_user_levels_guild_total_xp ON ${t.user_levels}(guild_id, total_xp DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_economy_guild_id ON ${t.economy}(guild_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_economy_guild_user ON ${t.economy}(guild_id, user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_economy_guild_networth ON ${t.economy}(guild_id, (balance + bank) DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_verification_audit_guild_id ON ${t.verification_audit}(guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_verification_audit_user_id ON ${t.verification_audit}(user_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_verification_audit_guild_user ON ${t.verification_audit}(guild_id, user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_verification_audit_created_at ON ${t.verification_audit}(created_at)`,
     `CREATE INDEX IF NOT EXISTS idx_ticket_transcripts_guild_id ON ${t.ticket_transcripts}(guild_id, created_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_ticket_transcripts_owner ON ${t.ticket_transcripts}(guild_id, owner_user_id, created_at DESC)`,
@@ -332,6 +389,10 @@ export const indexStatements = [
     `CREATE INDEX IF NOT EXISTS idx_cache_data_expires_at ON ${t.cache_data}(expires_at)`,
     `CREATE INDEX IF NOT EXISTS idx_reaction_roles_guild_message ON ${t.reaction_roles}(guild_id, message_id)`,
     `CREATE INDEX IF NOT EXISTS idx_automod_strikes_guild_user ON ${t.automod_strikes}(guild_id, user_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_custom_commands_guild_id ON ${t.custom_commands}(guild_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_status ON ${t.guild_subscriptions}(status)`,
+    `CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_grace ON ${t.guild_subscriptions}(grace_period_until)`,
+    `CREATE INDEX IF NOT EXISTS idx_billing_events_guild_id ON ${t.billing_events}(guild_id, created_at DESC)`,
 ];
 
 export const UPDATE_TIMESTAMP_FUNCTION = `
@@ -366,4 +427,6 @@ export const triggerDefinitions = [
     { name: 'update_guild_channel_locks_updated_at', table: t.guild_channel_locks },
     { name: 'update_reaction_roles_updated_at', table: t.reaction_roles },
     { name: 'update_automod_strikes_updated_at', table: t.automod_strikes },
+    { name: 'update_custom_commands_updated_at', table: t.custom_commands },
+    { name: 'update_guild_subscriptions_updated_at', table: t.guild_subscriptions },
 ];

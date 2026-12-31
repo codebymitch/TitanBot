@@ -12,6 +12,7 @@ import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { botConfig } from '../../config/bot.js';
 import { evaluateAndAwardAchievements } from '../../services/progressionRoleService.js';
+import { applyGuildCoinBoost } from '../../services/premiumService.js';
 
 const WORK_COOLDOWN = botConfig.economy?.cooldowns?.work ?? 30 * 60 * 1000;
 const MIN_WORK_AMOUNT = botConfig.economy?.workMin ?? 50;
@@ -89,6 +90,11 @@ export default {
       if (hasLaptop > 0) {
         earned = Math.floor(earned * LAPTOP_MULTIPLIER);
         bonuses.push('Laptop Bonus (+50%)');
+      }
+      const boostRes = await applyGuildCoinBoost(client, guildId, earned);
+      earned = boostRes.amount;
+      if (boostRes.boosted) {
+        bonuses.push('⚡ Server Pro (2× Coins)');
       }
       if (usedConsumable) {
         bonuses.push(`Extra Work Shift used (${inventory.extra_work} left)`);

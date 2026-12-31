@@ -9,6 +9,7 @@ import {
 import { botConfig } from '../../config/bot.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { applyGuildCoinBoost } from '../../services/premiumService.js';
 
 const COOLDOWN = 30 * 60 * 1000;
 const MIN_WIN = Number(botConfig?.economy?.begMin) || 50;
@@ -56,7 +57,9 @@ export default {
       let replyEmbed;
 
       if (success) {
-        earned = Math.floor(Math.random() * (MAX_WIN - MIN_WIN + 1)) + MIN_WIN;
+        const baseWin = Math.floor(Math.random() * (MAX_WIN - MIN_WIN + 1)) + MIN_WIN;
+        const boostRes = await applyGuildCoinBoost(client, guildId, baseWin);
+        earned = boostRes.amount;
         userData.wallet = Math.max(0, Math.floor((userData.wallet || 0) + earned));
         incrementEconomyStat(userData, 'begSuccess', 1);
         incrementEconomyStat(userData, 'begEarned', earned);
@@ -70,7 +73,7 @@ export default {
 
         replyEmbed = successEmbed(
           'Begging Successful',
-          successMessages[Math.floor(Math.random() * successMessages.length)],
+          `${successMessages[Math.floor(Math.random() * successMessages.length)]}${boostRes.boosted ? '\n⚡ Server Pro Boost: **2× Coins**' : ''}`,
         );
       } else {
         incrementEconomyStat(userData, 'begFail', 1);

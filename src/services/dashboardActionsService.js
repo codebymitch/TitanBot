@@ -347,9 +347,18 @@ export async function deployReactionRoleAction(client, guildId, actorUserId, pay
   const { guild, actorMember } = await resolveGuildAndActor(client, guildId, actorUserId);
   assertActorCanManageGuild(guild, actorMember);
 
-  const existingPanels = await getAllReactionRoleMessages(client, guildId);
-  if (existingPanels.length >= 10) {
-    throw createError('Limit reached', ErrorTypes.VALIDATION, 'Maximum of 10 reaction role panels reached for this server.');
+  const { getGuildEntitlement } = await import('./premiumService.js');
+  const [existingPanels, entitlement] = await Promise.all([
+    getAllReactionRoleMessages(client, guildId),
+    getGuildEntitlement(client, guildId).catch(() => ({ isPro: false })),
+  ]);
+  const isPro = Boolean(entitlement?.isPro);
+  if (!isPro && existingPanels.length >= 5) {
+    throw createError(
+      'Limit reached',
+      ErrorTypes.VALIDATION,
+      'Free servers support up to 5 reaction role panels. Upgrade to Fallen Angel Pro for unlimited panels.'
+    );
   }
 
   assertSnowflake(payload.channelId, 'channelId');
@@ -368,8 +377,15 @@ export async function deployReactionRoleAction(client, guildId, actorUserId, pay
   }
 
   const roleIds = Array.isArray(payload.roleIds) ? [...new Set(payload.roleIds)] : [];
-  if (roleIds.length === 0 || roleIds.length > 25) {
-    throw createError('Invalid roles', ErrorTypes.VALIDATION, 'Select between 1 and 25 roles.');
+  const maxRoles = isPro ? 25 : 20;
+  if (roleIds.length === 0 || roleIds.length > maxRoles) {
+    throw createError(
+      'Invalid roles',
+      ErrorTypes.VALIDATION,
+      isPro
+        ? 'Select between 1 and 25 roles.'
+        : 'Free servers support up to 20 roles per reaction role panel (25 on Pro).'
+    );
   }
 
   const validatedRoles = roleIds.map((rid) => {
@@ -462,6 +478,20 @@ export async function launchGiveawayAction(client, guildId, actorUserId, payload
   const { guild, actorMember } = await resolveGuildAndActor(client, guildId, actorUserId);
   assertActorCanManageGuild(guild, actorMember);
   assertSnowflake(payload.channelId, 'channelId');
+
+  const { getGuildEntitlement } = await import('./premiumService.js');
+  const [existingGiveaways, entitlement] = await Promise.all([
+    getGuildGiveaways(client, guildId).catch(() => []),
+    getGuildEntitlement(client, guildId).catch(() => ({ isPro: false })),
+  ]);
+  const activeCount = (Array.isArray(existingGiveaways) ? existingGiveaways : []).filter((g) => !g.ended && !g.isEnded).length;
+  if (!entitlement?.isPro && activeCount >= 3) {
+    throw createError(
+      'Giveaway limit reached',
+      ErrorTypes.VALIDATION,
+      'Free servers can run up to 3 concurrent active giveaways. Upgrade to Fallen Angel Pro for unlimited giveaways!'
+    );
+  }
 
   const channel = guild.channels.cache.get(payload.channelId) || (await guild.channels.fetch(payload.channelId).catch(() => null));
   if (!channel || !channel.isTextBased()) {

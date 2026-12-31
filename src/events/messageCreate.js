@@ -295,6 +295,12 @@ async function handleLeveling(message, client) {
       finalXP = Math.floor(finalXP * levelingConfig.xpMultiplier);
     }
 
+    const { getGuildEntitlement } = await import('../services/premiumService.js');
+    const entitlement = await getGuildEntitlement(client, message.guild.id).catch(() => null);
+    if (entitlement?.isPro && entitlement.xpMultiplier > 1) {
+      finalXP = Math.floor(finalXP * entitlement.xpMultiplier);
+    }
+
     const result = await addXp(client, message.guild, message.member, finalXP);
 
     if (result?.leveledUp) {

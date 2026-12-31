@@ -12,6 +12,7 @@ import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { botConfig } from '../../config/bot.js';
 import { evaluateAndAwardAchievements } from '../../services/progressionRoleService.js';
+import { applyGuildCoinBoost } from '../../services/premiumService.js';
 
 const DAILY_COOLDOWN = 24 * 60 * 60 * 1000;
 const STREAK_GRACE_WINDOW = 48 * 60 * 60 * 1000;
@@ -72,7 +73,9 @@ export default {
       const bankBalance = Math.max(0, Math.floor(Number(userData.bank) || 0));
       const bankInterest = bankBalance >= 25000 ? Math.min(2500, Math.floor(bankBalance * 0.02)) : 0;
 
-      const earned = DAILY_AMOUNT + streakBonus + premiumBonus;
+      const baseEarned = DAILY_AMOUNT + streakBonus + premiumBonus;
+      const boostRes = await applyGuildCoinBoost(client, guildId, baseEarned);
+      const earned = boostRes.amount;
 
       userData.wallet = Math.max(0, Math.floor((userData.wallet || 0) + earned));
       if (bankInterest > 0) {
@@ -101,6 +104,7 @@ export default {
         streak: nextStreak,
         newWallet: userData.wallet,
         hasPremium: hasPremiumRole,
+        proBoosted: boostRes.boosted,
         timestamp: new Date().toISOString(),
       });
 
@@ -108,6 +112,7 @@ export default {
       const breakdown = [`Base: **$${DAILY_AMOUNT.toLocaleString()}**`];
       if (streakBonus > 0) breakdown.push(`Streak (${multiplier}x): **+$${streakBonus.toLocaleString()}**`);
       if (premiumBonus > 0) breakdown.push(`Premium: **+$${premiumBonus.toLocaleString()}**`);
+      if (boostRes.boosted) breakdown.push('⚡ Server Pro: **2× Coins**');
       if (bankInterest > 0) breakdown.push(`Investor Interest (to Bank): **+$${bankInterest.toLocaleString()}**`);
 
       const embed = successEmbed(

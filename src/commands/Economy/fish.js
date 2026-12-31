@@ -8,6 +8,7 @@ import {
 } from '../../utils/economy.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { applyGuildCoinBoost } from '../../services/premiumService.js';
 
 const FISH_COOLDOWN = 45 * 60 * 1000;
 const BASE_MIN_REWARD = 300;
@@ -97,6 +98,11 @@ export default {
       if (hasFishingRod > 0) {
         finalEarned = Math.floor(baseEarned * FISHING_ROD_MULTIPLIER);
         multiplierMessage = '\nFishing Rod Bonus: **+50%**';
+      }
+      const boostRes = await applyGuildCoinBoost(client, guildId, finalEarned);
+      finalEarned = boostRes.amount;
+      if (boostRes.boosted) {
+        multiplierMessage += '\n⚡ Server Pro Boost: **2× Coins**';
       }
 
       const catchMessage = CATCH_MESSAGES[Math.floor(Math.random() * CATCH_MESSAGES.length)];

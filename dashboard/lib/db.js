@@ -1,11 +1,18 @@
 // dashboard/lib/db.js — Direct Neon Serverless PostgreSQL access shared with FallenAngel bot
 
 import pg from 'pg';
+import {
+  FREE_PLAN_LIMITS,
+  PRO_PLAN_LIMITS,
+  compareTiers,
+  detectTierForMemberCount,
+} from './premiumConfig.js';
 
 const { Pool } = pg;
 
 let pool = null;
 let authSchemaPromise = null;
+let billingSchemaPromise = null;
 
 export const GUILD_CONFIG_DEFAULTS = {
   prefix: '!',
@@ -170,6 +177,94 @@ export function requirePool() {
     throw err;
   }
   return p;
+}
+
+export function setPoolForTesting(customPool) {
+  pool = customPool;
+  authSchemaPromise = null;
+  billingSchemaPromise = null;
+}
+
+export async function ensureBillingSchema() {
+  const p = getPool();
+  if (!p) return;
+  if (!billingSchemaPromise) {
+    billingSchemaPromise = (async () => {
+      await p.query(`
+        CREATE TABLE IF NOT EXISTS guild_subscriptions (
+          guild_id VARCHAR(20) PRIMARY KEY,
+          tier VARCHAR(16) NOT NULL DEFAULT 'free',
+          billing_cycle VARCHAR(16) NOT NULL DEFAULT 'monthly',
+          currency VARCHAR(8) NOT NULL DEFAULT 'USD',
+          status VARCHAR(24) NOT NULL DEFAULT 'inactive',
+          provider VARCHAR(24),
+          provider_customer_id TEXT,
+          provider_subscription_id TEXT,
+          last_payment_id TEXT,
+          member_limit INTEGER DEFAULT 1000,
+          auto_scale_tier BOOLEAN DEFAULT TRUE,
+          grace_period_until TIMESTAMPTZ,
+          grace_target_tier VARCHAR(16),
+          grace_notified_at TIMESTAMPTZ,
+          current_period_start TIMESTAMPTZ,
+          current_period_end TIMESTAMPTZ,
+          cancel_at_period_end BOOLEAN DEFAULT FALSE,
+          entitlement_id TEXT,
+          sku_id TEXT,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS billing_events (
+          event_id TEXT PRIMARY KEY,
+          provider VARCHAR(24) NOT NULL,
+          guild_id VARCHAR(20),
+          event_type VARCHAR(120) NOT NULL,
+          status VARCHAR(32) NOT NULL DEFAULT 'processed',
+          payload JSONB DEFAULT '{}'::jsonb,
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS custom_commands (
+          guild_id VARCHAR(20) NOT NULL,
+          name VARCHAR(64) NOT NULL,
+          response TEXT NOT NULL,
+          title VARCHAR(256),
+          created_by VARCHAR(20),
+          uses INTEGER DEFAULT 0,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          updated_at TIMESTAMPTZ DEFAULT NOW(),
+          PRIMARY KEY (guild_id, name)
+        );
+        CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_guild_id ON guild_subscriptions (guild_id);
+        CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_status ON guild_subscriptions (status);
+        CREATE INDEX IF NOT EXISTS idx_billing_events_guild_id ON billing_events (guild_id);
+        CREATE INDEX IF NOT EXISTS idx_custom_commands_guild_id ON custom_commands (guild_id);
+      `);
+
+      const indexQueries = [
+        `CREATE INDEX IF NOT EXISTS idx_user_levels_guild_id ON user_levels (guild_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_user_levels_guild_user ON user_levels (guild_id, user_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_economy_guild_id ON economy (guild_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_economy_guild_user ON economy (guild_id, user_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_warnings_guild_id ON warnings (guild_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_warnings_guild_user ON warnings (guild_id, user_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_tickets_guild_id ON tickets (guild_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_tickets_guild_user ON tickets (guild_id, user_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_ticket_transcripts_guild_id ON ticket_transcripts (guild_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_ticket_transcripts_guild_user ON ticket_transcripts (guild_id, owner_user_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_giveaways_guild_id ON giveaways (guild_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_giveaways_kv_guild_id ON giveaways_kv (guild_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_mod_cases_guild_id ON mod_cases (guild_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_mod_cases_guild_user ON mod_cases (guild_id, user_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_automod_strikes_guild_id ON automod_strikes (guild_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_automod_strikes_guild_user ON automod_strikes (guild_id, user_id)`,
+      ];
+      await Promise.all(indexQueries.map((sql) => p.query(sql).catch(() => {})));
+    })().catch((error) => {
+      billingSchemaPromise = null;
+      throw error;
+    });
+  }
+  return billingSchemaPromise;
 }
 
 export async function ensureAuthSchema() {
@@ -583,14 +678,16 @@ export async function upsertGuildChannelLocks(guildId, patch = {}) {
   return mapChannelLocksRow(res.rows[0]);
 }
 
-export async function listCustomCommands(guildId) {
+export async function listCustomCommands(guildId, { limit = 25, offset = 0 } = {}) {
   const p = requirePool();
+  const safeLimit = Math.min(Math.max(Number(limit) || 25, 1), 500);
+  const safeOffset = Math.max(Number(offset) || 0, 0);
   const [tableRes, kvMap] = await Promise.all([
     p
       .query(
         `SELECT guild_id, name, response, title, created_by, uses, created_at, updated_at
-         FROM custom_commands WHERE guild_id = $1 ORDER BY name ASC`,
-        [guildId]
+         FROM custom_commands WHERE guild_id = $1 ORDER BY name ASC LIMIT $2 OFFSET $3`,
+        [guildId, safeLimit, safeOffset]
       )
       .catch(() => ({ rows: [] })),
     getTempValue(`custom_commands:${guildId}`, {}),
@@ -614,7 +711,8 @@ export async function listCustomCommands(guildId) {
       updatedAt: r.updated_at,
     });
   }
-  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const sorted = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return sorted.slice(safeOffset, safeOffset + safeLimit);
 }
 
 export async function upsertCustomCommand(guildId, { name, response, title = null, createdBy = null }) {
@@ -683,13 +781,16 @@ export async function deleteCustomCommand(guildId, name) {
   return true;
 }
 
-export async function getReactionRoles(guildId) {
+export async function getReactionRoles(guildId, { limit = 25, offset = 0 } = {}) {
   const p = requirePool();
+  const safeLimit = Math.min(Math.max(Number(limit) || 25, 1), 200);
+  const safeOffset = Math.max(Number(offset) || 0, 0);
   const res = await p
     .query(
       `SELECT key, value FROM temp_data
        WHERE (key LIKE $1 OR key LIKE $2)
-         AND (expires_at IS NULL OR expires_at > NOW())`,
+         AND (expires_at IS NULL OR expires_at > NOW())
+       LIMIT 200`,
       [`guild:${guildId}:reaction_roles:%`, `reaction_roles:${guildId}:%`]
     )
     .catch(() => ({ rows: [] }));
@@ -701,7 +802,7 @@ export async function getReactionRoles(guildId) {
       byMsg.set(String(val.messageId), val);
     }
   }
-  return [...byMsg.values()];
+  return [...byMsg.values()].slice(safeOffset, safeOffset + safeLimit);
 }
 
 export async function saveReactionRole(guildId, data) {
@@ -714,13 +815,15 @@ export async function deleteReactionRole(guildId, messageId) {
   await deleteTempValue(`reaction_roles:${guildId}:${messageId}`);
 }
 
-export async function getGiveaways(guildId) {
+export async function getGiveaways(guildId, { limit = 25, offset = 0 } = {}) {
   const p = requirePool();
+  const safeLimit = Math.min(Math.max(Number(limit) || 25, 1), 200);
+  const safeOffset = Math.max(Number(offset) || 0, 0);
   const merged = new Map();
 
   const [gwRes, kvRes] = await Promise.all([
-    p.query(`SELECT * FROM giveaways WHERE guild_id = $1 ORDER BY created_at DESC LIMIT 50`, [guildId]).catch(() => ({ rows: [] })),
-    p.query(`SELECT * FROM giveaways_kv WHERE guild_id = $1 ORDER BY created_at DESC LIMIT 50`, [guildId]).catch(() => ({ rows: [] })),
+    p.query(`SELECT * FROM giveaways WHERE guild_id = $1 ORDER BY created_at DESC LIMIT $2`, [guildId, safeLimit]).catch(() => ({ rows: [] })),
+    p.query(`SELECT * FROM giveaways_kv WHERE guild_id = $1 ORDER BY created_at DESC LIMIT $2`, [guildId, safeLimit]).catch(() => ({ rows: [] })),
   ]);
 
   for (const row of gwRes.rows) {
@@ -749,7 +852,9 @@ export async function getGiveaways(guildId) {
     merged.set(msgId, { ...(merged.get(msgId) || {}), ...payload, messageId: msgId });
   }
 
-  return [...merged.values()].sort((a, b) => (Number(b.endsAt) || 0) - (Number(a.endsAt) || 0));
+  return [...merged.values()]
+    .sort((a, b) => (Number(b.endsAt) || 0) - (Number(a.endsAt) || 0))
+    .slice(safeOffset, safeOffset + safeLimit);
 }
 
 export async function upsertGiveaway(guildId, gw) {
@@ -898,15 +1003,21 @@ export async function updateTicketStatus(guildId, channelId, status) {
   return updated;
 }
 
-export async function listTranscripts(guildId, { ownerUserId = null, limit = 30 } = {}) {
+export async function listTranscripts(guildId, { ownerUserId = null, limit = 25, offset = 0 } = {}) {
   const p = requirePool();
-  const safeLimit = Math.min(Math.max(Number(limit) || 30, 1), 100);
+  const safeLimit = Math.min(Math.max(Number(limit) || 25, 1), 100);
+  const safeOffset = Math.max(Number(offset) || 0, 0);
+  const entitlement = await getGuildEntitlementSnapshot(guildId).catch(() => ({ isPro: false }));
+  const retentionClause = entitlement.isPro ? '' : `AND created_at >= NOW() - INTERVAL '30 days'`;
+
   if (ownerUserId) {
     const res = await p
       .query(
         `SELECT id, guild_id, channel_id, ticket_number, channel_name, owner_user_id, closed_by_id, message_count, created_at
-         FROM ticket_transcripts WHERE guild_id = $1 AND owner_user_id = $2 ORDER BY created_at DESC LIMIT $3`,
-        [guildId, ownerUserId, safeLimit]
+         FROM ticket_transcripts
+         WHERE guild_id = $1 AND owner_user_id = $2 ${retentionClause}
+         ORDER BY created_at DESC LIMIT $3 OFFSET $4`,
+        [guildId, ownerUserId, safeLimit, safeOffset]
       )
       .catch(() => ({ rows: [] }));
     return res.rows;
@@ -914,8 +1025,10 @@ export async function listTranscripts(guildId, { ownerUserId = null, limit = 30 
   const res = await p
     .query(
       `SELECT id, guild_id, channel_id, ticket_number, channel_name, owner_user_id, closed_by_id, message_count, created_at
-       FROM ticket_transcripts WHERE guild_id = $1 ORDER BY created_at DESC LIMIT $2`,
-      [guildId, safeLimit]
+       FROM ticket_transcripts
+       WHERE guild_id = $1 ${retentionClause}
+       ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+      [guildId, safeLimit, safeOffset]
     )
     .catch(() => ({ rows: [] }));
   return res.rows;
@@ -923,21 +1036,28 @@ export async function listTranscripts(guildId, { ownerUserId = null, limit = 30 
 
 export async function getTranscript(guildId, channelId, ownerUserId = null) {
   const p = requirePool();
+  const entitlement = await getGuildEntitlementSnapshot(guildId).catch(() => ({ isPro: false }));
+  const retentionClause = entitlement.isPro ? '' : `AND created_at >= NOW() - INTERVAL '30 days'`;
+
   if (ownerUserId) {
     const res = await p.query(
-      `SELECT * FROM ticket_transcripts WHERE guild_id = $1 AND channel_id = $2 AND owner_user_id = $3 LIMIT 1`,
+      `SELECT * FROM ticket_transcripts
+       WHERE guild_id = $1 AND channel_id = $2 AND owner_user_id = $3 ${retentionClause}
+       LIMIT 1`,
       [guildId, channelId, ownerUserId]
     );
     return res.rows[0] || null;
   }
   const res = await p.query(
-    `SELECT * FROM ticket_transcripts WHERE guild_id = $1 AND channel_id = $2 LIMIT 1`,
+    `SELECT * FROM ticket_transcripts
+     WHERE guild_id = $1 AND channel_id = $2 ${retentionClause}
+     LIMIT 1`,
     [guildId, channelId]
   );
   return res.rows[0] || null;
 }
 
-export async function getModCasesPage(guildId, { page = 1, pageSize = 20, action, userId, status } = {}) {
+export async function getModCasesPage(guildId, { page = 1, pageSize = 25, action, userId, status } = {}) {
   const list = (await getTempValue(`moderation_cases_list_${guildId}`, [])) || [];
   let filtered = Array.isArray(list) ? [...list] : [];
   if (userId) filtered = filtered.filter((c) => c.targetUserId === userId);
@@ -946,7 +1066,7 @@ export async function getModCasesPage(guildId, { page = 1, pageSize = 20, action
 
   filtered.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
-  const safePageSize = Math.min(Math.max(1, Number(pageSize) || 20), 50);
+  const safePageSize = Math.min(Math.max(1, Number(pageSize) || 25), 50);
   const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / safePageSize));
   const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
@@ -1000,7 +1120,7 @@ export async function resolveModCase(guildId, caseId, patch = {}) {
   return updated;
 }
 
-export async function getGuildWarnings(guildId, limit = 100) {
+export async function getGuildWarnings(guildId, limit = 25) {
   const p = requirePool();
   const res = await p
     .query(
@@ -1144,8 +1264,9 @@ export async function getGuildCriminals(guildId, limit = 25) {
   }));
 }
 
-export async function getAutomodStrikes(guildId, limit = 50) {
+export async function getAutomodStrikes(guildId, limit = 25) {
   const p = requirePool();
+  const safeLimit = Math.min(Math.max(Number(limit) || 25, 1), 100);
   const res = await p
     .query(
       `SELECT a.user_id, a.strikes, a.total_offenses, a.last_reason, a.last_offense_at, u.username
@@ -1154,10 +1275,178 @@ export async function getAutomodStrikes(guildId, limit = 50) {
        WHERE a.guild_id = $1
        ORDER BY a.last_offense_at DESC
        LIMIT $2`,
-      [guildId, limit]
+      [guildId, safeLimit]
     )
     .catch(() => ({ rows: [] }));
   return res.rows;
+}
+
+export async function getGuildSubscription(guildId) {
+  const p = getPool();
+  if (!p) return null;
+  await ensureBillingSchema().catch(() => {});
+  const res = await p
+    .query(
+      `SELECT guild_id, tier, billing_cycle, currency, status, provider,
+              provider_customer_id, provider_subscription_id, last_payment_id,
+              member_limit, auto_scale_tier, grace_period_until, grace_target_tier,
+              grace_notified_at, current_period_start, current_period_end,
+              cancel_at_period_end, entitlement_id, sku_id, created_at, updated_at
+       FROM guild_subscriptions
+       WHERE guild_id = $1
+       LIMIT 1`,
+      [guildId]
+    )
+    .catch(() => ({ rows: [] }));
+  return res.rows[0] || null;
+}
+
+export function buildEntitlementSnapshotFromRow(sub, memberCount = 0) {
+  const count = Math.max(0, Number(memberCount) || 0);
+  const recommendedTier = detectTierForMemberCount(count);
+  const now = Date.now();
+
+  if (!sub || !['active', 'trialing', 'past_due'].includes(String(sub.status || '').toLowerCase())) {
+    return {
+      isPro: false,
+      tier: 'free',
+      effectiveTier: 'free',
+      recommendedTier,
+      status: sub?.status || 'inactive',
+      billingCycle: sub?.billing_cycle || 'monthly',
+      currency: sub?.currency || 'USD',
+      provider: sub?.provider || null,
+      autoScaleTier: sub?.auto_scale_tier !== false,
+      memberCount: count,
+      memberLimit: null,
+      inGracePeriod: false,
+      graceExpired: false,
+      gracePeriodUntil: null,
+      graceTargetTier: null,
+      graceDaysRemaining: 0,
+      currentPeriodStart: sub?.current_period_start || null,
+      currentPeriodEnd: sub?.current_period_end || null,
+      cancelAtPeriodEnd: Boolean(sub?.cancel_at_period_end),
+      limits: FREE_PLAN_LIMITS,
+    };
+  }
+
+  const periodEndMs = sub.current_period_end ? new Date(sub.current_period_end).getTime() : 0;
+  const periodActive = !periodEndMs || periodEndMs > now;
+  const subTier = String(sub.tier || 'mini').toLowerCase();
+  const outgrew = compareTiers(recommendedTier, subTier) > 0 && count > 0;
+  const graceEndMs = sub.grace_period_until ? new Date(sub.grace_period_until).getTime() : 0;
+  const inGracePeriod = Boolean(outgrew && periodActive && graceEndMs && graceEndMs > now);
+  const graceExpired = Boolean(outgrew && graceEndMs && graceEndMs <= now);
+  const isPro = Boolean(periodActive && (!outgrew || inGracePeriod));
+  const graceDaysRemaining = inGracePeriod
+    ? Math.max(1, Math.ceil((graceEndMs - now) / 86_400_000))
+    : 0;
+
+  return {
+    isPro,
+    tier: subTier,
+    effectiveTier: isPro ? subTier : 'free',
+    recommendedTier,
+    status: sub.status,
+    billingCycle: sub.billing_cycle || 'monthly',
+    currency: sub.currency || 'USD',
+    provider: sub.provider || null,
+    autoScaleTier: sub.auto_scale_tier !== false,
+    memberCount: count,
+    memberLimit: Number(sub.member_limit || 0) || null,
+    outgrewBracket: outgrew,
+    inGracePeriod,
+    graceExpired,
+    gracePeriodUntil: sub.grace_period_until || null,
+    graceTargetTier: outgrew ? (sub.grace_target_tier || recommendedTier) : null,
+    graceDaysRemaining,
+    currentPeriodStart: sub.current_period_start || null,
+    currentPeriodEnd: sub.current_period_end || null,
+    cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
+    limits: isPro ? PRO_PLAN_LIMITS : FREE_PLAN_LIMITS,
+  };
+}
+
+export async function getGuildEntitlementSnapshot(guildId, memberCount = 0) {
+  const sub = await getGuildSubscription(guildId);
+  return buildEntitlementSnapshotFromRow(sub, memberCount);
+}
+
+export async function evaluateGuildGracePeriod({
+  guildId,
+  memberCount = 0,
+  onGraceStarted = null,
+}) {
+  const p = getPool();
+  if (!p) return buildEntitlementSnapshotFromRow(null, memberCount);
+  await ensureBillingSchema().catch(() => {});
+
+  const sub = await getGuildSubscription(guildId);
+  const count = Math.max(0, Number(memberCount) || 0);
+  if (!sub || !['active', 'trialing', 'past_due'].includes(String(sub.status || '').toLowerCase()) || count <= 0) {
+    return buildEntitlementSnapshotFromRow(sub, count);
+  }
+
+  const requiredTier = detectTierForMemberCount(count);
+  const currentTier = String(sub.tier || 'mini').toLowerCase();
+  const outgrew = compareTiers(requiredTier, currentTier) > 0;
+
+  if (!outgrew) {
+    if (sub.grace_period_until || sub.grace_target_tier) {
+      await p.query(
+        `UPDATE guild_subscriptions
+         SET grace_period_until = NULL, grace_target_tier = NULL, updated_at = NOW()
+         WHERE guild_id = $1`,
+        [guildId]
+      ).catch(() => {});
+      sub.grace_period_until = null;
+      sub.grace_target_tier = null;
+    }
+    return buildEntitlementSnapshotFromRow(sub, count);
+  }
+
+  if (!sub.grace_period_until) {
+    const graceUntil = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const res = await p.query(
+      `UPDATE guild_subscriptions
+       SET grace_period_until = $2,
+           grace_target_tier = $3,
+           grace_notified_at = COALESCE(grace_notified_at, NOW()),
+           updated_at = NOW()
+       WHERE guild_id = $1
+       RETURNING *`,
+      [guildId, graceUntil, requiredTier]
+    ).catch(() => ({ rows: [] }));
+
+    const updatedSub = res.rows[0] || {
+      ...sub,
+      grace_period_until: graceUntil,
+      grace_target_tier: requiredTier,
+    };
+
+    if (!sub.grace_notified_at && typeof onGraceStarted === 'function') {
+      Promise.resolve(onGraceStarted({
+        guildId,
+        currentTier,
+        requiredTier,
+        memberCount: count,
+        gracePeriodUntil: graceUntil,
+      })).catch(() => {});
+    }
+
+    return buildEntitlementSnapshotFromRow(updatedSub, count);
+  }
+
+  if (sub.grace_target_tier !== requiredTier) {
+    await p.query(
+      `UPDATE guild_subscriptions SET grace_target_tier = $2, updated_at = NOW() WHERE guild_id = $1`,
+      [guildId, requiredTier]
+    ).catch(() => {});
+    sub.grace_target_tier = requiredTier;
+  }
+
+  return buildEntitlementSnapshotFromRow(sub, count);
 }
 
 export async function getMemberPortalData(guildId, userId) {
@@ -1169,9 +1458,9 @@ export async function getMemberPortalData(guildId, userId) {
     getEconomyLeaderboard(guildId, 25),
     listTranscripts(guildId, { ownerUserId: userId, limit: 25 }),
     getGuildConfig(guildId),
-    getGiveaways(guildId).catch(() => []),
+    getGiveaways(guildId, { limit: 25 }).catch(() => []),
     getBirthdays(guildId).catch(() => ({})),
-    listCustomCommands(guildId).catch(() => []),
+    listCustomCommands(guildId, { limit: 25 }).catch(() => []),
   ]);
 
   const lvl = lvlRes.rows[0] || { xp: 0, level: 0, total_xp: 0 };
@@ -1231,3 +1520,4 @@ export async function getMemberPortalData(guildId, userId) {
     customCommands: mergedCustomCommands,
   };
 }
+

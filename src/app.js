@@ -285,6 +285,14 @@ class TitanBot extends Client {
     cron.schedule('0 6 * * *', runSafeTask('birthday_check', () => checkBirthdays(this)));
     cron.schedule('* * * * *', runSafeTask('giveaway_check', () => checkGiveaways(this)));
     cron.schedule('*/15 * * * *', runSafeTask('counter_update', () => this.updateAllCounters()));
+    cron.schedule('0 * * * *', runSafeTask('premium_tier_scale_check', () => this.checkAllGuildMemberScales()));
+  }
+
+  async checkAllGuildMemberScales() {
+    const { checkAndHandleMemberScale } = await import('./services/premiumService.js');
+    for (const [, guild] of this.guilds.cache) {
+      await checkAndHandleMemberScale(this, guild).catch(() => {});
+    }
   }
 
   async updateAllCounters() {

@@ -9,6 +9,7 @@ import {
   parseCookies,
   randomToken,
   readJsonBody,
+  readRawBody,
   sealCookieValue,
   sendJson,
   sendRedirect,
@@ -19,13 +20,25 @@ import {
 } from './security.js';
 import {
   ActionPayloadSchemas,
+  BillingCheckoutBodySchema,
+  BillingUpgradeTierSchema,
+  BotProfileBodySchema,
   ConfigPatchBodySchema,
   EntityIdSchema,
+  PremiumCardsBodySchema,
   ResolveStatusBodySchema,
   SnowflakeSchema,
 } from './validators.js';
 import { buildWsAuthInfo, notifyBotGateway, resolveBotGatewayUrl } from './gatewayClient.js';
 import { buildCommandAccessSnapshot } from './commandCatalog.js';
+import { FEATURE_FLAGS } from './featureFlags.js';
+import { FREE_PLAN_LIMITS } from './premiumConfig.js';
+import {
+  createBillingCheckout,
+  createProratedUpgradeOrder,
+  getBillingPlansSnapshot,
+  processBillingWebhook,
+} from './billing.js';
 import {
   addModCase,
   addWarning,
@@ -34,6 +47,8 @@ import {
   deleteGiveaway,
   deleteReactionRole,
   ensureAuthSchema,
+  ensureBillingSchema,
+  evaluateGuildGracePeriod,
   getAutomodStrikes,
   getBirthdays,
   getCounters,
@@ -43,6 +58,8 @@ import {
   getGuildChannelLocks,
   getGuildConfig,
   getGuildCriminals,
+  getGuildEntitlementSnapshot,
+  getGuildSubscription,
   getGuildWarnings,
   getJoinToCreateConfig,
   getMemberPortalData,
@@ -83,7 +100,9 @@ import {
   getBotToken,
   hexToInt,
   patchDiscordChannel,
+  patchGuildBotProfile,
   sendOrEditMessage,
+  sendOwnerDmRest,
 } from './discordRest.js';
 
 const DISCORD_API = 'https://discord.com/api/v10';
@@ -329,6 +348,18 @@ async function assertGuildAdminAccess(sessionData, guildId) {
   return guild;
 }
 
+export async function requireGuildAdmin(req, guildId) {
+  const auth = await getAuthenticatedSession(req);
+  if (!auth) {
+    const err = new Error('Not authenticated.');
+    err.statusCode = 401;
+    throw err;
+  }
+  const parsedGuildId = SnowflakeSchema.parse(guildId);
+  const guild = await assertGuildAdminAccess(auth.data, parsedGuildId);
+  return { auth, guild, guildId: parsedGuildId };
+}
+
 function checkUserRateLimit(res, userId, bucket = 'mut', maxAttempts = 45, windowMs = 60_000) {
   const rl = checkHttpRateLimit(`user:${bucket}:${userId}`, maxAttempts, windowMs);
   if (!rl.allowed) {
@@ -449,9 +480,28 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
     }
 
     case 'deploy-reaction-role': {
+      const entitlement = await getGuildEntitlementSnapshot(guildId).catch(() => ({ isPro: false }));
+      const uniqueIds = [...new Set(payload.roleIds)];
+      if (!entitlement.isPro) {
+        const existingPanels = await getReactionRoles(guildId, { limit: 200 });
+        if (existingPanels.length >= FREE_PLAN_LIMITS.reactionRolePanels) {
+          const err = new Error(
+            `Free Plan allows up to ${FREE_PLAN_LIMITS.reactionRolePanels} Reaction Role panels. Upgrade to Pro for unlimited panels.`
+          );
+          err.statusCode = 403;
+          throw err;
+        }
+        if (uniqueIds.length > FREE_PLAN_LIMITS.rolesPerReactionPanel) {
+          const err = new Error(
+            `Free Plan allows up to ${FREE_PLAN_LIMITS.rolesPerReactionPanel} roles per Reaction Role panel. Upgrade to Pro for up to 25 roles.`
+          );
+          err.statusCode = 403;
+          throw err;
+        }
+      }
+
       const roles = await botRest(`/guilds/${encodeURIComponent(guildId)}/roles`);
       const roleMap = new Map((Array.isArray(roles) ? roles : []).map((r) => [String(r.id), r]));
-      const uniqueIds = [...new Set(payload.roleIds)];
       const resolvedRoles = uniqueIds
         .map((id) => roleMap.get(String(id)))
         .filter(Boolean);
@@ -582,6 +632,19 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
     }
 
     case 'launch-giveaway': {
+      const entitlement = await getGuildEntitlementSnapshot(guildId).catch(() => ({ isPro: false }));
+      if (!entitlement.isPro) {
+        const existingGiveaways = await getGiveaways(guildId, { limit: 200 });
+        const activeCount = existingGiveaways.filter((g) => !g.ended && (!g.endsAt || Number(g.endsAt) > Date.now())).length;
+        if (activeCount >= FREE_PLAN_LIMITS.activeGiveaways) {
+          const err = new Error(
+            `Free Plan allows up to ${FREE_PLAN_LIMITS.activeGiveaways} concurrent active giveaways. Upgrade to Pro for unlimited giveaways.`
+          );
+          err.statusCode = 403;
+          throw err;
+        }
+      }
+
       const durationMs = parseDurationToMs(payload.duration);
       const endsAtMs = Date.now() + durationMs;
       const endsAtSec = Math.floor(endsAtMs / 1000);
@@ -1129,6 +1192,30 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
     }
 
     case 'upsert-custom-command': {
+      const entitlement = await getGuildEntitlementSnapshot(guildId).catch(() => ({ isPro: false }));
+      if (!entitlement.isPro) {
+        const normalized = String(payload.name || '')
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, '-')
+          .replace(/[^a-z0-9_-]/g, '')
+          .slice(0, 32);
+        const [slashCmds, cfg] = await Promise.all([
+          listCustomCommands(guildId, { limit: 500 }),
+          getGuildConfig(guildId),
+        ]);
+        const prefixCmds = Array.isArray(cfg?.customCommands) ? cfg.customCommands : [];
+        const exists = slashCmds.some((c) => String(c.name).toLowerCase() === normalized);
+        const totalCount = slashCmds.length + prefixCmds.length;
+        if (!exists && totalCount >= FREE_PLAN_LIMITS.customCommands) {
+          const err = new Error(
+            `Free Plan allows up to ${FREE_PLAN_LIMITS.customCommands} Custom Commands. Upgrade to Pro for unlimited custom commands.`
+          );
+          err.statusCode = 403;
+          throw err;
+        }
+      }
+
       return upsertCustomCommand(guildId, {
         name: payload.name,
         title: payload.title || null,
@@ -1252,6 +1339,13 @@ async function routeApiRequest(req, res, pathname, url) {
     }
   }
 
+  // Payment Webhooks (Razorpay & Stripe) — verified strictly via cryptographic signature, no CSRF cookie
+  if (pathname === '/api/billing/webhook' && req.method === 'POST') {
+    const rawBody = await readRawBody(req, 512 * 1024);
+    const result = await processBillingWebhook({ rawBody, headers: req.headers });
+    return sendJson(req, res, 200, result);
+  }
+
   // CSRF & Origin validation on all other mutating /api/* routes
   if (pathname.startsWith('/api/') && isMutating) {
     const csrfCheck = verifyCsrfAndOrigin(req, cfg.frontendUrl);
@@ -1280,7 +1374,215 @@ async function routeApiRequest(req, res, pathname, url) {
       databaseConnected: dbOk,
       discordTokenConfigured: Boolean(cfg.botToken),
       webhookConfigured: Boolean(resolveBotGatewayUrl()),
+      billingConfigured: {
+        razorpay: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
+        stripe: Boolean(process.env.STRIPE_SECRET_KEY),
+      },
+      featureFlags: FEATURE_FLAGS,
     });
+  }
+
+  // Public Billing Plans & Geo/Timezone Currency Catalog
+  if (pathname === '/api/billing/plans' && req.method === 'GET') {
+    const currencyHint = url.searchParams.get('currency') || null;
+    const timezoneHint = url.searchParams.get('timezone') || null;
+    const memberCount = Number(url.searchParams.get('memberCount') || 0) || 0;
+    const snapshot = getBillingPlansSnapshot({ req, currencyHint, timezoneHint, memberCount });
+    return sendJson(req, res, 200, snapshot);
+  }
+
+  // Admin: Poll Guild Billing Status (never unlocks on redirect — only reads verified DB state)
+  if (pathname === '/api/billing/status' && req.method === 'GET') {
+    const rawGuildId = url.searchParams.get('guildId');
+    if (!rawGuildId) return sendJson(req, res, 400, { error: 'Missing guildId parameter.' });
+    const { auth, guild, guildId } = await requireGuildAdmin(req, rawGuildId);
+
+    const guildConfig = await getGuildConfig(guildId).catch(() => ({}));
+    const liveMeta = getBotToken()
+      ? await fetchGuildLiveMetadata(guildId, auth.data.user.id, guildConfig).catch(() => null)
+      : null;
+    const memberCount = Number(liveMeta?.guild?.memberCount || 0);
+
+    const entitlement = await evaluateGuildGracePeriod({
+      guildId,
+      memberCount,
+      onGraceStarted: async ({ currentTier, requiredTier, gracePeriodUntil }) => {
+        if (liveMeta?.guild?.ownerId) {
+          await sendOwnerDmRest(
+            liveMeta.guild.ownerId,
+            `⚠️ **FallenAngel 7-Day Grace Period Notice** for **${guild.name}**\n` +
+            `Your server now has **${memberCount.toLocaleString()} members**, which exceeds your **${currentTier}** bracket.\n` +
+            `All Pro features remain active during a **7-day grace period** until **${new Date(gracePeriodUntil).toDateString()}**.\n` +
+            `Visit ${cfg.frontendUrl}/dashboard/${guildId}/premium for a 1-click prorated upgrade to **${requiredTier}**.`
+          ).catch(() => {});
+        }
+      },
+    });
+    const subscription = await getGuildSubscription(guildId);
+    const plans = getBillingPlansSnapshot({
+      req,
+      currencyHint: url.searchParams.get('currency') || null,
+      timezoneHint: url.searchParams.get('timezone') || null,
+      memberCount,
+    });
+
+    return sendJson(req, res, 200, {
+      ok: true,
+      guild: {
+        id: guildId,
+        name: liveMeta?.guild?.name || guild.name,
+        icon: liveMeta?.guild?.icon || guild.icon || null,
+        memberCount,
+      },
+      entitlement,
+      subscription,
+      plans,
+    });
+  }
+
+  // Admin: Create Checkout Session / Razorpay Order (backend strictly derives tier & price)
+  if (pathname === '/api/billing/checkout' && req.method === 'POST') {
+    const rawBody = await readJsonBody(req);
+    const parsed = BillingCheckoutBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return sendJson(req, res, 400, {
+        error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+
+    const { auth, guild, guildId } = await requireGuildAdmin(req, parsed.data.guildId);
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'billing', 12, 60_000);
+    if (!rl.allowed) {
+      return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
+    }
+
+    await ensureBillingSchema().catch(() => {});
+    const guildConfig = await getGuildConfig(guildId).catch(() => ({}));
+    const liveMeta = getBotToken()
+      ? await fetchGuildLiveMetadata(guildId, auth.data.user.id, guildConfig).catch(() => null)
+      : null;
+    const memberCount = Number(liveMeta?.guild?.memberCount || 0);
+
+    const session = await createBillingCheckout({
+      req,
+      guildId,
+      guildName: liveMeta?.guild?.name || guild.name,
+      userId: auth.data.user.id,
+      memberCount,
+      billingCycle: parsed.data.billingCycle,
+      currency: parsed.data.currency || null,
+      timezoneHint: parsed.data.timezone || null,
+      frontendUrl: cfg.frontendUrl,
+      autoScaleTier: parsed.data.autoScaleTier !== false,
+    });
+
+    return sendJson(req, res, 200, { ok: true, checkout: session });
+  }
+
+  // Admin: 1-Click Prorated Tier Upgrade during 7-day grace period
+  if (pathname === '/api/billing/upgrade-tier' && req.method === 'POST') {
+    const rawBody = await readJsonBody(req);
+    const parsed = BillingUpgradeTierSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return sendJson(req, res, 400, {
+        error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+
+    const { auth, guild, guildId } = await requireGuildAdmin(req, parsed.data.guildId);
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'billing', 12, 60_000);
+    if (!rl.allowed) {
+      return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
+    }
+
+    const guildConfig = await getGuildConfig(guildId).catch(() => ({}));
+    const liveMeta = getBotToken()
+      ? await fetchGuildLiveMetadata(guildId, auth.data.user.id, guildConfig).catch(() => null)
+      : null;
+    const memberCount = Number(liveMeta?.guild?.memberCount || 0);
+
+    const upgradeOrder = await createProratedUpgradeOrder({
+      req,
+      guildId,
+      guildName: liveMeta?.guild?.name || guild.name,
+      userId: auth.data.user.id,
+      memberCount,
+      currency: parsed.data.currency || null,
+      frontendUrl: cfg.frontendUrl,
+    });
+
+    return sendJson(req, res, 200, { ok: true, upgrade: upgradeOrder });
+  }
+
+  // Admin (Pro): Per-Guild Bot Profile Customization via PATCH /guilds/{guild.id}/members/@me
+  const botProfileMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/bot-profile$/);
+  if (botProfileMatch && req.method === 'POST') {
+    const { auth, guildId } = await requireGuildAdmin(req, botProfileMatch[1]);
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'bot_profile', 12, 60_000);
+    if (!rl.allowed) {
+      return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
+    }
+
+    const entitlement = await getGuildEntitlementSnapshot(guildId);
+    if (!entitlement.isPro) {
+      return sendJson(req, res, 403, { error: 'Per-server Bot Nickname, Avatar & Bio requires FallenAngel Pro.' });
+    }
+
+    const rawBody = await readJsonBody(req);
+    const parsed = BotProfileBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return sendJson(req, res, 400, {
+        error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+
+    const discordPayload = {};
+    if (parsed.data.nick !== undefined) discordPayload.nick = parsed.data.nick;
+    if (parsed.data.bio !== undefined) discordPayload.bio = parsed.data.bio;
+    if (parsed.data.avatarDataUri !== undefined) discordPayload.avatar = parsed.data.avatarDataUri;
+
+    await patchGuildBotProfile(guildId, discordPayload);
+    const existingCfg = await getGuildConfig(guildId);
+    const nextBotProfile = {
+      ...(existingCfg.botProfile || {}),
+      ...(parsed.data.nick !== undefined ? { nick: parsed.data.nick } : {}),
+      ...(parsed.data.bio !== undefined ? { bio: parsed.data.bio } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    const updatedCfg = await patchGuildConfig(guildId, { botProfile: nextBotProfile });
+    return sendJson(req, res, 200, { ok: true, botProfile: updatedCfg.botProfile });
+  }
+
+  // Admin (Pro): Custom Welcome & Level-Up Card Art Studio
+  const premiumCardsMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/premium-cards$/);
+  if (premiumCardsMatch && req.method === 'POST') {
+    const { auth, guildId } = await requireGuildAdmin(req, premiumCardsMatch[1]);
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'premium_cards', 20, 60_000);
+    if (!rl.allowed) {
+      return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
+    }
+
+    const entitlement = await getGuildEntitlementSnapshot(guildId);
+    if (!entitlement.isPro) {
+      return sendJson(req, res, 403, { error: 'Custom Welcome & Level-Up Card Art requires FallenAngel Pro.' });
+    }
+
+    const rawBody = await readJsonBody(req);
+    const parsed = PremiumCardsBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return sendJson(req, res, 400, {
+        error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+
+    const existingCfg = await getGuildConfig(guildId);
+    const nextCards = {
+      ...(existingCfg.premiumCards || {}),
+      ...parsed.data,
+      updatedAt: new Date().toISOString(),
+    };
+    const updatedCfg = await patchGuildConfig(guildId, { premiumCards: nextCards });
+    return sendJson(req, res, 200, { ok: true, premiumCards: updatedCfg.premiumCards });
   }
 
   // OAuth Login
@@ -1517,10 +1819,7 @@ async function routeApiRequest(req, res, pathname, url) {
   // Admin: Full Guild Bundle (Direct Neon PostgreSQL + Discord REST API)
   const bundleMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/bundle$/);
   if (bundleMatch && req.method === 'GET') {
-    const auth = await getAuthenticatedSession(req);
-    if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
-    const guildId = SnowflakeSchema.parse(bundleMatch[1]);
-    const sessionGuild = await assertGuildAdminAccess(auth.data, guildId);
+    const { auth, guild: sessionGuild, guildId } = await requireGuildAdmin(req, bundleMatch[1]);
 
     const guildConfig = await getGuildConfig(guildId);
     const [
@@ -1541,6 +1840,7 @@ async function routeApiRequest(req, res, pathname, url) {
       xpLeaderboard,
       economyLeaderboard,
       slashCustomCommands,
+      subscription,
     ] = await Promise.all([
       fetchGuildLiveMetadata(guildId, auth.data.user.id, guildConfig).catch(() => ({
         guild: { id: guildId, name: sessionGuild.name, icon: sessionGuild.icon, memberCount: 0 },
@@ -1553,20 +1853,38 @@ async function routeApiRequest(req, res, pathname, url) {
       getWelcomeConfig(guildId),
       getJoinToCreateConfig(guildId),
       getGuildChannelLocks(guildId),
-      getReactionRoles(guildId),
-      getGiveaways(guildId),
+      getReactionRoles(guildId, { limit: 25 }),
+      getGiveaways(guildId, { limit: 25 }),
       getCounters(guildId),
       getTicketsAndStats(guildId),
-      listTranscripts(guildId, { limit: 30 }),
+      listTranscripts(guildId, { limit: 25 }),
       getBirthdays(guildId),
-      getModCasesPage(guildId, { page: 1, pageSize: 20 }),
-      getGuildWarnings(guildId, 100),
-      getAutomodStrikes(guildId, 50),
+      getModCasesPage(guildId, { page: 1, pageSize: 25 }),
+      getGuildWarnings(guildId, 25),
+      getAutomodStrikes(guildId, 25),
       getGuildCriminals(guildId, 25),
       getXpLeaderboard(guildId, 25),
       getEconomyLeaderboard(guildId, 25),
-      listCustomCommands(guildId),
+      listCustomCommands(guildId, { limit: 25 }),
+      getGuildSubscription(guildId),
     ]);
+
+    const memberCount = Number(metadata?.guild?.memberCount || 0);
+    const entitlement = await evaluateGuildGracePeriod({
+      guildId,
+      memberCount,
+      onGraceStarted: async ({ currentTier, requiredTier, gracePeriodUntil }) => {
+        if (metadata?.guild?.ownerId) {
+          await sendOwnerDmRest(
+            metadata.guild.ownerId,
+            `⚠️ **FallenAngel 7-Day Grace Period Notice** for **${metadata.guild.name || sessionGuild.name}**\n` +
+            `Your server has grown to **${memberCount.toLocaleString()} members**, exceeding your **${currentTier}** plan limit.\n` +
+            `Your Pro perks remain unlocked until **${new Date(gracePeriodUntil).toDateString()}**.\n` +
+            `Visit ${cfg.frontendUrl}/dashboard/${guildId}/premium for a 1-click prorated upgrade to **${requiredTier}**.`
+          ).catch(() => {});
+        }
+      },
+    });
 
     const commandAccess = buildCommandAccessSnapshot(guildConfig);
 
@@ -1591,18 +1909,19 @@ async function routeApiRequest(req, res, pathname, url) {
       economyLeaderboard,
       slashCustomCommands,
       commandAccess,
+      entitlement,
+      subscription,
+      featureFlags: FEATURE_FLAGS,
+      freeLimits: FREE_PLAN_LIMITS,
     });
   }
 
   // Admin: Patch Guild Config
   const configMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/config$/);
   if (configMatch && (req.method === 'PATCH' || req.method === 'POST')) {
-    const auth = await getAuthenticatedSession(req);
-    if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
+    const { auth, guildId } = await requireGuildAdmin(req, configMatch[1]);
     const rl = checkUserRateLimit(res, auth.data.user.id, 'config', 45, 60_000);
     if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
-    const guildId = SnowflakeSchema.parse(configMatch[1]);
-    await assertGuildAdminAccess(auth.data, guildId);
 
     const rawBody = await readJsonBody(req);
     const parsed = ConfigPatchBodySchema.safeParse(rawBody);
@@ -1610,6 +1929,19 @@ async function routeApiRequest(req, res, pathname, url) {
       return sendJson(req, res, 400, {
         error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
       });
+    }
+
+    if (Array.isArray(parsed.data.patch.customCommands)) {
+      const entitlement = await getGuildEntitlementSnapshot(guildId).catch(() => ({ isPro: false }));
+      if (!entitlement.isPro) {
+        const slashCmds = await listCustomCommands(guildId, { limit: 500 });
+        const total = parsed.data.patch.customCommands.length + slashCmds.length;
+        if (total > FREE_PLAN_LIMITS.customCommands) {
+          return sendJson(req, res, 403, {
+            error: `Free Plan allows up to ${FREE_PLAN_LIMITS.customCommands} Custom Commands (${slashCmds.length} slash + ${parsed.data.patch.customCommands.length} prefix). Upgrade to Pro for unlimited custom commands.`,
+          });
+        }
+      }
     }
 
     const updated = await patchGuildConfig(guildId, parsed.data.patch);

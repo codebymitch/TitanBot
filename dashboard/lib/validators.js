@@ -209,7 +209,7 @@ export const ConfigPatchBodySchema = z.object({
       cooldownSec: z.number().int().min(0).max(3600).default(3),
       enabled: z.boolean().default(true),
       deleteTrigger: z.boolean().default(false),
-    })).max(100).optional(),
+    })).max(500).optional(),
   }).strict(),
 });
 
@@ -404,3 +404,37 @@ export const ActionPayloadSchemas = {
     name: z.string().min(1).max(32),
   }),
 };
+
+export const BillingCheckoutBodySchema = z.object({
+  guildId: SnowflakeSchema,
+  billingCycle: z.enum(['monthly', 'yearly']).default('monthly'),
+  currency: z.enum(['INR', 'USD', 'EUR', 'GBP']).optional(),
+  timezone: z.string().max(64).optional(),
+  autoScaleTier: z.boolean().optional(),
+}).strict();
+
+export const BillingUpgradeTierSchema = z.object({
+  guildId: SnowflakeSchema,
+  currency: z.enum(['INR', 'USD', 'EUR', 'GBP']).optional(),
+}).strict();
+
+export const BotProfileBodySchema = z.object({
+  nick: z.string().trim().max(32).nullable().optional(),
+  bio: z.string().trim().max(190).nullable().optional(),
+  avatarDataUri: z
+    .string()
+    .max(600_000)
+    .refine(
+      (v) => /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v),
+      'Avatar must be a valid base64 image data URI'
+    )
+    .nullable()
+    .optional(),
+}).strict();
+
+export const PremiumCardsBodySchema = z.object({
+  welcomeCardArtUrl: SafeHttpUrlSchema.nullable().optional(),
+  levelUpCardArtUrl: SafeHttpUrlSchema.nullable().optional(),
+  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+}).strict();
+

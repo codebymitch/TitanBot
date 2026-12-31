@@ -153,7 +153,6 @@ export function parseCookies(req) {
 }
 
 export function setCookie(res, name, value, options = {}) {
-  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
   const parts = [
     `${name}=${encodeURIComponent(value)}`,
     `Path=${options.path || '/'}`,
@@ -161,7 +160,7 @@ export function setCookie(res, name, value, options = {}) {
   ];
   if (options.maxAge !== undefined) parts.push(`Max-Age=${options.maxAge}`);
   if (options.httpOnly !== false) parts.push('HttpOnly');
-  if (isProd || options.secure) parts.push('Secure');
+  if (options.secure !== false) parts.push('Secure');
 
   const cookie = parts.join('; ');
   const existing = res.getHeader('Set-Cookie');
@@ -293,6 +292,23 @@ export async function readJsonBody(req, maxBytes = 256 * 1024) {
     err.statusCode = 400;
     throw err;
   }
+}
+
+export async function readRawBody(req, maxBytes = 512 * 1024) {
+  let body = '';
+  let size = 0;
+
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) {
+      const err = new Error('Payload too large.');
+      err.statusCode = 413;
+      throw err;
+    }
+    body += chunk.toString('utf8');
+  }
+
+  return body;
 }
 
 export function verifyCsrfAndOrigin(req, frontendUrl) {

@@ -54,6 +54,31 @@ function fitText(ctx, text, maxWidth, initialSize, weight = '700', minSize = 18)
   };
 }
 
+function isSafeExternalImageUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host === '0.0.0.0' ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      host === '[::1]'
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function loadAvatarImage(loadImage, avatarUrl) {
   if (!avatarUrl || typeof loadImage !== 'function') return null;
   try {
@@ -68,6 +93,7 @@ export async function renderWelcomeCard({
   guildName = 'Fallen Angel Server',
   memberCount = 1,
   avatarUrl = null,
+  customArt = null,
 } = {}) {
   try {
     const canvasMod = await getCanvasModule();
@@ -79,6 +105,15 @@ export async function renderWelcomeCard({
     const canvas = createCanvas(width, height);
     const ctx = canvas.getContext('2d');
 
+    const primaryAccent = /^#[0-9a-fA-F]{6}$/.test(customArt?.welcomeAccent || '')
+      ? customArt.welcomeAccent
+      : '#FF2E93';
+    const secondaryAccent = /^#[0-9a-fA-F]{6}$/.test(customArt?.secondaryAccent || '')
+      ? customArt.secondaryAccent
+      : '#38BDF8';
+    const bgUrl = isSafeExternalImageUrl(customArt?.welcomeBgUrl) ? customArt.welcomeBgUrl.trim() : null;
+    const customBgImg = bgUrl ? await loadAvatarImage(loadImage, bgUrl) : null;
+
     // Outer subtle transparent margin with clipped dark rounded card
     ctx.clearRect(0, 0, width, height);
 
@@ -86,9 +121,20 @@ export async function renderWelcomeCard({
     drawRoundedRect(ctx, 12, 12, width - 24, height - 24, 28);
     ctx.clip();
 
-    // Base dark card background
+    // Base dark card background or Pro custom background art
     ctx.fillStyle = '#232428';
     ctx.fillRect(12, 12, width - 24, height - 24);
+    if (customBgImg) {
+      ctx.save();
+      ctx.globalAlpha = 0.42;
+      ctx.drawImage(customBgImg, 12, 12, width - 24, height - 24);
+      ctx.restore();
+      const overlay = ctx.createLinearGradient(0, 0, 0, height);
+      overlay.addColorStop(0, 'rgba(9, 9, 11, 0.35)');
+      overlay.addColorStop(1, 'rgba(9, 9, 11, 0.78)');
+      ctx.fillStyle = overlay;
+      ctx.fillRect(12, 12, width - 24, height - 24);
+    }
 
     // Subtle radial depth glow
     const glowGrad = ctx.createRadialGradient(width / 2, 150, 20, width / 2, 200, 380);
@@ -98,8 +144,8 @@ export async function renderWelcomeCard({
     ctx.fillStyle = glowGrad;
     ctx.fillRect(12, 12, width - 24, height - 24);
 
-    // Unique offset accent corners (#FF2E93 coral-magenta top-left & #38BDF8 sky-blue bottom-right)
-    ctx.fillStyle = '#FF2E93';
+    // Offset accent corners
+    ctx.fillStyle = primaryAccent;
     ctx.beginPath();
     ctx.moveTo(12, 12);
     ctx.lineTo(156, 12);
@@ -107,7 +153,7 @@ export async function renderWelcomeCard({
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(255, 46, 147, 0.35)';
+    ctx.fillStyle = `${primaryAccent}59`;
     ctx.beginPath();
     ctx.moveTo(12, 12);
     ctx.lineTo(192, 12);
@@ -115,7 +161,7 @@ export async function renderWelcomeCard({
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#38BDF8';
+    ctx.fillStyle = secondaryAccent;
     ctx.beginPath();
     ctx.moveTo(width - 12, height - 12);
     ctx.lineTo(width - 156, height - 12);
@@ -123,7 +169,7 @@ export async function renderWelcomeCard({
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.fillStyle = `${secondaryAccent}59`;
     ctx.beginPath();
     ctx.moveTo(width - 12, height - 12);
     ctx.lineTo(width - 192, height - 12);
@@ -214,7 +260,10 @@ export async function renderWelcomeCard({
     ctx.fillText(titleFitted.text, width / 2, 304);
 
     // Subtitle: to <guildName>
-    const subFitted = fitText(ctx, `to ${guildName}`, width - 130, 26, '500', 16);
+    const subtitleLine = customArt?.welcomeSubtitle
+      ? String(customArt.welcomeSubtitle).slice(0, 80)
+      : `to ${guildName}`;
+    const subFitted = fitText(ctx, subtitleLine, width - 130, 26, '500', 16);
     ctx.font = `500 ${subFitted.fontSize}px sans-serif`;
     ctx.fillStyle = '#CBD5E1';
     ctx.fillText(subFitted.text, width / 2, 344);
@@ -232,6 +281,7 @@ export async function renderLevelUpCard({
   newLevel = 1,
   avatarUrl = null,
   tierName = null,
+  customArt = null,
 } = {}) {
   try {
     const canvasMod = await getCanvasModule();
@@ -243,6 +293,15 @@ export async function renderLevelUpCard({
     const canvas = createCanvas(width, height);
     const ctx = canvas.getContext('2d');
 
+    const primaryAccent = /^#[0-9a-fA-F]{6}$/.test(customArt?.levelUpAccent || '')
+      ? customArt.levelUpAccent
+      : '#FF2E93';
+    const secondaryAccent = /^#[0-9a-fA-F]{6}$/.test(customArt?.secondaryAccent || '')
+      ? customArt.secondaryAccent
+      : '#38BDF8';
+    const bgUrl = isSafeExternalImageUrl(customArt?.levelUpBgUrl) ? customArt.levelUpBgUrl.trim() : null;
+    const customBgImg = bgUrl ? await loadAvatarImage(loadImage, bgUrl) : null;
+
     ctx.clearRect(0, 0, width, height);
 
     ctx.save();
@@ -252,16 +311,25 @@ export async function renderLevelUpCard({
     ctx.fillStyle = '#232428';
     ctx.fillRect(6, 6, width - 12, height - 12);
 
+    if (customBgImg) {
+      ctx.save();
+      ctx.globalAlpha = 0.38;
+      ctx.drawImage(customBgImg, 6, 6, width - 12, height - 12);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(9, 9, 11, 0.55)';
+      ctx.fillRect(6, 6, width - 12, height - 12);
+    }
+
     // Accent diagonal strip on left + right edge
     const edgeGrad = ctx.createLinearGradient(0, 0, 14, height);
-    edgeGrad.addColorStop(0, '#FF2E93');
-    edgeGrad.addColorStop(1, '#38BDF8');
+    edgeGrad.addColorStop(0, primaryAccent);
+    edgeGrad.addColorStop(1, secondaryAccent);
     ctx.fillStyle = edgeGrad;
     ctx.fillRect(6, 6, 8, height - 12);
 
     const glowGrad = ctx.createLinearGradient(0, 0, width, height);
-    glowGrad.addColorStop(0, 'rgba(255, 46, 147, 0.08)');
-    glowGrad.addColorStop(1, 'rgba(56, 189, 248, 0.12)');
+    glowGrad.addColorStop(0, `${primaryAccent}14`);
+    glowGrad.addColorStop(1, `${secondaryAccent}1F`);
     ctx.fillStyle = glowGrad;
     ctx.fillRect(6, 6, width - 12, height - 12);
 

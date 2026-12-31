@@ -82,6 +82,9 @@ export default function CustomCommandsPanel({ bundle, patchConfig, runAction, re
     reloadBundle?.();
   }
 
+  const isPro = Boolean(bundle?.entitlement?.isPro);
+  const totalCommands = customCommands.length + slashCustomCommands.length;
+
   return (
     <div className="dash-content">
       <ModuleHeader
@@ -89,6 +92,11 @@ export default function CustomCommandsPanel({ bundle, patchConfig, runAction, re
         title="Custom Commands"
         description={`Create custom prefix triggers (${guildConfig.prefix || '!'}name) and /customcmd tags with optional embeds.`}
         helpText="You can reply with plain text, a rich colored embed, or both—and restrict triggers to specific roles."
+        actions={
+          <span className={`fa-plan-cap-pill ${isPro ? 'is-pro' : ''}`}>
+            {isPro ? 'Pro • Unlimited Commands' : `Free Plan: ${totalCommands} / 25 commands`}
+          </span>
+        }
       />
 
       <div className="fa-stack">

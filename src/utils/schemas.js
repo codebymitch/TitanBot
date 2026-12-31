@@ -207,7 +207,7 @@ export const GuildConfigSchema = z
         buttonLabel: z.string().max(80).optional(),
       }).optional(),
     }).optional(),
-    customCommands: z.array(CustomCommandSchema).max(100).optional(),
+    customCommands: z.array(CustomCommandSchema).max(500).optional(),
   })
   .passthrough();
 

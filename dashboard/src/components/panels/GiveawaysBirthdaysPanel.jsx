@@ -70,6 +70,9 @@ export default function GiveawaysBirthdaysPanel({ bundle, patchConfig, runAction
 
   const birthdayEntries = Object.entries(birthdays || {});
 
+  const isPro = Boolean(bundle?.entitlement?.isPro);
+  const activeGiveawaysCount = giveaways.filter((g) => !g.ended && (!g.endsAt || Number(g.endsAt) > Date.now())).length;
+
   return (
     <div className="dash-content">
       <ModuleHeader
@@ -78,6 +81,11 @@ export default function GiveawaysBirthdaysPanel({ bundle, patchConfig, runAction
         docsSlug="events-community"
         description="Launch interactive giveaways, reroll winners, and automate birthday announcements."
         helpText="Giveaways post directly to Discord with an interactive Join button. Birthdays celebrate members automatically each morning."
+        actions={
+          <span className={`fa-plan-cap-pill ${isPro ? 'is-pro' : ''}`}>
+            {isPro ? 'Pro • Unlimited Active Giveaways' : `Free Plan: ${activeGiveawaysCount} / 3 active giveaways`}
+          </span>
+        }
       />
 
       <SegmentedTabs

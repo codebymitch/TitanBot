@@ -6,6 +6,7 @@ import DashboardShell from "./components/DashboardShell";
 import LandingPage from "./pages/LandingPage";
 import LegalPage from "./pages/LegalPage";
 import DocsPage from "./pages/DocsPage";
+import PricingPage from "./pages/PricingPage";
 import { ShimmerText } from "./components/motion/MotionPrimitives";
 import { isActivityRoute } from "./utils/activityDetect";
 import { applyWebSettings, loadWebSettings } from "./utils/webSettings";
@@ -19,9 +20,13 @@ function parseRouteFromLocation() {
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
   const params = new URLSearchParams(window.location.search);
 
+  const dashPremiumMatch = pathname.match(/^\/dashboard\/(\d{17,20})\/premium$/);
+  if (dashPremiumMatch) {
+    return { view: "dashboard", guildId: dashPremiumMatch[1], tab: "premium" };
+  }
   const dashMatch = pathname.match(/^\/dashboard\/(\d{17,20})$/);
   if (dashMatch) {
-    return { view: "dashboard", guildId: dashMatch[1] };
+    return { view: "dashboard", guildId: dashMatch[1], tab: "home" };
   }
   const portalMatch = pathname.match(/^\/portal\/(\d{17,20})$/);
   if (portalMatch) {
@@ -30,6 +35,9 @@ function parseRouteFromLocation() {
   const docsMatch = pathname.match(/^\/docs\/([a-z0-9-]+)$/i);
   if (docsMatch) {
     return { view: "docs", guildId: null, docsSlug: docsMatch[1].toLowerCase() };
+  }
+  if (pathname === "/pricing") {
+    return { view: "pricing", guildId: null };
   }
   if (pathname === "/docs") {
     return { view: "docs", guildId: null, docsSlug: "getting-started" };
@@ -64,10 +72,15 @@ export default function App() {
     if (initial.view === "terms") return "terms";
     if (initial.view === "privacy") return "privacy";
     if (initial.view === "docs") return "docs";
+    if (initial.view === "pricing") return "pricing";
     if (initial.view === "servers" || initial.view === "dashboard" || initial.view === "member") {
       return "loading";
     }
     return "landing";
+  });
+  const [dashboardInitialTab, setDashboardInitialTab] = useState(() => {
+    const initial = parseRouteFromLocation();
+    return initial.tab || "home";
   });
   const [docsSlug, setDocsSlug] = useState(() => {
     const initial = parseRouteFromLocation();
@@ -78,20 +91,24 @@ export default function App() {
   const [installingId, setInstallingId] = useState(null);
   const [refreshingGuilds, setRefreshingGuilds] = useState(false);
 
-  const fetchSessionAndRoute = useCallback(async (desiredView = null, desiredGuildId = null) => {
+  const fetchSessionAndRoute = useCallback(async (desiredView = null, desiredGuildId = null, desiredTab = "home") => {
     try {
       const data = await apiRequest("/api/session", { timeoutMs: 10000 });
       if (!data.authenticated) {
-        if (desiredView && desiredView !== "landing") {
+        if (desiredView && desiredView !== "landing" && desiredView !== "pricing") {
           window.location.href = "/auth/discord";
           return;
         }
         setSession(null);
-        setScreen("landing");
+        setScreen(desiredView === "pricing" ? "pricing" : "landing");
         return;
       }
 
       setSession(data);
+      if (desiredView === "pricing") {
+        setScreen("pricing");
+        return;
+      }
       const guilds = data.guilds || [];
 
       if (desiredGuildId) {
@@ -107,7 +124,11 @@ export default function App() {
             try {
               sessionStorage.setItem("fa_last_guild_id", match.id);
             } catch {}
-            window.history.replaceState({}, "", `/dashboard/${match.id}`);
+            const nextTab = desiredTab === "premium" ? "premium" : "home";
+            const search = typeof window !== "undefined" ? window.location.search : "";
+            const nextPath = nextTab === "premium" ? `/dashboard/${match.id}/premium${search}` : `/dashboard/${match.id}${search}`;
+            setDashboardInitialTab(nextTab);
+            window.history.replaceState({}, "", nextPath);
             setScreen("dashboard");
             return;
           }
@@ -142,7 +163,7 @@ export default function App() {
       setScreen("landing");
     } catch (error) {
       console.error("Session restore error:", error);
-      setScreen("landing");
+      setScreen(desiredView === "pricing" ? "pricing" : "landing");
     }
   }, []);
 
@@ -156,6 +177,11 @@ export default function App() {
       setScreen("activity");
       return;
     }
+    if (initial.view === "pricing") {
+      setScreen("pricing");
+      fetchSessionAndRoute("pricing");
+      return;
+    }
     if (initial.view === "docs") {
       setDocsSlug(initial.docsSlug || "getting-started");
       setScreen("docs");
@@ -166,7 +192,7 @@ export default function App() {
       return;
     }
     if (initial.view === "servers" || initial.view === "dashboard" || initial.view === "member") {
-      fetchSessionAndRoute(initial.view, initial.guildId);
+      fetchSessionAndRoute(initial.view, initial.guildId, initial.tab || "home");
     } else {
       setScreen("landing");
     }
@@ -177,6 +203,10 @@ export default function App() {
       const route = parseRouteFromLocation();
       if (route.view === "activity") {
         setScreen("activity");
+        return;
+      }
+      if (route.view === "pricing") {
+        setScreen("pricing");
         return;
       }
       if (route.view === "docs") {
@@ -192,7 +222,7 @@ export default function App() {
         setScreen("landing");
         return;
       }
-      fetchSessionAndRoute(route.view, route.guildId);
+      fetchSessionAndRoute(route.view, route.guildId, route.tab || "home");
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -227,12 +257,18 @@ export default function App() {
     }
   }
 
-  function selectAdmin(server) {
+  function selectAdmin(server, initialTab = "home") {
+    const nextTab = initialTab === "premium" ? "premium" : "home";
     setSelectedServer(server);
+    setDashboardInitialTab(nextTab);
     try {
       sessionStorage.setItem("fa_last_guild_id", server.id);
     } catch {}
-    window.history.pushState({}, "", `/dashboard/${server.id}`);
+    window.history.pushState(
+      {},
+      "",
+      nextTab === "premium" ? `/dashboard/${server.id}/premium` : `/dashboard/${server.id}`
+    );
     setScreen("dashboard");
   }
 
@@ -250,6 +286,12 @@ export default function App() {
   function navigateToLanding() {
     window.history.pushState({}, "", "/");
     setScreen("landing");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function navigateToPricing() {
+    window.history.pushState({}, "", "/pricing");
+    setScreen("pricing");
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
@@ -300,6 +342,19 @@ export default function App() {
     );
   }
 
+  if (screen === "pricing") {
+    return (
+      <PricingPage
+        session={session}
+        onBack={navigateToLanding}
+        onOpenServerPremium={(srv) => selectAdmin(srv, "premium")}
+        onLogin={() => {
+          window.location.href = "/auth/discord";
+        }}
+      />
+    );
+  }
+
   if (screen === "docs") {
     let rememberedGuild = selectedServer?.id || null;
     if (!rememberedGuild) {
@@ -342,6 +397,7 @@ export default function App() {
           await fetchSessionAndRoute("servers");
         }}
         onNavigateLegal={navigateToLegal}
+        onNavigatePricing={navigateToPricing}
       />
     );
   }
@@ -385,7 +441,8 @@ export default function App() {
         server={selectedServer}
         guilds={session?.guilds || []}
         user={session?.user}
-        onSelectServer={selectAdmin}
+        initialTab={dashboardInitialTab}
+        onSelectServer={(srv) => selectAdmin(srv, "home")}
         onInstallBot={installBot}
         onSwitchServer={navigateToServers}
         onLanding={navigateToLanding}

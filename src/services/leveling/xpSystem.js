@@ -177,12 +177,15 @@ async function sendLevelUpAnnouncement(client, guild, member, levelData, oldLeve
       : '';
 
     if (canAttach && canEmbed) {
+      const { getGuildEntitlement } = await import('../premiumService.js');
+      const entitlement = await getGuildEntitlement(client, guild.id).catch(() => null);
       const cardBuffer = await renderLevelUpCard({
         username: member.user.username,
         oldLevel,
         newLevel: levelData.level,
         avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 256 }),
         tierName: tierSync?.tier?.name || null,
+        customArt: entitlement?.isPro ? entitlement.customCards : null,
       });
 
       if (cardBuffer) {

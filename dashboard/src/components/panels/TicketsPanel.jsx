@@ -71,6 +71,8 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
     if (res.transcript) setActiveTranscript(res.transcript);
   }
 
+  const isPro = Boolean(bundle?.entitlement?.isPro);
+
   return (
     <div className="dash-content">
       <ModuleHeader
@@ -78,6 +80,11 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
         title="Tickets & Transcripts"
         description="Deploy support panels, assign Support Staff roles, and inspect saved ticket transcripts."
         helpText="Configure open/closed categories and staff permissions, then click Deploy Ticket Panel to post the button."
+        actions={
+          <span className={`fa-plan-cap-pill ${isPro ? 'is-pro' : ''}`}>
+            {isPro ? 'Pro • Permanent Transcripts' : 'Free Plan: 30-Day Transcripts'}
+          </span>
+        }
       />
 
       <div className="fa-stack">

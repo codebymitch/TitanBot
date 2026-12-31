@@ -17,6 +17,7 @@ import { applyCrimeBustConsequences } from '../../services/crimeConsequenceServi
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { logger } from '../../utils/logger.js';
+import { applyGuildCoinBoost } from '../../services/premiumService.js';
 
 const CRIME_COOLDOWN = 60 * 60 * 1000; // 1 hour
 const STAGE_TIMEOUT_MS = 30_000;
@@ -250,7 +251,9 @@ export default {
 
         if (isSuccess) {
           const baseReward = randomInt(scenario.min, scenario.max);
-          const earned = isRisky ? Math.floor(baseReward * 1.75) : baseReward;
+          const preBoost = isRisky ? Math.floor(baseReward * 1.75) : baseReward;
+          const boostRes = await applyGuildCoinBoost(client, guildId, preBoost);
+          const earned = boostRes.amount;
           latestData.wallet = Math.max(0, Math.floor((latestData.wallet || 0) + earned));
           incrementEconomyStat(latestData, 'crimeSuccess', 1);
           incrementEconomyStat(latestData, 'crimeEarned', earned);
@@ -263,7 +266,7 @@ export default {
 
           resultEmbed = createGameEmbed({
             title: `🕶️ ${scenario.name} — Clean Getaway!`,
-            description: `${line}\n\nApproach: **${isRisky ? scenario.riskyLabel : scenario.safeLabel}**\n*100% stealth — nobody saw a thing!*`,
+            description: `${line}\n\nApproach: **${isRisky ? scenario.riskyLabel : scenario.safeLabel}**${boostRes.boosted ? '\n⚡ **Server Pro 2× Coin Boost Active**' : ''}\n*100% stealth — nobody saw a thing!*`,
             color: 0x10B981,
             fields: [
               { name: 'Coins Gained', value: `+$${earned.toLocaleString()}`, inline: true },

@@ -14,7 +14,7 @@ function drawCover(ctx, source, srcW, srcH, dstW, dstH) {
   ctx.drawImage(source, x, y, w, h);
 }
 
-export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
+export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing }) {
   const sectionRef = useRef(null);
   const headerRef = useRef(null);
   const maskCanvasRef = useRef(null);
@@ -540,6 +540,18 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
           >
             Dashboard
           </button>
+          <a
+            href="/pricing"
+            className="fa-nav-link fa-btn"
+            onClick={(e) => {
+              if (onPricing) {
+                e.preventDefault();
+                onPricing();
+              }
+            }}
+          >
+            Pricing
+          </a>
           <button
             type="button"
             className="sapphire-blue-btn btn-3d"

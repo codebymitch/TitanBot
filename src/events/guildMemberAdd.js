@@ -39,11 +39,14 @@ export async function sendWelcomeMessageForMember(member, welcomeConfig, { isTes
   const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
 
   if (canAttach && canEmbed) {
+    const { getGuildEntitlement } = await import('../services/premiumService.js');
+    const entitlement = await getGuildEntitlement(member.client, guild.id).catch(() => null);
     const cardBuffer = await renderWelcomeCard({
       username: user.username,
       guildName: guild.name,
       memberCount: guild.memberCount,
       avatarUrl: user.displayAvatarURL({ extension: 'png', size: 256 }),
+      customArt: entitlement?.isPro ? entitlement.customCards : null,
     });
 
     if (cardBuffer) {
@@ -89,7 +92,11 @@ export default {
   async execute(member) {
     try {
         const { guild, user } = member;
-        
+
+        import('../services/premiumService.js')
+          .then((m) => m.checkAndHandleMemberScale(member.client, guild))
+          .catch(() => {});
+
         const config = await getGuildConfig(member.client, guild.id);
         await evaluateMemberJoinAutoMod(member, member.client, config);
         

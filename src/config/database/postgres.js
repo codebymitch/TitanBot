@@ -24,6 +24,8 @@ const configuredTables = {
     reaction_roles: 'reaction_roles',
     automod_strikes: 'automod_strikes',
     custom_commands: 'custom_commands',
+    guild_subscriptions: 'guild_subscriptions',
+    billing_events: 'billing_events',
 };
 
 const allowedTableIdentifiers = new Set([
@@ -49,6 +51,8 @@ const allowedTableIdentifiers = new Set([
     'reaction_roles',
     'automod_strikes',
     'custom_commands',
+    'guild_subscriptions',
+    'billing_events',
 ]);
 
 const validatedTables = Object.fromEntries(

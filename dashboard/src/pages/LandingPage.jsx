@@ -15,7 +15,7 @@ function ShowcaseSkeleton() {
   );
 }
 
-export default function LandingPage({ onDashboard, onAddToDiscord, onNavigateLegal }) {
+export default function LandingPage({ onDashboard, onAddToDiscord, onNavigateLegal, onNavigatePricing }) {
   useEffect(() => {
     document.documentElement.classList.add("no-scrollbar");
     document.body.classList.add("no-scrollbar");
@@ -30,6 +30,7 @@ export default function LandingPage({ onDashboard, onAddToDiscord, onNavigateLeg
       <HeroScrollMask
         onDashboard={onDashboard}
         onAddToDiscord={onAddToDiscord}
+        onPricing={onNavigatePricing}
       />
 
       <Suspense fallback={<ShowcaseSkeleton />}>
@@ -42,6 +43,17 @@ export default function LandingPage({ onDashboard, onAddToDiscord, onNavigateLeg
       <footer className="fa-home-footer">
         <span>© 2026 FALLEN ANGEL · ALL-IN-ONE DISCORD BOT</span>
         <div className="fa-footer-links">
+          <a
+            href="/pricing"
+            onClick={(e) => {
+              if (onNavigatePricing) {
+                e.preventDefault();
+                onNavigatePricing();
+              }
+            }}
+          >
+            Pricing
+          </a>
           <a href="/docs">Docs</a>
           <a
             href="/commands.json"
