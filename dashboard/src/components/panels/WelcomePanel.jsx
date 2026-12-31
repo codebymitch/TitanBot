@@ -27,6 +27,12 @@ export default function WelcomePanel({ bundle, runAction }) {
       footer: initial.leaveEmbed?.footer || 'Goodbye from {server}!',
       thumbnail: initial.leaveEmbed?.thumbnail !== false,
     },
+    boostEnabled: Boolean(initial.boostEnabled),
+    boostChannelId: initial.boostChannelId || bundle?.guildConfig?.templates?.boostChannelId || null,
+    boostMessage:
+      initial.boostMessage ||
+      bundle?.guildConfig?.templates?.boostMessage ||
+      '💎 Thank you {user} for boosting **{server}**!',
     roleIds: initial.roleIds || [],
     botRoleIds: initial.botRoleIds || [],
     autoRoleDelay: initial.autoRoleDelay || 0,
@@ -215,6 +221,40 @@ export default function WelcomePanel({ bundle, runAction }) {
                 >
                   <Send size={13} /> Send Test Goodbye
                 </button>
+              </div>
+            </div>
+          </div>
+          <div style={{ marginTop: 22 }}>
+            <div className="fa-card-head">
+              <div>
+                <div className="eyebrow">SERVER BOOSTS</div>
+                <h3>Boost Thank-You Template</h3>
+              </div>
+              <ToggleSwitch
+                label="Boost Announcements"
+                checked={form.boostEnabled}
+                onChange={(val) => updateField({ boostEnabled: val })}
+              />
+            </div>
+            <div className="fa-form-grid">
+              <div className="fa-field">
+                <label>Boost Channel</label>
+                <ChannelSelect
+                  channels={meta.channels || []}
+                  filter="text"
+                  value={form.boostChannelId}
+                  onChange={(id) => updateField({ boostChannelId: id })}
+                />
+              </div>
+              <div className="fa-field full">
+                <label>Boost Message ({'{user}'}, {'{server}'})</label>
+                <input
+                  type="text"
+                  className="fa-input"
+                  maxLength={2000}
+                  value={form.boostMessage}
+                  onChange={(e) => updateField({ boostMessage: e.target.value })}
+                />
               </div>
             </div>
           </div>

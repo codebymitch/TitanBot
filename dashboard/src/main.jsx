@@ -5,6 +5,7 @@ import "./styles/tokens.css";
 import "./styles/motion.css";
 import "./styles.css";
 import "./styles/landing.css";
+import "./styles/sapphire.css";
 import App from "./App";
 import SmoothScroll from "./components/SmoothScroll";
 import { ToastProvider } from "./components/motion/MotionPrimitives";

@@ -3,13 +3,26 @@ import { CheckCircle2, ChevronLeft, ChevronRight, Gavel, ShieldCheck } from 'luc
 import { apiRequest } from '../../api';
 import { MultiEntityPicker, RoleSelect, ToggleSwitch, useDebouncedValue } from '../UiPrimitives';
 
-export default function ModerationPanel({ serverId, bundle, patchConfig, runAction, reloadBundle }) {
+export default function ModerationPanel({
+  serverId,
+  bundle,
+  patchConfig,
+  runAction,
+  reloadBundle,
+  initialSubTab = 'automod',
+}) {
   const meta = bundle?.metadata || {};
   const guildConfig = bundle?.guildConfig || {};
   const automod = guildConfig.automod || {};
   const warnings = bundle?.warnings || [];
+  const criminals = bundle?.criminals || [];
+  const strikes = bundle?.automodStrikes || [];
 
-  const [subTab, setSubTab] = useState('automod'); // 'automod' | 'actions' | 'cases' | 'warnings'
+  const [subTab, setSubTab] = useState(initialSubTab); // 'automod' | 'actions' | 'cases' | 'warnings' | 'criminals'
+  React.useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
+
   const [badWordsText, setBadWordsText] = useState((automod.badWords || []).join(', '));
   const [allowedDomainsText, setAllowedDomainsText] = useState((automod.allowedDomains || []).join(', '));
 
@@ -124,6 +137,9 @@ export default function ModerationPanel({ serverId, bundle, patchConfig, runActi
         </button>
         <button type="button" className={subTab === 'warnings' ? 'active' : ''} onClick={() => setSubTab('warnings')}>
           Warnings ({warnings.length})
+        </button>
+        <button type="button" className={subTab === 'criminals' ? 'active' : ''} onClick={() => setSubTab('criminals')}>
+          Criminal Records &amp; Strikes ({criminals.length + strikes.length})
         </button>
       </div>
 
@@ -551,6 +567,68 @@ export default function ModerationPanel({ serverId, bundle, patchConfig, runActi
             )}
           </div>
         </section>
+      )}
+
+      {subTab === 'criminals' && (
+        <div className="fa-split-grid">
+          <section className="fa-card">
+            <div className="fa-card-head">
+              <div>
+                <div className="eyebrow">CRIME ENFORCEMENT</div>
+                <h3>Criminal Records ({criminals.length})</h3>
+              </div>
+            </div>
+            <div className="fa-list">
+              {criminals.length === 0 ? (
+                <p className="fa-muted" style={{ fontSize: 13 }}>No active criminal records in this server.</p>
+              ) : (
+                criminals.map((c) => {
+                  const jailed = c.jailedUntil > Date.now();
+                  return (
+                    <div key={c.userId} className="fa-list-row">
+                      <div>
+                        <strong>{c.username || `User ${c.userId}`}</strong>{' '}
+                        <span className={`fa-badge ${jailed ? 'warn' : ''}`}>
+                          {jailed ? 'Jailed' : `${c.criminalRecord} felonies`}
+                        </span>
+                        <div className="fa-muted" style={{ fontSize: 12 }}>
+                          Felonies: {c.criminalRecord}/15 · Bail: ${Number(c.bailAmount || 0).toLocaleString()}
+                          {c.lastCrimeType ? ` · Last: ${c.lastCrimeType}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </section>
+
+          <section className="fa-card">
+            <div className="fa-card-head">
+              <div>
+                <div className="eyebrow">AUTO-MOD STRIKES</div>
+                <h3>Recent Strikes ({strikes.length})</h3>
+              </div>
+            </div>
+            <div className="fa-list">
+              {strikes.length === 0 ? (
+                <p className="fa-muted" style={{ fontSize: 13 }}>No auto-mod strikes recorded yet.</p>
+              ) : (
+                strikes.map((s) => (
+                  <div key={s.user_id} className="fa-list-row">
+                    <div>
+                      <strong>{s.username || `User ${s.user_id}`}</strong>{' '}
+                      <span className="fa-badge warn">{s.strikes} strikes ({s.total_offenses} total)</span>
+                      <div className="fa-muted" style={{ fontSize: 12 }}>
+                        {s.last_reason || 'Auto-Mod violation'}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+        </div>
       )}
     </div>
   );

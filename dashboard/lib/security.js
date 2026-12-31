@@ -293,9 +293,17 @@ export function verifyCsrfAndOrigin(req, frontendUrl) {
     return { ok: true };
   }
 
+  const hostHeader = req.headers['x-forwarded-host'] || req.headers.host;
+  const hostValue = typeof hostHeader === 'string' ? hostHeader.split(',')[0].trim() : '';
+
   const allowedOrigins = new Set(
     [
       frontendUrl.replace(/\/$/, ''),
+      'https://fallen-angel-ruby.vercel.app',
+      process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.replace(/\/$/, '')}` : '',
+      process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/\/$/, '')}` : '',
+      hostValue ? `https://${hostValue}` : '',
+      hostValue ? `http://${hostValue}` : '',
       'http://localhost:5173',
       'http://localhost:3001',
       'http://127.0.0.1:5173',

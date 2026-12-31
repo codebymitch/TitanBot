@@ -1,6 +1,5 @@
-// dashboard/lib/router.js — hardened shared API & OAuth2 router for Vercel & standalone Node server
+// dashboard/lib/router.js — Direct Neon PostgreSQL + Discord v10 REST API router (zero Railway dependency)
 
-import pg from 'pg';
 import {
   checkHttpRateLimit,
   clearCookie,
@@ -18,9 +17,67 @@ import {
   verifyCsrfAndOrigin,
 } from './security.js';
 import { ActionPayloadSchemas, ConfigPatchBodySchema, SnowflakeSchema } from './validators.js';
-import { buildWsAuthInfo, callBotGateway, resolveBotGatewayUrl } from './gatewayClient.js';
-
-const { Pool } = pg;
+import { buildWsAuthInfo, notifyBotGateway, resolveBotGatewayUrl } from './gatewayClient.js';
+import { buildCommandAccessSnapshot } from './commandCatalog.js';
+import {
+  addModCase,
+  addWarning,
+  deleteBirthday,
+  deleteCustomCommand,
+  deleteGiveaway,
+  deleteReactionRole,
+  ensureAuthSchema,
+  getAutomodStrikes,
+  getBirthdays,
+  getCounters,
+  getDbUrl,
+  getEconomyLeaderboard,
+  getGiveaways,
+  getGuildChannelLocks,
+  getGuildConfig,
+  getGuildCriminals,
+  getGuildWarnings,
+  getJoinToCreateConfig,
+  getMemberPortalData,
+  getModCasesPage,
+  getPool,
+  getReactionRoles,
+  getTicketsAndStats,
+  getTranscript,
+  getWelcomeConfig,
+  getXpLeaderboard,
+  listCustomCommands,
+  listTranscripts,
+  patchGuildConfig,
+  resolveModCase,
+  resolveWarning,
+  saveCounters,
+  saveReactionRole,
+  setBirthday,
+  updateTicketStatus,
+  upsertCustomCommand,
+  upsertGiveaway,
+  upsertGuildChannelLocks,
+  upsertJoinToCreateConfig,
+  upsertWelcomeConfig,
+} from './db.js';
+import {
+  botRest,
+  checkBotInGuild,
+  createDiscordChannel,
+  createDiscordRole,
+  deleteDiscordChannel,
+  deleteDiscordMessage,
+  discordFetch,
+  executeModActionRest,
+  fetchBotGuildIds,
+  fetchGuildLiveMetadata,
+  fetchMemberPermissions,
+  getBotToken,
+  hexToInt,
+  patchDiscordChannel,
+  sendOrEditMessage,
+} from './discordRest.js';
 
 const DISCORD_API = 'https://discord.com/api/v10';
 const OAUTH_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize';
@@ -29,22 +86,32 @@ const OAUTH_TOKEN_URL = 'https://discord.com/api/oauth2/token';
 const memorySessions = new Map();
 const memoryStates = new Map();
 
-let pool = null;
-let schemaPromise = null;
+function resolveFrontendUrl(req) {
+  if (process.env.FRONTEND_URL) {
+    return process.env.FRONTEND_URL.replace(/\/$/, '');
+  }
+  if (req) {
+    const hostHeader = req.headers['x-forwarded-host'] || req.headers.host;
+    const host = typeof hostHeader === 'string' ? hostHeader.split(',')[0].trim() : '';
+    if (host) {
+      const protoHeader = req.headers['x-forwarded-proto'];
+      const proto = typeof protoHeader === 'string'
+        ? protoHeader.split(',')[0].trim()
+        : (host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https');
+      return `${proto}://${host}`;
+    }
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/\/$/, '')}`;
+  }
+  return 'http://localhost:5173';
+}
 
-// Circuit breaker around outbound Discord OAuth/API calls
-const discordCircuit = {
-  failures: 0,
-  openedAt: 0,
-  threshold: 6,
-  resetMs: 15_000,
-};
-
-function getConfig() {
-  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
+function getConfig(req = null) {
+  const frontendUrl = resolveFrontendUrl(req);
   const clientId = process.env.DISCORD_CLIENT_ID || process.env.CLIENT_ID || '';
   const clientSecret = process.env.DISCORD_CLIENT_SECRET || '';
-  const botToken = process.env.DISCORD_BOT_TOKEN || process.env.DISCORD_TOKEN || '';
+  const botToken = getBotToken();
   const sessionSecret =
     process.env.SESSION_SECRET ||
     process.env.DASHBOARD_SESSION_SECRET ||
@@ -66,58 +133,14 @@ function getConfig() {
     redirectUri: process.env.DISCORD_REDIRECT_URI || `${frontendUrl}/auth/callback`,
     installRedirectUri: process.env.DISCORD_INSTALL_REDIRECT_URI || `${frontendUrl}/auth/install/callback`,
     botPermissions,
-    dbUrl: (process.env.DATABASE_URL || process.env.POSTGRES_URL || '').trim(),
+    dbUrl: getDbUrl(),
   };
-}
-
-function getPool() {
-  const { dbUrl } = getConfig();
-  if (!dbUrl) return null;
-  if (!pool) {
-    const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
-    pool = new Pool({
-      connectionString: dbUrl,
-      max: process.env.VERCEL ? 2 : 10,
-      idleTimeoutMillis: 10_000,
-      connectionTimeoutMillis: 10_000,
-      ssl: isProd || /sslmode=require/i.test(dbUrl) ? { rejectUnauthorized: false } : false,
-    });
-  }
-  return pool;
-}
-
-async function ensureSchema() {
-  const p = getPool();
-  if (!p) return;
-  if (!schemaPromise) {
-    schemaPromise = p
-      .query(`
-        CREATE TABLE IF NOT EXISTS fa_sessions (
-          id TEXT PRIMARY KEY,
-          data JSONB NOT NULL,
-          expires_at TIMESTAMPTZ NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS fa_oauth_states (
-          state TEXT PRIMARY KEY,
-          kind TEXT NOT NULL,
-          data JSONB NOT NULL,
-          expires_at TIMESTAMPTZ NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS fa_sessions_expiry_idx ON fa_sessions (expires_at);
-        CREATE INDEX IF NOT EXISTS fa_oauth_states_expiry_idx ON fa_oauth_states (expires_at);
-      `)
-      .catch((error) => {
-        schemaPromise = null;
-        throw error;
-      });
-  }
-  return schemaPromise;
 }
 
 async function storeState(state, kind, data, ttlSeconds = 600) {
   const p = getPool();
   if (p) {
-    await ensureSchema();
+    await ensureAuthSchema();
     await p.query(
       `INSERT INTO fa_oauth_states (state, kind, data, expires_at) VALUES ($1, $2, $3::jsonb, NOW() + ($4 * INTERVAL '1 second'))`,
       [state, kind, JSON.stringify(data), ttlSeconds]
@@ -131,7 +154,7 @@ async function consumeState(state, kind) {
   if (!state) return null;
   const p = getPool();
   if (p) {
-    await ensureSchema();
+    await ensureAuthSchema();
     const res = await p.query(
       `DELETE FROM fa_oauth_states WHERE state = $1 AND kind = $2 AND expires_at > NOW() RETURNING data`,
       [state, kind]
@@ -147,7 +170,7 @@ async function consumeState(state, kind) {
 async function saveSession(id, data, ttlSeconds = 86400) {
   const p = getPool();
   if (p) {
-    await ensureSchema();
+    await ensureAuthSchema();
     await p.query(
       `INSERT INTO fa_sessions (id, data, expires_at) VALUES ($1, $2::jsonb, NOW() + ($3 * INTERVAL '1 second'))
        ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, expires_at = EXCLUDED.expires_at`,
@@ -162,7 +185,7 @@ async function loadSessionById(id) {
   if (!id) return null;
   const p = getPool();
   if (p) {
-    await ensureSchema();
+    await ensureAuthSchema();
     const res = await p.query(`SELECT data FROM fa_sessions WHERE id = $1 AND expires_at > NOW()`, [id]);
     if (!res.rowCount) {
       await p.query(`DELETE FROM fa_sessions WHERE id = $1`, [id]).catch(() => {});
@@ -182,7 +205,7 @@ async function deleteSessionById(id) {
   if (!id) return;
   const p = getPool();
   if (p) {
-    await ensureSchema();
+    await ensureAuthSchema();
     await p.query(`DELETE FROM fa_sessions WHERE id = $1`, [id]).catch(() => {});
     return;
   }
@@ -190,7 +213,7 @@ async function deleteSessionById(id) {
 }
 
 function getSessionIdFromReq(req) {
-  const { sessionSecret } = getConfig();
+  const { sessionSecret } = getConfig(req);
   const sealed = parseCookies(req).fa_session;
   if (!sealed) return null;
   return unsealCookieValue(sealed, sessionSecret);
@@ -216,48 +239,8 @@ function canManageGuild(guild) {
   }
 }
 
-async function discordRequest(url, options = {}) {
-  if (discordCircuit.openedAt > 0) {
-    if (Date.now() - discordCircuit.openedAt < discordCircuit.resetMs) {
-      const err = new Error('Discord API temporarily unavailable (circuit open).');
-      err.statusCode = 503;
-      throw err;
-    }
-    discordCircuit.openedAt = 0;
-    discordCircuit.failures = 0;
-  }
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
-  try {
-    const response = await fetch(url, { ...options, signal: controller.signal });
-    const body = await response.text();
-    let data;
-    try {
-      data = JSON.parse(body);
-    } catch {
-      data = body;
-    }
-    if (!response.ok) {
-      if (response.status === 429 || response.status >= 500) {
-        discordCircuit.failures += 1;
-        if (discordCircuit.failures >= discordCircuit.threshold) {
-          discordCircuit.openedAt = Date.now();
-        }
-      }
-      const err = new Error(`Discord API ${response.status}: ${typeof data === 'string' ? data : JSON.stringify(data)}`);
-      err.statusCode = response.status;
-      throw err;
-    }
-    discordCircuit.failures = 0;
-    return data;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function exchangeOAuthCode(code, redirectUri) {
-  const { clientId, clientSecret } = getConfig();
+async function exchangeOAuthCode(code, redirectUri, req = null) {
+  const { clientId, clientSecret } = getConfig(req);
   const body = new URLSearchParams({
     client_id: clientId,
     client_secret: clientSecret,
@@ -265,63 +248,30 @@ async function exchangeOAuthCode(code, redirectUri) {
     code,
     redirect_uri: redirectUri,
   });
-  return discordRequest(OAUTH_TOKEN_URL, {
+  return discordFetch(OAUTH_TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
   });
 }
 
-async function botIsInGuild(guildId, userId = null) {
-  // Prefer live Bot Gateway check (fast in-memory lookup)
-  if (resolveBotGatewayUrl()) {
-    try {
-      if (userId) {
-        const res = await callBotGateway('GET', `/guilds/${guildId}/member/${userId}`, null, { timeoutMs: 2500 });
-        return { installed: Boolean(res?.installed), memberStatus: res };
-      }
-      const meta = await callBotGateway('GET', `/guilds/${guildId}/metadata`, null, { timeoutMs: 2500 });
-      return { installed: Boolean(meta?.guild?.id), memberStatus: null };
-    } catch {
-      // fall through to Discord REST check
-    }
-  }
+async function buildGuildList(accessToken, { bypassBotCache = false } = {}) {
+  const [guilds, botGuildIds] = await Promise.all([
+    discordFetch(`${DISCORD_API}/users/@me/guilds`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }),
+    fetchBotGuildIds({ bypassCache }),
+  ]);
 
-  const { botToken } = getConfig();
-  if (!botToken) return { installed: false, memberStatus: null };
-  try {
-    await discordRequest(`${DISCORD_API}/guilds/${encodeURIComponent(guildId)}`, {
-      headers: { Authorization: `Bot ${botToken}` },
-    });
-    return { installed: true, memberStatus: null };
-  } catch {
-    return { installed: false, memberStatus: null };
-  }
-}
-
-async function buildGuildList(accessToken, userId) {
-  const guilds = await discordRequest(`${DISCORD_API}/users/@me/guilds`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-
-  // Check bot presence concurrently (capped gracefully)
-  const mapped = await Promise.all(
-    (Array.isArray(guilds) ? guilds : []).map(async (guild) => {
-      const manageable = canManageGuild(guild);
-      const { installed } = await botIsInGuild(guild.id, userId);
-      return {
-        id: guild.id,
-        name: normalizeText(guild.name, 100),
-        icon: guild.icon,
-        owner: Boolean(guild.owner),
-        canManage: manageable,
-        permissions: String(guild.permissions_new || guild.permissions || '0'),
-        installed,
-      };
-    })
-  );
-
-  return mapped;
+  return (Array.isArray(guilds) ? guilds : []).map((guild) => ({
+    id: guild.id,
+    name: normalizeText(guild.name, 100),
+    icon: guild.icon || null,
+    owner: Boolean(guild.owner),
+    canManage: canManageGuild(guild),
+    permissions: String(guild.permissions_new || guild.permissions || '0'),
+    installed: botGuildIds.has(String(guild.id)),
+  }));
 }
 
 async function assertGuildAdminAccess(sessionData, guildId) {
@@ -331,14 +281,19 @@ async function assertGuildAdminAccess(sessionData, guildId) {
     err.statusCode = 403;
     throw err;
   }
+  if (!guild.canManage) {
+    const err = new Error('You need Manage Server or Administrator permission in this Discord server.');
+    err.statusCode = 403;
+    throw err;
+  }
 
-  // Verify live permission on Bot Gateway whenever available
-  if (resolveBotGatewayUrl()) {
-    try {
-      const live = await callBotGateway('GET', `/guilds/${guildId}/member/${sessionData.user.id}`, null, { timeoutMs: 3000 });
-      if (!live?.installed) {
-        const err = new Error('FallenAngel is not installed in this server.');
-        err.statusCode = 404;
+  // Live verify bot presence & member permissions via Discord REST if DISCORD_TOKEN is present
+  if (getBotToken()) {
+    const live = await fetchMemberPermissions(guildId, sessionData.user.id);
+    if (live) {
+      if (!live.inGuild) {
+        const err = new Error('You are not a member of this server.');
+        err.statusCode = 403;
         throw err;
       }
       if (!live.canManageGuild) {
@@ -346,17 +301,16 @@ async function assertGuildAdminAccess(sessionData, guildId) {
         err.statusCode = 403;
         throw err;
       }
-      return guild;
-    } catch (error) {
-      if (error.statusCode === 403 || error.statusCode === 404) throw error;
+    } else {
+      const botIn = await checkBotInGuild(guildId);
+      if (!botIn) {
+        const err = new Error('Fallen Angel is not installed in this server.');
+        err.statusCode = 404;
+        throw err;
+      }
     }
   }
 
-  if (!guild.canManage) {
-    const err = new Error('You cannot manage this server.');
-    err.statusCode = 403;
-    throw err;
-  }
   return guild;
 }
 
@@ -368,6 +322,719 @@ async function assertGuildMemberAccess(sessionData, guildId) {
     throw err;
   }
   return guild;
+}
+
+function parseDurationToMs(durationStr) {
+  const match = String(durationStr || '').trim().match(/^(\d+)([smhd])$/i);
+  if (!match) return 3600_000;
+  const n = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  const mult = unit === 's' ? 1000 : unit === 'm' ? 60_000 : unit === 'h' ? 3600_000 : 86400_000;
+  return Math.max(10_000, Math.min(n * mult, 30 * 86400_000));
+}
+
+const LEVEL_TIER_ROLES = [
+  { key: 'tier_2', level: 2, name: '🌱・Shy', color: 0x86efac },
+  { key: 'tier_5', level: 5, name: '💬・Chatter', color: 0x60a5fa },
+  { key: 'tier_10', level: 10, name: '✨・Engager', color: 0xa78bfa },
+  { key: 'tier_15', level: 15, name: '🔥・Regular', color: 0xfb923c },
+  { key: 'tier_25', level: 25, name: '⚡・Yapper', color: 0xfacc15 },
+  { key: 'tier_40', level: 40, name: '👑・Server Legend', color: 0xf472b6 },
+];
+
+const ACHIEVEMENT_ROLES = [
+  { key: 'gambler', name: '🎰・Gambler', color: 0xf43f5e },
+  { key: 'investor', name: '📈・Investor', color: 0x10b981 },
+  { key: 'miner', name: '⛏️・Miner', color: 0xf59e0b },
+  { key: 'puzzle_master', name: '🧩・Puzzle Master', color: 0x38bdf8 },
+  { key: 'dedicated', name: '🔥・Dedicated', color: 0xfb7185 },
+];
+
+async function executeDashboardAction(guildId, action, actorUser, payload) {
+  const actorUserId = actorUser.id;
+  const actorLabel = `${actorUser.username} (${actorUserId})`;
+
+  switch (action) {
+    case 'deploy-ticket-panel': {
+      const cfg = await getGuildConfig(guildId);
+      const channelId = payload.channelId || cfg.ticketPanelChannelId;
+      const title = payload.panelTitle || cfg.templates?.ticketPanel?.title || 'Support Tickets';
+      const description =
+        payload.panelMessage ||
+        cfg.ticketPanelMessage ||
+        cfg.templates?.ticketPanel?.description ||
+        'Click the button below to create a support ticket.';
+      const buttonLabel = payload.buttonLabel || cfg.ticketButtonLabel || 'Create Ticket';
+      const existingMsgId =
+        payload.updateExisting && cfg.ticketPanelChannelId === channelId ? cfg.ticketPanelMessageId : null;
+
+      const msg = await sendOrEditMessage(
+        channelId,
+        {
+          embeds: [
+            {
+              title: title.slice(0, 256),
+              description: description.slice(0, 4000),
+              color: 0x2563eb,
+              footer: { text: 'Fallen Angel Support' },
+            },
+          ],
+          components: [
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 1,
+                  custom_id: 'create_ticket',
+                  label: buttonLabel.slice(0, 80),
+                  emoji: { name: '📩' },
+                },
+              ],
+            },
+          ],
+        },
+        existingMsgId
+      );
+
+      await patchGuildConfig(guildId, {
+        ticketPanelChannelId: channelId,
+        ticketPanelMessageId: msg.id,
+        ticketPanelMessage: description,
+        ticketButtonLabel: buttonLabel,
+        templates: {
+          ...(cfg.templates || {}),
+          ticketPanel: {
+            ...(cfg.templates?.ticketPanel || {}),
+            title,
+            description,
+            buttonLabel,
+          },
+        },
+      });
+      await upsertGuildChannelLocks(guildId, {
+        ticketChannelId: channelId,
+        ticketPanelMessageId: msg.id,
+      }).catch(() => {});
+
+      return {
+        messageId: msg.id,
+        channelId,
+        url: `https://discord.com/channels/${guildId}/${channelId}/${msg.id}`,
+      };
+    }
+
+    case 'deploy-reaction-role': {
+      const roles = await botRest(`/guilds/${encodeURIComponent(guildId)}/roles`);
+      const roleMap = new Map((Array.isArray(roles) ? roles : []).map((r) => [String(r.id), r]));
+      const uniqueIds = [...new Set(payload.roleIds)];
+      const resolvedRoles = uniqueIds
+        .map((id) => roleMap.get(String(id)))
+        .filter(Boolean);
+
+      if (resolvedRoles.length === 0) {
+        const err = new Error('No valid roles found in this server.');
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const embed = {
+        title: payload.title.slice(0, 256),
+        description: payload.description.slice(0, 2000),
+        color: hexToInt(payload.color, 0x2563eb),
+        fields: [
+          {
+            name: 'Available Roles',
+            value: resolvedRoles.map((r) => `• <@&${r.id}>`).join('\n').slice(0, 1024),
+          },
+        ],
+      };
+
+      const selectMenu = {
+        type: 3,
+        custom_id: 'reaction_roles',
+        placeholder: 'Choose roles to toggle...',
+        min_values: 0,
+        max_values: resolvedRoles.length,
+        options: resolvedRoles.slice(0, 25).map((r) => ({
+          label: String(r.name).slice(0, 100),
+          value: String(r.id),
+          description: `Toggle the ${r.name} role`.slice(0, 100),
+        })),
+      };
+
+      const msg = await sendOrEditMessage(payload.channelId, {
+        embeds: [embed],
+        components: [{ type: 1, components: [selectMenu] }],
+      });
+
+      const saved = await saveReactionRole(guildId, {
+        guildId,
+        channelId: payload.channelId,
+        messageId: msg.id,
+        roles: resolvedRoles.map((r) => r.id),
+        title: payload.title,
+        createdAt: new Date().toISOString(),
+      });
+
+      return { ...saved, url: `https://discord.com/channels/${guildId}/${payload.channelId}/${msg.id}` };
+    }
+
+    case 'delete-reaction-role': {
+      const panels = await getReactionRoles(guildId);
+      const target = panels.find((p) => String(p.messageId) === String(payload.messageId));
+      if (target?.channelId) {
+        await deleteDiscordMessage(target.channelId, target.messageId).catch(() => {});
+      }
+      await deleteReactionRole(guildId, payload.messageId);
+      return { deleted: true, messageId: payload.messageId };
+    }
+
+    case 'launch-giveaway': {
+      const durationMs = parseDurationToMs(payload.duration);
+      const endsAtMs = Date.now() + durationMs;
+      const endsAtSec = Math.floor(endsAtMs / 1000);
+
+      const msg = await sendOrEditMessage(payload.channelId, {
+        embeds: [
+          {
+            title: `🎉 ${payload.prize}`,
+            description: `Click **Enter Giveaway** below to join!\n\n• **Winners:** ${payload.winners}\n• **Ends:** <t:${endsAtSec}:R> (<t:${endsAtSec}:F>)\n• **Host:** <@${actorUserId}>`,
+            color: 0xf5c418,
+            footer: { text: `${payload.winners} winner(s) • Fallen Angel Giveaways` },
+            timestamp: new Date(endsAtMs).toISOString(),
+          },
+        ],
+        components: [
+          {
+            type: 1,
+            components: [
+              { type: 2, style: 1, custom_id: 'giveaway_join', label: 'Enter Giveaway', emoji: { name: '🎉' } },
+              { type: 2, style: 2, custom_id: 'giveaway_participants', label: 'Entries' },
+            ],
+          },
+        ],
+      });
+
+      const gw = await upsertGiveaway(guildId, {
+        messageId: msg.id,
+        guildId,
+        channelId: payload.channelId,
+        hostId: actorUserId,
+        prize: payload.prize,
+        winnerCount: payload.winners,
+        ended: false,
+        participants: [],
+        endsAt: endsAtMs,
+      });
+
+      return gw;
+    }
+
+    case 'control-giveaway': {
+      const list = await getGiveaways(guildId);
+      const gw = list.find((g) => String(g.messageId) === String(payload.messageId));
+      if (!gw) {
+        const err = new Error('Giveaway not found.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      if (payload.action === 'delete') {
+        if (gw.channelId) await deleteDiscordMessage(gw.channelId, gw.messageId).catch(() => {});
+        await deleteGiveaway(guildId, gw.messageId);
+        return { deleted: true, messageId: gw.messageId };
+      }
+
+      const pool = Array.isArray(gw.participants) ? [...gw.participants] : [];
+      const winners = [];
+      const count = Math.min(pool.length, Number(gw.winnerCount) || 1);
+      for (let i = 0; i < count; i++) {
+        const idx = Math.floor(Math.random() * pool.length);
+        winners.push(pool.splice(idx, 1)[0]);
+      }
+
+      const updated = await upsertGiveaway(guildId, {
+        ...gw,
+        ended: true,
+        winners,
+        endedAt: Date.now(),
+      });
+
+      if (gw.channelId) {
+        const winnerMentions = winners.length ? winners.map((id) => `<@${id}>`).join(', ') : 'No valid entries';
+        await sendOrEditMessage(
+          gw.channelId,
+          {
+            embeds: [
+              {
+                title: `🎉 Giveaway Ended — ${gw.prize}`,
+                description: `**Winner(s):** ${winnerMentions}\n**Entries:** ${(gw.participants || []).length}`,
+                color: 0x3b82f6,
+                footer: { text: payload.action === 'reroll' ? 'Rerolled from Dashboard' : 'Ended from Dashboard' },
+              },
+            ],
+            components: [],
+          },
+          gw.messageId
+        ).catch(() => {});
+      }
+
+      return updated;
+    }
+
+    case 'update-welcome': {
+      const saved = await upsertWelcomeConfig(guildId, payload);
+      const cfgPatch = {};
+      if (payload.channelId !== undefined) cfgPatch.welcomeChannel = payload.channelId;
+      if (payload.welcomeMessage !== undefined) cfgPatch.welcomeMessage = payload.welcomeMessage;
+      if (Array.isArray(payload.roleIds)) cfgPatch.autoRole = payload.roleIds[0] || null;
+      if (payload.boostMessage !== undefined || payload.boostChannelId !== undefined) {
+        const cfg = await getGuildConfig(guildId);
+        cfgPatch.templates = {
+          ...(cfg.templates || {}),
+          ...(payload.boostMessage !== undefined ? { boostMessage: payload.boostMessage } : {}),
+          ...(payload.boostChannelId !== undefined ? { boostChannelId: payload.boostChannelId } : {}),
+        };
+      }
+      if (Object.keys(cfgPatch).length) {
+        await patchGuildConfig(guildId, cfgPatch);
+      }
+      return saved;
+    }
+
+    case 'test-welcome': {
+      const welcome = await getWelcomeConfig(guildId);
+      const channelId = payload.channelId || welcome.channelId;
+      if (!channelId) {
+        const err = new Error('Select a Welcome channel first.');
+        err.statusCode = 400;
+        throw err;
+      }
+      const guild = await botRest(`/guilds/${encodeURIComponent(guildId)}?with_counts=true`);
+      const text = (welcome.welcomeMessage || 'Welcome {user} to {server}!')
+        .replace(/\{user\}/g, `<@${actorUserId}>`)
+        .replace(/\{username\}/g, actorUser.username)
+        .replace(/\{server\}/g, guild.name || 'Server')
+        .replace(/\{memberCount\}/g, String(guild.approximate_member_count || guild.member_count || 1));
+
+      const msg = await sendOrEditMessage(channelId, {
+        content: welcome.welcomePing ? `<@${actorUserId}>` : undefined,
+        embeds: [
+          {
+            title: welcome.welcomeEmbed?.title || '🎉 Welcome!',
+            description: text,
+            color: hexToInt(welcome.welcomeEmbed?.color, 0x57f287),
+            footer: { text: (welcome.welcomeEmbed?.footer || 'Welcome to {server}!').replace(/\{server\}/g, guild.name || 'Server') },
+            ...(welcome.welcomeImage ? { image: { url: welcome.welcomeImage } } : {}),
+          },
+        ],
+      });
+      return { sent: true, messageId: msg.id, channelId };
+    }
+
+    case 'test-goodbye': {
+      const welcome = await getWelcomeConfig(guildId);
+      const channelId = payload.channelId || welcome.goodbyeChannelId;
+      if (!channelId) {
+        const err = new Error('Select a Goodbye channel first.');
+        err.statusCode = 400;
+        throw err;
+      }
+      const guild = await botRest(`/guilds/${encodeURIComponent(guildId)}`);
+      const text = (welcome.leaveMessage || '{user.tag} has left the server.')
+        .replace(/\{user\.tag\}/g, actorUser.username)
+        .replace(/\{user\}/g, actorUser.username)
+        .replace(/\{server\}/g, guild.name || 'Server');
+
+      const msg = await sendOrEditMessage(channelId, {
+        embeds: [
+          {
+            title: welcome.leaveEmbed?.title || '👋 Goodbye',
+            description: text,
+            color: hexToInt(welcome.leaveEmbed?.color, 0xed4245),
+            footer: { text: (welcome.leaveEmbed?.footer || 'Goodbye from {server}!').replace(/\{server\}/g, guild.name || 'Server') },
+          },
+        ],
+      });
+      return { sent: true, messageId: msg.id, channelId };
+    }
+
+    case 'mod-action': {
+      const restResult = await executeModActionRest(
+        guildId,
+        payload.action,
+        payload.targetUserId,
+        payload.reason,
+        payload.durationMinutes,
+        payload.deleteDays
+      );
+
+      if (payload.action === 'warn') {
+        await addWarning(guildId, payload.targetUserId, actorUserId, payload.reason);
+      }
+
+      const modCase = await addModCase(guildId, {
+        action: restResult.actionLabel,
+        target: `<@${payload.targetUserId}> (${payload.targetUserId})`,
+        executor: actorLabel,
+        reason: payload.reason,
+        duration: restResult.duration,
+        targetUserId: payload.targetUserId,
+        moderatorId: actorUserId,
+      });
+
+      return { executed: true, case: modCase };
+    }
+
+    case 'deploy-verification-panel': {
+      const title = '✅ Server Verification';
+      const description =
+        payload.message || 'Click the button below to verify your account and unlock the server.';
+      const buttonLabel = payload.buttonText || 'Verify Me';
+
+      const msg = await sendOrEditMessage(payload.channelId, {
+        embeds: [
+          {
+            title,
+            description,
+            color: 0x2563eb,
+            footer: { text: 'Fallen Angel Verification' },
+          },
+        ],
+        components: [
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 3,
+                custom_id: 'verify_user',
+                label: buttonLabel.slice(0, 80),
+                emoji: { name: '✅' },
+              },
+            ],
+          },
+        ],
+      });
+
+      await patchGuildConfig(guildId, {
+        verification: {
+          enabled: true,
+          channelId: payload.channelId,
+          roleId: payload.roleId,
+          messageId: msg.id,
+          message: description,
+          buttonText: buttonLabel,
+        },
+      });
+
+      return {
+        messageId: msg.id,
+        channelId: payload.channelId,
+        url: `https://discord.com/channels/${guildId}/${payload.channelId}/${msg.id}`,
+      };
+    }
+
+    case 'manage-counter': {
+      const counters = await getCounters(guildId);
+      const guild = await botRest(`/guilds/${encodeURIComponent(guildId)}?with_counts=true`);
+      const totalMembers = Number(guild.approximate_member_count || guild.member_count || 0);
+
+      if (payload.action === 'create') {
+        const type = payload.type || 'members';
+        const label =
+          type === 'bots' ? `🤖・Bots: —` : type === 'members_only' ? `👤・Humans: ${totalMembers}` : `🗺️・Members: ${totalMembers}`;
+        const ch = await createDiscordChannel(guildId, {
+          name: label,
+          type: payload.channelType === 'text' ? 0 : 2,
+          parent_id: payload.categoryId || undefined,
+          permission_overwrites:
+            payload.channelType === 'text'
+              ? []
+              : [{ id: guildId, type: 0, deny: String(0x100000n) }],
+        });
+
+        const entry = {
+          id: `cnt_${Date.now()}`,
+          type,
+          channelType: payload.channelType || 'voice',
+          channelId: ch.id,
+          categoryId: payload.categoryId || null,
+          createdAt: new Date().toISOString(),
+        };
+        const next = [...counters, entry];
+        await saveCounters(guildId, next);
+        return entry;
+      }
+
+      if (payload.action === 'delete') {
+        const target = counters.find((c) => c.id === payload.counterId);
+        if (target?.channelId) {
+          await deleteDiscordChannel(target.channelId).catch(() => {});
+        }
+        const next = counters.filter((c) => c.id !== payload.counterId);
+        await saveCounters(guildId, next);
+        return { deleted: true, counterId: payload.counterId };
+      }
+
+      // refresh
+      for (const c of counters) {
+        if (!c.channelId) continue;
+        const name = c.type === 'members' ? `🗺️・Members: ${totalMembers}` : undefined;
+        if (name) {
+          await patchDiscordChannel(c.channelId, { name }).catch(() => {});
+        }
+      }
+      return { refreshed: counters.length };
+    }
+
+    case 'music-control': {
+      return { ok: true, note: 'Playback commands are handled live inside Discord voice channels via /music.' };
+    }
+
+    case 'manage-ticket': {
+      if (payload.action === 'close') {
+        const cfg = await getGuildConfig(guildId);
+        await patchDiscordChannel(payload.channelId, {
+          ...(cfg.ticketClosedCategoryId ? { parent_id: cfg.ticketClosedCategoryId } : {}),
+        }).catch(() => {});
+        await sendOrEditMessage(payload.channelId, {
+          embeds: [
+            {
+              title: '🔒 Ticket Closed',
+              description: `Closed from Dashboard by <@${actorUserId}>${payload.reason ? `\n**Reason:** ${payload.reason}` : ''}`,
+              color: 0xf5c418,
+            },
+          ],
+        }).catch(() => {});
+        await updateTicketStatus(guildId, payload.channelId, 'closed');
+        return { closed: true, channelId: payload.channelId };
+      }
+
+      await updateTicketStatus(guildId, payload.channelId, 'deleted');
+      await deleteDiscordChannel(payload.channelId).catch(() => {});
+      return { deleted: true, channelId: payload.channelId };
+    }
+
+    case 'update-jtc': {
+      return upsertJoinToCreateConfig(guildId, payload);
+    }
+
+    case 'set-birthday': {
+      return setBirthday(guildId, payload.userId, payload.month, payload.day);
+    }
+
+    case 'delete-birthday': {
+      return deleteBirthday(guildId, payload.userId);
+    }
+
+    case 'save-message-template': {
+      const cfg = await getGuildConfig(guildId);
+      const templates = { ...(cfg.templates || {}) };
+      const locks = await getGuildChannelLocks(guildId);
+      let deployedMessage = null;
+
+      if (payload.publishNow && payload.channelId) {
+        const components =
+          payload.templateKey === 'ticket'
+            ? [
+                {
+                  type: 1,
+                  components: [
+                    {
+                      type: 2,
+                      style: 1,
+                      custom_id: 'create_ticket',
+                      label: (payload.buttonLabel || 'Create Ticket').slice(0, 80),
+                      emoji: { name: '📩' },
+                    },
+                  ],
+                },
+              ]
+            : undefined;
+
+        deployedMessage = await sendOrEditMessage(
+          payload.channelId,
+          {
+            embeds: [
+              {
+                title: payload.title.slice(0, 256),
+                description: payload.description.slice(0, 4000),
+                color: hexToInt(payload.color, 0x2563eb),
+                ...(payload.footer ? { footer: { text: payload.footer.slice(0, 500) } } : {}),
+              },
+            ],
+            ...(components ? { components } : {}),
+          },
+          payload.messageId || null
+        );
+      }
+
+      if (payload.templateKey === 'rules') {
+        templates.rulesEmbeds = [
+          {
+            title: payload.title,
+            description: payload.description,
+            footer: payload.footer || '',
+            color: payload.color || '#2563EB',
+            channelId: payload.channelId || null,
+            messageId: deployedMessage?.id || payload.messageId || null,
+          },
+        ];
+        if (payload.channelId || deployedMessage?.id) {
+          await upsertGuildChannelLocks(guildId, {
+            rulesChannelId: payload.channelId || locks.rulesChannelId,
+            rulesMessageId: deployedMessage?.id || locks.rulesMessageId,
+          }).catch(() => {});
+        }
+      } else if (payload.templateKey === 'ticket') {
+        templates.ticketPanel = {
+          title: payload.title,
+          description: payload.description,
+          footer: payload.footer || 'Fallen Angel Support',
+          buttonLabel: payload.buttonLabel || 'Create Ticket',
+        };
+        await patchGuildConfig(guildId, {
+          ticketPanelChannelId: payload.channelId || cfg.ticketPanelChannelId,
+          ticketPanelMessageId: deployedMessage?.id || cfg.ticketPanelMessageId,
+          ticketPanelMessage: payload.description,
+          ticketButtonLabel: payload.buttonLabel || 'Create Ticket',
+          templates,
+        });
+        return {
+          saved: true,
+          messageId: deployedMessage?.id || null,
+          url: deployedMessage ? `https://discord.com/channels/${guildId}/${payload.channelId}/${deployedMessage.id}` : null,
+          templates,
+        };
+      } else if (payload.templateKey === 'info_guide') {
+        const list = Array.isArray(templates.infoGuides) ? [...templates.infoGuides] : [];
+        const entry = {
+          id: `guide_${Date.now()}`,
+          title: payload.title,
+          description: payload.description,
+          footer: payload.footer || '',
+          color: payload.color || '#F5C418',
+          channelId: payload.channelId || null,
+          messageId: deployedMessage?.id || payload.messageId || null,
+          updatedAt: new Date().toISOString(),
+        };
+        templates.infoGuides = [entry, ...list.filter((g) => g.title !== payload.title)].slice(0, 10);
+      } else {
+        const list = Array.isArray(templates.customEmbeds) ? [...templates.customEmbeds] : [];
+        const entry = {
+          id: `embed_${Date.now()}`,
+          title: payload.title,
+          description: payload.description,
+          footer: payload.footer || '',
+          color: payload.color || '#2563EB',
+          channelId: payload.channelId || null,
+          messageId: deployedMessage?.id || payload.messageId || null,
+          updatedAt: new Date().toISOString(),
+        };
+        templates.customEmbeds = [entry, ...list].slice(0, 25);
+      }
+
+      const updatedCfg = await patchGuildConfig(guildId, { templates });
+      return {
+        saved: true,
+        messageId: deployedMessage?.id || null,
+        url: deployedMessage ? `https://discord.com/channels/${guildId}/${payload.channelId}/${deployedMessage.id}` : null,
+        templates: updatedCfg.templates,
+      };
+    }
+
+    case 'update-channel-locks': {
+      return upsertGuildChannelLocks(guildId, payload);
+    }
+
+    case 'sync-progression-roles': {
+      const locks = await getGuildChannelLocks(guildId);
+      const nextTierRoles = { ...(locks.levelTierRoles || {}), ...(payload.levelTierRoles || {}) };
+      const nextAchRoles = { ...(locks.achievementRoles || {}), ...(payload.achievementRoles || {}) };
+      const createdRoleIds = [...(locks.createdRoleIds || [])];
+
+      if (payload.createMissing) {
+        const existingRoles = await botRest(`/guilds/${encodeURIComponent(guildId)}/roles`);
+        const byName = new Map((Array.isArray(existingRoles) ? existingRoles : []).map((r) => [r.name.toLowerCase(), r]));
+
+        if (payload.includeLevelTiers) {
+          for (const tier of LEVEL_TIER_ROLES) {
+            if (nextTierRoles[String(tier.level)]) continue;
+            let found = byName.get(tier.name.toLowerCase());
+            if (!found) {
+              found = await createDiscordRole(guildId, {
+                name: tier.name,
+                color: tier.color,
+                hoist: false,
+                mentionable: false,
+              }).catch(() => null);
+              if (found?.id) createdRoleIds.push(found.id);
+            }
+            if (found?.id) nextTierRoles[String(tier.level)] = found.id;
+          }
+        }
+
+        if (payload.includeAchievements) {
+          for (const ach of ACHIEVEMENT_ROLES) {
+            if (nextAchRoles[ach.key]) continue;
+            let found = byName.get(ach.name.toLowerCase());
+            if (!found) {
+              found = await createDiscordRole(guildId, {
+                name: ach.name,
+                color: ach.color,
+                hoist: false,
+                mentionable: false,
+              }).catch(() => null);
+              if (found?.id) createdRoleIds.push(found.id);
+            }
+            if (found?.id) nextAchRoles[ach.key] = found.id;
+          }
+        }
+      }
+
+      const savedLocks = await upsertGuildChannelLocks(guildId, {
+        levelTierRoles: nextTierRoles,
+        achievementRoles: nextAchRoles,
+        createdRoleIds: [...new Set(createdRoleIds)],
+      });
+
+      // Also sync level tier roles into guildConfig.leveling.roleRewards
+      const cfg = await getGuildConfig(guildId);
+      const cleanTierRewards = Object.fromEntries(
+        Object.entries(nextTierRoles).filter(([, v]) => Boolean(v))
+      );
+      await patchGuildConfig(guildId, {
+        leveling: {
+          ...(cfg.leveling || {}),
+          roleRewards: { ...(cfg.leveling?.roleRewards || {}), ...cleanTierRewards },
+        },
+      });
+
+      return savedLocks;
+    }
+
+    case 'upsert-custom-command': {
+      return upsertCustomCommand(guildId, {
+        name: payload.name,
+        title: payload.title || null,
+        response: payload.response,
+        createdBy: actorUserId,
+      });
+    }
+
+    case 'delete-custom-command': {
+      await deleteCustomCommand(guildId, payload.name);
+      return { deleted: true, name: payload.name };
+    }
+
+    default: {
+      const err = new Error(`Unsupported action: ${action}`);
+      err.statusCode = 404;
+      throw err;
+    }
+  }
 }
 
 export async function handleApiRequest(req, res, pathname, url) {
@@ -390,7 +1057,7 @@ export async function handleApiRequest(req, res, pathname, url) {
 }
 
 async function routeApiRequest(req, res, pathname, url) {
-  const cfg = getConfig();
+  const cfg = getConfig(req);
   const ip = getClientIp(req);
 
   // Rate limit per IP
@@ -402,14 +1069,14 @@ async function routeApiRequest(req, res, pathname, url) {
     return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
   }
 
-  // Discord Embedded App SDK config (exposes public clientId already configured in Vercel)
+  // Discord Embedded App SDK config (kept intact for /activity)
   if (pathname === '/api/activity/config' && req.method === 'GET') {
     return sendJson(req, res, 200, {
       clientId: cfg.clientId || null,
     });
   }
 
-  // Discord Embedded App SDK OAuth2 code -> access_token exchange (stateless, no session cookie)
+  // Discord Embedded App SDK OAuth2 code -> access_token exchange (kept intact for /activity)
   if (pathname === '/api/token' && req.method === 'POST') {
     const origin = req.headers.origin ? String(req.headers.origin).replace(/\/$/, '') : null;
     if (origin) {
@@ -457,7 +1124,7 @@ async function routeApiRequest(req, res, pathname, url) {
         grant_type: 'authorization_code',
         code,
       });
-      const tokenData = await discordRequest(OAUTH_TOKEN_URL, {
+      const tokenData = await discordFetch(OAUTH_TOKEN_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: tokenParams,
@@ -480,21 +1147,26 @@ async function routeApiRequest(req, res, pathname, url) {
     }
   }
 
-  // Health
+  // Health (reports Neon Postgres + Discord REST readiness, never requires BOT_GATEWAY_URL)
   if (pathname === '/api/health' && req.method === 'GET') {
-    let gatewayHealth = { connected: false };
-    if (resolveBotGatewayUrl()) {
+    let dbOk = false;
+    const p = getPool();
+    if (p) {
       try {
-        gatewayHealth = await callBotGateway('GET', '/health', null, { timeoutMs: 2500 });
-      } catch (err) {
-        gatewayHealth = { connected: false, error: err.message };
+        await p.query('SELECT 1');
+        dbOk = true;
+      } catch {
+        dbOk = false;
       }
     }
     return sendJson(req, res, 200, {
       ok: true,
+      mode: 'direct-postgres-rest',
       timestamp: new Date().toISOString(),
       databaseConfigured: Boolean(cfg.dbUrl),
-      gateway: gatewayHealth,
+      databaseConnected: dbOk,
+      discordTokenConfigured: Boolean(cfg.botToken),
+      webhookConfigured: Boolean(resolveBotGatewayUrl()),
     });
   }
 
@@ -536,11 +1208,11 @@ async function routeApiRequest(req, res, pathname, url) {
     }
 
     try {
-      const token = await exchangeOAuthCode(code, cfg.redirectUri);
-      const user = await discordRequest(`${DISCORD_API}/users/@me`, {
+      const token = await exchangeOAuthCode(code, cfg.redirectUri, req);
+      const user = await discordFetch(`${DISCORD_API}/users/@me`, {
         headers: { Authorization: `Bearer ${token.access_token}` },
       });
-      const guilds = await buildGuildList(token.access_token, user.id);
+      const guilds = await buildGuildList(token.access_token, { bypassBotCache: true });
 
       const sessionId = randomToken(32);
       const csrfToken = randomToken(24);
@@ -563,14 +1235,14 @@ async function routeApiRequest(req, res, pathname, url) {
       setCookie(res, 'fa_csrf', csrfToken, { maxAge: 86400, httpOnly: false });
       clearCookie(res, 'fa_oauth_state');
 
-      return sendRedirect(res, `${cfg.frontendUrl}/?authenticated=1&view=servers`);
+      return sendRedirect(res, `${cfg.frontendUrl}/servers?authenticated=1`);
     } catch (error) {
       console.error('Discord OAuth callback error:', error);
       return sendJson(req, res, 500, { error: 'Discord authorization failed.' });
     }
   }
 
-  // Bot Install Flow (supports optional guild_id for 1-click redirect right back into that server's dashboard!)
+  // Bot Install Flow
   if (pathname === '/auth/install' && req.method === 'GET') {
     const returnTo = url.searchParams.get('return_to') === 'dashboard' ? 'dashboard' : 'home';
     const targetGuildId = url.searchParams.get('guild_id');
@@ -607,12 +1279,12 @@ async function routeApiRequest(req, res, pathname, url) {
     }
 
     try {
-      await exchangeOAuthCode(code, cfg.installRedirectUri);
+      await exchangeOAuthCode(code, cfg.installRedirectUri, req);
 
       if (stateData.sessionId) {
         const sessionData = await loadSessionById(stateData.sessionId);
         if (sessionData?.accessToken) {
-          sessionData.guilds = await buildGuildList(sessionData.accessToken, sessionData.user.id);
+          sessionData.guilds = await buildGuildList(sessionData.accessToken, { bypassBotCache: true });
           await saveSession(stateData.sessionId, sessionData, 86400);
         }
       }
@@ -622,9 +1294,9 @@ async function routeApiRequest(req, res, pathname, url) {
         stateData.guildId;
 
       if (stateData.returnTo === 'dashboard' && finalGuildId) {
-        return sendRedirect(res, `${cfg.frontendUrl}/?view=dashboard&guild=${encodeURIComponent(finalGuildId)}`);
+        return sendRedirect(res, `${cfg.frontendUrl}/dashboard/${encodeURIComponent(finalGuildId)}`);
       }
-      return sendRedirect(res, `${cfg.frontendUrl}${stateData.returnTo === 'dashboard' ? '/?view=servers' : '/'}`);
+      return sendRedirect(res, `${cfg.frontendUrl}${stateData.returnTo === 'dashboard' ? '/servers' : '/'}`);
     } catch (error) {
       console.error('Install callback error:', error);
       return sendJson(req, res, 500, { error: 'Could not complete bot installation.' });
@@ -640,7 +1312,7 @@ async function routeApiRequest(req, res, pathname, url) {
     return sendRedirect(res, cfg.frontendUrl);
   }
 
-  // Session check (refresh CSRF cookie if missing)
+  // Session check
   if (pathname === '/api/session' && req.method === 'GET') {
     const auth = await getAuthenticatedSession(req);
     if (!auth) {
@@ -665,11 +1337,11 @@ async function routeApiRequest(req, res, pathname, url) {
     });
   }
 
-  // Refresh guild list on demand
+  // Refresh guild list on demand (checks live Discord bot presence via Discord REST)
   if (pathname === '/api/guilds/refresh' && req.method === 'POST') {
     const auth = await getAuthenticatedSession(req);
     if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
-    const guilds = await buildGuildList(auth.data.accessToken, auth.data.user.id);
+    const guilds = await buildGuildList(auth.data.accessToken, { bypassBotCache: true });
     auth.data.guilds = guilds;
     await saveSession(auth.sessionId, auth.data, 86400);
     return sendJson(req, res, 200, { guilds });
@@ -682,13 +1354,13 @@ async function routeApiRequest(req, res, pathname, url) {
     if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
     const guildId = SnowflakeSchema.parse(statusMatch[1]);
     const guild = await assertGuildMemberAccess(auth.data, guildId);
-    const { installed } = await botIsInGuild(guildId, auth.data.user.id);
+    const installed = await checkBotInGuild(guildId);
     guild.installed = installed;
     await saveSession(auth.sessionId, auth.data, 86400);
     return sendJson(req, res, 200, { installed });
   }
 
-  // Guild invite URL (redirects right back into dashboard after install)
+  // Guild invite URL
   const inviteMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/invite$/);
   if (inviteMatch && req.method === 'GET') {
     const auth = await getAuthenticatedSession(req);
@@ -713,7 +1385,7 @@ async function routeApiRequest(req, res, pathname, url) {
     return sendJson(req, res, 200, { url: `${OAUTH_AUTHORIZE_URL}?${params}` });
   }
 
-  // WebSocket live-sync token for authenticated guild admins
+  // Optional WebSocket token (returns supported: false cleanly when BOT_GATEWAY_URL is absent)
   const wsTokenMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/ws-token$/);
   if (wsTokenMatch && req.method === 'GET') {
     const auth = await getAuthenticatedSession(req);
@@ -725,23 +1397,87 @@ async function routeApiRequest(req, res, pathname, url) {
     return sendJson(req, res, 200, { supported: true, ...wsInfo });
   }
 
-  // Admin: Full Guild Bundle
+  // Admin: Full Guild Bundle (Direct Neon PostgreSQL + Discord REST API)
   const bundleMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/bundle$/);
   if (bundleMatch && req.method === 'GET') {
     const auth = await getAuthenticatedSession(req);
     if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
     const guildId = SnowflakeSchema.parse(bundleMatch[1]);
-    await assertGuildAdminAccess(auth.data, guildId);
-    const data = await callBotGateway(
-      'GET',
-      `/guilds/${guildId}/bundle?actorUserId=${encodeURIComponent(auth.data.user.id)}`,
-      null,
-      { timeoutMs: 5000 }
-    );
-    return sendJson(req, res, 200, data);
+    const sessionGuild = await assertGuildAdminAccess(auth.data, guildId);
+
+    const guildConfig = await getGuildConfig(guildId);
+    const [
+      metadata,
+      welcomeConfig,
+      jtcConfig,
+      channelLocks,
+      reactionRoles,
+      giveaways,
+      counters,
+      ticketBundle,
+      transcripts,
+      birthdays,
+      modCases,
+      warnings,
+      automodStrikes,
+      criminals,
+      xpLeaderboard,
+      economyLeaderboard,
+      slashCustomCommands,
+    ] = await Promise.all([
+      fetchGuildLiveMetadata(guildId, auth.data.user.id, guildConfig).catch(() => ({
+        guild: { id: guildId, name: sessionGuild.name, icon: sessionGuild.icon, memberCount: 0 },
+        channels: [],
+        roles: [],
+        emojis: [],
+        panels: { ticket: { exists: false }, verification: { exists: false } },
+        musicState: { connected: false, playing: false, paused: false, volume: 75 },
+      })),
+      getWelcomeConfig(guildId),
+      getJoinToCreateConfig(guildId),
+      getGuildChannelLocks(guildId),
+      getReactionRoles(guildId),
+      getGiveaways(guildId),
+      getCounters(guildId),
+      getTicketsAndStats(guildId),
+      listTranscripts(guildId, { limit: 30 }),
+      getBirthdays(guildId),
+      getModCasesPage(guildId, { page: 1, pageSize: 20 }),
+      getGuildWarnings(guildId, 100),
+      getAutomodStrikes(guildId, 50),
+      getGuildCriminals(guildId, 25),
+      getXpLeaderboard(guildId, 25),
+      getEconomyLeaderboard(guildId, 25),
+      listCustomCommands(guildId),
+    ]);
+
+    const commandAccess = buildCommandAccessSnapshot(guildConfig);
+
+    return sendJson(req, res, 200, {
+      metadata,
+      guildConfig,
+      welcomeConfig,
+      jtcConfig,
+      channelLocks,
+      reactionRoles,
+      giveaways,
+      counters,
+      ticketStats: ticketBundle.ticketStats,
+      tickets: ticketBundle.tickets,
+      transcripts,
+      birthdays,
+      modCases,
+      warnings,
+      automodStrikes,
+      criminals,
+      xpLeaderboard,
+      economyLeaderboard,
+      slashCustomCommands,
+      commandAccess,
+    });
   }
 
-  // Admin: Patch Guild Config
+  // Admin: Patch Guild Config directly in Neon PostgreSQL
   const configMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/config$/);
   if (configMatch && (req.method === 'PATCH' || req.method === 'POST')) {
     const auth = await getAuthenticatedSession(req);
@@ -757,17 +1493,11 @@ async function routeApiRequest(req, res, pathname, url) {
       });
     }
 
-    const result = await callBotGateway(
-      'PATCH',
-      `/guilds/${guildId}/config`,
-      {
-        actorUserId: auth.data.user.id,
-        domain: parsed.data.domain,
-        patch: parsed.data.patch,
-      },
-      { timeoutMs: 5000 }
-    );
-    return sendJson(req, res, 200, result);
+    const updated = await patchGuildConfig(guildId, parsed.data.patch);
+    // Optional non-blocking webhook notify if BOT_GATEWAY_URL is set
+    notifyBotGateway(guildId, parsed.data.domain, 'config_patch').catch(() => {});
+
+    return sendJson(req, res, 200, { ok: true, config: updated, guildConfig: updated });
   }
 
   // Admin: Paginated Mod Cases
@@ -778,12 +1508,13 @@ async function routeApiRequest(req, res, pathname, url) {
     const guildId = SnowflakeSchema.parse(casesMatch[1]);
     await assertGuildAdminAccess(auth.data, guildId);
 
-    const qs = new URLSearchParams();
-    for (const key of ['page', 'pageSize', 'action', 'userId', 'status']) {
-      const val = url.searchParams.get(key);
-      if (val) qs.set(key, val);
-    }
-    const data = await callBotGateway('GET', `/guilds/${guildId}/cases?${qs.toString()}`);
+    const data = await getModCasesPage(guildId, {
+      page: url.searchParams.get('page') || 1,
+      pageSize: url.searchParams.get('pageSize') || 20,
+      action: url.searchParams.get('action') || undefined,
+      userId: url.searchParams.get('userId') || undefined,
+      status: url.searchParams.get('status') || undefined,
+    });
     return sendJson(req, res, 200, data);
   }
 
@@ -795,12 +1526,14 @@ async function routeApiRequest(req, res, pathname, url) {
     const guildId = SnowflakeSchema.parse(caseResolveMatch[1]);
     await assertGuildAdminAccess(auth.data, guildId);
     const body = await readJsonBody(req);
-    const data = await callBotGateway('POST', `/guilds/${guildId}/cases/${encodeURIComponent(caseResolveMatch[2])}/resolve`, {
+    const updated = await resolveModCase(guildId, caseResolveMatch[2], {
       actorUserId: auth.data.user.id,
       status: body.status,
       note: body.note,
     });
-    return sendJson(req, res, 200, data);
+    if (!updated) return sendJson(req, res, 404, { error: 'Case not found.' });
+    notifyBotGateway(guildId, 'moderation', 'case_resolved').catch(() => {});
+    return sendJson(req, res, 200, { ok: true, case: updated });
   }
 
   // Admin: Resolve / Appeal Warning
@@ -812,19 +1545,16 @@ async function routeApiRequest(req, res, pathname, url) {
     const targetUserId = SnowflakeSchema.parse(warnResolveMatch[2]);
     await assertGuildAdminAccess(auth.data, guildId);
     const body = await readJsonBody(req);
-    const data = await callBotGateway(
-      'POST',
-      `/guilds/${guildId}/warnings/${targetUserId}/${encodeURIComponent(warnResolveMatch[3])}/resolve`,
-      {
-        actorUserId: auth.data.user.id,
-        status: body.status,
-        note: body.note,
-      }
-    );
-    return sendJson(req, res, 200, data);
+    const updated = await resolveWarning(guildId, targetUserId, warnResolveMatch[3], {
+      actorUserId: auth.data.user.id,
+      status: body.status,
+      note: body.note,
+    });
+    notifyBotGateway(guildId, 'moderation', 'warning_resolved').catch(() => {});
+    return sendJson(req, res, 200, { ok: true, warning: updated });
   }
 
-  // Admin: View Any Guild Ticket Transcript
+  // Admin: View Guild Ticket Transcript
   const transcriptDetailMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/transcripts\/([^/]+)$/);
   if (transcriptDetailMatch && req.method === 'GET') {
     const auth = await getAuthenticatedSession(req);
@@ -832,11 +1562,12 @@ async function routeApiRequest(req, res, pathname, url) {
     const guildId = SnowflakeSchema.parse(transcriptDetailMatch[1]);
     const channelId = SnowflakeSchema.parse(transcriptDetailMatch[2]);
     await assertGuildAdminAccess(auth.data, guildId);
-    const data = await callBotGateway('GET', `/guilds/${guildId}/transcripts/${channelId}`);
-    return sendJson(req, res, 200, data);
+    const transcript = await getTranscript(guildId, channelId);
+    if (!transcript) return sendJson(req, res, 404, { error: 'Transcript not found.' });
+    return sendJson(req, res, 200, { transcript });
   }
 
-  // Admin: Execute Live Discord Action
+  // Admin: Execute Live Discord REST + Postgres Action
   const actionMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/actions\/([^/]+)$/);
   if (actionMatch && req.method === 'POST') {
     const auth = await getAuthenticatedSession(req);
@@ -858,25 +1589,28 @@ async function routeApiRequest(req, res, pathname, url) {
       });
     }
 
-    const idempotencyKey = req.headers['idempotency-key'] ? String(req.headers['idempotency-key']).slice(0, 128) : null;
-    const data = await callBotGateway(
-      'POST',
-      `/guilds/${guildId}/actions/${action}`,
-      { actorUserId: auth.data.user.id, payload: parsed.data },
-      { timeoutMs: 5000, idempotencyKey }
-    );
-    return sendJson(req, res, 200, data);
+    const result = await executeDashboardAction(guildId, action, auth.data.user, parsed.data);
+    notifyBotGateway(guildId, 'all', action).catch(() => {});
+    return sendJson(req, res, 200, { ok: true, action, result });
   }
 
-  // Member Portal (regular Discord member view — XP rank, Economy, Leaderboards, own Ticket Transcripts)
+  // Member Portal (direct Neon PostgreSQL + session guild)
   const memberPortalMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/member-portal$/);
   if (memberPortalMatch && req.method === 'GET') {
     const auth = await getAuthenticatedSession(req);
     if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
     const guildId = SnowflakeSchema.parse(memberPortalMatch[1]);
-    await assertGuildMemberAccess(auth.data, guildId);
-    const data = await callBotGateway('GET', `/guilds/${guildId}/member-portal/${auth.data.user.id}`);
-    return sendJson(req, res, 200, data);
+    const guild = await assertGuildMemberAccess(auth.data, guildId);
+    const data = await getMemberPortalData(guildId, auth.data.user.id);
+
+    return sendJson(req, res, 200, {
+      guild: { id: guild.id, name: guild.name, icon: guild.icon || null },
+      member: {
+        displayName: auth.data.user.global_name || auth.data.user.username,
+        avatar: auth.data.user.avatar || null,
+      },
+      ...data,
+    });
   }
 
   const memberTranscriptMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/member-transcripts\/([^/]+)$/);
@@ -886,11 +1620,9 @@ async function routeApiRequest(req, res, pathname, url) {
     const guildId = SnowflakeSchema.parse(memberTranscriptMatch[1]);
     const channelId = SnowflakeSchema.parse(memberTranscriptMatch[2]);
     await assertGuildMemberAccess(auth.data, guildId);
-    const data = await callBotGateway(
-      'GET',
-      `/guilds/${guildId}/transcripts/${channelId}?ownerUserId=${encodeURIComponent(auth.data.user.id)}`
-    );
-    return sendJson(req, res, 200, data);
+    const transcript = await getTranscript(guildId, channelId, auth.data.user.id);
+    if (!transcript) return sendJson(req, res, 404, { error: 'Transcript not found.' });
+    return sendJson(req, res, 200, { transcript });
   }
 
   return sendJson(req, res, 404, { error: 'Not found.' });

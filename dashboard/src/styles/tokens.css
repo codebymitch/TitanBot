@@ -1,48 +1,59 @@
 /* ==========================================================================
    FALLENANGEL — DESIGN TOKENS
-   Dark-mode-first obsidian architecture, Doherty-threshold timings,
-   and GPU-stabilized motion physics.
+   Pure Obsidian Black + Crisp White + Bright Gold + Electric Royal Blue
    ========================================================================== */
 
 :root {
   color-scheme: dark;
 
   /* Surface hierarchy */
-  --fa-bg-void: #050508;
-  --fa-bg-elevated: #0a0b10;
-  --fa-bg-surface: #101219;
-  --fa-bg-surface-hover: #161923;
-  --fa-bg-glass: rgba(10, 11, 16, 0.78);
+  --fa-bg-void: #09090b;
+  --fa-bg-elevated: #0d0e12;
+  --fa-bg-surface: #121317;
+  --fa-bg-surface-hover: #181a20;
+  --fa-bg-input: #16181f;
+  --fa-bg-glass: rgba(13, 14, 18, 0.85);
 
   /* Typography colors */
-  --fa-text-primary: #f2f3f7;
-  --fa-text-secondary: #a2a7ba;
-  --fa-text-muted: #6c7285;
-  --fa-text-subtle: #4b5061;
+  --fa-text-primary: #ffffff;
+  --fa-text-secondary: #9ca3af;
+  --fa-text-muted: #6b7280;
+  --fa-text-subtle: #4b5563;
 
   /* Hairline borders */
-  --fa-border-hairline: rgba(255, 255, 255, 0.085);
-  --fa-border-strong: rgba(255, 255, 255, 0.16);
-  --fa-border-accent: rgba(120, 136, 255, 0.42);
+  --fa-border-hairline: rgba(255, 255, 255, 0.07);
+  --fa-border-card: rgba(255, 255, 255, 0.08);
+  --fa-border-strong: rgba(255, 255, 255, 0.14);
+  --fa-border-accent: rgba(59, 130, 246, 0.45);
 
-  /* Accents (Discord cobalt + silver-ice + semantic states) */
-  --fa-accent: #5865f2;
-  --fa-accent-hi: #7888ff;
-  --fa-accent-lo: #303ba8;
-  --fa-ice: #cfd5eb;
+  /* Electric Royal Blue (kept for primary interactive buttons & active CTAs) */
+  --fa-blue: #2563eb;
+  --fa-blue-hi: #3b82f6;
+  --fa-blue-hover: #1d4ed8;
+  --fa-accent: #2563eb;
+  --fa-accent-hi: #3b82f6;
+  --fa-accent-lo: #1e40af;
+
+  /* Bright Gold Theme Accents */
+  --fa-gold: #f5c418;
+  --fa-gold-soft: #f2df9e;
+  --fa-gold-glow: rgba(245, 196, 24, 0.16);
+
+  /* Semantic states */
+  --fa-ice: #e5e7eb;
   --fa-emerald: #34d399;
-  --fa-amber: #fbbf24;
+  --fa-amber: #f5c418;
   --fa-crimson: #f87171;
 
   /* Typography families */
-  --fa-font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --fa-font-display: "Syne", "Inter", system-ui, sans-serif;
-  --fa-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --fa-font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --fa-font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --fa-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Doherty-Threshold Motion Timings (strictly 150ms - 280ms) */
+  /* Motion Timings */
   --fa-dur-fast: 150ms;
   --fa-dur-base: 210ms;
-  --fa-dur-slow: 270ms;
+  --fa-dur-slow: 280ms;
 
   /* Easing curves */
   --fa-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -57,5 +68,5 @@
   --fa-radius-xs: 6px;
   --fa-radius-sm: 10px;
   --fa-radius-md: 14px;
-  --fa-radius-lg: 20px;
+  --fa-radius-lg: 16px;
 }

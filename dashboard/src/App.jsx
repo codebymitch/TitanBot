@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { apiRequest } from "./api";
 import ServerSelector from "./components/ServerSelector";
 import MemberPortal from "./components/MemberPortal";
@@ -9,18 +9,48 @@ import { isActivityRoute } from "./utils/activityDetect";
 
 const ActivityArcade = lazy(() => import("./pages/ActivityArcade"));
 
+function parseRouteFromLocation() {
+  if (typeof window === "undefined") return { view: "landing", guildId: null };
+  if (isActivityRoute()) return { view: "activity", guildId: null };
+
+  const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
+  const params = new URLSearchParams(window.location.search);
+
+  const dashMatch = pathname.match(/^\/dashboard\/(\d{17,20})$/);
+  if (dashMatch) {
+    return { view: "dashboard", guildId: dashMatch[1] };
+  }
+  if (pathname === "/servers") {
+    return { view: "servers", guildId: null };
+  }
+
+  const qView = params.get("view");
+  const qGuild = params.get("guild");
+  const qAuth = params.get("authenticated");
+  if (qView || qGuild || qAuth) {
+    return { view: qView || "servers", guildId: qGuild };
+  }
+
+  return { view: "landing", guildId: null };
+}
+
 export default function App() {
-  const [screen, setScreen] = useState(() =>
-    isActivityRoute() ? "activity" : "loading"
-  );
+  const [screen, setScreen] = useState(() => {
+    const initial = parseRouteFromLocation();
+    if (initial.view === "activity") return "activity";
+    if (initial.view === "servers" || initial.view === "dashboard" || initial.view === "member") {
+      return "loading";
+    }
+    return "landing";
+  });
   const [session, setSession] = useState(null);
   const [selectedServer, setSelectedServer] = useState(null);
   const [installingId, setInstallingId] = useState(null);
   const [refreshingGuilds, setRefreshingGuilds] = useState(false);
 
-  async function fetchSessionAndRoute(desiredView = null, desiredGuildId = null) {
+  const fetchSessionAndRoute = useCallback(async (desiredView = null, desiredGuildId = null) => {
     try {
-      const data = await apiRequest("/api/session");
+      const data = await apiRequest("/api/session", { timeoutMs: 10000 });
       if (!data.authenticated) {
         if (desiredView && desiredView !== "landing") {
           window.location.href = "/auth/discord";
@@ -43,6 +73,7 @@ export default function App() {
             return;
           }
           if (match.canManage && match.installed) {
+            window.history.replaceState({}, "", `/dashboard/${match.id}`);
             setScreen("dashboard");
             return;
           }
@@ -58,6 +89,7 @@ export default function App() {
         desiredView === "dashboard" ||
         desiredView === "member"
       ) {
+        window.history.replaceState({}, "", "/servers");
         setScreen("servers");
         return;
       }
@@ -67,43 +99,42 @@ export default function App() {
       console.error("Session restore error:", error);
       setScreen("landing");
     }
-  }
+  }, []);
 
   useEffect(() => {
-    if (isActivityRoute()) {
+    const initial = parseRouteFromLocation();
+    if (initial.view === "activity") {
       setScreen("activity");
       return;
     }
-
-    const params = new URLSearchParams(window.location.search);
-    const view = params.get("view");
-    const guildId = params.get("guild");
-    const authenticated = params.get("authenticated");
-
-    if (view || guildId || authenticated) {
-      window.history.replaceState({}, "", window.location.pathname);
-      fetchSessionAndRoute(view || "servers", guildId);
+    if (initial.view === "servers" || initial.view === "dashboard" || initial.view === "member") {
+      fetchSessionAndRoute(initial.view, initial.guildId);
     } else {
       setScreen("landing");
     }
-  }, []);
+  }, [fetchSessionAndRoute]);
 
   useEffect(() => {
     const onPopState = () => {
-      if (isActivityRoute()) {
+      const route = parseRouteFromLocation();
+      if (route.view === "activity") {
         setScreen("activity");
-      } else {
-        setScreen("landing");
+        return;
       }
+      if (route.view === "landing") {
+        setScreen("landing");
+        return;
+      }
+      fetchSessionAndRoute(route.view, route.guildId);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, []);
+  }, [fetchSessionAndRoute]);
 
   async function refreshGuilds() {
     try {
       setRefreshingGuilds(true);
-      const res = await apiRequest("/api/guilds/refresh", { method: "POST" });
+      const res = await apiRequest("/api/guilds/refresh", { method: "POST", timeoutMs: 12000 });
       if (res?.guilds) {
         setSession((prev) => (prev ? { ...prev, guilds: res.guilds } : prev));
       }
@@ -131,12 +162,23 @@ export default function App() {
 
   function selectAdmin(server) {
     setSelectedServer(server);
+    window.history.pushState({}, "", `/dashboard/${server.id}`);
     setScreen("dashboard");
   }
 
   function selectMember(server) {
     setSelectedServer(server);
     setScreen("member");
+  }
+
+  function navigateToServers() {
+    window.history.pushState({}, "", "/servers");
+    setScreen("servers");
+  }
+
+  function navigateToLanding() {
+    window.history.pushState({}, "", "/");
+    setScreen("landing");
   }
 
   function logout() {
@@ -198,7 +240,7 @@ export default function App() {
         installingId={installingId}
         refreshing={refreshingGuilds}
         onRefresh={refreshGuilds}
-        onBack={() => setScreen("landing")}
+        onBack={navigateToLanding}
         onSelectAdmin={selectAdmin}
         onSelectMember={selectMember}
         onInstall={installBot}
@@ -212,8 +254,8 @@ export default function App() {
       <MemberPortal
         server={selectedServer}
         user={session?.user}
-        onBackToServers={() => setScreen("servers")}
-        onSwitchToAdmin={() => setScreen("dashboard")}
+        onBackToServers={navigateToServers}
+        onSwitchToAdmin={() => selectAdmin(selectedServer)}
         onLogout={logout}
       />
     );
@@ -223,8 +265,12 @@ export default function App() {
     return (
       <DashboardShell
         server={selectedServer}
+        guilds={session?.guilds || []}
         user={session?.user}
-        onSwitchServer={() => setScreen("servers")}
+        onSelectServer={selectAdmin}
+        onInstallBot={installBot}
+        onSwitchServer={navigateToServers}
+        onLanding={navigateToLanding}
         onSwitchToMember={() => setScreen("member")}
         onLogout={logout}
       />

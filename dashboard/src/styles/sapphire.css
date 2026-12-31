@@ -1,0 +1,1119 @@
+/* ==========================================================================
+   FALLENANGEL — SAPPHIRE MINIMAL DASHBOARD & SERVER PICKER
+   Black (#09090B / #0D0E12 / #121317) · White (#FFFFFF) · Gold (#F5C418) · Blue (#2563EB)
+   ========================================================================== */
+
+.sapphire-root,
+.sapphire-picker-page,
+.sapphire-dash-shell {
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  color: #ffffff;
+  background-color: #09090b;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- Ultra-thin custom scrollbar ---------- */
+.sapphire-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.sapphire-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sapphire-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+.sapphire-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* ---------- Origin-aware dropdown scale animation ---------- */
+@keyframes sapphirePopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes sapphireCardIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sapphireBokehFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(12px, -16px, 0) scale(1.06);
+  }
+}
+
+/* ==========================================================================
+   1. SAPPHIRE SERVER PICKER (/servers)
+   ========================================================================== */
+
+.sapphire-picker-page {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: #09090b;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 16px;
+  overflow: hidden;
+}
+
+.sapphire-bokeh-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.sapphire-bokeh {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(88px);
+  will-change: transform;
+  animation: sapphireBokehFloat 11s ease-in-out infinite;
+}
+
+.sapphire-bokeh-gold {
+  width: 340px;
+  height: 340px;
+  top: 16%;
+  left: calc(50% - 340px);
+  background: radial-gradient(circle, rgba(245, 196, 24, 0.16) 0%, transparent 70%);
+}
+
+.sapphire-bokeh-blue {
+  width: 380px;
+  height: 380px;
+  bottom: 14%;
+  right: calc(50% - 360px);
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.18) 0%, transparent 70%);
+  animation-delay: -5s;
+}
+
+.sapphire-bokeh-soft {
+  width: 240px;
+  height: 240px;
+  top: 52%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(242, 223, 158, 0.08) 0%, transparent 72%);
+  animation-duration: 15s;
+}
+
+.sapphire-picker-center {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.sapphire-brand-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 22px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 4px 8px;
+  border-radius: 10px;
+  transition: opacity 160ms ease;
+}
+
+.sapphire-brand-header:hover {
+  opacity: 0.88;
+}
+
+.sapphire-crest {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(245, 196, 24, 0.16), rgba(37, 99, 235, 0.22));
+  border: 1px solid rgba(245, 196, 24, 0.28);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+
+.sapphire-crest img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.sapphire-brand-title {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.sapphire-picker-card {
+  width: 100%;
+  background: #121317;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.02) inset;
+  overflow: visible;
+  animation: sapphireCardIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sapphire-card-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 13px;
+  color: #9ca3af;
+  gap: 7px;
+}
+
+.sapphire-user-dropdown-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.sapphire-user-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 4px 10px 4px 4px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.sapphire-user-trigger:hover {
+  background: #181a20;
+  border-color: rgba(245, 196, 24, 0.35);
+}
+
+.sapphire-avatar-24 {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.sapphire-avatar-24 img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sapphire-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 185px;
+  background: #16181f;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+  z-index: 60;
+  transform-origin: top right;
+  animation: sapphirePopIn 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sapphire-dropdown-menu.left {
+  right: auto;
+  left: 0;
+  transform-origin: top left;
+}
+
+.sapphire-dropdown-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #e5e7eb;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.sapphire-dropdown-item:hover:not(:disabled) {
+  background: #1f222b;
+  color: #ffffff;
+}
+
+.sapphire-dropdown-item.danger {
+  color: #f87171;
+}
+
+.sapphire-dropdown-item.danger:hover {
+  background: rgba(248, 113, 113, 0.12);
+}
+
+.sapphire-dropdown-sep {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.07);
+  margin: 4px 6px;
+}
+
+.sapphire-server-list {
+  max-height: 380px;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sapphire-server-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    opacity 160ms ease,
+    transform 120ms ease;
+}
+
+.sapphire-server-row:hover {
+  background: #181a20;
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+.sapphire-server-row:active {
+  transform: scale(0.99);
+}
+
+.sapphire-server-row.inactive {
+  opacity: 0.45;
+}
+
+.sapphire-server-row.inactive:hover {
+  opacity: 0.85;
+}
+
+.sapphire-server-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sapphire-guild-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #1b1e26;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sapphire-guild-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sapphire-server-row.inactive .sapphire-guild-icon img {
+  filter: grayscale(1);
+}
+
+.sapphire-server-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sapphire-row-chevron {
+  color: #9ca3af;
+  flex-shrink: 0;
+  transition: color 160ms ease, transform 160ms ease;
+}
+
+.sapphire-server-row:hover .sapphire-row-chevron {
+  color: #ffffff;
+  transform: translateX(2px);
+}
+
+.sapphire-picker-empty {
+  padding: 36px 20px;
+  text-align: center;
+  color: #9ca3af;
+  font-size: 13px;
+}
+
+.sapphire-picker-footer {
+  margin-top: 20px;
+  font-size: 12px;
+  color: #6b7280;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sapphire-picker-footer button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #9ca3af;
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.sapphire-picker-footer button:hover {
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   2. SAPPHIRE 3-ZONE GUILD DASHBOARD
+   ========================================================================== */
+
+.sapphire-dash-shell {
+  min-height: 100vh;
+  background: #09090b;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* Full-width Topbar */
+.sapphire-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 56px;
+  background: #0d0e12;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sapphire-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sapphire-mobile-menu-btn {
+  display: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #16181f;
+  color: #ffffff;
+  place-items: center;
+  cursor: pointer;
+}
+
+.sapphire-top-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.sapphire-top-logo-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(245, 196, 24, 0.18), rgba(37, 99, 235, 0.24));
+  border: 1px solid rgba(245, 196, 24, 0.28);
+  display: grid;
+  place-items: center;
+}
+
+.sapphire-top-logo-icon img {
+  width: 19px;
+  height: 19px;
+  object-fit: contain;
+}
+
+.sapphire-switcher-wrap {
+  position: relative;
+}
+
+.sapphire-switcher-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px 0 6px;
+  border-radius: 999px;
+  background: #16181f;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 220px;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.sapphire-switcher-pill:hover {
+  background: #181a20;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.sapphire-switcher-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sapphire-switcher-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 256px;
+  background: #16181f;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.72);
+  z-index: 60;
+  transform-origin: top left;
+  animation: sapphirePopIn 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sapphire-switcher-list {
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Center Feature Search */
+.sapphire-topbar-center {
+  position: relative;
+  flex: 1;
+  max-width: 448px;
+}
+
+.sapphire-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  background: #16181f;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 0 11px;
+  gap: 8px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sapphire-search-box:focus-within {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+}
+
+.sapphire-search-box input {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
+}
+
+.sapphire-search-box input::placeholder {
+  color: #6b7280;
+}
+
+.sapphire-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: #d1d5db;
+  cursor: pointer;
+  transition: opacity 150ms ease, transform 150ms ease, background 140ms ease;
+}
+
+.sapphire-search-clear:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.sapphire-search-results {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  background: #16181f;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.72);
+  z-index: 65;
+  max-height: 320px;
+  overflow-y: auto;
+  animation: sapphirePopIn 140ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sapphire-search-hit {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.sapphire-search-hit:hover {
+  background: #1f222b;
+}
+
+.sapphire-search-hit strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.sapphire-search-hit span {
+  display: block;
+  font-size: 11.5px;
+  color: #9ca3af;
+}
+
+.sapphire-topbar-right {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+/* Body Layout: Sidebar + Main */
+.sapphire-body {
+  flex: 1;
+  display: flex;
+  min-height: calc(100vh - 56px);
+  position: relative;
+}
+
+.sapphire-sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  background: #0d0e12;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 14px 12px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: sticky;
+  top: 56px;
+  height: calc(100vh - 56px);
+  overflow-y: auto;
+}
+
+.sapphire-sidebar-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.sapphire-home-pill {
+  flex: 1;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: #121317;
+  color: #9ca3af;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.sapphire-home-pill:hover {
+  background: #181a20;
+  color: #ffffff;
+}
+
+.sapphire-home-pill.active {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+}
+
+.sapphire-sync-circle {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #121317;
+  color: #9ca3af;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.sapphire-sync-circle:hover {
+  background: #181a20;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.sapphire-nav-link {
+  width: 100%;
+  height: 35px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #9ca3af;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.sapphire-nav-link:hover {
+  background: #181a20;
+  color: #ffffff;
+}
+
+.sapphire-nav-link.active {
+  background: rgba(37, 99, 235, 0.14);
+  border-color: rgba(59, 130, 246, 0.36);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.sapphire-nav-link.active svg {
+  color: #60a5fa;
+}
+
+.sapphire-nav-section-label {
+  padding: 14px 11px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+/* Main Canvas */
+.sapphire-main {
+  flex: 1;
+  min-width: 0;
+  background: #09090b;
+  position: relative;
+  overflow-x: hidden;
+  padding: 32px 36px 64px;
+}
+
+.sapphire-main-ambient {
+  position: fixed;
+  right: -120px;
+  top: 120px;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(245, 196, 24, 0.065) 0%, rgba(37, 99, 235, 0.06) 45%, transparent 72%);
+  filter: blur(60px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.sapphire-main-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+/* Welcome Header + 2-Column Bento Grid */
+.sapphire-welcome-header {
+  margin-bottom: 26px;
+}
+
+.sapphire-welcome-header h1 {
+  margin: 0 0 6px;
+  font-size: clamp(26px, 3.2vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+.sapphire-gold-username {
+  color: #f5c418;
+  text-shadow: 0 0 28px rgba(245, 196, 24, 0.25);
+}
+
+.sapphire-welcome-header p {
+  margin: 0;
+  font-size: 14px;
+  color: #9ca3af;
+}
+
+.sapphire-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 1024px;
+}
+
+.sapphire-bento-card {
+  background: #121317;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 16px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: sapphireCardIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sapphire-bento-card:nth-child(1) { animation-delay: 20ms; }
+.sapphire-bento-card:nth-child(2) { animation-delay: 55ms; }
+.sapphire-bento-card:nth-child(3) { animation-delay: 90ms; }
+.sapphire-bento-card:nth-child(4) { animation-delay: 125ms; }
+.sapphire-bento-card:nth-child(5) { animation-delay: 160ms; }
+.sapphire-bento-card:nth-child(6) { animation-delay: 195ms; }
+
+.sapphire-bento-card:hover {
+  background: #181a20;
+  border-color: rgba(255, 255, 255, 0.13);
+  transform: translateY(-2px);
+}
+
+.sapphire-bento-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.sapphire-bento-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: rgba(37, 99, 235, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  color: #60a5fa;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.sapphire-bento-icon.gold {
+  background: rgba(245, 196, 24, 0.1);
+  border-color: rgba(245, 196, 24, 0.28);
+  color: #f5c418;
+}
+
+.sapphire-bento-top h3 {
+  margin: 0 0 5px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.sapphire-bento-top p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #9ca3af;
+}
+
+.sapphire-bento-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sapphire-bento-meta {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+/* Primary Electric Royal Blue Button (kept BLUE per rules) */
+.sapphire-blue-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 9px;
+  border: 0;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, transform 110ms ease, box-shadow 150ms ease;
+}
+
+.sapphire-blue-btn:hover:not(:disabled) {
+  background: #1d4ed8;
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.28);
+}
+
+.sapphire-blue-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.sapphire-blue-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Override legacy module styles inside Sapphire Main so every panel looks crisp & cohesive */
+.sapphire-main .dash-content {
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.sapphire-main .module-title {
+  padding-bottom: 20px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.sapphire-main .module-title .eyebrow,
+.sapphire-main .fa-card .eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #f5c418;
+}
+
+.sapphire-main .module-title h2 {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  margin: 6px 0 8px;
+  color: #ffffff;
+}
+
+.sapphire-main .module-title h2 em {
+  color: #9ca3af;
+}
+
+.sapphire-main .module-title p {
+  font-size: 13.5px;
+  color: #9ca3af;
+  max-width: 680px;
+}
+
+.sapphire-main .fa-card {
+  background: #121317;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+  padding: 20px;
+}
+
+.sapphire-main .fa-input,
+.sapphire-main .fa-select,
+.sapphire-main .fa-textarea {
+  background: #16181f;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  color: #ffffff;
+}
+
+.sapphire-main .fa-input:focus,
+.sapphire-main .fa-select:focus,
+.sapphire-main .fa-textarea:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+}
+
+.sapphire-main .blue-button {
+  background: #2563eb;
+  border-radius: 9px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sapphire-main .blue-button:hover {
+  background: #1d4ed8;
+  transform: translateY(-1px);
+}
+
+.sapphire-main .blue-button:active {
+  transform: scale(0.97);
+}
+
+.sapphire-main .toggle {
+  border-radius: 999px;
+  background: #1f222b;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.sapphire-main .toggle i {
+  border-radius: 50%;
+}
+
+.sapphire-main .toggle.on {
+  background: #2563eb;
+  border-color: #3b82f6;
+}
+
+.sapphire-main .toggle.on i {
+  background: #ffffff;
+}
+
+.sapphire-main .fa-subtabs button.active {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.sapphire-main .fa-badge.gold {
+  background: rgba(245, 196, 24, 0.14);
+  color: #f5c418;
+  border: 1px solid rgba(245, 196, 24, 0.32);
+}
+
+/* Mobile Responsive */
+@media (max-width: 900px) {
+  .sapphire-mobile-menu-btn {
+    display: grid;
+  }
+
+  .sapphire-sidebar {
+    position: fixed;
+    top: 56px;
+    left: 0;
+    bottom: 0;
+    z-index: 50;
+    transform: translateX(-100%);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sapphire-sidebar.open {
+    transform: translateX(0);
+    box-shadow: 24px 0 60px rgba(0, 0, 0, 0.75);
+  }
+
+  .sapphire-sidebar-backdrop {
+    position: fixed;
+    inset: 56px 0 0 0;
+    background: rgba(0, 0, 0, 0.6);
+    z-index: 45;
+  }
+
+  .sapphire-main {
+    padding: 22px 16px 56px;
+  }
+
+  .sapphire-bento-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .sapphire-topbar-center {
+    display: none;
+  }
+}

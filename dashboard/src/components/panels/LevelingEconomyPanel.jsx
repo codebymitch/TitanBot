@@ -276,6 +276,66 @@ export default function LevelingEconomyPanel({ bundle, patchConfig }) {
                 onChange={(e) => updateEconomy({ startingBalance: Math.max(0, Number(e.target.value) || 0) }, 'Starting balance updated')}
               />
             </div>
+            <div className="fa-field">
+              <label>Work Min Payout</label>
+              <input
+                type="number"
+                min={0}
+                className="fa-input"
+                value={economy.workMin ?? 10}
+                onChange={(e) => updateEconomy({ workMin: Math.max(0, Number(e.target.value) || 0) }, 'Work min payout updated')}
+              />
+            </div>
+            <div className="fa-field">
+              <label>Work Max Payout</label>
+              <input
+                type="number"
+                min={0}
+                className="fa-input"
+                value={economy.workMax ?? 100}
+                onChange={(e) => updateEconomy({ workMax: Math.max(0, Number(e.target.value) || 0) }, 'Work max payout updated')}
+              />
+            </div>
+            <div className="fa-field">
+              <label>Crime Bail Multiplier</label>
+              <input
+                type="number"
+                step="0.05"
+                min={0.1}
+                max={10}
+                className="fa-input"
+                value={economy.bailMultiplier ?? 0.75}
+                onChange={(e) => updateEconomy({ bailMultiplier: Math.max(0.1, Math.min(10, Number(e.target.value) || 0.75)) }, 'Bail multiplier updated')}
+              />
+            </div>
+            <div className="fa-field">
+              <label>Casino Minimum Bet</label>
+              <input
+                type="number"
+                min={1}
+                className="fa-input"
+                value={economy.minBet ?? 10}
+                onChange={(e) => updateEconomy({ minBet: Math.max(1, Number(e.target.value) || 10) }, 'Casino min bet updated')}
+              />
+            </div>
+            <div className="fa-field">
+              <label>Casino Default Bet</label>
+              <input
+                type="number"
+                min={1}
+                className="fa-input"
+                value={economy.defaultBet ?? 100}
+                onChange={(e) => updateEconomy({ defaultBet: Math.max(1, Number(e.target.value) || 100) }, 'Casino default bet updated')}
+              />
+            </div>
+            <div className="fa-field">
+              <label>Casino Games Enabled</label>
+              <ToggleSwitch
+                label="Casino Games Enabled"
+                checked={economy.casinoEnabled !== false}
+                onChange={(val) => updateEconomy({ casinoEnabled: val }, `Casino games ${val ? 'enabled' : 'disabled'}`)}
+              />
+            </div>
           </div>
         </section>
       </div>

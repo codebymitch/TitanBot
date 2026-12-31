@@ -1,6 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { RefreshCw, Search, Shield, UserCheck, Plus, ArrowRight } from 'lucide-react';
-import { useDebouncedValue } from './UiPrimitives';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, LogOut, Plus, RefreshCw, X } from 'lucide-react';
 
 export default function ServerSelector({
   user,
@@ -10,230 +9,212 @@ export default function ServerSelector({
   onRefresh,
   onBack,
   onSelectAdmin,
-  onSelectMember,
   onInstall,
   onLogout,
 }) {
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('all'); // 'all' | 'manageable' | 'member'
-  const debouncedSearch = useDebouncedValue(search, 300);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [legalModal, setLegalModal] = useState(null); // 'terms' | 'privacy' | null
+  const dropdownRef = useRef(null);
 
-  const filtered = useMemo(() => {
-    const q = debouncedSearch.trim().toLowerCase();
-    return guilds
-      .filter((g) => {
-        if (filter === 'manageable') return g.canManage;
-        if (filter === 'member') return g.installed;
-        return g.canManage || g.installed;
-      })
-      .filter((g) => (!q ? true : g.name.toLowerCase().includes(q)))
+  useEffect(() => {
+    function handleOutside(e) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    }
+    function handleEsc(e) {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setLegalModal(null);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, []);
+
+  // Filter strictly to servers where user holds ADMINISTRATOR / MANAGE_GUILD / owner,
+  // sorted with Bot Active first, Bot Not Added second.
+  const manageableGuilds = useMemo(() => {
+    return (Array.isArray(guilds) ? guilds : [])
+      .filter((g) => Boolean(g.canManage || g.owner))
       .sort((a, b) => {
-        if (a.canManage !== b.canManage) return a.canManage ? -1 : 1;
-        if (a.installed !== b.installed) return a.installed ? -1 : 1;
-        return a.name.localeCompare(b.name);
+        if (Boolean(a.installed) !== Boolean(b.installed)) {
+          return a.installed ? -1 : 1;
+        }
+        return (a.name || '').localeCompare(b.name || '');
       });
-  }, [guilds, filter, debouncedSearch]);
+  }, [guilds]);
+
+  const displayName = user?.global_name || user?.username || 'User';
+  const avatarUrl = user?.avatar
+    ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=64`
+    : null;
 
   return (
-    <main className="server-page">
-      <div className="server-header">
-        <button type="button" className="auth-back" onClick={onBack} style={{ position: 'static' }}>
-          ← Back
-        </button>
-
-        <div className="fa-header-actions">
-          <button
-            type="button"
-            className="logout-button"
-            disabled={refreshing}
-            onClick={onRefresh}
-          >
-            <RefreshCw size={13} className={refreshing ? 'fa-spin' : ''} /> Refresh
-          </button>
-          <button
-            type="button"
-            className="server-action add"
-            onClick={() => {
-              window.location.href = '/auth/install?return_to=dashboard';
-            }}
-          >
-            <Plus size={14} />
-            <span>Add to Server</span>
-          </button>
-          <button type="button" className="logout-button" onClick={onLogout}>
-            Log out
-          </button>
-        </div>
+    <main className="sapphire-picker-page">
+      {/* Subtle ambient bokeh shapes */}
+      <div className="sapphire-bokeh-layer" aria-hidden="true">
+        <div className="sapphire-bokeh sapphire-bokeh-gold" />
+        <div className="sapphire-bokeh sapphire-bokeh-blue" />
+        <div className="sapphire-bokeh sapphire-bokeh-soft" />
       </div>
 
-      <section className="server-selector">
-        <div className="server-selector-heading">
-          <p className="eyebrow">FALLENANGEL</p>
-          <h1>Select a server</h1>
-          <p>
-            Manage servers where you hold Admin/Manage Server permissions, invite FallenAngel with 1 click,
-            or open your Member Portal for leaderboards and ticket transcripts.
-          </p>
-        </div>
+      <div className="sapphire-picker-center">
+        {/* Top Brand Header */}
+        <button type="button" className="sapphire-brand-header" onClick={onBack}>
+          <span className="sapphire-crest">
+            <img src="/assets/fallenangel-wings.webp" alt="" />
+          </span>
+          <span className="sapphire-brand-title">Fallen Angel</span>
+        </button>
 
-        <div className="discord-user">
-          <div className="discord-user-avatar">
-            {user?.avatar ? (
-              <img
-                src={`https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128`}
-                alt=""
-              />
-            ) : (
-              user?.username?.charAt(0)?.toUpperCase()
-            )}
-          </div>
-          <div>
-            <strong>{user?.global_name || user?.username}</strong>
-            <span>Signed in via Discord OAuth2</span>
-          </div>
-        </div>
-
-        <div className="fa-selector-toolbar">
-          <div className="fa-search-input-wrap grow">
-            <Search size={14} />
-            <input
-              type="text"
-              className="fa-input"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search your Discord servers..."
-            />
-          </div>
-          <div className="fa-tabs">
-            <button
-              type="button"
-              className={filter === 'all' ? 'active' : ''}
-              onClick={() => setFilter('all')}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              className={filter === 'manageable' ? 'active' : ''}
-              onClick={() => setFilter('manageable')}
-            >
-              <Shield size={12} /> Admin
-            </button>
-            <button
-              type="button"
-              className={filter === 'member' ? 'active' : ''}
-              onClick={() => setFilter('member')}
-            >
-              <UserCheck size={12} /> Member
-            </button>
-          </div>
-        </div>
-
-        <div className="server-list">
-          {filtered.length === 0 ? (
-            <div className="empty-servers">
-              <h3>No matching servers</h3>
-              <p>
-                No servers matched your filter, or you do not share any servers with FallenAngel yet.
-              </p>
+        {/* Compact Centered Sapphire Card */}
+        <section className="sapphire-picker-card" aria-label="Server selection">
+          <div className="sapphire-card-top">
+            <span>Logged in as</span>
+            <div className="sapphire-user-dropdown-wrap" ref={dropdownRef}>
               <button
                 type="button"
-                className="server-action add"
-                onClick={() => {
-                  window.location.href = '/auth/install?return_to=dashboard';
-                }}
+                className="sapphire-user-trigger"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((o) => !o)}
               >
-                <Plus size={14} />
-                <span>Add FallenAngel to Discord</span>
+                <span className="sapphire-avatar-24">
+                  {avatarUrl ? <img src={avatarUrl} alt="" /> : displayName.charAt(0).toUpperCase()}
+                </span>
+                <span>{displayName}</span>
+                <ChevronDown size={13} style={{ color: '#9CA3AF' }} />
+              </button>
+
+              {menuOpen && (
+                <div className="sapphire-dropdown-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="sapphire-dropdown-item"
+                    disabled={refreshing}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onRefresh();
+                    }}
+                  >
+                    <RefreshCw size={14} className={refreshing ? 'fa-spin' : ''} />
+                    <span>{refreshing ? 'Refreshing...' : 'Refresh Servers'}</span>
+                  </button>
+                  <div className="sapphire-dropdown-sep" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="sapphire-dropdown-item danger"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onLogout();
+                    }}
+                  >
+                    <LogOut size={14} />
+                    <span>Log out</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="sapphire-server-list sapphire-scroll">
+            {manageableGuilds.length === 0 ? (
+              <div className="sapphire-picker-empty">
+                No Discord servers found where you hold Administrator or Manage Server permission.
+              </div>
+            ) : (
+              manageableGuilds.map((guild) => {
+                const isActive = Boolean(guild.installed);
+                const isInstalling = installingId === guild.id;
+                const iconUrl = guild.icon
+                  ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=128`
+                  : null;
+
+                return (
+                  <button
+                    key={guild.id}
+                    type="button"
+                    disabled={isInstalling}
+                    className={`sapphire-server-row ${isActive ? 'active' : 'inactive'}`}
+                    onClick={() => {
+                      if (isActive) {
+                        onSelectAdmin(guild);
+                      } else {
+                        onInstall(guild);
+                      }
+                    }}
+                  >
+                    <div className="sapphire-server-left">
+                      <span className="sapphire-guild-icon">
+                        {iconUrl ? (
+                          <img src={iconUrl} alt="" />
+                        ) : (
+                          (guild.name || 'S').charAt(0).toUpperCase()
+                        )}
+                      </span>
+                      <span className="sapphire-server-name">{guild.name}</span>
+                    </div>
+
+                    {isActive ? (
+                      <ChevronRight size={17} className="sapphire-row-chevron" />
+                    ) : isInstalling ? (
+                      <span className="spinner" />
+                    ) : (
+                      <Plus size={17} className="sapphire-row-chevron" />
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </section>
+
+        {/* Minimal Footer */}
+        <footer className="sapphire-picker-footer">
+          <span>© 2026 Fallen Angel</span>
+          <span aria-hidden="true">•</span>
+          <button type="button" onClick={() => setLegalModal('terms')}>Terms</button>
+          <span aria-hidden="true">•</span>
+          <button type="button" onClick={() => setLegalModal('privacy')}>Privacy</button>
+        </footer>
+      </div>
+
+      {legalModal && (
+        <div className="fa-modal-backdrop" onClick={() => setLegalModal(null)}>
+          <div className="fa-modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+            <div className="fa-modal-head">
+              <div>
+                <div className="eyebrow" style={{ color: '#F5C418' }}>FALLEN ANGEL</div>
+                <h3>{legalModal === 'terms' ? 'Terms of Service' : 'Privacy Policy'}</h3>
+              </div>
+              <button type="button" className="fa-icon-btn" onClick={() => setLegalModal(null)} aria-label="Close">
+                <X size={16} />
               </button>
             </div>
-          ) : (
-            filtered.map((server) => {
-              const installing = installingId === server.id;
-              return (
-                <div className="server-row" key={server.id}>
-                  <div className="server-identity">
-                    <div className="server-avatar">
-                      {server.icon ? (
-                        <img
-                          src={`https://cdn.discordapp.com/icons/${server.id}/${server.icon}.png?size=128`}
-                          alt=""
-                        />
-                      ) : (
-                        server.name.charAt(0).toUpperCase()
-                      )}
-                    </div>
-                    <div className="server-info">
-                      <strong>{server.name}</strong>
-                      <span>
-                        {server.canManage ? 'Server Admin' : 'Member'} ·{' '}
-                        {server.installed ? 'FallenAngel active' : 'Not invited yet'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="fa-row-actions">
-                    {server.installed && (
-                      <button
-                        type="button"
-                        className="fa-pill-btn"
-                        onClick={() => onSelectMember(server)}
-                      >
-                        Member View
-                      </button>
-                    )}
-
-                    {server.canManage ? (
-                      server.installed ? (
-                        <button
-                          type="button"
-                          className="server-action installed"
-                          onClick={() => onSelectAdmin(server)}
-                        >
-                          <span>Manage</span>
-                          <ArrowRight size={14} />
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="server-action add"
-                          disabled={installing}
-                          onClick={() => onInstall(server)}
-                        >
-                          {installing ? (
-                            <>
-                              <span className="spinner" />
-                              <span>Waiting...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Plus size={14} />
-                              <span>Add FallenAngel</span>
-                            </>
-                          )}
-                        </button>
-                      )
-                    ) : (
-                      <button
-                        type="button"
-                        className="server-action installed"
-                        onClick={() => onSelectMember(server)}
-                      >
-                        <span>Open Portal</span>
-                        <ArrowRight size={14} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })
-          )}
+            <div className="fa-modal-body" style={{ fontSize: 13.5, lineHeight: 1.65, color: '#9CA3AF' }}>
+              {legalModal === 'terms' ? (
+                <p style={{ margin: 0 }}>
+                  Fallen Angel provides moderation, utility, ticket, leveling, and community automation tools for Discord
+                  servers. Server administrators are responsible for configuring permissions, filters, and custom embeds
+                  in compliance with Discord&apos;s Terms of Service and Community Guidelines.
+                </p>
+              ) : (
+                <p style={{ margin: 0 }}>
+                  Fallen Angel stores only server configuration, moderation cases, ticket transcripts, and gameplay
+                  statistics in our encrypted PostgreSQL database. OAuth2 sessions use HttpOnly AES-GCM sealed cookies
+                  and never expose tokens to the browser.
+                </p>
+              )}
+            </div>
+          </div>
         </div>
-
-        <p className="server-footer">
-          Admin Control Panels require Administrator or Manage Server permission in Discord.
-        </p>
-      </section>
+      )}
     </main>
   );
 }

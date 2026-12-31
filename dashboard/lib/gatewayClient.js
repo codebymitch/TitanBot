@@ -1,13 +1,10 @@
-// dashboard/lib/gatewayClient.js — authenticated HMAC client for Bot Gateway Bridge
+// dashboard/lib/gatewayClient.js — optional non-blocking bot webhook ping (never required)
 
 import crypto from 'node:crypto';
 import { randomToken, signHs256Jwt } from './security.js';
 
 export function resolveBotGatewayUrl() {
-  const configured =
-    process.env.BOT_GATEWAY_URL ||
-    process.env.RAILWAY_BOT_URL ||
-    (process.env.NODE_ENV !== 'production' && !process.env.VERCEL ? 'http://127.0.0.1:3000' : '');
+  const configured = (process.env.BOT_GATEWAY_URL || '').trim();
   return configured ? configured.replace(/\/$/, '') : '';
 }
 
@@ -18,88 +15,48 @@ export function resolveGatewaySecret() {
   if (process.env.GATEWAY_SECRET) {
     return process.env.GATEWAY_SECRET;
   }
-  const token = process.env.DISCORD_BOT_TOKEN || process.env.DISCORD_TOKEN;
+  const token = process.env.DISCORD_TOKEN || process.env.DISCORD_BOT_TOKEN;
   if (token) {
     return crypto.createHmac('sha256', token).update('fallenangel-gateway-bridge-v1').digest('hex');
   }
   return null;
 }
 
-export async function callBotGateway(method, routePath, body = null, { timeoutMs = 5000, idempotencyKey = null } = {}) {
+/**
+ * Optional, fire-and-forget webhook notify ping if BOT_GATEWAY_URL is configured.
+ * Never throws or blocks dashboard requests when BOT_GATEWAY_URL is absent.
+ */
+export async function notifyBotGateway(guildId, domain = 'all', action = null) {
   const baseUrl = resolveBotGatewayUrl();
-  if (!baseUrl) {
-    const err = new Error('BOT_GATEWAY_URL is not configured. Connect your Railway bot API URL in environment variables.');
-    err.statusCode = 503;
-    throw err;
-  }
-
   const secret = resolveGatewaySecret();
-  if (!secret) {
-    const err = new Error('DASHBOARD_GATEWAY_SECRET is not configured.');
-    err.statusCode = 503;
-    throw err;
-  }
+  if (!baseUrl || !secret) return { notified: false, skipped: true };
 
-  const normalizedPath = routePath.startsWith('/api/gateway') ? routePath : `/api/gateway${routePath}`;
-  const fullUrl = `${baseUrl}${normalizedPath}`;
-  const parsedUrl = new URL(fullUrl);
-  const canonicalUrl = `${parsedUrl.pathname}${parsedUrl.search}`;
-
-  const rawBody = body === null || body === undefined ? '' : JSON.stringify(body);
+  const routePath = `/api/gateway/guilds/${encodeURIComponent(guildId)}/cache/invalidate`;
+  const fullUrl = `${baseUrl}${routePath}`;
+  const rawBody = JSON.stringify({ domain, action, timestamp: Date.now() });
   const timestamp = String(Date.now());
   const nonce = randomToken(20);
   const bodyHash = crypto.createHash('sha256').update(rawBody).digest('hex');
-  const canonical = `${method.toUpperCase()}:${canonicalUrl}:${timestamp}:${nonce}:${bodyHash}`;
+  const canonical = `POST:${routePath}:${timestamp}:${nonce}:${bodyHash}`;
   const signature = crypto.createHmac('sha256', secret).update(canonical).digest('hex');
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  const headers = {
-    'X-FA-Timestamp': timestamp,
-    'X-FA-Nonce': nonce,
-    'X-FA-Signature': signature,
-  };
-  if (rawBody) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (idempotencyKey) {
-    headers['Idempotency-Key'] = idempotencyKey;
-  }
-
+  const timer = setTimeout(() => controller.abort(), 1500);
   try {
     const response = await fetch(fullUrl, {
-      method: method.toUpperCase(),
-      headers,
-      body: rawBody ? rawBody : undefined,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-FA-Timestamp': timestamp,
+        'X-FA-Nonce': nonce,
+        'X-FA-Signature': signature,
+      },
+      body: rawBody,
       signal: controller.signal,
     });
-
-    const text = await response.text();
-    let data;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = { error: text };
-    }
-
-    if (!response.ok) {
-      const err = new Error(data?.error || `Bot Gateway returned HTTP ${response.status}`);
-      err.statusCode = response.status;
-      throw err;
-    }
-
-    return data;
-  } catch (error) {
-    if (error?.name === 'AbortError') {
-      const err = new Error('Bot Gateway request timed out after 5s.');
-      err.statusCode = 504;
-      throw err;
-    }
-    if (!error.statusCode) {
-      error.statusCode = 502;
-    }
-    throw error;
+    return { notified: response.ok, status: response.status };
+  } catch {
+    return { notified: false, skipped: false };
   } finally {
     clearTimeout(timer);
   }

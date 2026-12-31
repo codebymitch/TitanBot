@@ -1,63 +1,145 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
-  ArrowLeft,
+  Check,
+  ChevronDown,
+  ClipboardList,
   Coins,
+  ExternalLink,
+  Gift,
+  Hammer,
+  Home,
+  LayoutGrid,
   LogOut,
-  Music,
+  Menu,
+  MessageSquare,
+  Plus,
   RefreshCw,
+  Rocket,
+  Search,
+  Settings,
   Shield,
   Sparkles,
   Terminal,
   Ticket,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import { apiRequest, newIdempotencyKey } from '../api';
 import { DashboardSkeleton, ErrorBanner, ToastContainer } from './UiPrimitives';
 import OverviewPanel from './panels/OverviewPanel';
+import GeneralSettingsPanel from './panels/GeneralSettingsPanel';
+import CommandsPanel from './panels/CommandsPanel';
+import MessagesPanel from './panels/MessagesPanel';
+import CustomCommandsPanel from './panels/CustomCommandsPanel';
 import ModerationPanel from './panels/ModerationPanel';
-import TicketsPanel from './panels/TicketsPanel';
+import LayoutSetupPanel from './panels/LayoutSetupPanel';
+import RolesProgressionPanel from './panels/RolesProgressionPanel';
+import ReactionRolesPanel from './panels/ReactionRolesPanel';
 import WelcomePanel from './panels/WelcomePanel';
 import LevelingEconomyPanel from './panels/LevelingEconomyPanel';
-import EngagementPanel from './panels/EngagementPanel';
-import MusicPanel from './panels/MusicPanel';
-import CommandsPanel from './panels/CommandsPanel';
+import GiveawaysBirthdaysPanel from './panels/GiveawaysBirthdaysPanel';
+import TicketsPanel from './panels/TicketsPanel';
+import LoggingPanel from './panels/LoggingPanel';
 
-const NAV_ITEMS = [
-  { key: 'overview', label: 'Overview', icon: Activity },
-  { key: 'moderation', label: 'Moderation & Auto-Mod', icon: Shield },
+const PRIMARY_LINKS = [
+  { key: 'general', label: 'General Settings', icon: Settings },
+  { key: 'commands', label: 'Commands', icon: Terminal },
+  { key: 'messages', label: 'Messages', icon: MessageSquare },
+  { key: 'custom-commands', label: 'Custom Commands', icon: Sparkles },
+];
+
+const MODULE_LINKS = [
+  { key: 'automod', label: 'Auto Moderation', icon: Shield },
+  { key: 'moderation', label: 'Moderation', icon: Hammer },
+  { key: 'layout', label: 'Layout & 1-Click Setup', icon: Rocket },
+  { key: 'roles', label: 'Join & Grind Roles', icon: Users },
+  { key: 'reaction-roles', label: 'Reaction Roles', icon: Sparkles },
+  { key: 'welcome', label: 'Welcome & Boosts', icon: UserCheck },
+  { key: 'economy', label: 'Economy & Casino', icon: Coins },
+  { key: 'giveaways', label: 'Giveaways & Birthdays', icon: Gift },
   { key: 'tickets', label: 'Tickets & Transcripts', icon: Ticket },
-  { key: 'welcome', label: 'Welcome & Auto-Roles', icon: Users },
-  { key: 'leveling', label: 'Leveling & Economy', icon: Coins },
-  { key: 'engagement', label: 'Panels & Automation', icon: Sparkles },
-  { key: 'music', label: 'Music & DJ Rules', icon: Music },
-  { key: 'commands', label: 'Command Toggles', icon: Terminal },
+  { key: 'logging', label: 'Logging', icon: ClipboardList },
+];
+
+const FEATURE_SEARCH_INDEX = [
+  { tab: 'home', title: 'Home Overview', hint: 'Welcome bento grid & quick actions' },
+  { tab: 'general', title: 'General Settings', hint: 'Prefix, Mod/Admin roles, Verification & Music DJ rules' },
+  { tab: 'commands', title: 'Command Toggles', hint: 'Enable/disable slash commands, categories & channel rules' },
+  { tab: 'messages', title: 'Messages & Auto-Panels', hint: 'Server Rules, Ticket Panel, Info Guides & Custom Embeds' },
+  { tab: 'custom-commands', title: 'Custom Commands', hint: 'Prefix triggers & /customcmd tags' },
+  { tab: 'automod', title: 'Auto Moderation', hint: 'Anti-spam, bad words, links, invites & anti-raid' },
+  { tab: 'moderation', title: 'Moderation Cases & Warnings', hint: 'Live warn/timeout/kick/ban, mod cases, appeals & criminal records' },
+  { tab: 'layout', title: 'Layout & 1-Click Setup', hint: 'Channel locks, categories, counters & Join-to-Create voice' },
+  { tab: 'roles', title: 'Join & Grind Roles', hint: 'Auto-join roles, 6 level-tier roles & 5 economy habit badges' },
+  { tab: 'reaction-roles', title: 'Reaction Roles', hint: 'Self-assignable role select menus' },
+  { tab: 'welcome', title: 'Welcome & Boosts', hint: 'Join embed builder, goodbye & server boost messages' },
+  { tab: 'economy', title: 'Economy, Crime & Casino', hint: 'Currency, starting balance, bail multipliers, casino bets & XP' },
+  { tab: 'giveaways', title: 'Giveaways & Birthdays', hint: 'Launch giveaways, reroll drops & birthday announcements' },
+  { tab: 'tickets', title: 'Tickets & Transcripts', hint: 'Deploy ticket panels, Support Staff role & HTML transcripts' },
+  { tab: 'logging', title: 'Logging', hint: 'Audit, application & report log channels and event toggles' },
 ];
 
 export default function DashboardShell({
   server,
+  guilds = [],
   user,
+  onSelectServer,
+  onInstallBot,
   onSwitchServer,
+  onLanding,
   onSwitchToMember,
   onLogout,
 }) {
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState('home');
   const [bundle, setBundle] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [syncDone, setSyncDone] = useState(false);
   const [error, setError] = useState(null);
   const [toasts, setToasts] = useState([]);
-  const [wsConnected, setWsConnected] = useState(false);
 
+  // Topbar UI state
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+
+  const switcherRef = useRef(null);
+  const userMenuRef = useRef(null);
+  const searchRef = useRef(null);
   const bundleRef = useRef(null);
   bundleRef.current = bundle;
+
+  useEffect(() => {
+    function handleOutside(e) {
+      if (switcherRef.current && !switcherRef.current.contains(e.target)) setSwitcherOpen(false);
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) setUserMenuOpen(false);
+      if (searchRef.current && !searchRef.current.contains(e.target)) setSearchFocused(false);
+    }
+    function handleEsc(e) {
+      if (e.key === 'Escape') {
+        setSwitcherOpen(false);
+        setUserMenuOpen(false);
+        setSearchFocused(false);
+        setMobileNavOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, []);
 
   const pushToast = useCallback((toast) => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 5500);
+    }, 4500);
   }, []);
 
   const dismissToast = useCallback((id) => {
@@ -66,69 +148,37 @@ export default function DashboardShell({
 
   const loadBundle = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
+    setSyncing(true);
     setError(null);
     try {
-      const data = await apiRequest(`/api/guilds/${server.id}/bundle`);
+      const data = await apiRequest(`/api/guilds/${server.id}/bundle`, { timeoutMs: 12000 });
       setBundle(data);
+      if (silent) {
+        setSyncDone(true);
+        setTimeout(() => setSyncDone(false), 1400);
+      }
     } catch (err) {
       setError(err.message || 'Failed to load server dashboard.');
     } finally {
+      setSyncing(false);
       if (!silent) setLoading(false);
     }
   }, [server.id]);
 
   useEffect(() => {
+    setTab('home');
     loadBundle();
   }, [loadBundle]);
-
-  // Live gateway WebSocket subscription for external/multi-admin config & action events
-  useEffect(() => {
-    let ws = null;
-    let closed = false;
-
-    (async () => {
-      try {
-        const tokenInfo = await apiRequest(`/api/guilds/${server.id}/ws-token`);
-        if (closed || !tokenInfo?.supported || !tokenInfo?.wsUrl) return;
-        ws = new WebSocket(tokenInfo.wsUrl);
-        ws.onopen = () => setWsConnected(true);
-        ws.onclose = () => setWsConnected(false);
-        ws.onerror = () => setWsConnected(false);
-        ws.onmessage = (event) => {
-          try {
-            const msg = JSON.parse(event.data);
-            if (msg?.guildId === server.id && (msg.type === 'guild:configUpdated' || msg.type === 'guild:actionExecuted')) {
-              loadBundle({ silent: true });
-            }
-          } catch {
-            // ignore malformed frame
-          }
-        };
-      } catch {
-        setWsConnected(false);
-      }
-    })();
-
-    return () => {
-      closed = true;
-      setWsConnected(false);
-      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
-        ws.close();
-      }
-    };
-  }, [server.id, loadBundle]);
 
   const patchConfig = useCallback(async (domain, patch, successMessage = 'Settings saved') => {
     const prevBundle = bundleRef.current;
     const prevCfg = prevBundle?.guildConfig || {};
 
-    // Build exact rollback snapshot for undo
     const rollbackPatch = {};
     for (const key of Object.keys(patch)) {
       rollbackPatch[key] = prevCfg[key] !== undefined ? prevCfg[key] : null;
     }
 
-    // Optimistic UI update
     if (prevBundle) {
       setBundle((curr) =>
         curr
@@ -144,6 +194,7 @@ export default function DashboardShell({
       const res = await apiRequest(`/api/guilds/${server.id}/config`, {
         method: 'PATCH',
         body: { domain, patch },
+        timeoutMs: 10000,
       });
 
       if (res?.guildConfig) {
@@ -153,12 +204,13 @@ export default function DashboardShell({
       pushToast({
         type: 'success',
         title: successMessage,
-        message: 'Live bot cache refreshed',
+        message: 'Saved to Neon PostgreSQL',
         onUndo: async () => {
           try {
             const reverted = await apiRequest(`/api/guilds/${server.id}/config`, {
               method: 'PATCH',
               body: { domain, patch: rollbackPatch },
+              timeoutMs: 10000,
             });
             setBundle((curr) =>
               curr
@@ -168,7 +220,7 @@ export default function DashboardShell({
                   }
                 : curr
             );
-            pushToast({ type: 'info', title: 'Change undone', message: 'Previous config restored live.' });
+            pushToast({ type: 'info', title: 'Change undone', message: 'Previous config restored.' });
           } catch (undoErr) {
             pushToast({ type: 'error', title: 'Undo failed', message: undoErr.message });
           }
@@ -176,7 +228,6 @@ export default function DashboardShell({
       });
       return res;
     } catch (err) {
-      // Revert optimistic state on failure
       if (prevBundle) {
         setBundle((curr) => (curr ? { ...curr, guildConfig: prevCfg } : curr));
       }
@@ -191,11 +242,12 @@ export default function DashboardShell({
         method: 'POST',
         body: payload,
         idempotencyKey: newIdempotencyKey(),
+        timeoutMs: 12000,
       });
       pushToast({
         type: 'success',
         title: successMessage,
-        message: (res?.deduped || res?.deduplicated) ? 'Deduplicated idempotent request' : 'Discord synced',
+        message: 'Synced with Discord & PostgreSQL',
       });
       return res;
     } catch (err) {
@@ -204,116 +256,434 @@ export default function DashboardShell({
     }
   }, [server.id, pushToast]);
 
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return FEATURE_SEARCH_INDEX.filter(
+      (item) => item.title.toLowerCase().includes(q) || item.hint.toLowerCase().includes(q)
+    );
+  }, [searchQuery]);
+
+  const manageableGuilds = useMemo(() => {
+    return (Array.isArray(guilds) ? guilds : [])
+      .filter((g) => Boolean(g.canManage || g.owner))
+      .sort((a, b) => {
+        if (Boolean(a.installed) !== Boolean(b.installed)) return a.installed ? -1 : 1;
+        return (a.name || '').localeCompare(b.name || '');
+      });
+  }, [guilds]);
+
   const guildIcon = server.icon
     ? `https://cdn.discordapp.com/icons/${server.id}/${server.icon}.png?size=64`
     : null;
+  const userName = user?.global_name || user?.username || 'User';
+  const userAvatar = user?.avatar
+    ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=64`
+    : null;
+
+  function selectTab(nextTab) {
+    setTab(nextTab);
+    setMobileNavOpen(false);
+    setSearchFocused(false);
+  }
 
   return (
-    <div className="dashboard-shell">
-      <aside className="dash-sidebar">
-        <div className="dash-brand">
-          {guildIcon ? (
-            <img src={guildIcon} alt="" style={{ width: 28, height: 28, borderRadius: 8 }} />
-          ) : (
-            <span className="brand-dot" />
-          )}
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {server.name}
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-              {wsConnected ? '● Live Gateway' : '● HTTP Sync'}
-            </div>
+    <div className="sapphire-dash-shell">
+      {/* 1. Full-Width Top Bar */}
+      <header className="sapphire-topbar">
+        <div className="sapphire-topbar-left">
+          <button
+            type="button"
+            className="sapphire-mobile-menu-btn"
+            aria-label="Toggle navigation"
+            onClick={() => setMobileNavOpen((o) => !o)}
+          >
+            <Menu size={17} />
+          </button>
+
+          <button type="button" className="sapphire-top-logo" onClick={() => selectTab('home')} title="Dashboard Home">
+            <span className="sapphire-top-logo-icon">
+              <img src="/assets/fallenangel-wings.webp" alt="Fallen Angel" />
+            </span>
+          </button>
+
+          {/* Compact Server Switcher Pill */}
+          <div className="sapphire-switcher-wrap" ref={switcherRef}>
+            <button
+              type="button"
+              className="sapphire-switcher-pill"
+              aria-expanded={switcherOpen}
+              onClick={() => setSwitcherOpen((o) => !o)}
+            >
+              <span className="sapphire-avatar-24" style={{ width: 22, height: 22 }}>
+                {guildIcon ? <img src={guildIcon} alt="" /> : (server.name || 'S').charAt(0).toUpperCase()}
+              </span>
+              <span>{server.name}</span>
+              <ChevronDown size={13} style={{ color: '#9CA3AF', flexShrink: 0 }} />
+            </button>
+
+            {switcherOpen && (
+              <div className="sapphire-switcher-dropdown">
+                <div className="sapphire-switcher-list sapphire-scroll">
+                  {manageableGuilds
+                    .filter((g) => g.installed)
+                    .map((g) => {
+                      const icon = g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=64` : null;
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          className="sapphire-dropdown-item"
+                          style={g.id === server.id ? { background: 'rgba(37,99,235,0.16)', color: '#fff' } : undefined}
+                          onClick={() => {
+                            setSwitcherOpen(false);
+                            if (g.id !== server.id) onSelectServer?.(g);
+                          }}
+                        >
+                          <span className="sapphire-avatar-24" style={{ width: 20, height: 20, fontSize: 10 }}>
+                            {icon ? <img src={icon} alt="" /> : (g.name || 'S').charAt(0).toUpperCase()}
+                          </span>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
+                            {g.name}
+                          </span>
+                          {g.id === server.id && <Check size={13} style={{ color: '#60A5FA' }} />}
+                        </button>
+                      );
+                    })}
+                </div>
+                <div className="sapphire-dropdown-sep" />
+                <button
+                  type="button"
+                  className="sapphire-dropdown-item"
+                  onClick={() => {
+                    setSwitcherOpen(false);
+                    if (onInstallBot) {
+                      window.location.href = '/auth/install?return_to=dashboard';
+                    }
+                  }}
+                >
+                  <Plus size={14} style={{ color: '#60A5FA' }} />
+                  <span>Invite to new server</span>
+                </button>
+                <button
+                  type="button"
+                  className="sapphire-dropdown-item"
+                  onClick={() => {
+                    setSwitcherOpen(false);
+                    onSwitchServer?.();
+                  }}
+                >
+                  <LayoutGrid size={14} />
+                  <span>All Servers</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
-        <nav className="dash-nav" style={{ flex: 1 }}>
-          {NAV_ITEMS.map((item) => {
+        {/* Center Feature Search */}
+        <div className="sapphire-topbar-center" ref={searchRef}>
+          <div className="sapphire-search-box">
+            <Search size={14} style={{ color: '#9CA3AF', flexShrink: 0 }} />
+            <input
+              type="text"
+              value={searchQuery}
+              placeholder="Search modules & settings..."
+              onFocus={() => setSearchFocused(true)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchFocused(true);
+              }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="sapphire-search-clear"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSearchFocused(false);
+                }}
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+
+          {searchFocused && searchQuery.trim() && (
+            <div className="sapphire-search-results sapphire-scroll">
+              {searchResults.length === 0 ? (
+                <div style={{ padding: '12px 10px', fontSize: 12.5, color: '#9CA3AF' }}>
+                  No matching features found.
+                </div>
+              ) : (
+                searchResults.map((hit) => (
+                  <button
+                    key={hit.tab}
+                    type="button"
+                    className="sapphire-search-hit"
+                    onClick={() => {
+                      selectTab(hit.tab);
+                      setSearchQuery('');
+                    }}
+                  >
+                    <div>
+                      <strong>{hit.title}</strong>
+                      <span>{hit.hint}</span>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right User Dropdown */}
+        <div className="sapphire-topbar-right" ref={userMenuRef}>
+          <button
+            type="button"
+            className="sapphire-user-trigger"
+            aria-expanded={userMenuOpen}
+            onClick={() => setUserMenuOpen((o) => !o)}
+          >
+            <span className="sapphire-avatar-24">
+              {userAvatar ? <img src={userAvatar} alt="" /> : userName.charAt(0).toUpperCase()}
+            </span>
+            <span>{userName}</span>
+            <ChevronDown size={13} style={{ color: '#9CA3AF' }} />
+          </button>
+
+          {userMenuOpen && (
+            <div className="sapphire-dropdown-menu">
+              <button
+                type="button"
+                className="sapphire-dropdown-item"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  onSwitchServer?.();
+                }}
+              >
+                <LayoutGrid size={14} />
+                <span>Switch Server</span>
+              </button>
+              <button
+                type="button"
+                className="sapphire-dropdown-item"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  onSwitchToMember?.();
+                }}
+              >
+                <UserCheck size={14} />
+                <span>Member Portal</span>
+              </button>
+              <button
+                type="button"
+                className="sapphire-dropdown-item"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  onLanding?.();
+                }}
+              >
+                <ExternalLink size={14} />
+                <span>Landing Page</span>
+              </button>
+              <div className="sapphire-dropdown-sep" />
+              <button
+                type="button"
+                className="sapphire-dropdown-item danger"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  onLogout?.();
+                }}
+              >
+                <LogOut size={14} />
+                <span>Sign out</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      <div className="sapphire-body">
+        {mobileNavOpen && (
+          <div className="sapphire-sidebar-backdrop" onClick={() => setMobileNavOpen(false)} />
+        )}
+
+        {/* 2. Clean Left Sidebar */}
+        <aside className={`sapphire-sidebar sapphire-scroll ${mobileNavOpen ? 'open' : ''}`}>
+          <div className="sapphire-sidebar-top">
+            <button
+              type="button"
+              className={`sapphire-home-pill ${tab === 'home' ? 'active' : ''}`}
+              onClick={() => selectTab('home')}
+            >
+              <Home size={15} />
+              <span>Home</span>
+            </button>
+
+            <button
+              type="button"
+              className="sapphire-sync-circle"
+              title="Sync cache & refresh data"
+              aria-label="Sync cache"
+              onClick={() => {
+                loadBundle({ silent: true });
+                pushToast({ type: 'info', title: 'Cache synced', message: 'Refreshed from Neon PostgreSQL & Discord.' });
+              }}
+            >
+              {syncDone ? <Check size={14} style={{ color: '#34D399' }} /> : <RefreshCw size={14} className={syncing ? 'fa-spin' : ''} />}
+            </button>
+          </div>
+
+          {PRIMARY_LINKS.map((item) => {
             const Icon = item.icon;
             return (
               <button
                 key={item.key}
                 type="button"
-                className={tab === item.key ? 'active' : ''}
-                onClick={() => setTab(item.key)}
+                className={`sapphire-nav-link ${tab === item.key ? 'active' : ''}`}
+                onClick={() => selectTab(item.key)}
               >
-                <Icon size={15} /> {item.label}
+                <Icon size={15} />
+                <span>{item.label}</span>
               </button>
             );
           })}
-        </nav>
 
-        <div className="dash-bottom" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <button type="button" className="fa-pill-btn" onClick={() => loadBundle()}>
-            <RefreshCw size={13} /> Sync Cache
-          </button>
-          <button type="button" className="fa-pill-btn" onClick={onSwitchToMember}>
-            <UserCheck size={13} /> Member View
-          </button>
-          <button type="button" className="fa-pill-btn" onClick={onSwitchServer}>
-            <ArrowLeft size={13} /> Switch Server
-          </button>
-          <button type="button" className="fa-pill-btn danger" onClick={onLogout}>
-            <LogOut size={13} /> {user?.username ? `Sign out (${user.username})` : 'Sign out'}
-          </button>
-        </div>
-      </aside>
+          <div className="sapphire-nav-section-label">MODULES</div>
 
-      <main className="dash-main">
-        <ErrorBanner error={error} onRetry={() => loadBundle()} />
-        {loading && !bundle ? (
-          <DashboardSkeleton />
-        ) : bundle ? (
-          <>
-            {tab === 'overview' && (
-              <OverviewPanel bundle={bundle} setTab={setTab} patchConfig={patchConfig} />
-            )}
-            {tab === 'moderation' && (
-              <ModerationPanel
-                serverId={server.id}
-                bundle={bundle}
-                patchConfig={patchConfig}
-                runAction={runAction}
-                reloadBundle={() => loadBundle({ silent: true })}
-              />
-            )}
-            {tab === 'tickets' && (
-              <TicketsPanel
-                serverId={server.id}
-                bundle={bundle}
-                patchConfig={patchConfig}
-                runAction={runAction}
-                reloadBundle={() => loadBundle({ silent: true })}
-              />
-            )}
-            {tab === 'welcome' && (
-              <WelcomePanel bundle={bundle} runAction={runAction} />
-            )}
-            {tab === 'leveling' && (
-              <LevelingEconomyPanel bundle={bundle} patchConfig={patchConfig} />
-            )}
-            {tab === 'engagement' && (
-              <EngagementPanel
-                bundle={bundle}
-                patchConfig={patchConfig}
-                runAction={runAction}
-                reloadBundle={() => loadBundle({ silent: true })}
-              />
-            )}
-            {tab === 'music' && (
-              <MusicPanel
-                bundle={bundle}
-                patchConfig={patchConfig}
-                runAction={runAction}
-                reloadBundle={() => loadBundle({ silent: true })}
-              />
-            )}
-            {tab === 'commands' && (
-              <CommandsPanel bundle={bundle} patchConfig={patchConfig} />
-            )}
-          </>
-        ) : null}
-      </main>
+          {MODULE_LINKS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                className={`sapphire-nav-link ${tab === item.key ? 'active' : ''}`}
+                onClick={() => selectTab(item.key)}
+              >
+                <Icon size={15} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </aside>
+
+        {/* 3. Main Canvas */}
+        <main className="sapphire-main">
+          <div className="sapphire-main-ambient" aria-hidden="true" />
+          <div className="sapphire-main-inner">
+            <ErrorBanner error={error} onRetry={() => loadBundle()} />
+
+            {loading && !bundle ? (
+              <DashboardSkeleton />
+            ) : bundle ? (
+              <>
+                {tab === 'home' && <OverviewPanel user={user} bundle={bundle} setTab={selectTab} />}
+
+                {tab === 'general' && (
+                  <GeneralSettingsPanel
+                    bundle={bundle}
+                    patchConfig={patchConfig}
+                    runAction={runAction}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                  />
+                )}
+
+                {tab === 'commands' && <CommandsPanel bundle={bundle} patchConfig={patchConfig} />}
+
+                {tab === 'messages' && (
+                  <MessagesPanel
+                    bundle={bundle}
+                    runAction={runAction}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                  />
+                )}
+
+                {tab === 'custom-commands' && (
+                  <CustomCommandsPanel
+                    bundle={bundle}
+                    patchConfig={patchConfig}
+                    runAction={runAction}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                  />
+                )}
+
+                {tab === 'automod' && (
+                  <ModerationPanel
+                    serverId={server.id}
+                    bundle={bundle}
+                    patchConfig={patchConfig}
+                    runAction={runAction}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                    initialSubTab="automod"
+                  />
+                )}
+
+                {tab === 'moderation' && (
+                  <ModerationPanel
+                    serverId={server.id}
+                    bundle={bundle}
+                    patchConfig={patchConfig}
+                    runAction={runAction}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                    initialSubTab="cases"
+                  />
+                )}
+
+                {tab === 'layout' && (
+                  <LayoutSetupPanel
+                    bundle={bundle}
+                    runAction={runAction}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                  />
+                )}
+
+                {tab === 'roles' && (
+                  <RolesProgressionPanel
+                    bundle={bundle}
+                    runAction={runAction}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                  />
+                )}
+
+                {tab === 'reaction-roles' && (
+                  <ReactionRolesPanel
+                    bundle={bundle}
+                    runAction={runAction}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                  />
+                )}
+
+                {tab === 'welcome' && <WelcomePanel bundle={bundle} runAction={runAction} />}
+
+                {tab === 'economy' && <LevelingEconomyPanel bundle={bundle} patchConfig={patchConfig} />}
+
+                {tab === 'giveaways' && (
+                  <GiveawaysBirthdaysPanel
+                    bundle={bundle}
+                    patchConfig={patchConfig}
+                    runAction={runAction}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                  />
+                )}
+
+                {tab === 'tickets' && (
+                  <TicketsPanel
+                    serverId={server.id}
+                    bundle={bundle}
+                    patchConfig={patchConfig}
+                    runAction={runAction}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                  />
+                )}
+
+                {tab === 'logging' && <LoggingPanel bundle={bundle} patchConfig={patchConfig} />}
+              </>
+            ) : null}
+          </div>
+        </main>
+      </div>
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>

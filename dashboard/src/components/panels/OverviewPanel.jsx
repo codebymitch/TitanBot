@@ -1,152 +1,141 @@
-import React, { useState } from 'react';
-import { Activity, ArrowRight, BarChart3, Music, ShieldCheck, Terminal, Ticket, Users } from 'lucide-react';
-import { RoleSelect } from '../UiPrimitives';
+import React from 'react';
+import {
+  ArrowRight,
+  Coins,
+  FileText,
+  Gavel,
+  LayoutGrid,
+  MessageSquare,
+  UserCheck,
+} from 'lucide-react';
 
-export default function OverviewPanel({ bundle, setTab, patchConfig }) {
+export default function OverviewPanel({ user, bundle, setTab }) {
   const meta = bundle?.metadata || {};
   const guildConfig = bundle?.guildConfig || {};
-  const ticketStats = bundle?.ticketStats || {};
-  const modCases = bundle?.modCases || { total: 0, items: [] };
-  const cmdAccess = bundle?.commandAccess || {};
-  const [prefixDraft, setPrefixDraft] = useState(guildConfig.prefix || '!');
-  const [prefixErr, setPrefixErr] = useState('');
+  const modCases = bundle?.modCases || { total: 0 };
+  const warnings = bundle?.warnings || [];
+  const transcripts = bundle?.transcripts || [];
+  const ticketStats = bundle?.ticketStats || { openCount: 0, closedCount: 0 };
+  const channelLocks = bundle?.channelLocks || {};
+  const templates = guildConfig.templates || {};
 
-  function savePrefix(e) {
-    e.preventDefault();
-    const trimmed = prefixDraft.trim();
-    if (!trimmed || trimmed.length > 10) {
-      setPrefixErr('Prefix must be 1–10 characters.');
-      return;
-    }
-    setPrefixErr('');
-    patchConfig('general', { prefix: trimmed }, `Prefix updated to "${trimmed}"`);
-  }
+  const username = user?.global_name || user?.username || 'Admin';
+
+  const mappedChannelsCount = [
+    channelLocks.welcomeChannelId,
+    channelLocks.rulesChannelId,
+    channelLocks.economyChannelId,
+    channelLocks.crimeChannelId,
+    channelLocks.casinoChannelId,
+    channelLocks.ticketChannelId,
+    channelLocks.musicChannelId,
+    channelLocks.modLogsChannelId,
+  ].filter(Boolean).length;
+
+  const tierCount = Object.values(channelLocks.levelTierRoles || {}).filter(Boolean).length;
+  const achCount = Object.values(channelLocks.achievementRoles || {}).filter(Boolean).length;
+
+  const cards = [
+    {
+      key: 'messages',
+      title: 'Custom messages & panels',
+      description: 'Create and edit your Server Rules, Ticket panel, Info guides, and custom embeds.',
+      meta: `${(templates.rulesEmbeds?.length || 0) + (templates.infoGuides?.length || 0) + (templates.customEmbeds?.length || 0)} templates saved`,
+      buttonLabel: 'Edit templates',
+      icon: MessageSquare,
+      accent: 'blue',
+      targetTab: 'messages',
+    },
+    {
+      key: 'moderation',
+      title: 'Moderation cases',
+      description: 'View and manage active warnings, auto-mod timeouts, criminal records, and bans.',
+      meta: `${modCases.total ?? 0} cases · ${warnings.length} active warnings`,
+      buttonLabel: 'View cases',
+      icon: Gavel,
+      accent: 'gold',
+      targetTab: 'moderation',
+    },
+    {
+      key: 'layout',
+      title: '1-Click Server Setup & Sync',
+      description: 'Toggle categories, channels, voice lounges, and sync updates cleanly.',
+      meta: `${mappedChannelsCount} locked channels · ${meta.channels?.length || 0} total`,
+      buttonLabel: 'Configure layout',
+      icon: LayoutGrid,
+      accent: 'blue',
+      targetTab: 'layout',
+    },
+    {
+      key: 'roles',
+      title: 'Role greetings & progression',
+      description: 'Manage auto-join roles, 6 level-tier roles, and economy habit badges.',
+      meta: `${tierCount}/6 tiers · ${achCount}/5 habit badges`,
+      buttonLabel: 'Manage roles',
+      icon: UserCheck,
+      accent: 'gold',
+      targetTab: 'roles',
+    },
+    {
+      key: 'economy',
+      title: 'Economy, Crime & Casino',
+      description: 'Customize starting balances, bail multipliers, and casino game settings.',
+      meta: `${guildConfig.economySettings?.currencySymbol || '$'}${guildConfig.economySettings?.dailyAmount ?? 100} daily · ${guildConfig.economySettings?.bailMultiplier ?? 0.75}x bail`,
+      buttonLabel: 'Configure economy',
+      icon: Coins,
+      accent: 'gold',
+      targetTab: 'economy',
+    },
+    {
+      key: 'tickets',
+      title: 'Ticket transcripts',
+      description: 'Browse human-readable support ticket logs and configure Support Staff roles.',
+      meta: `${ticketStats.openCount ?? 0} open · ${transcripts.length} transcripts`,
+      buttonLabel: 'View transcripts',
+      icon: FileText,
+      accent: 'blue',
+      targetTab: 'tickets',
+    },
+  ];
 
   return (
-    <div className="dash-content">
-      <div className="dash-hero">
-        <div>
-          <div className="eyebrow">CONTROL CENTER</div>
-          <h2>
-            {meta.guild?.name || 'Your server'}
-            <br />
-            <em>is live-synced.</em>
-          </h2>
-          <p>
-            Every setting and panel change updates PostgreSQL and refreshes FallenAngel&apos;s live
-            Discord cache instantly — zero restarts required.
-          </p>
-        </div>
-        <div className="live-card">
-          <span className="live-ring" />
-          <div>
-            <b>Bot connected live</b>
-            <small>
-              {meta.channels?.length || 0} channels · {meta.roles?.length || 0} roles cached
-            </small>
-          </div>
-        </div>
-      </div>
+    <div>
+      <header className="sapphire-welcome-header">
+        <h1>
+          Welcome <span className="sapphire-gold-username">{username}</span>,
+        </h1>
+        <p>find commonly used dashboard pages below.</p>
+      </header>
 
-      <div className="metrics">
-        <div className="metric">
-          <small>MEMBERS</small>
-          <b>{meta.guild?.memberCount?.toLocaleString?.() || '—'}</b>
-          <span>Auto-Mod {guildConfig.automod?.enabled ? 'Active' : 'Standby'}</span>
-        </div>
-        <div className="metric">
-          <small>OPEN TICKETS</small>
-          <b>{ticketStats.openCount ?? 0}</b>
-          <span>{ticketStats.closedCount ?? 0} closed total</span>
-        </div>
-        <div className="metric">
-          <small>COMMANDS ACTIVE</small>
-          <b>{cmdAccess.enabledTotal ?? 0}/{cmdAccess.totalCommands ?? 0}</b>
-          <span>{modCases.total ?? 0} mod cases logged</span>
-        </div>
-      </div>
+      <div className="sapphire-bento-grid">
+        {cards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <article key={card.key} className="sapphire-bento-card">
+              <div className="sapphire-bento-top">
+                <div className={`sapphire-bento-icon ${card.accent === 'gold' ? 'gold' : ''}`}>
+                  <Icon size={19} />
+                </div>
+                <div>
+                  <h3>{card.title}</h3>
+                  <p>{card.description}</p>
+                </div>
+              </div>
 
-      <section className="fa-card" style={{ marginTop: 28 }}>
-        <div className="fa-card-head">
-          <div>
-            <div className="eyebrow">CORE SERVER SETTINGS</div>
-            <h3>Prefix &amp; Staff Roles</h3>
-          </div>
-        </div>
-        <div className="fa-form-grid">
-          <form onSubmit={savePrefix} className="fa-field">
-            <label>Command Prefix</label>
-            <div className="fa-inline-group">
-              <input
-                type="text"
-                className="fa-input"
-                maxLength={10}
-                value={prefixDraft}
-                onChange={(e) => setPrefixDraft(e.target.value)}
-              />
-              <button type="submit" className="blue-button small">Save</button>
-            </div>
-            {prefixErr && <span className="fa-field-error">{prefixErr}</span>}
-          </form>
-
-          <div className="fa-field">
-            <label>Moderator Role (allows mod commands)</label>
-            <RoleSelect
-              roles={meta.roles || []}
-              value={guildConfig.modRole}
-              placeholder="No dedicated mod role"
-              onChange={(roleId) => patchConfig('general', { modRole: roleId }, 'Moderator role updated')}
-            />
-          </div>
-
-          <div className="fa-field">
-            <label>Admin Role</label>
-            <RoleSelect
-              roles={meta.roles || []}
-              value={guildConfig.adminRole}
-              placeholder="No dedicated admin role"
-              onChange={(roleId) => patchConfig('general', { adminRole: roleId }, 'Admin role updated')}
-            />
-          </div>
-        </div>
-      </section>
-
-      <div className="control-head">
-        <div className="eyebrow">MODULES</div>
-        <h3>Jump to a module</h3>
-      </div>
-
-      <div className="module-grid">
-        <button type="button" className="module-card" onClick={() => setTab('moderation')}>
-          <span><ShieldCheck size={20} /></span>
-          <div><b>Moderation &amp; Auto-Mod</b><p>Anti-spam, bad words, raid protection, mod actions &amp; cases.</p></div>
-          <ArrowRight size={16} />
-        </button>
-        <button type="button" className="module-card" onClick={() => setTab('tickets')}>
-          <span><Ticket size={20} /></span>
-          <div><b>Tickets &amp; Transcripts</b><p>Deploy live ticket panels and inspect saved transcripts.</p></div>
-          <ArrowRight size={16} />
-        </button>
-        <button type="button" className="module-card" onClick={() => setTab('welcome')}>
-          <span><Users size={20} /></span>
-          <div><b>Welcome &amp; Auto-Roles</b><p>Visual embed builder, member/bot roles, and live test.</p></div>
-          <ArrowRight size={16} />
-        </button>
-        <button type="button" className="module-card" onClick={() => setTab('leveling')}>
-          <span><BarChart3 size={20} /></span>
-          <div><b>Leveling &amp; Economy</b><p>XP multipliers, level role rewards, and live leaderboards.</p></div>
-          <ArrowRight size={16} />
-        </button>
-        <button type="button" className="module-card" onClick={() => setTab('engagement')}>
-          <span><Activity size={20} /></span>
-          <div><b>Engagement &amp; Community</b><p>Reaction roles, giveaways, birthdays, stats, custom commands.</p></div>
-          <ArrowRight size={16} />
-        </button>
-        <button type="button" className="module-card" onClick={() => setTab('music')}>
-          <span><Music size={20} /></span>
-          <div><b>Lavalink Music &amp; Commands</b><p>DJ roles, volume, restricted channels &amp; command toggles.</p></div>
-          <ArrowRight size={16} />
-        </button>
+              <div className="sapphire-bento-footer">
+                <span className="sapphire-bento-meta">{card.meta}</span>
+                <button
+                  type="button"
+                  className="sapphire-blue-btn"
+                  onClick={() => setTab(card.targetTab)}
+                >
+                  <span>{card.buttonLabel}</span>
+                  <ArrowRight size={14} />
+                </button>
+              </div>
+            </article>
+          );
+        })}
       </div>
     </div>
   );
