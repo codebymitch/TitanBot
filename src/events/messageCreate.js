@@ -1,4 +1,4 @@
-import { Events } from 'discord.js';
+import { Events, PermissionFlagsBits } from 'discord.js';
 import { logger } from '../utils/logger.js';
 import { getLevelingConfig, getUserLevelData } from '../services/leveling/leveling.js';
 import { addXp } from '../services/leveling/xpSystem.js';
@@ -48,7 +48,25 @@ async function handlePrefixCommand(message, client) {
   try {
     const guildConfig = await getGuildConfig(client, message.guild.id);
     const prefix = guildConfig?.prefix || getCommandPrefix();
-    const parsed = parsePrefixCommand(message.content, prefix);
+    let parsed;
+    const invocation = /^O\s+Don\s+Dragon(?:\s*,\s*|\s+|$)(.*)$/i.exec(message.content.trim());
+    if (invocation) {
+      if (message.guild.id !== process.env.DRAGON_TENURE_GUILD_ID?.trim()) return;
+      if (!message.member?.permissions.has(PermissionFlagsBits.ManageRoles)) return;
+      const phrase = invocation[1].trim();
+      const add = /^(?:grant|give)\s+(<@!?\d+>)\s+(?:the\s+)?(<@&\d+>)(?:\s+role)?[.!]?$/i.exec(phrase);
+      const remove = /^(?:revoke|remove)\s+(?:the\s+)?(<@&\d+>)(?:\s+role)?\s+from\s+(<@!?\d+>)[.!]?$/i.exec(phrase);
+      const info = /^(?:reveal|show(?:\s+me)?)\s+(<@!?\d+>)(?:['’]s)?\s+roles[.!]?$/i.exec(phrase);
+      if (add) parsed = { commandName: 'role', args: ['add', add[1], add[2]] };
+      else if (remove) parsed = { commandName: 'role', args: ['remove', remove[2], remove[1]] };
+      else if (info) parsed = { commandName: 'role', args: ['info', info[1]] };
+      else {
+        await message.reply({content: 'Invoke me with: `O Don Dragon, grant @Member @Role`, `O Don Dragon, revoke @Role from @Member`, or `O Don Dragon, reveal @Member\'s roles`. Select actual Discord mentions.', allowedMentions: {parse: [], repliedUser: false}});
+        return;
+      }
+    } else {
+      parsed = parsePrefixCommand(message.content, prefix);
+    }
     
     if (!parsed) {
       return; 
