@@ -52,17 +52,28 @@ async function handlePrefixCommand(message, client) {
     const invocation = /^O\s+Don\s+Dragon(?:\s*,\s*|\s+|$)(.*)$/i.exec(message.content.trim());
     if (invocation) {
       if (message.guild.id !== process.env.DRAGON_TENURE_GUILD_ID?.trim()) return;
-      if (!message.member?.permissions.has(PermissionFlagsBits.ManageRoles)) return;
       const phrase = invocation[1].trim();
       const add = /^(?:grant|give)\s+(<@!?\d+>)\s+(?:the\s+)?(<@&\d+>)(?:\s+role)?[.!]?$/i.exec(phrase);
       const remove = /^(?:revoke|remove)\s+(?:the\s+)?(<@&\d+>)(?:\s+role)?\s+from\s+(<@!?\d+>)[.!]?$/i.exec(phrase);
       const info = /^(?:reveal|show(?:\s+me)?)\s+(<@!?\d+>)(?:['’]s)?\s+roles[.!]?$/i.exec(phrase);
-      if (add) parsed = { commandName: 'role', args: ['add', add[1], add[2]] };
-      else if (remove) parsed = { commandName: 'role', args: ['remove', remove[2], remove[1]] };
-      else if (info) parsed = { commandName: 'role', args: ['info', info[1]] };
-      else {
-        await message.reply({content: 'Invoke me with: `O Don Dragon, grant @Member @Role`, `O Don Dragon, revoke @Role from @Member`, or `O Don Dragon, reveal @Member\'s roles`. Select actual Discord mentions.', allowedMentions: {parse: [], repliedUser: false}});
-        return;
+      const canManage = message.member?.permissions.has(PermissionFlagsBits.ManageRoles);
+      if (add || remove || info) {
+        if (!canManage) return;
+        if (add) parsed = { commandName: 'role', args: ['add', add[1], add[2]] };
+        else if (remove) parsed = { commandName: 'role', args: ['remove', remove[2], remove[1]] };
+        else parsed = { commandName: 'role', args: ['info', info[1]] };
+      } else {
+        const activities = new Set(['fish', 'mine', 'work', 'daily', 'balance', 'inventory', 'beg', 'eleaderboard', 'flip', 'roll', 'rank', 'leaderboard', 'ping', 'uptime']);
+        const candidate = parsePrefixCommand('!' + phrase, '!');
+        const name = candidate && resolveCommandAlias(candidate.commandName);
+        if (name && activities.has(name)) {
+          parsed = { commandName: name, args: candidate.args };
+        } else {
+          const commands = [...activities].filter(n => client.commands.has(n)).join(', ');
+          const adminHelp = canManage ? "\nLeadership: grant @Member @Role; revoke @Role from @Member; reveal @Member's roles." : '';
+          await message.reply({content: `Invoke me with **O Don Dragon,** followed by: ${commands}.${adminHelp}`, allowedMentions: {parse: [], repliedUser: false}});
+          return;
+        }
       }
     } else {
       parsed = parsePrefixCommand(message.content, prefix);
@@ -158,7 +169,7 @@ async function handlePrefixCommand(message, client) {
 
     logger.info(`Executing prefix command: ${prefix}${commandName} (resolved to ${resolvedCommandName}) by ${message.author.tag}`);
     
-    await executePrefixCommand(command, message, args, client, prefix, guildConfig);
+    await executePrefixCommand(command, message, args, client, invocation ? 'O Don Dragon, ' : prefix, guildConfig);
   } catch (error) {
     logger.error('Error handling prefix command:', error);
   }
