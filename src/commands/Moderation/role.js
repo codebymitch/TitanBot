@@ -21,7 +21,9 @@ export default {
    const member=await guild.members.fetch(interaction.options.getUser('member',true).id);
    const action=interaction.options.getSubcommand();
    if(action==='info') return reply(`Roles for ${member.user.tag}: ${member.roles.cache.filter(r=>r.id!==guild.id).map(r=>r.name).join(', ').slice(0,1700)||'None'}`);
-   const role=await guild.roles.fetch(interaction.options.getRole('role',true).id);
+   const selectedRole = await interaction.options.getRole('role',true);
+   if (!selectedRole) return reply('That role could not be found.');
+   const role=await guild.roles.fetch(selectedRole.id);
    const me=await guild.members.fetchMe();
    if(!role || role.id===guild.id || role.managed || !role.editable || !me.permissions.has(PermissionFlagsBits.ManageRoles)) return reply('That role cannot be managed by the bot.');
    if(hierarchy.has(role.id) || (role.permissions.bitfield & dangerous)!==0n) return reply('Hierarchy and privileged roles are protected. Manage them directly through authorized Discord leadership.');
@@ -29,10 +31,10 @@ export default {
    if(actor.id!==guild.ownerId && (actor.roles.highest.comparePositionTo(role)<=0 || actor.roles.highest.comparePositionTo(member.roles.highest)<=0)) return reply('Your highest role must be above the target member and role.');
    if(action==='add' && member.roles.cache.has(role.id)) return reply('Member already has that role.');
    if(action==='remove' && !member.roles.cache.has(role.id)) return reply('Member does not have that role.');
-   const reason=`Manual /role ${action} by ${actor.user.tag} (${actor.id})`;
+   const reason=`Manual ${interaction._isPrefixCommand ? 'text role' : '/role'} ${action} by ${actor.user.tag} (${actor.id})`;
    if(action==='add') await member.roles.add(role,reason); else await member.roles.remove(role,reason);
    console.log(`[DragonRole] ${action} member=${member.id} role=${role.id} actor=${actor.id}`);
-   return reply(`${action==='add'?'Assigned':'Removed'} ${role.name} ${action==='add'?'to':'from'} ${member.user.tag}.`);
+   return reply(`${interaction._isPrefixCommand ? 'Your will has been carried out. ' : ''}${action==='add'?'Assigned':'Removed'} ${role.name} ${action==='add'?'to':'from'} ${member.user.tag}.`);
   } catch(error) { console.error('[DragonRole]',error.message); return reply('Role operation failed. Check bot permissions and Railway logs.'); }
  }
 };
