@@ -1,18 +1,9 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DiscordSDK } from "@discord/embedded-app-sdk";
-import {
-  ArrowLeft,
-  Box,
-  Crown,
-  Gamepad2,
-  Grid2X2,
-  Hexagon,
-  Play,
-  RotateCcw,
-  Users,
-} from "lucide-react";
+import { ArrowLeft, Gamepad2, Play, Users } from "lucide-react";
 import { isDiscordIframeContext } from "../utils/activityDetect";
 import { updateArcadeRichPresence } from "../utils/discordRichPresence";
+import { COVER_BY_ID } from "../components/arcade/GameCovers";
 import "../styles/arcade.css";
 
 const ChessGame = lazy(() => import("../components/arcade/ChessGame"));
@@ -20,50 +11,38 @@ const ChessGame = lazy(() => import("../components/arcade/ChessGame"));
 const GAMES = [
   {
     id: "astray",
-    title: "Astray",
-    category: "3D WEBGL",
-    subtitle: "Three.js + Box2D",
-    description:
-      "Roll a steel sphere through procedurally generated 3D brick mazes with real Box2D physics and dynamic lighting.",
-    controls: "Arrow Keys / WASD / On-Screen D-Pad",
+    title: "Astray 3D",
+    genre: "3D WebGL",
+    players: "1P",
+    controls: ["WASD", "Arrows"],
     tone: "blue",
-    Icon: Box,
     iframeSrc: "/games/astray/index.html",
   },
   {
     id: "hextris",
     title: "Hextris",
-    category: "2D ARCADE",
-    subtitle: "60fps Canvas",
-    description:
-      "Fast-paced hexagonal puzzle action. Rotate the hexagon to match 3+ falling colored blocks before they stack past the rim.",
-    controls: "Left / Right Arrows or Tap Sides",
+    genre: "2D Arcade",
+    players: "1P",
+    controls: ["Arrows", "Mouse"],
     tone: "gold",
-    Icon: Hexagon,
     iframeSrc: "/games/hextris/index.html",
   },
   {
     id: "chess",
-    title: "Open-Source Chess",
-    category: "STRATEGY",
-    subtitle: "chess.js Engine",
-    description:
-      "Full-featured tactical chessboard with legal move hints, pawn promotion, move history, 2-Player Pass & Play, or vs AI.",
-    controls: "Drag & Drop or Click Pieces",
+    title: "Chess",
+    genre: "Strategy",
+    players: "1P / 2P",
+    controls: ["Mouse"],
     tone: "blue",
-    Icon: Crown,
     iframeSrc: null,
   },
   {
     id: "2048",
     title: "2048",
-    category: "PUZZLE",
-    subtitle: "Official MIT",
-    description:
-      "Slide numbered tiles across the 4×4 grid to combine matching powers of two and reach the legendary 2048 tile.",
-    controls: "Arrow Keys / WASD / Swipe",
+    genre: "Puzzle",
+    players: "1P",
+    controls: ["WASD", "Arrows"],
     tone: "gold",
-    Icon: Grid2X2,
     iframeSrc: "/games/2048/index.html",
   },
 ];
@@ -113,11 +92,11 @@ async function fetchConfiguredClientId() {
   }
 }
 
-export default function ActivityArcade({ onExitToHome }) {
-  // Strictly null on initial load — NEVER auto-start a game.
+export default function ActivityArcade() {
+  // Strictly null on initial load — ZERO auto-start.
   const [activeGameId, setActiveGameId] = useState(null);
+  const [selectedGameId, setSelectedGameId] = useState(GAMES[0].id);
   const [sessionStart, setSessionStart] = useState(() => Date.now());
-  const [iframeReloadKey, setIframeReloadKey] = useState(0);
   const [inDiscord] = useState(() => isDiscordIframeContext());
   const [sdkMode, setSdkMode] = useState(() =>
     isDiscordIframeContext() ? "connecting" : "browser"
@@ -126,7 +105,17 @@ export default function ActivityArcade({ onExitToHome }) {
   const [participants, setParticipants] = useState([]);
   const sdkRef = useRef(null);
   const iframeRef = useRef(null);
-  const cardRefs = useRef([]);
+  const iframeEscCleanupRef = useRef(null);
+
+  // Lock body/html to pure console viewport while /activity is mounted
+  useEffect(() => {
+    document.documentElement.classList.add("fa-console-lock");
+    document.body.classList.add("fa-console-lock");
+    return () => {
+      document.documentElement.classList.remove("fa-console-lock");
+      document.body.classList.remove("fa-console-lock");
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -242,7 +231,7 @@ export default function ActivityArcade({ onExitToHome }) {
             .catch(() => {});
         };
       } catch (err) {
-        console.warn("Discord Activity fallback to Browser Arcade Mode:", err?.message || err);
+        console.warn("Discord Activity fallback to Local Console Mode:", err?.message || err);
         if (!cancelled) {
           setSdkMode("browser");
         }
@@ -264,6 +253,11 @@ export default function ActivityArcade({ onExitToHome }) {
     return [{ id: "local", username: "Player 1", global_name: "Player 1", avatar: null }];
   }, [participants, currentUser]);
 
+  const selectedGame = useMemo(
+    () => GAMES.find((g) => g.id === selectedGameId) || GAMES[0],
+    [selectedGameId]
+  );
+
   const activeGame = useMemo(
     () => GAMES.find((g) => g.id === activeGameId) || null,
     [activeGameId]
@@ -278,110 +272,169 @@ export default function ActivityArcade({ onExitToHome }) {
     });
   }, [sdkMode, activeGame, displayParticipants.length, sessionStart]);
 
-  const handleLaunchGame = (gameId) => {
-    setIframeReloadKey(0);
-    setSessionStart(Date.now());
-    setActiveGameId(gameId);
-  };
+  const handleLaunchGame = useCallback(
+    (gameId = selectedGameId) => {
+      setSelectedGameId(gameId);
+      setSessionStart(Date.now());
+      setActiveGameId(gameId);
+    },
+    [selectedGameId]
+  );
 
-  const handleBackToLobby = () => {
+  const handleExitToGrid = useCallback(() => {
+    if (iframeEscCleanupRef.current) {
+      iframeEscCleanupRef.current();
+      iframeEscCleanupRef.current = null;
+    }
     setSessionStart(Date.now());
     setActiveGameId(null);
-  };
+  }, []);
 
-  const handleCardMove = (e, idx) => {
-    const el = cardRefs.current[idx];
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / Math.max(rect.width, 1);
-    const py = (e.clientY - rect.top) / Math.max(rect.height, 1);
-    el.style.setProperty("--glare-x", `${(px * 100).toFixed(1)}%`);
-    el.style.setProperty("--glare-y", `${(py * 100).toFixed(1)}%`);
-    el.style.setProperty("--rx", `${((0.5 - py) * 7).toFixed(2)}deg`);
-    el.style.setProperty("--ry", `${((px - 0.5) * 7).toFixed(2)}deg`);
-  };
+  // Keyboard console controls: Arrow keys move grid selection, Enter launches, Esc exits to grid
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (activeGameId) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          handleExitToGrid();
+        }
+        return;
+      }
 
-  const handleCardLeave = (idx) => {
-    const el = cardRefs.current[idx];
-    if (!el) return;
-    el.style.setProperty("--rx", "0deg");
-    el.style.setProperty("--ry", "0deg");
-  };
+      if (e.key === "Enter") {
+        const tag = document.activeElement?.tagName;
+        if (tag !== "BUTTON") {
+          e.preventDefault();
+        }
+        handleLaunchGame(selectedGameId);
+        return;
+      }
 
-  const statusPillText =
-    sdkMode === "discord"
-      ? "Live in Voice"
-      : sdkMode === "connecting"
-        ? "Syncing Voice..."
-        : "Browser Mode";
+      const idx = GAMES.findIndex((g) => g.id === selectedGameId);
+      if (idx === -1) return;
+
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        const next = GAMES[(idx + 1) % GAMES.length];
+        setSelectedGameId(next.id);
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const prev = GAMES[(idx - 1 + GAMES.length) % GAMES.length];
+        setSelectedGameId(prev.id);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeGameId, selectedGameId, handleLaunchGame, handleExitToGrid]);
+
+  useEffect(() => {
+    return () => {
+      if (iframeEscCleanupRef.current) {
+        iframeEscCleanupRef.current();
+        iframeEscCleanupRef.current = null;
+      }
+    };
+  }, []);
+
+  // Fullscreen 100dvh Host Viewport when a game is launched
+  if (activeGame) {
+    return (
+      <div className="fa-console-host" role="application" aria-label={activeGame.title}>
+        <button
+          type="button"
+          className="fa-exit-grid-pill"
+          onClick={handleExitToGrid}
+          title="Exit to Grid (Esc)"
+        >
+          <ArrowLeft size={14} strokeWidth={2.2} aria-hidden="true" />
+          <span>Exit to Grid</span>
+          <kbd className="fa-pill-kbd">ESC</kbd>
+        </button>
+
+        {activeGame.iframeSrc ? (
+          <iframe
+            key={activeGame.id}
+            ref={iframeRef}
+            src={activeGame.iframeSrc}
+            title={activeGame.title}
+            className="fa-console-iframe"
+            allow="autoplay; fullscreen"
+            onLoad={() => {
+              if (iframeEscCleanupRef.current) {
+                iframeEscCleanupRef.current();
+                iframeEscCleanupRef.current = null;
+              }
+              try {
+                const win = iframeRef.current?.contentWindow;
+                if (win) {
+                  win.focus();
+                  const onFrameKeyDown = (ev) => {
+                    if (ev.key === "Escape") {
+                      ev.preventDefault();
+                      handleExitToGrid();
+                    }
+                  };
+                  win.addEventListener("keydown", onFrameKeyDown);
+                  iframeEscCleanupRef.current = () => {
+                    try {
+                      win.removeEventListener("keydown", onFrameKeyDown);
+                    } catch {
+                      // ignore
+                    }
+                  };
+                }
+              } catch {
+                // ignore focus/frame error
+              }
+            }}
+          />
+        ) : (
+          <div className="fa-console-native-wrap">
+            <Suspense
+              fallback={
+                <div className="fa-console-loading">
+                  <Gamepad2 size={30} strokeWidth={2.2} />
+                  <span>LOADING CHESS</span>
+                </div>
+              }
+            >
+              <ChessGame key="chess" />
+            </Suspense>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
-    <div className="fa-arcade-root">
-      <header className={`fa-arcade-topbar ${activeGame ? "is-in-game" : ""}`}>
-        <div className="fa-arcade-brand">
-          {activeGame && (
-            <button
-              type="button"
-              className="fa-back-lobby-btn btn-3d"
-              onClick={handleBackToLobby}
-            >
-              <ArrowLeft size={15} strokeWidth={2.2} />
-              <span>Back to Lobby</span>
-            </button>
-          )}
-          <div className="fa-arcade-logo" aria-hidden="true">
-            <img src="/assets/fallenangel-wings.webp" alt="" />
+    <div className="fa-console-root">
+      {/* Top Console Status Strip (h-12 px-5 bg-[#0D0F14] border-b border-white/[0.07]) */}
+      <header className="fa-console-strip">
+        <div className="fa-console-strip-left">
+          <div className="fa-console-badge">
+            <Gamepad2 size={14} strokeWidth={2.2} aria-hidden="true" />
+            <span>FALLEN ANGEL ARCADE</span>
           </div>
-          <div className="fa-arcade-title-wrap">
-            <span className="fa-arcade-title">
-              {activeGame ? activeGame.title : "Fallen Angel Arcade"}
-            </span>
-            <span className="fa-arcade-sub">
-              {activeGame ? `${activeGame.category} · ${activeGame.subtitle}` : "Voice Activity Lobby"}
-            </span>
-          </div>
+          <span className="fa-console-ready-count">
+            <span className="fa-ready-dot" aria-hidden="true" />
+            {GAMES.length} GAMES READY
+          </span>
         </div>
 
-        <div className="fa-arcade-right">
-          {activeGame?.iframeSrc && (
-            <button
-              type="button"
-              className="fa-arcade-action-pill"
-              onClick={() => setIframeReloadKey((k) => k + 1)}
-              title={`Restart ${activeGame.title}`}
-            >
-              <RotateCcw size={14} strokeWidth={2.2} />
-              <span>Restart</span>
-            </button>
-          )}
-
-          {/* Rich Presence Live Status Pill */}
+        <div className="fa-console-strip-right">
           <div
-            className={`fa-presence-pill ${
-              sdkMode === "discord"
-                ? "is-live"
-                : sdkMode === "connecting"
-                  ? "is-syncing"
-                  : "is-browser"
-            }`}
-          >
-            <span className="fa-presence-dot" aria-hidden="true" />
-            <span>{statusPillText}</span>
-          </div>
-
-          {/* Voice Participants Avatar Stack */}
-          <div
-            className="fa-participants-pill"
+            className="fa-voice-avatars"
             title={displayParticipants
               .map((p) => p.nickname || p.global_name || p.username)
               .join(", ")}
           >
-            <div className="fa-participant-stack">
-              {displayParticipants.slice(0, 5).map((p) => {
+            <div className="fa-voice-stack">
+              {displayParticipants.slice(0, 6).map((p) => {
                 const name = p.nickname || p.global_name || p.username || "Player";
                 const avatarUrl = p.id !== "local" ? getAvatarUrl(p) : null;
                 return (
-                  <div key={p.id || name} className="fa-participant-avatar" title={name}>
+                  <div key={p.id || name} className="fa-voice-avatar" title={name}>
                     {avatarUrl ? (
                       <img src={avatarUrl} alt={name} />
                     ) : (
@@ -391,154 +444,106 @@ export default function ActivityArcade({ onExitToHome }) {
                 );
               })}
             </div>
-            <span className="fa-participant-count">
-              <Users size={12} strokeWidth={2.2} />
-              <span>
-                {sdkMode === "discord"
-                  ? `${displayParticipants.length}`
-                  : currentUser
-                    ? currentUser.global_name || currentUser.username
-                    : "Solo"}
-              </span>
+            <span className="fa-voice-count">
+              <Users size={12} strokeWidth={2.2} aria-hidden="true" />
+              <span>{displayParticipants.length}</span>
             </span>
           </div>
 
-          {!inDiscord && onExitToHome && (
-            <button
-              type="button"
-              className="fa-arcade-action-pill"
-              onClick={onExitToHome}
-              title="Back to Fallen Angel Dashboard"
-            >
-              <ArrowLeft size={14} strokeWidth={2.2} />
-              <span>Dashboard</span>
-            </button>
-          )}
+          <div
+            className={`fa-voice-status-pill ${
+              sdkMode === "syncing" || sdkMode === "connecting" ? "is-syncing" : "is-connected"
+            }`}
+          >
+            <span className="fa-voice-dot" aria-hidden="true" />
+            <span>
+              {sdkMode === "connecting" ? "CONNECTING VOICE" : "VOICE CONNECTED"}
+            </span>
+          </div>
         </div>
       </header>
 
-      <main className={`fa-arcade-stage ${activeGame ? "is-playing" : ""}`}>
-        {!activeGame ? (
-          <section className="fa-lobby-wrap sapphire-scroll" aria-label="Fallen Angel Arcade Lobby">
-            <div className="fa-lobby-header">
-              <div className="fa-lobby-intro">
-                <span className="fa-lobby-kicker">VOICE ARCADE</span>
-                <h1 className="fa-lobby-heading">Choose a game to play together</h1>
-                <p className="fa-lobby-sub">
-                  Pick from 3D WebGL, fast 2D arcade, tactical chess, or 2048. Nothing launches until
-                  you click Play Game.
-                </p>
+      {/* Main Steam-Style Console Deck */}
+      <main className="fa-console-deck">
+        {/* Live Selected Console Launch Header */}
+        <section
+          className={`fa-launch-header tone-${selectedGame.tone}`}
+          aria-live="polite"
+          aria-label="Selected Game Launch Bar"
+        >
+          <div className="fa-launch-left">
+            <div className="fa-launch-thumb" aria-hidden="true">
+              {React.createElement(COVER_BY_ID[selectedGame.id])}
+            </div>
+            <div className="fa-launch-meta">
+              <div className="fa-launch-tags">
+                <span className={`fa-genre-tag tone-${selectedGame.tone}`}>
+                  {selectedGame.genre}
+                </span>
+                <span className="fa-players-tag">{selectedGame.players}</span>
               </div>
-
-              <div className="fa-lobby-voice-panel">
-                <div className="fa-lobby-voice-label">
-                  <span className="fa-presence-dot" aria-hidden="true" />
-                  <span>
-                    {sdkMode === "discord"
-                      ? `Live Voice (${displayParticipants.length})`
-                      : "Session Players"}
-                  </span>
-                </div>
-                <div className="fa-lobby-voice-list">
-                  {displayParticipants.map((p) => {
-                    const name = p.nickname || p.global_name || p.username || "Player";
-                    const avatarUrl = p.id !== "local" ? getAvatarUrl(p) : null;
-                    return (
-                      <div key={p.id || name} className="fa-lobby-participant-chip">
-                        <div className="fa-lobby-chip-avatar">
-                          {avatarUrl ? (
-                            <img src={avatarUrl} alt={name} />
-                          ) : (
-                            <span>{name.slice(0, 2).toUpperCase()}</span>
-                          )}
-                        </div>
-                        <span className="fa-lobby-chip-name">{name}</span>
-                      </div>
-                    );
-                  })}
+              <h1 className="fa-launch-title">{selectedGame.title}</h1>
+              <div className="fa-launch-controls">
+                <span className="fa-controls-label">CONTROLS</span>
+                <div className="fa-keycap-row">
+                  {selectedGame.controls.map((ctrl) => (
+                    <kbd key={ctrl} className="fa-keycap">
+                      {ctrl}
+                    </kbd>
+                  ))}
                 </div>
               </div>
             </div>
-
-            <div className="fa-lobby-grid">
-              {GAMES.map((game, idx) => {
-                const IconComponent = game.Icon;
-                return (
-                  <article
-                    key={game.id}
-                    ref={(el) => {
-                      cardRefs.current[idx] = el;
-                    }}
-                    className={`fa-lobby-card tone-${game.tone}`}
-                    onMouseMove={(e) => handleCardMove(e, idx)}
-                    onMouseLeave={() => handleCardLeave(idx)}
-                  >
-                    <span className="fa-lobby-card-glare" aria-hidden="true" />
-                    <div className="fa-lobby-card-top">
-                      <div className={`fa-lobby-icon-badge tone-${game.tone}`} aria-hidden="true">
-                        <IconComponent size={20} strokeWidth={2.2} />
-                      </div>
-                      <span className={`fa-arcade-cat-badge tone-${game.tone}`}>
-                        {game.category}
-                      </span>
-                    </div>
-
-                    <div className="fa-lobby-card-body">
-                      <div className="fa-lobby-title-row">
-                        <h2 className="fa-lobby-card-title">{game.title}</h2>
-                        <span className="fa-lobby-subpill">{game.subtitle}</span>
-                      </div>
-                      <p className="fa-lobby-card-desc">{game.description}</p>
-                    </div>
-
-                    <div className="fa-lobby-card-meta">
-                      <span className="fa-lobby-tech">{game.controls}</span>
-                      <button
-                        type="button"
-                        className="fa-arcade-cta btn-3d"
-                        onClick={() => handleLaunchGame(game.id)}
-                      >
-                        <Play size={14} strokeWidth={2.2} fill="currentColor" />
-                        <span>Play Game</span>
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        ) : (
-          <div className="fa-game-frame">
-            {activeGame.iframeSrc ? (
-              <iframe
-                key={`${activeGame.id}-${iframeReloadKey}`}
-                ref={iframeRef}
-                src={activeGame.iframeSrc}
-                title={activeGame.title}
-                className="fa-game-iframe"
-                allow="autoplay; fullscreen"
-                onLoad={() => {
-                  try {
-                    iframeRef.current?.contentWindow?.focus();
-                  } catch {
-                    // ignore focus error
-                  }
-                }}
-              />
-            ) : (
-              <Suspense
-                fallback={
-                  <div className="fa-game-overlay">
-                    <Gamepad2 size={32} strokeWidth={2.2} style={{ color: "#3B82F6" }} />
-                    <div className="fa-overlay-kicker">LOADING CHESS ENGINE</div>
-                  </div>
-                }
-              >
-                <ChessGame key="chess" />
-              </Suspense>
-            )}
           </div>
-        )}
+
+          <div className="fa-launch-actions">
+            <button
+              type="button"
+              className="fa-launch-btn btn-3d"
+              onClick={() => handleLaunchGame(selectedGame.id)}
+            >
+              <Play size={14} strokeWidth={2.4} fill="currentColor" aria-hidden="true" />
+              <span>LAUNCH GAME</span>
+            </button>
+            <span className="fa-enter-hint">
+              Press <kbd>Enter</kbd> to launch
+            </span>
+          </div>
+        </section>
+
+        {/* Steam-Style Game Cover Capsule Grid */}
+        <section className="fa-cover-grid" aria-label="Game Library Grid">
+          {GAMES.map((game) => {
+            const CoverArt = COVER_BY_ID[game.id];
+            const isSelected = selectedGame.id === game.id;
+            return (
+              <button
+                key={game.id}
+                type="button"
+                className={`fa-cover-tile tone-${game.tone} ${isSelected ? "is-selected" : ""}`}
+                onMouseEnter={() => setSelectedGameId(game.id)}
+                onFocus={() => setSelectedGameId(game.id)}
+                onClick={() => setSelectedGameId(game.id)}
+                onDoubleClick={() => handleLaunchGame(game.id)}
+                aria-pressed={isSelected}
+              >
+                <div className="fa-cover-art">
+                  <CoverArt />
+                </div>
+
+                <div className="fa-cover-top-badges">
+                  <span className={`fa-genre-tag tone-${game.tone}`}>{game.genre}</span>
+                  <span className="fa-players-tag">{game.players}</span>
+                </div>
+
+                <div className="fa-cover-scrim">
+                  <span className="fa-cover-title">{game.title}</span>
+                  <span className="fa-cover-controls">{game.controls.join(" / ")}</span>
+                </div>
+              </button>
+            );
+          })}
+        </section>
       </main>
     </div>
   );

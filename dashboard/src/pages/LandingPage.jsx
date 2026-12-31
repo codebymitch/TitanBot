@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from "react";
+import React, { Suspense, lazy, useEffect } from "react";
 import HeroScrollMask from "../components/landing/HeroScrollMask";
 
 const CylinderShowcase = lazy(() =>
@@ -16,6 +16,15 @@ function ShowcaseSkeleton() {
 }
 
 export default function LandingPage({ onDashboard, onAddToDiscord, onNavigateLegal }) {
+  useEffect(() => {
+    document.documentElement.classList.add("no-scrollbar");
+    document.body.classList.add("no-scrollbar");
+    return () => {
+      document.documentElement.classList.remove("no-scrollbar");
+      document.body.classList.remove("no-scrollbar");
+    };
+  }, []);
+
   return (
     <main className="fa-landing-root">
       <HeroScrollMask

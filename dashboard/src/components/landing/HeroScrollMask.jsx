@@ -18,6 +18,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
   const sectionRef = useRef(null);
   const headerRef = useRef(null);
   const maskCanvasRef = useRef(null);
+  const backdropRef = useRef(null);
   const birdsWrapRef = useRef(null);
   const videoRef = useRef(null);
   const posterRef = useRef(null);
@@ -128,6 +129,8 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
 
       if (lowerRef.current) {
         const { textBottomY } = getTextMetrics();
@@ -141,6 +144,12 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
 
     let lastUnlocked = false;
     const applyDomState = (p) => {
+      const maskPhase = Math.min(1, Math.max(0, p / 0.68));
+      const easedMask = 1 - Math.pow(1 - maskPhase, 3);
+      if (backdropRef.current) {
+        backdropRef.current.style.opacity = easedMask.toFixed(3);
+      }
+
       // Strict late opacity for pixel birds: hidden until mask finishes (0.72..1.0)
       if (birdsWrapRef.current) {
         if (p < 0.72) {
@@ -204,23 +213,18 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
       const maskPhase = Math.min(1, Math.max(0, p / 0.68));
       const easedMask = 1 - Math.pow(1 - maskPhase, 3);
 
-      const mediaReady = video && video.readyState >= 2;
-      const src = mediaReady ? video : posterRef.current;
-      const srcW = mediaReady ? video.videoWidth : posterRef.current?.naturalWidth || 0;
-      const srcH = mediaReady ? video.videoHeight : posterRef.current?.naturalHeight || 0;
-
       ctx.clearRect(0, 0, width, height);
 
-      const { baseFontSize, lineGap, centerY } = getTextMetrics();
-      const letterScale = 3.2 - easedMask * 2.2;
-      const centerX = width * 0.5;
+      if (maskPhase >= 0.02) {
+        const mediaReady = video && video.readyState >= 2;
+        const src = mediaReady ? video : posterRef.current;
+        const srcW = mediaReady ? video.videoWidth : posterRef.current?.naturalWidth || 0;
+        const srcH = mediaReady ? video.videoHeight : posterRef.current?.naturalHeight || 0;
 
-      if (maskPhase < 0.02 && src) {
-        ctx.save();
-        ctx.globalAlpha = 0.88;
-        drawCover(ctx, src, srcW, srcH, width, height);
-        ctx.restore();
-      } else {
+        const { baseFontSize, lineGap, centerY } = getTextMetrics();
+        const letterScale = 3.2 - easedMask * 2.2;
+        const centerX = width * 0.5;
+
         // 100% solid bold geometric display text mask
         ctx.save();
         ctx.translate(centerX, centerY);
@@ -264,16 +268,6 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
           ctx.fillStyle = "#ffffff";
           ctx.fillText("FALLEN", 0, -lineGap * 0.52);
           ctx.fillText("ANGEL", 0, lineGap * 0.52);
-          ctx.restore();
-        }
-
-        // Outer ambient video smoothly shrinks away until text sits cleanly over pure black
-        const outerAlpha = 1 - easedMask;
-        if (outerAlpha > 0.005 && src) {
-          ctx.save();
-          ctx.globalCompositeOperation = "destination-over";
-          ctx.globalAlpha = outerAlpha * 0.88;
-          drawCover(ctx, src, srcW, srcH, width, height);
           ctx.restore();
         }
       }
@@ -326,7 +320,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
       isTransitioningRef.current = true;
       if (typeof window !== "undefined") window.__faHeroLocked = true;
       getLenis?.()?.stop?.();
-      if (window.scrollY > 0) window.scrollTo(0, 0);
+      if (window.scrollY > 0) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
 
       const duration = 650;
       const startTime = performance.now();
@@ -337,7 +331,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
         const nextP = fromP + (targetProgress - fromP) * eased;
         progressRef.current = nextP;
         applyDomState(nextP);
-        if (window.scrollY > 0) window.scrollTo(0, 0);
+        if (window.scrollY > 0) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
 
         if (t < 1) {
           tweenRaf = requestAnimationFrame(step);
@@ -347,7 +341,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
           heroStageRef.current = targetStage;
           cooldownUntilRef.current = performance.now() + 280;
           applyDomState(targetProgress);
-          if (window.scrollY > 0) window.scrollTo(0, 0);
+          if (window.scrollY > 0) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
           unlockScroll();
         }
       };
@@ -563,9 +557,11 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
         aria-label="Fallen Angel Hero Showcase"
       >
         <div className="fa-hero-sticky">
+          <div className="fa-hero-atmosphere-fallback" aria-hidden="true" />
+
           <video
             ref={videoRef}
-            className="fa-hero-video-source"
+            className="fa-hero-video-source object-cover w-full h-full"
             autoPlay
             loop
             muted
@@ -574,10 +570,12 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
             poster="/assets/hero-poster.webp"
             aria-hidden="true"
           >
+            <source src="/hero-bg.mp4" type="video/mp4" />
             <source src="/assets/hero-ambient.webm" type="video/webm" />
             <source src="/assets/hero-ambient.mp4" type="video/mp4" />
           </video>
 
+          <div ref={backdropRef} className="fa-hero-backdrop" aria-hidden="true" />
           <div className="fa-hero-vignette" aria-hidden="true" />
 
           <div

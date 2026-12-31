@@ -5,13 +5,30 @@
    ========================================================================== */
 
 html {
-  scroll-behavior: auto !important;
+  scroll-behavior: smooth;
   background: var(--fa-bg-void);
 }
 
 html.lenis,
 html.lenis body {
   height: auto;
+}
+
+html.lenis.lenis-smooth {
+  scroll-behavior: auto;
+}
+
+html.no-scrollbar,
+body.no-scrollbar,
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html.no-scrollbar::-webkit-scrollbar,
+body.no-scrollbar::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .fa-sr-only {
@@ -191,8 +208,9 @@ html.lenis body {
   font-size: 13.5px;
 }
 
+/* Physical 3D Secondary Button (Add to Discord) — exact 5px lip depth, NO gold outline */
 .fa-hero-secondary {
-  --lip-color: #0b0c10;
+  --lip-color: #0B0C10;
   height: 48px;
   min-height: 48px;
   display: inline-flex;
@@ -202,20 +220,43 @@ html.lenis body {
   padding: 0 22px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: #1b1d23;
+  background: #1D2028;
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
+  outline: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 5px 0 #0B0C10,
+    0 10px 20px rgba(0, 0, 0, 0.45);
+}
+
+.fa-hero-secondary:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.32);
+  outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .fa-hero-secondary:hover {
-    background: #22252d;
-    border-color: rgba(255, 255, 255, 0.2);
+  .fa-hero-secondary:hover:not(:disabled) {
+    background: #232731;
+    border-color: rgba(255, 255, 255, 0.18);
+    transform: translate3d(0, -2px, 0);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      0 7px 0 #0B0C10,
+      0 14px 24px rgba(0, 0, 0, 0.5);
   }
+}
+
+.fa-hero-secondary:active:not(:disabled) {
+  transform: translate3d(0, 3px, 0) scale(0.98) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 2px 0 #0B0C10,
+    0 4px 8px rgba(0, 0, 0, 0.4);
 }
 
 /* ==========================================================================
@@ -243,12 +284,39 @@ html.lenis body {
   isolation: isolate;
 }
 
+.fa-hero-atmosphere-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(37, 99, 235, 0.14), transparent 58%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.03), transparent 70%),
+    linear-gradient(180deg, #090a0f 0%, #070709 100%);
+}
+
+/* Native 1:1 Video Layer — NEVER CSS scale(>1) to prevent blurry GPU texture rasterization */
 .fa-hero-video-source {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0.001;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: none;
+  filter: contrast(1.08) brightness(0.92);
+  z-index: 0;
   pointer-events: none;
+}
+
+.fa-hero-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #070709;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
 }
 
 .fa-hero-vignette {
@@ -258,7 +326,7 @@ html.lenis body {
   pointer-events: none;
   background:
     radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.03), transparent 60%),
-    linear-gradient(180deg, rgba(7, 7, 9, 0.5) 0%, transparent 25%, rgba(7, 7, 9, 0.88) 100%);
+    linear-gradient(180deg, rgba(7, 7, 9, 0.45) 0%, transparent 25%, rgba(7, 7, 9, 0.86) 100%);
 }
 
 .fa-hero-birds-layer {

@@ -2696,7 +2696,9 @@ body {
 .sapphire-dash-shell svg.lucide,
 .sapphire-docs-page svg.lucide,
 .fa-landing-root svg.lucide,
-.fa-arcade-root svg.lucide {
+.fa-arcade-root svg.lucide,
+.fa-console-root svg.lucide,
+.fa-console-host svg.lucide {
   stroke-width: 2.2;
   shape-rendering: geometricPrecision;
 }
@@ -2716,10 +2718,10 @@ body {
 }
 
 .btn-3d.btn-3d-dark {
-  --lip-color: #0b0c10;
+  --lip-color: #0B0C10;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 5px 0 var(--lip-color),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 5px 0 #0B0C10,
     0 10px 20px rgba(0, 0, 0, 0.45);
 }
 
@@ -2731,6 +2733,14 @@ body {
       0 7px 0 var(--lip-color),
       0 14px 24px rgba(0, 0, 0, 0.5);
     filter: brightness(1.06);
+  }
+
+  .btn-3d.btn-3d-dark:hover:not(:disabled) {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      0 7px 0 #0B0C10,
+      0 14px 24px rgba(0, 0, 0, 0.5);
+    filter: none;
   }
 }
 

@@ -93,7 +93,7 @@ export default function SmoothScroll({ children }) {
     if (
       lenisRef.current &&
       !document.querySelector(
-        ".sapphire-picker-page, .sapphire-dash-shell, .sapphire-portal-page, .sapphire-legal-page"
+        ".sapphire-picker-page, .sapphire-dash-shell, .sapphire-portal-page, .sapphire-legal-page, .sapphire-docs-page"
       )
     ) {
       lenisRef.current.scrollTo(target, {

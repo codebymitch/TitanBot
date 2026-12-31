@@ -250,14 +250,14 @@ export default function App() {
   function navigateToLanding() {
     window.history.pushState({}, "", "/");
     setScreen("landing");
-    window.scrollTo({ top: 0, behavior: "auto" });
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function navigateToLegal(type) {
     const target = type === "privacy" ? "privacy" : "terms";
     window.history.pushState({}, "", `/${target}`);
     setScreen(target);
-    window.scrollTo({ top: 0, behavior: "auto" });
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function navigateToDocs(slug = "getting-started") {
@@ -265,7 +265,7 @@ export default function App() {
     setDocsSlug(clean);
     window.history.pushState({}, "", `/docs/${clean}`);
     setScreen("docs");
-    window.scrollTo({ top: 0, behavior: "auto" });
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function logout() {
@@ -284,12 +284,7 @@ export default function App() {
           </div>
         }
       >
-        <ActivityArcade
-          onExitToHome={() => {
-            window.history.pushState({}, "", "/");
-            setScreen("landing");
-          }}
-        />
+        <ActivityArcade />
       </Suspense>
     );
   }
