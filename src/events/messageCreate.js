@@ -63,15 +63,38 @@ async function handlePrefixCommand(message, client) {
         else if (remove) parsed = { commandName: 'role', args: ['remove', remove[2], remove[1]] };
         else parsed = { commandName: 'role', args: ['info', info[1]] };
       } else {
-        const activities = new Set(['fish', 'mine', 'work', 'daily', 'balance', 'inventory', 'beg', 'eleaderboard', 'flip', 'roll', 'rank', 'leaderboard', 'ping', 'uptime']);
-        const candidate = parsePrefixCommand('!' + phrase, '!');
+        const activities = new Set(['fish', 'mine', 'work', 'daily', 'balance', 'inventory', 'beg', 'eleaderboard', 'flip', 'roll', 'rank', 'leaderboard', 'ping', 'uptime', 'crime', 'deposit', 'withdraw', 'rob', 'gamble', 'pay', 'buy']);
+        const normalized = phrase.toLowerCase().replace(/[.!?]+$/, '').trim();
+        const ranks = [['1492225496107450468', 'my King'], ['1495576457617870969', 'SectDragon'], ['1492224262810112010', 'ExaDragon'], ['1492217600879624353', 'MugenDragon'], ['1495568844515966996', 'TrustedDragon'], ['1492219451054096554', 'young Dragon']];
+        const address = ranks.find(([id]) => message.member?.roles.cache.has(id))?.[1] || 'Tamer';
+        const respond = content => message.reply({content, allowedMentions: {parse: [], repliedUser: false}});
+        if (/^(?:hello|hi|hey|good morning|good afternoon|good evening|good night)$/.test(normalized)) {
+          await respond(`Greetings, ${address}. May your journey bring honor to the Sect.`);
+          return;
+        }
+        const aliases = new Map([['take me fishing','fish'], ["let's go mining",'mine'], ['send me to work','work'], ['claim my daily reward','daily'], ['how much money do i have','balance'], ['show my belongings','inventory'], ['go fishing','fish'], ['go mining','mine']]);
+        const candidate = parsePrefixCommand('!' + (aliases.get(normalized) || phrase), '!');
         const name = candidate && resolveCommandAlias(candidate.commandName);
         if (name && activities.has(name)) {
-          parsed = { commandName: name, args: candidate.args };
+          const args = candidate.args;
+          if (name === 'crime') {
+            const type = args.join(' ').toLowerCase().replace(/\s+/g, '-');
+            if (!['pickpocketing','burglary','bank-heist','art-theft','cybercrime'].includes(type)) {
+              await respond(`${address}, choose an in-game crime: pickpocketing, burglary, bank-heist, art-theft or cybercrime. Example: O Don Dragon, crime burglary`);
+              return;
+            }
+            parsed = {commandName: name, args: [type]};
+          } else {
+            const usage = {deposit:'deposit 100', withdraw:'withdraw 100', rob:'rob @Member', gamble:'gamble 100', pay:'pay @Member 100', buy:'buy item_id 1'};
+            if (usage[name] && !args.length) {
+              await respond(`Example: O Don Dragon, ${usage[name]}`);
+              return;
+            }
+            parsed = { commandName: name, args };
+          }
         } else {
-          const commands = [...activities].filter(n => client.commands.has(n)).join(', ');
-          const adminHelp = canManage ? "\nLeadership: grant @Member @Role; revoke @Role from @Member; reveal @Member's roles." : '';
-          await message.reply({content: `Invoke me with **O Don Dragon,** followed by: ${commands}.${adminHelp}`, allowedMentions: {parse: [], repliedUser: false}});
+          const adminHelp = canManage ? "\n**Leadership:** grant @Member @Role; revoke @Role from @Member; reveal @Member's roles." : '';
+          await respond(`**Dragon Invocation Directory — ${address}**\n**Activities:** fish, mine, work, daily, beg, crime <type>, rob @Member, gamble <amount>\n**Economy:** balance, inventory, eleaderboard, deposit <amount>, withdraw <amount>, pay @Member <amount>, buy <item_id> [quantity]\n**Fun:** flip, roll\n**Utility:** rank, leaderboard, ping, uptime\n**Greetings:** hello, good morning, good evening\nStart with **O Don Dragon,** followed by a command.${adminHelp}`);
           return;
         }
       }
