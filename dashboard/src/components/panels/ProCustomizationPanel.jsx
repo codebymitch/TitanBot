@@ -3,7 +3,6 @@ import { Bot, Crown, Image as ImageIcon, Save, ShieldCheck, Upload, Zap } from '
 import { apiRequest } from '../../api';
 import {
   ColorPickerField,
-  ErrorBanner,
   ModuleHeader,
   SettingRow,
   SettingsCard,
@@ -22,7 +21,6 @@ export default function ProCustomizationPanel({ server, bundle, reloadBundle, ad
   const [levelArtUrl, setLevelArtUrl] = useState(bundle?.guildConfig?.premiumCards?.levelUpCardArtUrl || '');
   const [cardAccentColor, setCardAccentColor] = useState(bundle?.guildConfig?.premiumCards?.accentColor || '#2563EB');
   const [savingCards, setSavingCards] = useState(false);
-  const [error, setError] = useState(null);
 
   useEffect(() => {
     setBotNick(bundle?.guildConfig?.botProfile?.nick || '');
@@ -40,7 +38,11 @@ export default function ProCustomizationPanel({ server, bundle, reloadBundle, ad
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 400_000) {
-      setError('Server bot avatar image must be under 400 KB.');
+      addToast?.({
+        type: 'error',
+        title: 'Image Too Large',
+        message: 'Server bot avatar image must be under 400 KB.',
+      });
       return;
     }
     const reader = new FileReader();
@@ -52,7 +54,6 @@ export default function ProCustomizationPanel({ server, bundle, reloadBundle, ad
 
   async function saveBotProfile() {
     setSavingBotProfile(true);
-    setError(null);
     try {
       await apiRequest(`/api/guilds/${guildId}/bot-profile`, {
         method: 'POST',
@@ -71,7 +72,11 @@ export default function ProCustomizationPanel({ server, bundle, reloadBundle, ad
       });
       await reloadBundle?.();
     } catch (err) {
-      setError(err.message || 'Failed to update bot profile.');
+      addToast?.({
+        type: 'error',
+        title: 'Could Not Update Bot Profile',
+        message: err.message || 'Failed to update bot profile.',
+      });
     } finally {
       setSavingBotProfile(false);
     }
@@ -79,7 +84,6 @@ export default function ProCustomizationPanel({ server, bundle, reloadBundle, ad
 
   async function savePremiumCards() {
     setSavingCards(true);
-    setError(null);
     try {
       await apiRequest(`/api/guilds/${guildId}/premium-cards`, {
         method: 'POST',
@@ -97,14 +101,18 @@ export default function ProCustomizationPanel({ server, bundle, reloadBundle, ad
       });
       await reloadBundle?.();
     } catch (err) {
-      setError(err.message || 'Failed to save custom card art.');
+      addToast?.({
+        type: 'error',
+        title: 'Could Not Save Card Studio',
+        message: err.message || 'Failed to save custom card art.',
+      });
     } finally {
       setSavingCards(false);
     }
   }
 
   return (
-    <div className="sapphire-panel-stack">
+    <div className="sapphire-panel-stack fa-stack">
       <ModuleHeader
         icon={Crown}
         title="Pro Customization"
@@ -116,8 +124,6 @@ export default function ProCustomizationPanel({ server, bundle, reloadBundle, ad
           </span>
         }
       />
-
-      <ErrorBanner error={error} onRetry={() => setError(null)} />
 
       <SettingsCard
         title="White-Label Bot Identity (This Server Only)"

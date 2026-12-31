@@ -165,7 +165,7 @@ body.no-scrollbar::-webkit-scrollbar,
   padding: 0 22px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: #1D2028;
+  background: #1C1F26;
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 600;
@@ -174,7 +174,7 @@ body.no-scrollbar::-webkit-scrollbar,
   cursor: pointer;
   outline: none;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
     0 5px 0 #0B0C10,
     0 10px 20px rgba(0, 0, 0, 0.45);
 }
@@ -190,7 +190,7 @@ body.no-scrollbar::-webkit-scrollbar,
     border-color: rgba(255, 255, 255, 0.18);
     transform: translate3d(0, -2px, 0);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
       0 7px 0 #0B0C10,
       0 14px 24px rgba(0, 0, 0, 0.5);
   }
@@ -209,6 +209,9 @@ body.no-scrollbar::-webkit-scrollbar,
    ========================================================================== */
 .fa-landing-root {
   position: relative;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   background: #070709;
 }
 

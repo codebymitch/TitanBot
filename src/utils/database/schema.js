@@ -337,6 +337,7 @@ export const tableStatements = [
         provider_subscription_id TEXT,
         discord_entitlement_id TEXT,
         subscribed_member_limit INTEGER,
+        member_limit INTEGER DEFAULT 1000,
         auto_scale_tier BOOLEAN NOT NULL DEFAULT true,
         grace_period_until TIMESTAMPTZ,
         grace_target_tier VARCHAR(20),

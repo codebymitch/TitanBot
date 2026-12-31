@@ -591,7 +591,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
           <div className="fa-nav-actions">
             <button
               type="button"
-              className="fa-nav-cta"
+              className="fa-nav-cta btn-3d"
               onClick={onDashboard}
             >
               <span>Open Dashboard</span>

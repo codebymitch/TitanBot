@@ -223,6 +223,24 @@ export async function ensureBillingSchema() {
           created_at TIMESTAMPTZ DEFAULT NOW(),
           updated_at TIMESTAMPTZ DEFAULT NOW()
         );
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS tier VARCHAR(20) NOT NULL DEFAULT 'mini';
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS billing_cycle VARCHAR(16) NOT NULL DEFAULT 'monthly';
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS currency VARCHAR(8) NOT NULL DEFAULT 'USD';
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS status VARCHAR(32) NOT NULL DEFAULT 'free';
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS member_limit INTEGER DEFAULT 1000;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS auto_scale_tier BOOLEAN DEFAULT TRUE;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS grace_period_until TIMESTAMPTZ;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS grace_target_tier VARCHAR(20);
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS grace_notified_at TIMESTAMPTZ;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS provider VARCHAR(32);
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS provider_customer_id TEXT;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS provider_subscription_id TEXT;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS last_payment_id TEXT;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS current_period_start TIMESTAMPTZ;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS current_period_end TIMESTAMPTZ;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS cancel_at_period_end BOOLEAN DEFAULT FALSE;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS entitlement_id TEXT;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS sku_id TEXT;
         ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS unlock_source VARCHAR(32);
         ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS instagram_username TEXT;
         ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS expires_at BIGINT;

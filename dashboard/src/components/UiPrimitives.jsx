@@ -39,6 +39,7 @@ const TITLE_DOCS_MAP = {
   'giveaways & birthdays': 'events-community',
   'tickets & transcripts': 'support-desk',
   'pro customization': 'pro-billing',
+  'fallenangel pro': 'pro-billing',
   'fallenangel pro & quests': 'pro-billing',
   'unlock pro (free quests & plans)': 'pro-billing',
 };
@@ -833,65 +834,81 @@ export function useDebouncedValue(value, delayMs = 300) {
   return debounced;
 }
 
+export function formatHumanToastMessage(raw) {
+  const msg = String(raw || '').trim();
+  if (!msg) return '';
+  if (/\b(relation|column|syntax error at|violates .* constraint|SQLSTATE)\b/i.test(msg)) {
+    return 'Something went wrong while communicating with the server. Please try again.';
+  }
+  return msg;
+}
+
 export function ToastContainer({ toasts, onDismiss }) {
   if (!toasts || toasts.length === 0) return null;
   return (
     <div className="fa-toast-stack" role="status" aria-live="polite">
-      {toasts.map((toast) => (
-        <div
-          key={toast.id}
-          className={`fa-toast fa-toast-${toast.type || 'info'} ${toast.exiting ? 'is-exiting' : ''}`}
-        >
-          {toast.type === 'success' && (
-            <span className="fa-toast-check-wrap" aria-hidden="true">
-              <svg className="fa-toast-check-svg" viewBox="0 0 24 24" fill="none">
-                <circle className="fa-toast-check-ring" cx="12" cy="12" r="10" />
-                <path className="fa-toast-check-path" d="M7.5 12.5L10.5 15.5L16.5 9" />
-              </svg>
-            </span>
-          )}
-          <div className="fa-toast-body">
-            <strong>{toast.title}</strong>
-            {toast.message && <span>{toast.message}</span>}
-          </div>
-          <div className="fa-toast-actions">
-            {toast.onUndo && (
-              <button
-                type="button"
-                className="fa-toast-undo"
-                onClick={() => {
-                  toast.onUndo();
-                  onDismiss(toast.id);
-                }}
-              >
-                <Undo2 size={14} strokeWidth={2} /> Undo
-              </button>
+      {toasts.map((toast) => {
+        const cleanMsg = toast.message ? formatHumanToastMessage(toast.message) : '';
+        return (
+          <div
+            key={toast.id}
+            className={`fa-toast fa-toast-${toast.type || 'info'} ${toast.exiting ? 'is-exiting' : ''}`}
+          >
+            {toast.type === 'success' && (
+              <span className="fa-toast-check-wrap" aria-hidden="true">
+                <svg className="fa-toast-check-svg" viewBox="0 0 24 24" fill="none">
+                  <circle className="fa-toast-check-ring" cx="12" cy="12" r="10" />
+                  <path className="fa-toast-check-path" d="M7.5 12.5L10.5 15.5L16.5 9" />
+                </svg>
+              </span>
             )}
-            <button type="button" className="fa-toast-close" onClick={() => onDismiss(toast.id)} aria-label="Dismiss">
-              <X size={15} strokeWidth={2} />
-            </button>
+            {toast.type === 'error' && (
+              <span className="fa-toast-error-icon" aria-hidden="true">
+                <AlertTriangle size={14} strokeWidth={2.4} />
+              </span>
+            )}
+            <div className="fa-toast-body">
+              <strong>{toast.title}</strong>
+              {cleanMsg && <span>{cleanMsg}</span>}
+            </div>
+            <div className="fa-toast-actions">
+              {toast.onRetry && (
+                <button
+                  type="button"
+                  className="fa-toast-retry"
+                  onClick={() => {
+                    onDismiss(toast.id);
+                    toast.onRetry();
+                  }}
+                >
+                  <RefreshCw size={13} strokeWidth={2} /> Retry
+                </button>
+              )}
+              {toast.onUndo && (
+                <button
+                  type="button"
+                  className="fa-toast-undo"
+                  onClick={() => {
+                    toast.onUndo();
+                    onDismiss(toast.id);
+                  }}
+                >
+                  <Undo2 size={14} strokeWidth={2} /> Undo
+                </button>
+              )}
+              <button type="button" className="fa-toast-close" onClick={() => onDismiss(toast.id)} aria-label="Dismiss">
+                <X size={15} strokeWidth={2} />
+              </button>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
 
-export function ErrorBanner({ error, onRetry }) {
-  if (!error) return null;
-  return (
-    <div className="fa-error-banner fa-shake-error" role="alert">
-      <div className="fa-error-banner-left">
-        <AlertTriangle size={16} strokeWidth={2} />
-        <span>{error}</span>
-      </div>
-      {onRetry && (
-        <button type="button" className="fa-retry-btn" onClick={onRetry}>
-          <RefreshCw size={14} strokeWidth={2} /> Retry
-        </button>
-      )}
-    </div>
-  );
+export function ErrorBanner() {
+  return null;
 }
 
 export function DashboardSkeleton() {

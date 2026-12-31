@@ -30,7 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest, newIdempotencyKey } from '../api';
-import { DashboardSkeleton, ErrorBanner, SwapContent, ToastContainer } from './UiPrimitives';
+import { DashboardSkeleton, SwapContent, ToastContainer } from './UiPrimitives';
 import { ConfettiBurst } from './motion/MotionPrimitives';
 import { WebsiteSettingsModal } from './WebsiteSettingsModal';
 import OverviewPanel from './panels/OverviewPanel';
@@ -256,7 +256,15 @@ export default function DashboardShell({
           setTimeout(() => setSyncDone(false), 1400);
         }
       } catch (err) {
-        setError(err.message || 'Failed to load server dashboard.');
+        const msg = err?.message || 'Failed to load server dashboard.';
+        setError(msg);
+        pushToast({
+          type: 'error',
+          title: 'Could Not Load Dashboard',
+          message: msg,
+          dedupeKey: 'bundle-load-err',
+          onRetry: () => loadBundle(),
+        });
       } finally {
         setSyncing(false);
         if (!silent) setLoading(false);
@@ -685,11 +693,11 @@ export default function DashboardShell({
             onClick={() => selectTab('premium')}
             title="FallenAngel Pro & Billing"
           >
-            <Crown size={14} strokeWidth={2.3} />
+            <Crown size={15} strokeWidth={2.2} style={{ flexShrink: 0 }} />
             <span>
               {bundle?.entitlement?.isPro
                 ? `Pro • ${String(bundle.entitlement.tier || 'mini').toUpperCase()}`
-                : '👑 Upgrade'}
+                : 'Upgrade'}
             </span>
           </button>
 
@@ -859,12 +867,8 @@ export default function DashboardShell({
               className={`sapphire-nav-link ${tab === 'premium' ? 'active' : ''}`}
               onClick={() => selectTab('premium')}
             >
-              <Crown size={16} strokeWidth={2} style={{ color: '#F5C418' }} />
-              <span>
-                {bundle?.entitlement?.isPro
-                  ? 'Pro Status & Billing'
-                  : '👑 Unlock Pro (Free Quests)'}
-              </span>
+              <Crown size={16} strokeWidth={2} style={{ color: '#F5C418', flexShrink: 0 }} />
+              <span>FallenAngel Pro</span>
             </button>
 
             <button
@@ -899,7 +903,7 @@ export default function DashboardShell({
                   <span className="sapphire-breadcrumb-sep">/</span>
                   <span className="sapphire-breadcrumb-module">
                     {tab === 'premium'
-                      ? 'Unlock Pro & Quests'
+                      ? 'FallenAngel Pro'
                       : tab === 'pro-studio'
                         ? 'Pro Customization'
                         : [...PRIMARY_LINKS, ...MODULE_LINKS].find((m) => m.key === tab)?.label || 'Module'}
@@ -919,15 +923,13 @@ export default function DashboardShell({
                 </div>
                 <button
                   type="button"
-                  className="sapphire-gold-btn btn-3d"
+                  className="sapphire-blue-btn btn-3d"
                   onClick={() => selectTab('premium')}
                 >
                   <span>Upgrade Tier</span>
                 </button>
               </div>
             )}
-
-            <ErrorBanner error={error} onRetry={() => loadBundle()} />
 
             {loading && !bundle ? (
               <DashboardSkeleton />

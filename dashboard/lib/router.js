@@ -1273,8 +1273,14 @@ export async function handleApiRequest(req, res, pathname, url) {
     if (status >= 500) {
       console.error('FallenAngel dashboard API error:', error);
     }
+    const rawMsg = String(error?.message || 'Internal server error.');
+    const looksLikeSqlError =
+      /^(42|22|23|08)/.test(String(error?.code || '')) ||
+      /\b(relation|column|syntax error at|pg_catalog|violates .* constraint)\b/i.test(rawMsg);
     return sendJson(req, res, status, {
-      error: error?.message || 'Internal server error.',
+      error: looksLikeSqlError
+        ? 'A temporary database error occurred. Please try again in a moment.'
+        : rawMsg,
     });
   }
 }

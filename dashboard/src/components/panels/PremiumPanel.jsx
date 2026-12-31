@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../api';
 import {
-  ErrorBanner,
   ModuleHeader,
   SettingRow,
   SettingsCard,
@@ -66,7 +65,6 @@ export default function PremiumPanel({
   const [upgrading, setUpgrading] = useState(false);
   const [prorating, setProrating] = useState(false);
   const [checkoutBanner, setCheckoutBanner] = useState(null);
-  const [error, setError] = useState(null);
 
   // Free Quests State
   const [instaHandle, setInstaHandle] = useState(bundle?.entitlement?.instagramUsername || '');
@@ -83,6 +81,19 @@ export default function PremiumPanel({
   const [pausingHandle, setPausingHandle] = useState('');
   const [newCodeForm, setNewCodeForm] = useState({ code: '', durationDays: 7, maxUses: 25 });
   const [creatingCode, setCreatingCode] = useState(false);
+
+  const notifyError = useCallback(
+    (title, errOrMessage) => {
+      const msg = typeof errOrMessage === 'string' ? errOrMessage : errOrMessage?.message || 'Please try again.';
+      addToast?.({
+        type: 'error',
+        title,
+        message: msg,
+        dedupeKey: `prem-err:${title}`,
+      });
+    },
+    [addToast]
+  );
 
   useEffect(() => {
     setEntitlement(bundle?.entitlement || { isPro: false, tier: 'free', status: 'free' });
@@ -183,7 +194,6 @@ export default function PremiumPanel({
   }, [guildId, server?.name, fetchPlansAndStatus, reloadBundle]);
 
   async function launchCheckout(endpoint, body) {
-    setError(null);
     const res = await apiRequest(endpoint, { method: 'POST', body, timeoutMs: 12000 });
     const order = res?.checkout || res?.upgrade;
     if (!order) throw new Error('Failed to create checkout session.');
@@ -239,9 +249,8 @@ export default function PremiumPanel({
     } catch (err) {
       if (err?.status === 503 || err?.data?.available === false || String(err?.message || '').toLowerCase().includes('temporarily unavailable')) {
         setPaymentUnavailable(true);
-        setError(null);
       } else {
-        setError(err.message || 'Unable to start checkout.');
+        notifyError('Checkout Unavailable', err);
       }
     } finally {
       setUpgrading(false);
@@ -256,9 +265,8 @@ export default function PremiumPanel({
     } catch (err) {
       if (err?.status === 503 || err?.data?.available === false || String(err?.message || '').toLowerCase().includes('temporarily unavailable')) {
         setPaymentUnavailable(true);
-        setError(null);
       } else {
-        setError(err.message || 'Unable to start prorated upgrade.');
+        notifyError('Upgrade Could Not Start', err);
       }
     } finally {
       setProrating(false);
@@ -267,9 +275,8 @@ export default function PremiumPanel({
 
   async function handleVerifyInstagram(e) {
     e.preventDefault();
-    if (!instaHandle.trim()) return setError('Enter your Instagram @username first.');
+    if (!instaHandle.trim()) return notifyError('Instagram Handle Required', 'Enter your Instagram @username first.');
     setVerifyingInsta(true);
-    setError(null);
     try {
       const res = await apiRequest(`/api/guilds/${guildId}/quests/instagram`, {
         method: 'POST',
@@ -286,7 +293,7 @@ export default function PremiumPanel({
       await reloadBundle?.();
       loadOwnerAudit();
     } catch (err) {
-      setError(err.message || 'Could not verify Instagram follow.');
+      notifyError('Instagram Quest Failed', err);
     } finally {
       setVerifyingInsta(false);
     }
@@ -294,7 +301,6 @@ export default function PremiumPanel({
 
   async function handleClaimTopgg() {
     setClaimingTopgg(true);
-    setError(null);
     try {
       const res = await apiRequest(`/api/guilds/${guildId}/quests/topgg`, {
         method: 'POST',
@@ -308,7 +314,7 @@ export default function PremiumPanel({
       });
       await reloadBundle?.();
     } catch (err) {
-      setError(err.message || 'Could not claim Top.gg quest.');
+      notifyError('Top.gg Quest Failed', err);
     } finally {
       setClaimingTopgg(false);
     }
@@ -316,7 +322,6 @@ export default function PremiumPanel({
 
   async function handleClaimMilestone() {
     setClaimingMilestone(true);
-    setError(null);
     try {
       const res = await apiRequest(`/api/guilds/${guildId}/quests/milestone`, { method: 'POST', body: {} });
       if (res?.entitlement) setEntitlement(res.entitlement);
@@ -327,7 +332,7 @@ export default function PremiumPanel({
       });
       await reloadBundle?.();
     } catch (err) {
-      setError(err.message || 'Milestone requirement not met yet.');
+      notifyError('Milestone Not Ready', err);
     } finally {
       setClaimingMilestone(false);
     }
@@ -335,9 +340,8 @@ export default function PremiumPanel({
 
   async function handleRedeemCode(e) {
     e.preventDefault();
-    if (!dropCode.trim()) return setError('Enter a drop code (e.g. ANGEL50).');
+    if (!dropCode.trim()) return notifyError('Drop Code Required', 'Enter a drop code (e.g. ANGEL50).');
     setRedeemingCode(true);
-    setError(null);
     try {
       const res = await apiRequest(`/api/guilds/${guildId}/quests/redeem`, {
         method: 'POST',
@@ -352,7 +356,7 @@ export default function PremiumPanel({
       });
       await reloadBundle?.();
     } catch (err) {
-      setError(err.message || 'Could not redeem drop code.');
+      notifyError('Could Not Redeem Code', err);
     } finally {
       setRedeemingCode(false);
     }
@@ -360,7 +364,6 @@ export default function PremiumPanel({
 
   async function handleOwnerPauseInsta(handle) {
     setPausingHandle(handle);
-    setError(null);
     try {
       const res = await apiRequest('/api/admin/pause-insta', {
         method: 'POST',
@@ -376,7 +379,7 @@ export default function PremiumPanel({
         await reloadBundle?.();
       }
     } catch (err) {
-      setError(err.message || 'Failed to pause Instagram unlock.');
+      notifyError('Could Not Pause Handle', err);
     } finally {
       setPausingHandle('');
     }
@@ -385,7 +388,6 @@ export default function PremiumPanel({
   async function handleCreateDropCode(e) {
     e.preventDefault();
     setCreatingCode(true);
-    setError(null);
     try {
       const res = await apiRequest('/api/admin/create-code', {
         method: 'POST',
@@ -404,7 +406,7 @@ export default function PremiumPanel({
       });
       await loadOwnerAudit();
     } catch (err) {
-      setError(err.message || 'Failed to create drop code.');
+      notifyError('Could Not Create Drop Code', err);
     } finally {
       setCreatingCode(false);
     }
@@ -417,7 +419,7 @@ export default function PremiumPanel({
     <div className="sapphire-panel-stack fa-stack">
       <ModuleHeader
         icon={Crown}
-        title={isPro ? 'FallenAngel Pro & Quests' : 'Unlock Pro (Free Quests & Plans)'}
+        title="FallenAngel Pro"
         description="Unlock Fallen Angel Pro free with Instagram, Top.gg & Member Milestones—or subscribe per-server with UPI, GPay, Apple Pay, PayPal, or Cards."
         docsSlug="pro-billing"
         rightSlot={
@@ -435,8 +437,6 @@ export default function PremiumPanel({
           </button>
         }
       />
-
-      <ErrorBanner error={error} onRetry={() => setError(null)} />
 
       {isPaused && (
         <div className="fa-grace-banner" role="alert">

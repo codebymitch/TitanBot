@@ -10,13 +10,13 @@ import {
   Zap,
   Award,
 } from 'lucide-react';
-import { SegmentedTabs } from './UiPrimitives';
+import { CustomSelect, SegmentedTabs } from './UiPrimitives';
 
 const CURRENCY_OPTIONS = [
-  { code: 'INR', label: '₹ INR' },
-  { code: 'USD', label: '$ USD' },
-  { code: 'EUR', label: '€ EUR' },
-  { code: 'GBP', label: '£ GBP' },
+  { value: 'INR', label: 'INR (₹)' },
+  { value: 'USD', label: 'USD ($)' },
+  { value: 'EUR', label: 'EUR (€)' },
+  { value: 'GBP', label: 'GBP (£)' },
 ];
 
 const FALLBACK_CATALOG = {
@@ -235,17 +235,15 @@ export default function PricingUi({
         />
 
         <div className="fa-pricing-controls-right">
-          <div className="fa-currency-switcher" role="group" aria-label="Currency selector">
-            {CURRENCY_OPTIONS.map((opt) => (
-              <button
-                key={opt.code}
-                type="button"
-                className={`fa-currency-chip ${currency === opt.code ? 'is-active' : ''}`}
-                onClick={() => onCurrencyChange?.(opt.code)}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="fa-currency-select-wrap">
+            <CustomSelect
+              value={currency}
+              onChange={(val) => val && onCurrencyChange?.(val)}
+              options={CURRENCY_OPTIONS}
+              allowClear={false}
+              searchable={false}
+              ariaLabel="Select billing currency"
+            />
           </div>
 
           {showHelpLink && (

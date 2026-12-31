@@ -22,12 +22,12 @@ import {
 import { apiRequest } from '../api';
 import {
   DashboardSkeleton,
-  ErrorBanner,
   ModuleHeader,
   OdometerNumber,
   SegmentedTabs,
   SettingsCard,
   SwapContent,
+  ToastContainer,
   TranscriptModal,
 } from './UiPrimitives';
 import { WebsiteSettingsModal } from './WebsiteSettingsModal';
@@ -54,7 +54,7 @@ export default function MemberPortal({
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState(null);
+  const [toasts, setToasts] = useState([]);
   const [boardTab, setBoardTab] = useState('xp');
   const [activeTranscript, setActiveTranscript] = useState(null);
 
@@ -66,6 +66,14 @@ export default function MemberPortal({
   const switcherRef = useRef(null);
   const userMenuRef = useRef(null);
   const mainScrollRef = useRef(null);
+
+  const pushPortalToast = useCallback((toast) => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  }, []);
 
   useEffect(() => {
     const onDown = (e) => {
@@ -91,18 +99,22 @@ export default function MemberPortal({
     async (silent = false) => {
       if (silent) setRefreshing(true);
       else setLoading(true);
-      setError(null);
       try {
         const res = await apiRequest(`/api/guilds/${server.id}/member-portal`);
         setData(res);
       } catch (err) {
-        setError(err.message);
+        pushPortalToast({
+          type: 'error',
+          title: 'Could Not Load Portal',
+          message: err.message || 'Please try again.',
+          onRetry: () => loadPortal(false),
+        });
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [server.id]
+    [server.id, pushPortalToast]
   );
 
   useEffect(() => {
@@ -116,7 +128,11 @@ export default function MemberPortal({
         setActiveTranscript(res.transcript);
       }
     } catch (err) {
-      setError(err.message);
+      pushPortalToast({
+        type: 'error',
+        title: 'Transcript Unavailable',
+        message: err.message || 'Could not load ticket transcript.',
+      });
     }
   }
 
@@ -411,8 +427,6 @@ export default function MemberPortal({
                 </div>
               </div>
             )}
-
-            <ErrorBanner error={error} onRetry={() => loadPortal(false)} />
 
             {loading ? (
               <DashboardSkeleton />
@@ -788,6 +802,10 @@ export default function MemberPortal({
       />
 
       <TranscriptModal transcript={activeTranscript} onClose={() => setActiveTranscript(null)} />
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+      />
     </div>
   );
 }

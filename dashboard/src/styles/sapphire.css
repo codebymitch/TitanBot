@@ -676,6 +676,7 @@
   position: relative;
   display: flex;
   align-items: center;
+  gap: 10px;
 }
 
 /* Body Layout: Sidebar + Main (Independent 100dvh Scroll Containers) */
@@ -1949,7 +1950,9 @@ html[data-motion="reduced"] *::after {
    ========================================================================== */
 
 .sapphire-legal-page {
-  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   background: #09090b;
   color: #e5e7eb;
 }
@@ -2023,7 +2026,9 @@ html[data-motion="reduced"] *::after {
 }
 
 .sapphire-legal-container {
+  width: 100%;
   max-width: 1120px;
+  flex: 1;
   margin: 0 auto;
   padding: 40px 24px 80px;
   display: grid;
@@ -3146,6 +3151,21 @@ body {
   font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
 }
 
+.sapphire-docs-page .sapphire-main {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.sapphire-docs-page .sapphire-main-inner {
+  width: 100%;
+  max-width: 1060px;
+  flex: 1 0 auto;
+  margin: 0 auto;
+  padding: 36px 40px 56px;
+  box-sizing: border-box;
+}
+
 .sapphire-docs-brand-pill {
   display: inline-flex;
   align-items: center;
@@ -3386,13 +3406,17 @@ body {
 .fa-topbar-crown-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 6px 12px;
+  height: 36px;
+  padding: 0 14px;
+  line-height: 1;
+  white-space: nowrap;
   border-radius: 999px;
   border: 1px solid rgba(245, 196, 24, 0.35);
   background: rgba(245, 196, 24, 0.1);
   color: #F5C418;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
@@ -3507,33 +3531,16 @@ body {
   border-radius: 9999px;
 }
 
-.fa-currency-switcher {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
+.fa-currency-select-wrap {
+  width: 140px;
+  min-width: 140px;
+}
+
+.fa-currency-select-wrap .sapphire-select-trigger {
   height: 44px;
-  border-radius: 9999px;
+  border-radius: 12px;
   background: #121318;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.fa-currency-chip {
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 9999px;
-  border: none;
-  background: transparent;
-  color: #A1A1AA;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.fa-currency-chip.is-active {
-  background: #2563EB;
-  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.08);
 }
 
 .fa-pricing-grid {
@@ -4016,14 +4023,15 @@ body {
   height: 64px;
   margin: 0 auto;
   padding: 0 24px;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 24px;
   box-sizing: border-box;
 }
 
 .fa-brand {
+  justify-self: start;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -4060,6 +4068,7 @@ body {
 }
 
 .fa-nav-links {
+  justify-self: center;
   display: flex;
   align-items: center;
   gap: 28px;
@@ -4081,17 +4090,19 @@ body {
 }
 
 .fa-nav-actions {
+  justify-self: end;
   display: flex;
   align-items: center;
   flex-shrink: 0;
 }
 
 .fa-nav-cta {
+  --lip-color: oklch(0.42 0.17 255);
   height: 40px;
   padding: 0 20px;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: #2563EB;
+  border: 1px solid oklch(0.68 0.16 255 / 0.45);
+  background: linear-gradient(180deg, oklch(0.61 0.18 255), oklch(0.54 0.18 255));
   color: #FFFFFF;
   font-size: 14px;
   font-weight: 600;
@@ -4100,22 +4111,21 @@ body {
   gap: 8px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.15s ease, transform 0.12s ease;
-}
-
-.fa-nav-cta:hover {
-  background: #1D4ED8;
-}
-
-.fa-nav-cta:active {
-  transform: scale(0.98);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 5px 0 var(--lip-color),
+    0 10px 20px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 130ms ease;
 }
 
 /* ==========================================================================
    PUBLIC SHELLS (/pricing, /about, /status)
    ========================================================================== */
 .fa-public-pricing-shell {
-  min-height: 100vh;
+  min-height: 100dvh;
   background: #09090B;
   color: #FFFFFF;
   display: flex;
@@ -4279,6 +4289,8 @@ body {
    MINIMALIST FOOTER WITH RIGHT-ALIGNED LEGAL LINKS
    ========================================================================== */
 .fa-footer {
+  margin-top: auto;
+  width: 100%;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   background: #070709;
   color: #A1A1AA;
@@ -4526,6 +4538,10 @@ body {
 }
 
 @media (max-width: 720px) {
+  .fa-nav-inner {
+    grid-template-columns: 1fr auto;
+  }
+
   .fa-nav-links {
     display: none;
   }

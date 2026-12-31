@@ -613,9 +613,9 @@ export default function DocsPage({
                   </button>
                 )}
               </div>
-              <PublicFooter onNavigate={(path) => (onBackHome ? onBackHome(path) : null)} />
             </div>
           </div>
+          <PublicFooter onNavigate={(path) => (onBackHome ? onBackHome(path) : null)} />
         </main>
       </div>
     </div>

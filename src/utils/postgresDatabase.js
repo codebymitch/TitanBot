@@ -337,8 +337,33 @@ class PostgreSQLDatabase {
         await this.ensureCustomCommandsTable().catch((err) =>
             logger.warn('Could not auto-migrate custom_commands table:', err?.message)
         );
+        await this.ensureGuildSubscriptionsColumns().catch((err) =>
+            logger.warn('Could not auto-migrate guild_subscriptions columns:', err?.message)
+        );
         await this.createIndexes();
         await this.createAuditTriggers();
+    }
+
+    async ensureGuildSubscriptionsColumns() {
+        await this.pool.query(`
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS tier VARCHAR(20) NOT NULL DEFAULT 'mini';
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS status VARCHAR(32) NOT NULL DEFAULT 'free';
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS member_limit INTEGER DEFAULT 1000;
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS subscribed_member_limit INTEGER;
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS auto_scale_tier BOOLEAN DEFAULT TRUE;
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS grace_period_until TIMESTAMPTZ;
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS grace_target_tier VARCHAR(20);
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS grace_notified_at TIMESTAMPTZ;
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS unlock_source VARCHAR(32);
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS instagram_username TEXT;
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS expires_at BIGINT;
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS remaining_ms BIGINT NOT NULL DEFAULT 0;
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS pause_reason TEXT;
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS owner_id TEXT;
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS topgg_claimed_at BIGINT;
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS milestone_50_claimed BOOLEAN NOT NULL DEFAULT FALSE;
+            ALTER TABLE ${pgConfig.tables.guild_subscriptions} ADD COLUMN IF NOT EXISTS milestone_notified_at BIGINT;
+        `);
     }
 
     async createIndexes() {

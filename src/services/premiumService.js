@@ -70,6 +70,7 @@ export async function ensureBillingTables(pool) {
       provider_subscription_id TEXT,
       discord_entitlement_id TEXT,
       subscribed_member_limit INTEGER,
+      member_limit INTEGER DEFAULT 1000,
       auto_scale_tier BOOLEAN NOT NULL DEFAULT true,
       grace_period_until TIMESTAMPTZ,
       grace_target_tier VARCHAR(20),
@@ -83,6 +84,14 @@ export async function ensureBillingTables(pool) {
       created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     );
+    ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS tier VARCHAR(20) NOT NULL DEFAULT 'mini';
+    ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS status VARCHAR(32) NOT NULL DEFAULT 'free';
+    ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS member_limit INTEGER DEFAULT 1000;
+    ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS subscribed_member_limit INTEGER;
+    ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS auto_scale_tier BOOLEAN DEFAULT TRUE;
+    ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS grace_period_until TIMESTAMPTZ;
+    ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS grace_target_tier VARCHAR(20);
+    ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS grace_notified_at TIMESTAMPTZ;
     ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS unlock_source VARCHAR(32);
     ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS instagram_username TEXT;
     ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS expires_at BIGINT;
