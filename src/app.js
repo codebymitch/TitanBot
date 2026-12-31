@@ -1,8 +1,9 @@
-﻿import 'dotenv/config';
+import 'dotenv/config';
 import { Client, Collection, GatewayIntentBits } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
 import cron from 'node-cron';
+import { syncDragonTenure } from './services/dragonTenure.js';
 
 import config from './config/application.js';
 import { initializeDatabase } from './utils/database.js';
@@ -248,6 +249,10 @@ class TitanBot extends Client {
   }
 
   setupCronJobs() {
+    console.log('[DragonTenure] Scheduler initialized; daily check at 6 AM Eastern');
+    cron.schedule('0 6 * * *', () => syncDragonTenure(this), { timezone: 'America/New_York' });
+    if (this.isReady()) void syncDragonTenure(this);
+    else this.once('clientReady', () => void syncDragonTenure(this));
     cron.schedule('0 6 * * *', runSafeTask('birthday_check', () => checkBirthdays(this)));
     cron.schedule('* * * * *', runSafeTask('giveaway_check', () => checkGiveaways(this)));
     cron.schedule('*/15 * * * *', runSafeTask('counter_update', () => this.updateAllCounters()));
