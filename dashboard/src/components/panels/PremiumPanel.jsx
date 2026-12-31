@@ -1,19 +1,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  Bot,
+  Award,
   CheckCircle2,
   Crown,
-  Image as ImageIcon,
+  ExternalLink,
+  Gift,
+  Instagram,
   Loader2,
+  PauseCircle,
+  PlayCircle,
   RefreshCw,
-  Save,
+  ShieldAlert,
   Sparkles,
-  Upload,
+  Star,
+  Ticket,
 } from 'lucide-react';
 import { apiRequest } from '../../api';
 import {
-  ColorPickerField,
   ErrorBanner,
   ModuleHeader,
   SettingRow,
@@ -36,11 +40,23 @@ function loadRazorpayScript() {
   });
 }
 
-export default function PremiumPanel({ server, bundle, reloadBundle, addToast }) {
+function formatRemainingDays(ms) {
+  const days = Math.max(1, Math.ceil((Number(ms) || 0) / 86_400_000));
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
+
+export default function PremiumPanel({
+  server,
+  user = null,
+  bundle,
+  reloadBundle,
+  addToast,
+  onOpenProCustomization,
+}) {
   const guildId = server?.id;
   const memberCount = Number(bundle?.metadata?.guild?.memberCount || 0);
   const recommendedTier = detectRecommendedTier(memberCount);
-  const initialEntitlement = bundle?.entitlement || { isPro: false, tier: 'free' };
+  const initialEntitlement = bundle?.entitlement || { isPro: false, tier: 'free', status: 'free' };
 
   const [billingCycle, setBillingCycle] = useState('monthly');
   const [currency, setCurrency] = useState(bundle?.entitlement?.currency || 'USD');
@@ -52,26 +68,29 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
   const [checkoutBanner, setCheckoutBanner] = useState(null);
   const [error, setError] = useState(null);
 
-  // Pro Studio: Per-Guild Bot Profile
-  const [botNick, setBotNick] = useState(bundle?.guildConfig?.botProfile?.nick || '');
-  const [botBio, setBotBio] = useState(bundle?.guildConfig?.botProfile?.bio || '');
-  const [botAvatarDataUri, setBotAvatarDataUri] = useState('');
-  const [savingBotProfile, setSavingBotProfile] = useState(false);
+  // Free Quests State
+  const [instaHandle, setInstaHandle] = useState(bundle?.entitlement?.instagramUsername || '');
+  const [verifyingInsta, setVerifyingInsta] = useState(false);
+  const [topggConfirmed, setTopggConfirmed] = useState(false);
+  const [topggRating, setTopggRating] = useState(5);
+  const [claimingTopgg, setClaimingTopgg] = useState(false);
+  const [claimingMilestone, setClaimingMilestone] = useState(false);
+  const [dropCode, setDropCode] = useState('');
+  const [redeemingCode, setRedeemingCode] = useState(false);
 
-  // Pro Studio: Custom Welcome & Level-Up Card Art
-  const [welcomeArtUrl, setWelcomeArtUrl] = useState(bundle?.guildConfig?.premiumCards?.welcomeCardArtUrl || '');
-  const [levelArtUrl, setLevelArtUrl] = useState(bundle?.guildConfig?.premiumCards?.levelUpCardArtUrl || '');
-  const [cardAccentColor, setCardAccentColor] = useState(bundle?.guildConfig?.premiumCards?.accentColor || '#2563EB');
-  const [savingCards, setSavingCards] = useState(false);
+  // Bot Owner Private Audit Panel State
+  const isBotOwner = Boolean(user?.isBotOwner);
+  const [auditData, setAuditData] = useState(null);
+  const [pausingHandle, setPausingHandle] = useState('');
+  const [newCodeForm, setNewCodeForm] = useState({ code: '', durationDays: 7, maxUses: 25 });
+  const [creatingCode, setCreatingCode] = useState(false);
 
   useEffect(() => {
-    setEntitlement(bundle?.entitlement || { isPro: false, tier: 'free' });
+    setEntitlement(bundle?.entitlement || { isPro: false, tier: 'free', status: 'free' });
     setSelectedTier(detectRecommendedTier(bundle?.metadata?.guild?.memberCount || 0));
-    setBotNick(bundle?.guildConfig?.botProfile?.nick || '');
-    setBotBio(bundle?.guildConfig?.botProfile?.bio || '');
-    setWelcomeArtUrl(bundle?.guildConfig?.premiumCards?.welcomeCardArtUrl || '');
-    setLevelArtUrl(bundle?.guildConfig?.premiumCards?.levelUpCardArtUrl || '');
-    setCardAccentColor(bundle?.guildConfig?.premiumCards?.accentColor || '#2563EB');
+    if (bundle?.entitlement?.instagramUsername) {
+      setInstaHandle(bundle.entitlement.instagramUsername);
+    }
   }, [bundle]);
 
   const fetchPlansAndStatus = useCallback(async (explicitCurr = null) => {
@@ -96,10 +115,17 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
     }
   }, [guildId]);
 
+  const loadOwnerAudit = useCallback(async () => {
+    if (!isBotOwner) return;
+    const data = await apiRequest('/api/admin/pro-audit', { timeoutMs: 6000 }).catch(() => null);
+    if (data) setAuditData(data);
+  }, [isBotOwner]);
+
   useEffect(() => {
     if (!guildId) return;
     fetchPlansAndStatus();
-  }, [guildId, fetchPlansAndStatus]);
+    loadOwnerAudit();
+  }, [guildId, fetchPlansAndStatus, loadOwnerAudit]);
 
   // Zero Redirect Trust: ?checkout=success ONLY polls GET /api/billing/status?guildId=...
   useEffect(() => {
@@ -132,7 +158,7 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
         setCheckoutBanner({
           type: 'success',
           title: 'FallenAngel Pro is now active!',
-          message: `Verified ${statusRes.entitlement.tier.toUpperCase()} tier unlocked for ${server.name}.`,
+          message: `Verified ${String(statusRes.entitlement.tier || 'pro').toUpperCase()} tier unlocked for ${server.name}.`,
         });
         await reloadBundle?.();
         return;
@@ -143,7 +169,7 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
         setCheckoutBanner({
           type: 'info',
           title: 'Awaiting webhook confirmation',
-          message: 'Your payment provider webhook is taking a moment. Click Refresh Status below.',
+          message: 'Your payment provider webhook is taking a moment. Click Refresh Status above.',
         });
       }
     };
@@ -156,12 +182,7 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
 
   async function launchCheckout(endpoint, body) {
     setError(null);
-    const res = await apiRequest(endpoint, {
-      method: 'POST',
-      body,
-      timeoutMs: 12000,
-    });
-
+    const res = await apiRequest(endpoint, { method: 'POST', body, timeoutMs: 12000 });
     const order = res?.checkout || res?.upgrade;
     if (!order) throw new Error('Failed to create checkout session.');
 
@@ -172,10 +193,7 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
 
     if (order.mode === 'razorpay_order') {
       const loaded = await loadRazorpayScript();
-      if (!loaded || !window.Razorpay) {
-        throw new Error('Could not load Razorpay Checkout SDK.');
-      }
-
+      if (!loaded || !window.Razorpay) throw new Error('Could not load Razorpay Checkout SDK.');
       const rzp = new window.Razorpay({
         key: order.keyId,
         amount: order.amountMinor,
@@ -185,9 +203,7 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
         order_id: order.orderId,
         theme: { color: '#2563EB' },
         handler: () => {
-          // Never trust client callback alone; navigate with ?checkout=success so status polls webhook-verified DB state
-          const nextUrl = `/dashboard/${encodeURIComponent(guildId)}/premium?checkout=success`;
-          window.history.replaceState({}, '', nextUrl);
+          window.history.replaceState({}, '', `/dashboard/${encodeURIComponent(guildId)}/premium?checkout=success`);
           setCheckoutBanner({
             type: 'polling',
             title: 'Payment submitted — verifying Razorpay webhook...',
@@ -199,9 +215,7 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
           }, 1800);
         },
         modal: {
-          ondismiss: () => {
-            addToast?.({ type: 'info', title: 'Checkout closed', message: 'No changes applied.' });
-          },
+          ondismiss: () => addToast?.({ type: 'info', title: 'Checkout closed', message: 'No changes applied.' }),
         },
       });
       rzp.open();
@@ -231,10 +245,7 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
     if (!guildId) return;
     setProrating(true);
     try {
-      await launchCheckout('/api/billing/upgrade-tier', {
-        guildId,
-        currency,
-      });
+      await launchCheckout('/api/billing/upgrade-tier', { guildId, currency });
     } catch (err) {
       setError(err.message || 'Unable to start prorated upgrade.');
     } finally {
@@ -242,91 +253,206 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
     }
   }
 
-  function handleAvatarFile(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 400_000) {
-      setError('Server bot avatar image must be under 400 KB.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setBotAvatarDataUri(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-  }
-
-  async function saveBotProfile() {
-    setSavingBotProfile(true);
+  async function handleVerifyInstagram(e) {
+    e.preventDefault();
+    if (!instaHandle.trim()) return setError('Enter your Instagram @username first.');
+    setVerifyingInsta(true);
     setError(null);
     try {
-      const payload = {
-        nick: botNick.trim() || null,
-        bio: botBio.trim() || null,
-        ...(botAvatarDataUri ? { avatarDataUri: botAvatarDataUri } : {}),
-      };
-      await apiRequest(`/api/guilds/${guildId}/bot-profile`, {
+      const res = await apiRequest(`/api/guilds/${guildId}/quests/instagram`, {
         method: 'POST',
-        body: payload,
-        timeoutMs: 10000,
+        body: { instagramUsername: instaHandle.trim() },
       });
-      setBotAvatarDataUri('');
-      addToast?.({ type: 'success', title: 'Bot Profile Updated', message: 'Discord server nickname, bio & avatar synced.' });
+      if (res?.entitlement) setEntitlement(res.entitlement);
+      addToast?.({
+        type: 'success',
+        title: res?.resumed ? 'Pro Resumed!' : 'Instagram Quest Completed!',
+        message: res?.resumed
+          ? `Resumed with ${res.daysRemaining} day(s) remaining.`
+          : 'Unlocked +7 Days of Fallen Angel Pro.',
+      });
+      await reloadBundle?.();
+      loadOwnerAudit();
+    } catch (err) {
+      setError(err.message || 'Could not verify Instagram follow.');
+    } finally {
+      setVerifyingInsta(false);
+    }
+  }
+
+  async function handleClaimTopgg() {
+    setClaimingTopgg(true);
+    setError(null);
+    try {
+      const res = await apiRequest(`/api/guilds/${guildId}/quests/topgg`, {
+        method: 'POST',
+        body: { starRating: Number(topggRating) || 5, reviewConfirmed: Boolean(topggConfirmed) },
+      });
+      if (res?.entitlement) setEntitlement(res.entitlement);
+      addToast?.({
+        type: 'success',
+        title: 'Top.gg Reward Claimed!',
+        message: 'Added +7 Days of Fallen Angel Pro to this server.',
+      });
       await reloadBundle?.();
     } catch (err) {
-      setError(err.message || 'Failed to update bot profile.');
+      setError(err.message || 'Could not claim Top.gg quest.');
     } finally {
-      setSavingBotProfile(false);
+      setClaimingTopgg(false);
     }
   }
 
-  async function savePremiumCards() {
-    setSavingCards(true);
+  async function handleClaimMilestone() {
+    setClaimingMilestone(true);
     setError(null);
     try {
-      await apiRequest(`/api/guilds/${guildId}/premium-cards`, {
+      const res = await apiRequest(`/api/guilds/${guildId}/quests/milestone`, { method: 'POST', body: {} });
+      if (res?.entitlement) setEntitlement(res.entitlement);
+      addToast?.({
+        type: 'success',
+        title: 'Milestone Reward Claimed!',
+        message: 'Added +14 Days of Fallen Angel Pro for hitting 50+ members.',
+      });
+      await reloadBundle?.();
+    } catch (err) {
+      setError(err.message || 'Milestone requirement not met yet.');
+    } finally {
+      setClaimingMilestone(false);
+    }
+  }
+
+  async function handleRedeemCode(e) {
+    e.preventDefault();
+    if (!dropCode.trim()) return setError('Enter a drop code (e.g. ANGEL50).');
+    setRedeemingCode(true);
+    setError(null);
+    try {
+      const res = await apiRequest(`/api/guilds/${guildId}/quests/redeem`, {
+        method: 'POST',
+        body: { code: dropCode.trim() },
+      });
+      if (res?.entitlement) setEntitlement(res.entitlement);
+      setDropCode('');
+      addToast?.({
+        type: 'success',
+        title: `Redeemed ${res.code}!`,
+        message: `Added +${res.durationDays} days of Fallen Angel Pro.`,
+      });
+      await reloadBundle?.();
+    } catch (err) {
+      setError(err.message || 'Could not redeem drop code.');
+    } finally {
+      setRedeemingCode(false);
+    }
+  }
+
+  async function handleOwnerPauseInsta(handle) {
+    setPausingHandle(handle);
+    setError(null);
+    try {
+      const res = await apiRequest('/api/admin/pause-insta', {
+        method: 'POST',
+        body: { instagramUsername: handle },
+      });
+      addToast?.({
+        type: 'success',
+        title: `Paused @${res.instagramUsername}`,
+        message: `Saved ${res.daysLeft} day(s) remaining and notified server owner.`,
+      });
+      await loadOwnerAudit();
+      if (String(res.guildId) === String(guildId)) {
+        await reloadBundle?.();
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to pause Instagram unlock.');
+    } finally {
+      setPausingHandle('');
+    }
+  }
+
+  async function handleCreateDropCode(e) {
+    e.preventDefault();
+    setCreatingCode(true);
+    setError(null);
+    try {
+      const res = await apiRequest('/api/admin/create-code', {
         method: 'POST',
         body: {
-          welcomeCardArtUrl: welcomeArtUrl.trim() || null,
-          levelUpCardArtUrl: levelArtUrl.trim() || null,
-          accentColor: cardAccentColor,
+          code: newCodeForm.code.trim(),
+          durationDays: Number(newCodeForm.durationDays) || 7,
+          maxUses: Number(newCodeForm.maxUses) || 25,
+          expiresInDays: 30,
         },
-        timeoutMs: 8000,
       });
-      addToast?.({ type: 'success', title: 'Card Art Saved', message: 'Custom Welcome & Level-Up card art is live.' });
-      await reloadBundle?.();
+      setNewCodeForm({ code: '', durationDays: 7, maxUses: 25 });
+      addToast?.({
+        type: 'success',
+        title: `Drop Code ${res.code} Created`,
+        message: `+${res.durationDays} days • ${res.maxUses} max uses`,
+      });
+      await loadOwnerAudit();
     } catch (err) {
-      setError(err.message || 'Failed to save custom card art.');
+      setError(err.message || 'Failed to create drop code.');
     } finally {
-      setSavingCards(false);
+      setCreatingCode(false);
     }
   }
+
+  const isPaused = entitlement?.status === 'paused';
+  const isPro = Boolean(entitlement?.isPro);
 
   return (
     <div className="sapphire-panel-stack">
       <ModuleHeader
         icon={Crown}
-        title="FallenAngel Pro & Billing"
-        description="Per-server Pro unlocks custom bot identity, unlimited commands & panels, custom card art, permanent transcripts, and 2× XP/Coin boosts."
-        docsSlug="getting-started"
-        actions={
-          <button
-            type="button"
-            className="sapphire-ghost-btn"
-            onClick={async () => {
-              await fetchPlansAndStatus(currency);
-              await reloadBundle?.();
-            }}
-          >
-            <RefreshCw size={14} />
-            <span>Refresh Status</span>
-          </button>
+        title={isPro ? 'FallenAngel Pro & Quests' : 'Unlock Pro (Free Quests & Plans)'}
+        description="Unlock Fallen Angel Pro free with Instagram, Top.gg & Member Milestones—or subscribe per-server with UPI, GPay, Apple Pay, PayPal, or Cards."
+        docsSlug="pro-billing"
+        rightSlot={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {isPro && onOpenProCustomization && (
+              <button
+                type="button"
+                className="sapphire-gold-btn btn-3d"
+                onClick={onOpenProCustomization}
+              >
+                <Crown size={14} />
+                <span>Open Pro Customization</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="sapphire-ghost-btn"
+              onClick={async () => {
+                await fetchPlansAndStatus(currency);
+                await reloadBundle?.();
+              }}
+            >
+              <RefreshCw size={14} />
+              <span>Refresh</span>
+            </button>
+          </div>
         }
       />
 
       <ErrorBanner error={error} onRetry={() => setError(null)} />
+
+      {isPaused && (
+        <div className="fa-grace-banner" role="alert">
+          <div className="fa-grace-copy">
+            <PauseCircle size={18} style={{ color: '#F5C418', flexShrink: 0 }} />
+            <div>
+              <strong>
+                Fallen Angel Pro Paused — {formatRemainingDays(entitlement.remainingMs)} Saved!
+              </strong>
+              <p>
+                {entitlement.pauseReason || 'Linked Instagram account unfollowed.'} Re-follow Fallen Angel on Instagram and click{' '}
+                <b>Resume Remaining Days</b> below to restore your exact unused time immediately.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {checkoutBanner && (
         <div className={`fa-checkout-status-banner is-${checkoutBanner.type}`}>
@@ -355,7 +481,6 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
               <p>
                 {server?.name} reached {Number(memberCount).toLocaleString()} members and moved from{' '}
                 <b>{entitlement.tier}</b> to <b>{entitlement.graceTargetTier || recommendedTier}</b>.
-                Upgrade with a 1-click prorated charge so Pro never pauses.
               </p>
             </div>
           </div>
@@ -370,6 +495,137 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
           </button>
         </div>
       )}
+
+      {/* Free Quests Section */}
+      <SettingsCard
+        title="Unlock Fallen Angel Pro Free — Community Quests"
+        description="Earn full per-server Pro days without a credit card. Pausing preserves every unused millisecond!"
+        action={
+          <span className={`fa-plan-cap-pill ${isPro ? 'is-pro' : ''}`}>
+            {isPro && entitlement?.expiresAt
+              ? `Pro Active • ${formatRemainingDays(entitlement.remainingMs)} left`
+              : isPaused
+                ? `Paused • ${formatRemainingDays(entitlement.remainingMs)} saved`
+                : 'Free Tier Active'}
+          </span>
+        }
+      >
+        <SettingRow
+          title="1. Instagram Follow Quest (+7 Days Pro)"
+          description={
+            isPaused
+              ? `Paused with ${formatRemainingDays(entitlement.remainingMs)} saved. Follow back and verify to resume.`
+              : 'Follow @fallenangel.bot on Instagram and link your handle (1 server per handle).'
+          }
+        >
+          <form onSubmit={handleVerifyInstagram} className="fa-quest-inline-form">
+            <input
+              type="text"
+              className="sapphire-input"
+              value={instaHandle}
+              onChange={(e) => setInstaHandle(e.target.value)}
+              placeholder="@instagram_username"
+              maxLength={40}
+            />
+            <button type="submit" className="sapphire-blue-btn btn-3d" disabled={verifyingInsta}>
+              {isPaused ? <PlayCircle size={15} /> : <Instagram size={15} />}
+              <span>
+                {verifyingInsta
+                  ? 'Checking...'
+                  : isPaused
+                    ? `Resume (${formatRemainingDays(entitlement.remainingMs)})`
+                    : 'Verify Follow'}
+              </span>
+            </button>
+          </form>
+        </SettingRow>
+
+        <SettingRow
+          title="2. Top.gg Vote & 4–5★ Review Quest (+7 Days Pro)"
+          description="Vote for Fallen Angel on Top.gg and leave a 4–5 star review to add +7 days cleanly."
+        >
+          <div className="fa-quest-topgg-controls">
+            <a
+              href="https://top.gg"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="sapphire-ghost-btn"
+            >
+              <ExternalLink size={14} />
+              <span>Vote &amp; Review</span>
+            </a>
+            <select
+              className="sapphire-input fa-rating-select"
+              value={topggRating}
+              onChange={(e) => setTopggRating(Number(e.target.value))}
+              aria-label="Review star rating"
+            >
+              <option value={5}>5 ★</option>
+              <option value={4}>4 ★</option>
+            </select>
+            <label className="fa-quest-check-label">
+              <input
+                type="checkbox"
+                checked={topggConfirmed}
+                onChange={(e) => setTopggConfirmed(e.target.checked)}
+              />
+              <span>Voted &amp; Reviewed</span>
+            </label>
+            <button
+              type="button"
+              className="sapphire-blue-btn btn-3d"
+              disabled={claimingTopgg || !topggConfirmed}
+              onClick={handleClaimTopgg}
+            >
+              <Star size={14} />
+              <span>{claimingTopgg ? 'Verifying...' : 'Claim +7 Days'}</span>
+            </button>
+          </div>
+        </SettingRow>
+
+        <SettingRow
+          title="3. Server Growth Milestone (+14 Days Pro)"
+          description={`Reach 50+ members in ${server?.name || 'your server'} to unlock a free 14-day Pro reward (${Math.min(memberCount, 50)} / 50 members).`}
+        >
+          <button
+            type="button"
+            className="sapphire-gold-btn btn-3d"
+            disabled={claimingMilestone || entitlement?.milestone50Claimed || memberCount < 50}
+            onClick={handleClaimMilestone}
+          >
+            <Award size={15} />
+            <span>
+              {entitlement?.milestone50Claimed
+                ? 'Milestone Claimed'
+                : claimingMilestone
+                  ? 'Claiming...'
+                  : memberCount >= 50
+                    ? 'Claim +14 Days Pro'
+                    : `${memberCount}/50 Members`}
+            </span>
+          </button>
+        </SettingRow>
+
+        <SettingRow
+          title="4. Instagram Secret Drop Code"
+          description="Catch limited drop codes on Instagram Stories/Reels (e.g. ANGEL50) or use /redeem in Discord."
+        >
+          <form onSubmit={handleRedeemCode} className="fa-quest-inline-form">
+            <input
+              type="text"
+              className="sapphire-input"
+              value={dropCode}
+              onChange={(e) => setDropCode(e.target.value.toUpperCase())}
+              placeholder="ANGEL50"
+              maxLength={40}
+            />
+            <button type="submit" className="sapphire-blue-btn btn-3d" disabled={redeemingCode}>
+              <Ticket size={15} />
+              <span>{redeemingCode ? 'Redeeming...' : 'Redeem Code'}</span>
+            </button>
+          </form>
+        </SettingRow>
+      </SettingsCard>
 
       <PricingUi
         billingCycle={billingCycle}
@@ -391,130 +647,90 @@ export default function PremiumPanel({ server, bundle, reloadBundle, addToast })
         upgrading={upgrading}
       />
 
-      {/* Pro Studio Cards */}
-      <SettingsCard
-        title="Per-Server Bot Identity Studio"
-        description="Customize FallenAngel's nickname, bio, and avatar exclusively inside this server via Discord PATCH /guilds/{guild.id}/members/@me."
-        badge={entitlement?.isPro ? 'Pro Unlocked' : 'Pro Required'}
-      >
-        <SettingRow
-          title="Server Bot Nickname"
-          description="Displayed in member lists and message headers for this server only."
+      {/* Private Bot Owner Audit Panel (Strictly hidden unless user.isBotOwner === true) */}
+      {isBotOwner && (
+        <SettingsCard
+          title="Bot Owner Audit Panel — Instagram Unfollow Enforcement & Drop Codes"
+          description="Visible exclusively to configured Bot Owners. Pause unfollowers while preserving exact unused milliseconds or mint Secret Drop Codes."
+          action={<span className="fa-plan-cap-pill is-pro"><ShieldAlert size={12} /> Bot Owner Only</span>}
         >
-          <input
-            type="text"
-            className="sapphire-input"
-            maxLength={32}
-            disabled={!entitlement?.isPro}
-            value={botNick}
-            onChange={(e) => setBotNick(e.target.value)}
-            placeholder="e.g. FallenGuardian"
-          />
-        </SettingRow>
-
-        <SettingRow
-          title="Server Bot Bio"
-          description="Custom server-specific bot About Me bio (up to 190 chars)."
-        >
-          <input
-            type="text"
-            className="sapphire-input"
-            maxLength={190}
-            disabled={!entitlement?.isPro}
-            value={botBio}
-            onChange={(e) => setBotBio(e.target.value)}
-            placeholder="Custom automated concierge for this community"
-          />
-        </SettingRow>
-
-        <SettingRow
-          title="Server Bot Avatar"
-          description="Upload a PNG/JPG/WebP/GIF avatar (< 400 KB) for this server."
-        >
-          <label className={`sapphire-ghost-btn ${!entitlement?.isPro ? 'is-disabled' : ''}`}>
-            <Upload size={14} />
-            <span>{botAvatarDataUri ? 'Image Ready' : 'Choose Avatar'}</span>
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              disabled={!entitlement?.isPro}
-              onChange={handleAvatarFile}
-              style={{ display: 'none' }}
-            />
-          </label>
-        </SettingRow>
-
-        <div className="fa-studio-actions">
-          <button
-            type="button"
-            className="sapphire-blue-btn btn-3d"
-            disabled={!entitlement?.isPro || savingBotProfile}
-            onClick={saveBotProfile}
+          <SettingRow
+            title="Create Secret Drop Code"
+            description="Mint a limited-use promo code redeemable via /redeem or Dashboard."
           >
-            <Bot size={15} />
-            <span>{savingBotProfile ? 'Syncing to Discord...' : 'Sync Server Bot Profile'}</span>
-          </button>
-        </div>
-      </SettingsCard>
+            <form onSubmit={handleCreateDropCode} className="fa-quest-inline-form">
+              <input
+                type="text"
+                className="sapphire-input"
+                placeholder="ANGEL50"
+                value={newCodeForm.code}
+                onChange={(e) => setNewCodeForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
+                required
+              />
+              <input
+                type="number"
+                className="sapphire-input sapphire-number-input"
+                min={1}
+                max={365}
+                value={newCodeForm.durationDays}
+                onChange={(e) => setNewCodeForm((f) => ({ ...f, durationDays: e.target.value }))}
+                title="Duration Days"
+              />
+              <input
+                type="number"
+                className="sapphire-input sapphire-number-input"
+                min={1}
+                max={10000}
+                value={newCodeForm.maxUses}
+                onChange={(e) => setNewCodeForm((f) => ({ ...f, maxUses: e.target.value }))}
+                title="Max Uses"
+              />
+              <button type="submit" className="sapphire-gold-btn btn-3d" disabled={creatingCode}>
+                <Gift size={14} />
+                <span>{creatingCode ? 'Creating...' : 'Create Code'}</span>
+              </button>
+            </form>
+          </SettingRow>
 
-      <SettingsCard
-        title="Custom Welcome & Level-Up Card Art"
-        description="Override default card backgrounds with custom HTTPS artwork and accent branding."
-        badge={entitlement?.isPro ? 'Pro Unlocked' : 'Pro Required'}
-      >
-        <SettingRow
-          title="Welcome Card Art URL"
-          description="Direct HTTPS image URL rendered behind member avatars on join cards."
-        >
-          <input
-            type="url"
-            className="sapphire-input"
-            disabled={!entitlement?.isPro}
-            value={welcomeArtUrl}
-            onChange={(e) => setWelcomeArtUrl(e.target.value)}
-            placeholder="https://cdn.example.com/welcome-bg.png"
-          />
-        </SettingRow>
-
-        <SettingRow
-          title="Level-Up / Rank Card Art URL"
-          description="Direct HTTPS image URL for /rank and level-up celebration cards."
-        >
-          <input
-            type="url"
-            className="sapphire-input"
-            disabled={!entitlement?.isPro}
-            value={levelArtUrl}
-            onChange={(e) => setLevelArtUrl(e.target.value)}
-            placeholder="https://cdn.example.com/level-bg.png"
-          />
-        </SettingRow>
-
-        <SettingRow
-          title="Card Accent Color"
-          description="Primary highlight glow used across your server's custom card art."
-        >
-          <ColorPickerField
-            label="Card accent color"
-            value={cardAccentColor}
-            disabled={!entitlement?.isPro}
-            onChange={setCardAccentColor}
-          />
-        </SettingRow>
-
-        <div className="fa-studio-actions">
-          <button
-            type="button"
-            className="sapphire-blue-btn btn-3d"
-            disabled={!entitlement?.isPro || savingCards}
-            onClick={savePremiumCards}
-          >
-            <ImageIcon size={15} />
-            <Save size={14} />
-            <span>{savingCards ? 'Saving Card Art...' : 'Save Custom Card Art'}</span>
-          </button>
-        </div>
-      </SettingsCard>
+          <div style={{ padding: '16px 22px' }}>
+            <h4 style={{ margin: '0 0 10px', color: '#FFFFFF', fontSize: 13.5 }}>
+              Linked Instagram Handles ({auditData?.instagramLinks?.length || 0})
+            </h4>
+            {!auditData?.instagramLinks?.length ? (
+              <p className="fa-muted" style={{ margin: 0 }}>No Instagram quest claims recorded yet.</p>
+            ) : (
+              <div className="fa-table-list">
+                {auditData.instagramLinks.map((row) => {
+                  const remMs = row.status === 'paused'
+                    ? row.remainingMs
+                    : Math.max(0, (row.expiresAt || 0) - Date.now());
+                  return (
+                    <div key={`${row.guildId}:${row.instagramUsername}`} className="fa-list-row">
+                      <div>
+                        <strong>@{row.instagramUsername} · Guild {row.guildId}</strong>
+                        <small>
+                          Status: {row.status} · {formatRemainingDays(remMs)} remaining
+                        </small>
+                      </div>
+                      {row.status === 'active' && (
+                        <button
+                          type="button"
+                          className="sapphire-ghost-btn"
+                          disabled={pausingHandle === row.instagramUsername}
+                          onClick={() => handleOwnerPauseInsta(row.instagramUsername)}
+                        >
+                          <PauseCircle size={14} />
+                          <span>{pausingHandle === row.instagramUsername ? 'Pausing...' : 'Pause Unfollower'}</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </SettingsCard>
+      )}
     </div>
   );
 }

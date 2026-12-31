@@ -48,6 +48,7 @@ import GiveawaysBirthdaysPanel from './panels/GiveawaysBirthdaysPanel';
 import TicketsPanel from './panels/TicketsPanel';
 import LoggingPanel from './panels/LoggingPanel';
 import PremiumPanel from './panels/PremiumPanel';
+import ProCustomizationPanel from './panels/ProCustomizationPanel';
 
 const PRIMARY_LINKS = [
   { key: 'general', label: 'General Settings', icon: Settings },
@@ -833,13 +834,28 @@ export default function DashboardShell({
           })}
 
           <div className="sapphire-sidebar-footer">
+            {bundle?.entitlement?.isPro && (
+              <button
+                type="button"
+                className={`sapphire-nav-link fa-pro-nav-link ${tab === 'pro-studio' ? 'active' : ''}`}
+                onClick={() => selectTab('pro-studio')}
+              >
+                <Crown size={16} strokeWidth={2.2} style={{ color: '#F5C418' }} />
+                <span>👑 PRO CUSTOMIZATION</span>
+              </button>
+            )}
+
             <button
               type="button"
               className={`sapphire-nav-link ${tab === 'premium' ? 'active' : ''}`}
               onClick={() => selectTab('premium')}
             >
               <Crown size={16} strokeWidth={2} style={{ color: '#F5C418' }} />
-              <span>FallenAngel Pro</span>
+              <span>
+                {bundle?.entitlement?.isPro
+                  ? 'Pro Status & Billing'
+                  : '👑 Unlock Pro (Free Quests)'}
+              </span>
             </button>
 
             <button
@@ -874,8 +890,10 @@ export default function DashboardShell({
                   <span className="sapphire-breadcrumb-sep">/</span>
                   <span className="sapphire-breadcrumb-module">
                     {tab === 'premium'
-                      ? 'FallenAngel Pro & Billing'
-                      : [...PRIMARY_LINKS, ...MODULE_LINKS].find((m) => m.key === tab)?.label || 'Module'}
+                      ? 'Unlock Pro & Quests'
+                      : tab === 'pro-studio'
+                        ? 'Pro Customization'
+                        : [...PRIMARY_LINKS, ...MODULE_LINKS].find((m) => m.key === tab)?.label || 'Module'}
                   </span>
                 </div>
               </div>
@@ -1007,12 +1025,23 @@ export default function DashboardShell({
 
                 {tab === 'logging' && <LoggingPanel bundle={bundle} patchConfig={patchConfig} />}
 
-                {tab === 'premium' && (
-                  <PremiumPanel
+                {tab === 'pro-studio' && bundle?.entitlement?.isPro && (
+                  <ProCustomizationPanel
                     server={server}
                     bundle={bundle}
                     reloadBundle={() => loadBundle({ silent: true })}
                     addToast={pushToast}
+                  />
+                )}
+
+                {tab === 'premium' && (
+                  <PremiumPanel
+                    server={server}
+                    user={user}
+                    bundle={bundle}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                    addToast={pushToast}
+                    onOpenProCustomization={() => selectTab('pro-studio')}
                   />
                 )}
               </div>

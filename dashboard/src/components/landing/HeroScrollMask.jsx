@@ -14,7 +14,7 @@ function drawCover(ctx, source, srcW, srcH, dstW, dstH) {
   ctx.drawImage(source, x, y, w, h);
 }
 
-export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing }) {
+export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing, onNavigate }) {
   const sectionRef = useRef(null);
   const headerRef = useRef(null);
   const maskCanvasRef = useRef(null);
@@ -526,31 +526,64 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing 
         </a>
 
         <nav className="fa-nav-links" aria-label="Primary navigation">
-          <button
-            type="button"
-            className="fa-nav-link fa-btn"
-            onClick={() => jumpPastHero("#fa-about")}
+          <a
+            href="/"
+            className="fa-nav-link fa-btn is-active"
+            onClick={(e) => {
+              e.preventDefault();
+              scrollTo(0);
+            }}
           >
-            Features
-          </button>
-          <button
-            type="button"
+            Home
+          </a>
+          <a
+            href="/about"
             className="fa-nav-link fa-btn"
-            onClick={() => jumpPastHero("#fa-portal")}
+            onClick={(e) => {
+              if (onNavigate) {
+                e.preventDefault();
+                onNavigate('/about');
+              }
+            }}
           >
-            Dashboard
-          </button>
+            About
+          </a>
+          <a
+            href="/status"
+            className="fa-nav-link fa-btn"
+            onClick={(e) => {
+              if (onNavigate) {
+                e.preventDefault();
+                onNavigate('/status');
+              }
+            }}
+          >
+            Status
+          </a>
           <a
             href="/pricing"
             className="fa-nav-link fa-btn"
             onClick={(e) => {
-              if (onPricing) {
+              if (onPricing || onNavigate) {
                 e.preventDefault();
-                onPricing();
+                if (onNavigate) onNavigate('/pricing');
+                else onPricing?.();
               }
             }}
           >
             Pricing
+          </a>
+          <a
+            href="/docs"
+            className="fa-nav-link fa-btn"
+            onClick={(e) => {
+              if (onNavigate) {
+                e.preventDefault();
+                onNavigate('/docs');
+              }
+            }}
+          >
+            Docs
           </a>
           <button
             type="button"

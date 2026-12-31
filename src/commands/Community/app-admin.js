@@ -1,9 +1,14 @@
 import { SlashCommandBuilder, PermissionFlagsBits, PermissionsBitField, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, ComponentType, LabelBuilder, RoleSelectMenuBuilder } from 'discord.js';
 import { createEmbed, successEmbed } from '../../utils/embeds.js';
-import { getColor, getApplicationStatusColor } from '../../config/bot.js';
+import { getColor, getApplicationStatusColor, isBotOwner } from '../../config/bot.js';
 import { logger } from '../../utils/logger.js';
 import { withErrorHandling, createError, ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
 import ApplicationService from '../../services/applicationService.js';
+import {
+  createDropCode,
+  listInstagramLinkedGuilds,
+  pauseInstagramProByHandle,
+} from '../../services/premiumService.js';
 import { 
     getApplicationSettings, 
     saveApplicationSettings, 
@@ -38,7 +43,7 @@ function getApplicationStatusPresentation(statusValue) {
 export default {
     data: new SlashCommandBuilder()
     .setName("app-admin")
-    .setDescription("Manage staff applications")
+    .setDescription("Manage staff applications and bot-owner Pro quest audits")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((subcommand) =>
         subcommand
@@ -97,6 +102,40 @@ export default {
                     .setRequired(false)
                     .setAutocomplete(true),
             ),
+    )
+    .addSubcommand((subcommand) =>
+        subcommand
+            .setName("pause-insta")
+            .setDescription("Bot Owner: Pause Pro for an Instagram unfollower while saving remaining days")
+            .addStringOption((option) =>
+                option
+                    .setName("username")
+                    .setDescription("Linked Instagram username (without or with @)")
+                    .setRequired(true)
+                    .setAutocomplete(true),
+            ),
+    )
+    .addSubcommand((subcommand) =>
+        subcommand
+            .setName("create-code")
+            .setDescription("Bot Owner: Create an Instagram Secret Drop Code")
+            .addStringOption((option) =>
+                option.setName("code").setDescription("Code e.g. ANGEL50").setRequired(true),
+            )
+            .addIntegerOption((option) =>
+                option.setName("days").setDescription("Duration days (default 7)").setMinValue(1).setMaxValue(365),
+            )
+            .addIntegerOption((option) =>
+                option.setName("max_uses").setDescription("Maximum server redemptions (default 25)").setMinValue(1).setMaxValue(10000),
+            )
+            .addIntegerOption((option) =>
+                option.setName("expires_days").setDescription("Days until code expires (default 30)").setMinValue(1).setMaxValue(365),
+            ),
+    )
+    .addSubcommand((subcommand) =>
+        subcommand
+            .setName("pro-audit")
+            .setDescription("Bot Owner: List Instagram-linked Pro servers and remaining time"),
     ),
 
     category: "Community",
@@ -111,6 +150,63 @@ export default {
 
         if (subcommand !== 'dashboard' && subcommand !== 'setup') {
             await InteractionHelper.safeDefer(interaction, { flags: ['Ephemeral'] });
+        }
+
+        if (subcommand === "pause-insta" || subcommand === "create-code" || subcommand === "pro-audit") {
+            if (!isBotOwner(interaction.user.id)) {
+                return await replyUserError(interaction, {
+                    type: ErrorTypes.PERMISSION,
+                    message: 'Only the Bot Owner can run Pro quest audit & drop-code commands.',
+                });
+            }
+            if (subcommand === "pause-insta") {
+                const handle = options.getString("username", true);
+                const result = await pauseInstagramProByHandle(interaction.client, handle);
+                if (!result.ok) {
+                    return InteractionHelper.safeEditReply(interaction, { content: `⚠️ ${result.error}` });
+                }
+                return InteractionHelper.safeEditReply(interaction, {
+                    content: `⏸️ Paused Fallen Angel Pro for **${result.guildName}** (\`${result.guildId}\`) because **@${result.instagramUsername}** unfollowed. Saved **${result.daysLeft} day(s)** (\`${result.remainingMs}ms\`) and notified the server owner via DM.`,
+                });
+            }
+            if (subcommand === "create-code") {
+                const code = options.getString("code", true);
+                const durationDays = options.getInteger("days") || 7;
+                const maxUses = options.getInteger("max_uses") || 25;
+                const expiresInDays = options.getInteger("expires_days") || 30;
+                const res = await createDropCode(interaction.client, {
+                    code,
+                    durationDays,
+                    maxUses,
+                    expiresInDays,
+                    createdBy: interaction.user.id,
+                });
+                if (!res.ok) {
+                    return InteractionHelper.safeEditReply(interaction, { content: `⚠️ ${res.error}` });
+                }
+                return InteractionHelper.safeEditReply(interaction, {
+                    content: `🎁 Created Drop Code **\`${res.code}\`** • **+${res.durationDays} days** • Max uses: **${res.maxUses}** • Claim via \`/redeem ${res.code}\` or Dashboard.`,
+                });
+            }
+            if (subcommand === "pro-audit") {
+                const rows = await listInstagramLinkedGuilds();
+                const lines = rows.length
+                    ? rows.slice(0, 20).map((r) => {
+                        const remMs = r.status === 'paused'
+                            ? Number(r.remaining_ms || 0)
+                            : Math.max(0, Number(r.expires_at || 0) - Date.now());
+                        const days = Math.ceil(remMs / 86_400_000);
+                        return `• **@${r.instagram_username}** → Guild \`${r.guild_id}\` • **${r.status}** (${days}d left)`;
+                    })
+                    : ['No servers are currently linked to an Instagram handle.'];
+                const embed = createEmbed({
+                    title: '👑 Instagram Pro Audit',
+                    description: lines.join('\n'),
+                    color: 0xf5c418,
+                });
+                return InteractionHelper.safeEditReply(interaction, { embeds: [embed] });
+            }
+            return;
         }
 
         logger.info(`App-admin command executed: ${subcommand}`, {

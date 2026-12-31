@@ -213,10 +213,10 @@ export default function PricingUi({
         </div>
       )}
 
-      {/* Top Controls Row: Squash-and-Stretch Monthly/Yearly Pill + Discrete Currency Switcher */}
+      {/* Top Controls Row: Unified Rounded Pill Switcher + Currency Switcher on same horizontal row */}
       <div className="fa-pricing-controls">
         <SegmentedTabs
-          className="fa-pricing-cycle-tabs"
+          className="fa-pricing-cycle-pill"
           activeTab={billingCycle}
           onChange={onBillingCycleChange}
           tabs={[
@@ -225,17 +225,28 @@ export default function PricingUi({
           ]}
         />
 
-        <div className="fa-currency-switcher" role="group" aria-label="Currency selector">
-          {CURRENCY_OPTIONS.map((opt) => (
-            <button
-              key={opt.code}
-              type="button"
-              className={`fa-currency-chip ${currency === opt.code ? 'is-active' : ''}`}
-              onClick={() => onCurrencyChange?.(opt.code)}
-            >
-              {opt.label}
-            </button>
-          ))}
+        <div className="fa-pricing-controls-right">
+          <div className="fa-currency-switcher" role="group" aria-label="Currency selector">
+            {CURRENCY_OPTIONS.map((opt) => (
+              <button
+                key={opt.code}
+                type="button"
+                className={`fa-currency-chip ${currency === opt.code ? 'is-active' : ''}`}
+                onClick={() => onCurrencyChange?.(opt.code)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <a
+            href="/docs/pro-billing"
+            className="sapphire-help-btn"
+            aria-label="Read Pro & Quest Unlock guide"
+            title="Pro Quests, Pause/Resume & Billing Guide"
+          >
+            ?
+          </a>
         </div>
       </div>
 

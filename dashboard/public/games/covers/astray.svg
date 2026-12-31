@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 360" width="600" height="360">
+  <defs>
+    <linearGradient id="as-bg" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0%" stop-color="#060A18"/>
+      <stop offset="55%" stop-color="#0D1C40"/>
+      <stop offset="100%" stop-color="#070910"/>
+    </linearGradient>
+    <radialGradient id="as-glow" cx="50%" cy="52%" r="45%">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.5"/>
+      <stop offset="60%" stop-color="#1D4ED8" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#070910" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="as-ball" cx="35%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="28%" stop-color="#93C5FD"/>
+      <stop offset="68%" stop-color="#1E40AF"/>
+      <stop offset="100%" stop-color="#091128"/>
+    </radialGradient>
+  </defs>
+  <rect width="600" height="360" fill="url(#as-bg)"/>
+  <rect width="600" height="360" fill="url(#as-glow)"/>
+  <g stroke="#3B82F6" stroke-opacity="0.28" stroke-width="1.2">
+    <line x1="300" y1="120" x2="10" y2="360"/><line x1="300" y1="120" x2="120" y2="360"/>
+    <line x1="300" y1="120" x2="220" y2="360"/><line x1="300" y1="120" x2="300" y2="360"/>
+    <line x1="300" y1="120" x2="380" y2="360"/><line x1="300" y1="120" x2="480" y2="360"/>
+    <line x1="300" y1="120" x2="590" y2="360"/>
+    <line x1="40" y1="205" x2="560" y2="205"/><line x1="15" y1="252" x2="585" y2="252"/><line x1="0" y1="308" x2="600" y2="308"/>
+  </g>
+  <!-- 3D Corridor walls -->
+  <polygon points="0,35 190,118 190,235 0,320" fill="#101B38" stroke="#60A5FA" stroke-opacity="0.4" stroke-width="1.5"/>
+  <polygon points="600,35 410,118 410,235 600,320" fill="#0D162F" stroke="#60A5FA" stroke-opacity="0.35" stroke-width="1.5"/>
+  <rect x="190" y="118" width="220" height="86" fill="#080D1C" stroke="#3B82F6" stroke-opacity="0.3"/>
+  <!-- Neon labyrinth blocks -->
+  <polygon points="95,165 190,180 190,230 95,220" fill="#172855" stroke="#93C5FD" stroke-opacity="0.5"/>
+  <polygon points="505,165 410,180 410,230 505,220" fill="#172855" stroke="#93C5FD" stroke-opacity="0.5"/>
+  <!-- Sphere -->
+  <ellipse cx="300" cy="272" rx="64" ry="15" fill="#02040A" opacity="0.8"/>
+  <circle cx="300" cy="212" r="56" fill="url(#as-ball)" stroke="#BFDBFE" stroke-opacity="0.6" stroke-width="1.5"/>
+  <ellipse cx="280" cy="190" rx="18" ry="10" transform="rotate(-24 280 190)" fill="#FFFFFF" opacity="0.62"/>
+</svg>

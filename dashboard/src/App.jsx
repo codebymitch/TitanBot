@@ -7,6 +7,8 @@ import LandingPage from "./pages/LandingPage";
 import LegalPage from "./pages/LegalPage";
 import DocsPage from "./pages/DocsPage";
 import PricingPage from "./pages/PricingPage";
+import AboutPage from "./pages/AboutPage";
+import StatusPage from "./pages/StatusPage";
 import { ShimmerText } from "./components/motion/MotionPrimitives";
 import { isActivityRoute } from "./utils/activityDetect";
 import { applyWebSettings, loadWebSettings } from "./utils/webSettings";
@@ -35,6 +37,12 @@ function parseRouteFromLocation() {
   const docsMatch = pathname.match(/^\/docs\/([a-z0-9-]+)$/i);
   if (docsMatch) {
     return { view: "docs", guildId: null, docsSlug: docsMatch[1].toLowerCase() };
+  }
+  if (pathname === "/about") {
+    return { view: "about", guildId: null };
+  }
+  if (pathname === "/status") {
+    return { view: "status", guildId: null };
   }
   if (pathname === "/pricing") {
     return { view: "pricing", guildId: null };
@@ -73,6 +81,8 @@ export default function App() {
     if (initial.view === "privacy") return "privacy";
     if (initial.view === "docs") return "docs";
     if (initial.view === "pricing") return "pricing";
+    if (initial.view === "about") return "about";
+    if (initial.view === "status") return "status";
     if (initial.view === "servers" || initial.view === "dashboard" || initial.view === "member") {
       return "loading";
     }
@@ -187,7 +197,7 @@ export default function App() {
       setScreen("docs");
       return;
     }
-    if (initial.view === "terms" || initial.view === "privacy") {
+    if (initial.view === "terms" || initial.view === "privacy" || initial.view === "about" || initial.view === "status") {
       setScreen(initial.view);
       return;
     }
@@ -214,7 +224,7 @@ export default function App() {
         setScreen("docs");
         return;
       }
-      if (route.view === "terms" || route.view === "privacy") {
+      if (route.view === "terms" || route.view === "privacy" || route.view === "about" || route.view === "status") {
         setScreen(route.view);
         return;
       }
@@ -310,6 +320,40 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
+  function navigateToPath(path = "/") {
+    const clean = typeof path === "string" ? path : "/";
+    if (clean === "/pricing") return navigateToPricing();
+    if (clean === "/terms") return navigateToLegal("terms");
+    if (clean === "/privacy") return navigateToLegal("privacy");
+    if (clean === "/about") {
+      window.history.pushState({}, "", "/about");
+      setScreen("about");
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
+    if (clean === "/status") {
+      window.history.pushState({}, "", "/status");
+      setScreen("status");
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
+    if (clean.startsWith("/docs")) {
+      const slug = clean.replace(/^\/docs\/?/, "") || "getting-started";
+      return navigateToDocs(slug);
+    }
+    if (clean === "/servers") {
+      setScreen("loading");
+      fetchSessionAndRoute("servers");
+      return;
+    }
+    return navigateToLanding();
+  }
+
+  const handleOpenDashboard = () => {
+    setScreen("loading");
+    fetchSessionAndRoute("servers");
+  };
+
   function logout() {
     window.location.href = "/auth/logout";
   }
@@ -342,11 +386,21 @@ export default function App() {
     );
   }
 
+  if (screen === "about") {
+    return <AboutPage onNavigate={navigateToPath} onDashboard={handleOpenDashboard} />;
+  }
+
+  if (screen === "status") {
+    return <StatusPage onNavigate={navigateToPath} onDashboard={handleOpenDashboard} />;
+  }
+
   if (screen === "pricing") {
     return (
       <PricingPage
         session={session}
         onBack={navigateToLanding}
+        onNavigate={navigateToPath}
+        onDashboard={handleOpenDashboard}
         onOpenServerPremium={(srv) => selectAdmin(srv, "premium")}
         onLogin={() => {
           window.location.href = "/auth/discord";
@@ -367,7 +421,7 @@ export default function App() {
         activeSlug={docsSlug}
         lastGuildId={rememberedGuild}
         onSelectSlug={navigateToDocs}
-        onBackHome={navigateToLanding}
+        onBackHome={(p) => (typeof p === "string" ? navigateToPath(p) : navigateToLanding())}
         onBackDashboard={(guildId) => {
           setScreen("loading");
           fetchSessionAndRoute("dashboard", guildId);
@@ -380,7 +434,7 @@ export default function App() {
     return (
       <LegalPage
         type={screen}
-        onBackHome={navigateToLanding}
+        onBackHome={(p) => (typeof p === "string" ? navigateToPath(p) : navigateToLanding())}
         onSwitchType={navigateToLegal}
       />
     );
@@ -392,12 +446,10 @@ export default function App() {
         onAddToDiscord={() => {
           window.location.href = "/auth/install?return_to=home";
         }}
-        onDashboard={async () => {
-          setScreen("loading");
-          await fetchSessionAndRoute("servers");
-        }}
+        onDashboard={handleOpenDashboard}
         onNavigateLegal={navigateToLegal}
         onNavigatePricing={navigateToPricing}
+        onNavigate={navigateToPath}
       />
     );
   }

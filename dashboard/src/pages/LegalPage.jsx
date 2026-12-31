@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowLeft, FileText, ShieldCheck } from 'lucide-react';
+import PublicFooter from '../components/PublicFooter';
 
 const TERMS_SECTIONS = [
   {
@@ -168,16 +169,9 @@ export default function LegalPage({ type = 'terms', onBackHome, onSwitchType }) 
             ))}
           </div>
 
-          <footer className="sapphire-legal-footer">
-            <span>© 2026 Fallen Angel</span>
-            <div style={{ display: 'flex', gap: 16 }}>
-              <button type="button" onClick={() => onSwitchType('terms')}>Terms</button>
-              <button type="button" onClick={() => onSwitchType('privacy')}>Privacy</button>
-              <button type="button" onClick={onBackHome}>Home</button>
-            </div>
-          </footer>
         </article>
       </main>
+      <PublicFooter onNavigate={(path) => (path === '/terms' || path === '/privacy' ? onSwitchType(path.slice(1)) : onBackHome?.(path))} />
     </div>
   );
 }

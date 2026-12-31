@@ -95,7 +95,7 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
         docsSlug="roles-progression"
         description="Publish self-assignable role menus with custom emojis in any channel, or create new server roles."
         helpText="Any role sitting below Fallen Angel's role can be offered in self-assignable menus with optional Unicode or custom server emojis."
-        actions={
+        rightSlot={
           <span className={`fa-plan-cap-pill ${isPro ? 'is-pro' : ''}`}>
             {isPro ? 'Pro • Unlimited Panels (25 roles/panel)' : `Free Plan: ${reactionRoles.length} / 5 panels (max 20 roles each)`}
           </span>

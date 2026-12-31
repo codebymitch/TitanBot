@@ -26,6 +26,8 @@ const configuredTables = {
     custom_commands: 'custom_commands',
     guild_subscriptions: 'guild_subscriptions',
     billing_events: 'billing_events',
+    promo_codes: 'promo_codes',
+    promo_redemptions: 'promo_redemptions',
 };
 
 const allowedTableIdentifiers = new Set([
@@ -53,6 +55,8 @@ const allowedTableIdentifiers = new Set([
     'custom_commands',
     'guild_subscriptions',
     'billing_events',
+    'promo_codes',
+    'promo_redemptions',
 ]);
 
 const validatedTables = Object.fromEntries(

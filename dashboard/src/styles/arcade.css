@@ -415,8 +415,8 @@ body.fa-console-lock::-webkit-scrollbar {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
   align-items: stretch;
 }
 
@@ -822,3 +822,175 @@ body.fa-console-lock::-webkit-scrollbar {
     width: 100%;
   }
 }
+
+/* Fallen Ascension 3D WebGL Parkour & Wing-Glide HUD */
+.fa-ascension-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #070911;
+  overflow: hidden;
+}
+
+.fa-ascension-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.fa-ascension-hud-left {
+  position: absolute;
+  top: 56px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(10, 11, 14, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px);
+  min-width: 168px;
+  pointer-events: none;
+}
+
+.fa-ascension-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fa-hud-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #9ca3af;
+}
+
+.fa-hud-val {
+  font-size: 19px;
+  font-weight: 800;
+  color: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.fa-wing-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.fa-wing-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #2563eb, #f5c418);
+  transition: width 80ms linear;
+}
+
+.fa-ascension-pills {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.fa-asc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.fa-asc-pill.is-gold {
+  background: rgba(245, 196, 24, 0.2);
+  color: #f5c418;
+  border: 1px solid rgba(245, 196, 24, 0.5);
+}
+
+.fa-asc-pill.is-blue {
+  background: rgba(37, 99, 235, 0.25);
+  color: #93c5fd;
+  border: 1px solid rgba(37, 99, 235, 0.55);
+}
+
+.fa-ascension-party {
+  position: absolute;
+  top: 56px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(10, 11, 14, 0.82);
+  border: 1px solid rgba(245, 196, 24, 0.28);
+  backdrop-filter: blur(8px);
+  min-width: 210px;
+}
+
+.fa-ascension-party-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f5c418;
+}
+
+.fa-ascension-party-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fa-party-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: #d1d5db;
+}
+
+.fa-party-row.is-me {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.fa-ascension-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fa-ascension-controls-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(10, 11, 14, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #d1d5db;
+  font-size: 11.5px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+

@@ -81,7 +81,7 @@ export default function GiveawaysBirthdaysPanel({ bundle, patchConfig, runAction
         docsSlug="events-community"
         description="Launch interactive giveaways, reroll winners, and automate birthday announcements."
         helpText="Giveaways post directly to Discord with an interactive Join button. Birthdays celebrate members automatically each morning."
-        actions={
+        rightSlot={
           <span className={`fa-plan-cap-pill ${isPro ? 'is-pro' : ''}`}>
             {isPro ? 'Pro • Unlimited Active Giveaways' : `Free Plan: ${activeGiveawaysCount} / 3 active giveaways`}
           </span>

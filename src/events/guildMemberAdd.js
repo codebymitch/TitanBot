@@ -94,7 +94,10 @@ export default {
         const { guild, user } = member;
 
         import('../services/premiumService.js')
-          .then((m) => m.checkAndHandleMemberScale(member.client, guild))
+          .then((m) => {
+            m.checkAndHandleMemberScale(member.client, guild);
+            m.checkAndNotifyMilestone50(member.client, guild);
+          })
           .catch(() => {});
 
         const config = await getGuildConfig(member.client, guild.id);

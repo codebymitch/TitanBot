@@ -122,6 +122,16 @@ export default {
       await checkGiveaways(client).catch((err) => {
         logger.warn("Startup giveaway recovery check failed:", err?.message || err);
       });
+
+      import("../services/premiumService.js")
+        .then(async ({ checkAndNotifyMilestone50 }) => {
+          for (const g of client.guilds.cache.values()) {
+            if (Number(g.memberCount || 0) >= 50) {
+              await checkAndNotifyMilestone50(client, g).catch(() => {});
+            }
+          }
+        })
+        .catch(() => {});
     } catch (error) {
       logger.error("Error in ready event:", error);
     }

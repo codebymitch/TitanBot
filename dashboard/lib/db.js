@@ -196,7 +196,16 @@ export async function ensureBillingSchema() {
           tier VARCHAR(16) NOT NULL DEFAULT 'free',
           billing_cycle VARCHAR(16) NOT NULL DEFAULT 'monthly',
           currency VARCHAR(8) NOT NULL DEFAULT 'USD',
-          status VARCHAR(24) NOT NULL DEFAULT 'inactive',
+          status VARCHAR(24) NOT NULL DEFAULT 'free',
+          unlock_source VARCHAR(32),
+          instagram_username TEXT,
+          expires_at BIGINT,
+          remaining_ms BIGINT NOT NULL DEFAULT 0,
+          pause_reason TEXT,
+          owner_id TEXT,
+          topgg_claimed_at BIGINT,
+          milestone_50_claimed BOOLEAN NOT NULL DEFAULT FALSE,
+          milestone_notified_at BIGINT,
           provider VARCHAR(24),
           provider_customer_id TEXT,
           provider_subscription_id TEXT,
@@ -213,6 +222,32 @@ export async function ensureBillingSchema() {
           sku_id TEXT,
           created_at TIMESTAMPTZ DEFAULT NOW(),
           updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS unlock_source VARCHAR(32);
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS instagram_username TEXT;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS expires_at BIGINT;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS remaining_ms BIGINT NOT NULL DEFAULT 0;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS pause_reason TEXT;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS owner_id TEXT;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS topgg_claimed_at BIGINT;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS milestone_50_claimed BOOLEAN NOT NULL DEFAULT FALSE;
+        ALTER TABLE guild_subscriptions ADD COLUMN IF NOT EXISTS milestone_notified_at BIGINT;
+        CREATE TABLE IF NOT EXISTS promo_codes (
+          code TEXT PRIMARY KEY,
+          duration_days INTEGER NOT NULL DEFAULT 7,
+          max_uses INTEGER NOT NULL DEFAULT 1,
+          used_count INTEGER NOT NULL DEFAULT 0,
+          expires_at BIGINT,
+          created_by TEXT,
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS promo_redemptions (
+          id SERIAL PRIMARY KEY,
+          code TEXT NOT NULL,
+          guild_id VARCHAR(20) NOT NULL,
+          redeemed_by TEXT,
+          redeemed_at TIMESTAMPTZ DEFAULT NOW(),
+          UNIQUE (code, guild_id)
         );
         CREATE TABLE IF NOT EXISTS billing_events (
           event_id TEXT PRIMARY KEY,
@@ -236,6 +271,8 @@ export async function ensureBillingSchema() {
         );
         CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_guild_id ON guild_subscriptions (guild_id);
         CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_status ON guild_subscriptions (status);
+        CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_insta ON guild_subscriptions (LOWER(instagram_username));
+        CREATE INDEX IF NOT EXISTS idx_promo_redemptions_guild ON promo_redemptions (guild_id);
         CREATE INDEX IF NOT EXISTS idx_billing_events_guild_id ON billing_events (guild_id);
         CREATE INDEX IF NOT EXISTS idx_custom_commands_guild_id ON custom_commands (guild_id);
       `);
@@ -1287,8 +1324,10 @@ export async function getGuildSubscription(guildId) {
   await ensureBillingSchema().catch(() => {});
   const res = await p
     .query(
-      `SELECT guild_id, tier, billing_cycle, currency, status, provider,
-              provider_customer_id, provider_subscription_id, last_payment_id,
+      `SELECT guild_id, tier, billing_cycle, currency, status, unlock_source,
+              instagram_username, expires_at, remaining_ms, pause_reason, owner_id,
+              topgg_claimed_at, milestone_50_claimed, milestone_notified_at,
+              provider, provider_customer_id, provider_subscription_id, last_payment_id,
               member_limit, auto_scale_tier, grace_period_until, grace_target_tier,
               grace_notified_at, current_period_start, current_period_end,
               cancel_at_period_end, entitlement_id, sku_id, created_at, updated_at
@@ -1305,14 +1344,23 @@ export function buildEntitlementSnapshotFromRow(sub, memberCount = 0) {
   const count = Math.max(0, Number(memberCount) || 0);
   const recommendedTier = detectTierForMemberCount(count);
   const now = Date.now();
+  const statusLower = String(sub?.status || 'free').toLowerCase();
+  const isPaused = statusLower === 'paused';
 
-  if (!sub || !['active', 'trialing', 'past_due'].includes(String(sub.status || '').toLowerCase())) {
+  if (!sub || isPaused || !['active', 'trialing', 'past_due'].includes(statusLower)) {
     return {
       isPro: false,
       tier: 'free',
       effectiveTier: 'free',
       recommendedTier,
-      status: sub?.status || 'inactive',
+      status: isPaused ? 'paused' : (sub?.status || 'free'),
+      unlockSource: sub?.unlock_source || sub?.provider || null,
+      instagramUsername: sub?.instagram_username || null,
+      expiresAt: null,
+      remainingMs: isPaused ? Math.max(0, Number(sub?.remaining_ms || 0)) : 0,
+      pauseReason: isPaused ? (sub?.pause_reason || 'Paused') : null,
+      milestone50Claimed: Boolean(sub?.milestone_50_claimed),
+      topggClaimedAt: sub?.topgg_claimed_at ? Number(sub.topgg_claimed_at) : null,
       billingCycle: sub?.billing_cycle || 'monthly',
       currency: sub?.currency || 'USD',
       provider: sub?.provider || null,
@@ -1331,8 +1379,10 @@ export function buildEntitlementSnapshotFromRow(sub, memberCount = 0) {
     };
   }
 
+  const expiresAtMs = sub.expires_at ? Number(sub.expires_at) : 0;
   const periodEndMs = sub.current_period_end ? new Date(sub.current_period_end).getTime() : 0;
-  const periodActive = !periodEndMs || periodEndMs > now;
+  const effectiveEndMs = Math.max(expiresAtMs, periodEndMs);
+  const periodActive = !effectiveEndMs || effectiveEndMs > now;
   const subTier = String(sub.tier || 'mini').toLowerCase();
   const outgrew = compareTiers(recommendedTier, subTier) > 0 && count > 0;
   const graceEndMs = sub.grace_period_until ? new Date(sub.grace_period_until).getTime() : 0;
@@ -1342,13 +1392,21 @@ export function buildEntitlementSnapshotFromRow(sub, memberCount = 0) {
   const graceDaysRemaining = inGracePeriod
     ? Math.max(1, Math.ceil((graceEndMs - now) / 86_400_000))
     : 0;
+  const remainingMs = isPro && effectiveEndMs > now ? Math.max(0, effectiveEndMs - now) : 0;
 
   return {
     isPro,
-    tier: subTier,
+    tier: isPro ? subTier : 'free',
     effectiveTier: isPro ? subTier : 'free',
     recommendedTier,
-    status: sub.status,
+    status: isPro ? sub.status : 'free',
+    unlockSource: sub.unlock_source || sub.provider || null,
+    instagramUsername: sub.instagram_username || null,
+    expiresAt: effectiveEndMs || null,
+    remainingMs,
+    pauseReason: null,
+    milestone50Claimed: Boolean(sub.milestone_50_claimed),
+    topggClaimedAt: sub.topgg_claimed_at ? Number(sub.topgg_claimed_at) : null,
     billingCycle: sub.billing_cycle || 'monthly',
     currency: sub.currency || 'USD',
     provider: sub.provider || null,
@@ -1362,7 +1420,7 @@ export function buildEntitlementSnapshotFromRow(sub, memberCount = 0) {
     graceTargetTier: outgrew ? (sub.grace_target_tier || recommendedTier) : null,
     graceDaysRemaining,
     currentPeriodStart: sub.current_period_start || null,
-    currentPeriodEnd: sub.current_period_end || null,
+    currentPeriodEnd: sub.current_period_end || (effectiveEndMs ? new Date(effectiveEndMs).toISOString() : null),
     cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
     limits: isPro ? PRO_PLAN_LIMITS : FREE_PLAN_LIMITS,
   };

@@ -20,14 +20,19 @@ import {
 } from './security.js';
 import {
   ActionPayloadSchemas,
+  AdminCreateCodeBodySchema,
+  AdminPauseInstaBodySchema,
   BillingCheckoutBodySchema,
   BillingUpgradeTierSchema,
   BotProfileBodySchema,
   ConfigPatchBodySchema,
+  DropCodeRedeemBodySchema,
   EntityIdSchema,
+  InstagramQuestBodySchema,
   PremiumCardsBodySchema,
   ResolveStatusBodySchema,
   SnowflakeSchema,
+  TopggQuestBodySchema,
 } from './validators.js';
 import { buildWsAuthInfo, notifyBotGateway, resolveBotGatewayUrl } from './gatewayClient.js';
 import { buildCommandAccessSnapshot } from './commandCatalog.js';
@@ -39,6 +44,16 @@ import {
   getBillingPlansSnapshot,
   processBillingWebhook,
 } from './billing.js';
+import {
+  claimMilestone50Quest,
+  claimTopggQuest,
+  createPromoCode,
+  getOwnerProAuditSnapshot,
+  isDashboardBotOwner,
+  pauseInstagramByHandle,
+  redeemPromoCode,
+  verifyInstagramFollowQuest,
+} from './quests.js';
 import {
   addModCase,
   addWarning,
@@ -1585,6 +1600,173 @@ async function routeApiRequest(req, res, pathname, url) {
     return sendJson(req, res, 200, { ok: true, premiumCards: updatedCfg.premiumCards });
   }
 
+  // Admin: Free Pro Quests (Instagram Follow + Resume, Top.gg Vote/Review, 50+ Milestone, Secret Drop Codes)
+  const questInstaMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/quests\/instagram$/);
+  if (questInstaMatch && req.method === 'POST') {
+    const { auth, guild, guildId } = await requireGuildAdmin(req, questInstaMatch[1]);
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'quests', 15, 60_000);
+    if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
+
+    const rawBody = await readJsonBody(req);
+    const parsed = InstagramQuestBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return sendJson(req, res, 400, {
+        error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+
+    const guildConfig = await getGuildConfig(guildId).catch(() => ({}));
+    const liveMeta = getBotToken()
+      ? await fetchGuildLiveMetadata(guildId, auth.data.user.id, guildConfig).catch(() => null)
+      : null;
+
+    const result = await verifyInstagramFollowQuest({
+      guildId,
+      guildName: liveMeta?.guild?.name || guild.name,
+      memberCount: Number(liveMeta?.guild?.memberCount || 0),
+      ownerId: liveMeta?.guild?.ownerId || auth.data.user.id,
+      instagramUsername: parsed.data.instagramUsername,
+      frontendUrl: cfg.frontendUrl,
+    });
+    return sendJson(req, res, 200, result);
+  }
+
+  const questTopggMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/quests\/topgg$/);
+  if (questTopggMatch && req.method === 'POST') {
+    const { auth, guild, guildId } = await requireGuildAdmin(req, questTopggMatch[1]);
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'quests', 15, 60_000);
+    if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
+
+    const rawBody = await readJsonBody(req);
+    const parsed = TopggQuestBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return sendJson(req, res, 400, {
+        error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+
+    const guildConfig = await getGuildConfig(guildId).catch(() => ({}));
+    const liveMeta = getBotToken()
+      ? await fetchGuildLiveMetadata(guildId, auth.data.user.id, guildConfig).catch(() => null)
+      : null;
+
+    const result = await claimTopggQuest({
+      guildId,
+      guildName: liveMeta?.guild?.name || guild.name,
+      memberCount: Number(liveMeta?.guild?.memberCount || 0),
+      userId: auth.data.user.id,
+      ownerId: liveMeta?.guild?.ownerId || auth.data.user.id,
+      starRating: parsed.data.starRating,
+      reviewConfirmed: parsed.data.reviewConfirmed,
+      frontendUrl: cfg.frontendUrl,
+    });
+    return sendJson(req, res, 200, result);
+  }
+
+  const questMilestoneMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/quests\/milestone$/);
+  if (questMilestoneMatch && req.method === 'POST') {
+    const { auth, guild, guildId } = await requireGuildAdmin(req, questMilestoneMatch[1]);
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'quests', 15, 60_000);
+    if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
+
+    const guildConfig = await getGuildConfig(guildId).catch(() => ({}));
+    const liveMeta = getBotToken()
+      ? await fetchGuildLiveMetadata(guildId, auth.data.user.id, guildConfig).catch(() => null)
+      : null;
+    const memberCount = Number(liveMeta?.guild?.memberCount || guild.approximate_member_count || 0);
+
+    const result = await claimMilestone50Quest({
+      guildId,
+      guildName: liveMeta?.guild?.name || guild.name,
+      memberCount,
+      ownerId: liveMeta?.guild?.ownerId || auth.data.user.id,
+      frontendUrl: cfg.frontendUrl,
+    });
+    return sendJson(req, res, 200, result);
+  }
+
+  const questRedeemMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/quests\/redeem$/);
+  if (questRedeemMatch && req.method === 'POST') {
+    const { auth, guild, guildId } = await requireGuildAdmin(req, questRedeemMatch[1]);
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'quests', 15, 60_000);
+    if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
+
+    const rawBody = await readJsonBody(req);
+    const parsed = DropCodeRedeemBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return sendJson(req, res, 400, {
+        error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+
+    const guildConfig = await getGuildConfig(guildId).catch(() => ({}));
+    const liveMeta = getBotToken()
+      ? await fetchGuildLiveMetadata(guildId, auth.data.user.id, guildConfig).catch(() => null)
+      : null;
+
+    const result = await redeemPromoCode({
+      guildId,
+      guildName: liveMeta?.guild?.name || guild.name,
+      memberCount: Number(liveMeta?.guild?.memberCount || 0),
+      userId: auth.data.user.id,
+      ownerId: liveMeta?.guild?.ownerId || auth.data.user.id,
+      code: parsed.data.code,
+      frontendUrl: cfg.frontendUrl,
+    });
+    return sendJson(req, res, 200, result);
+  }
+
+  // Bot Owner Only: Private Pro Audit Panel & Pause/Create-Code Controls
+  if (pathname === '/api/admin/pro-audit' && req.method === 'GET') {
+    const auth = await getAuthenticatedSession(req);
+    if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
+    if (!isDashboardBotOwner(auth.data.user.id)) {
+      return sendJson(req, res, 403, { error: 'Bot Owner access required.' });
+    }
+    const audit = await getOwnerProAuditSnapshot();
+    return sendJson(req, res, 200, { ok: true, ...audit });
+  }
+
+  if (pathname === '/api/admin/pause-insta' && req.method === 'POST') {
+    const auth = await getAuthenticatedSession(req);
+    if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
+    if (!isDashboardBotOwner(auth.data.user.id)) {
+      return sendJson(req, res, 403, { error: 'Bot Owner access required.' });
+    }
+    const rawBody = await readJsonBody(req);
+    const parsed = AdminPauseInstaBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return sendJson(req, res, 400, {
+        error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+    const result = await pauseInstagramByHandle({
+      instagramUsername: parsed.data.instagramUsername,
+      frontendUrl: cfg.frontendUrl,
+    });
+    return sendJson(req, res, 200, result);
+  }
+
+  if (pathname === '/api/admin/create-code' && req.method === 'POST') {
+    const auth = await getAuthenticatedSession(req);
+    if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
+    if (!isDashboardBotOwner(auth.data.user.id)) {
+      return sendJson(req, res, 403, { error: 'Bot Owner access required.' });
+    }
+    const rawBody = await readJsonBody(req);
+    const parsed = AdminCreateCodeBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return sendJson(req, res, 400, {
+        error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+    const result = await createPromoCode({
+      ...parsed.data,
+      createdBy: auth.data.user.id,
+    });
+    return sendJson(req, res, 200, result);
+  }
+
   // OAuth Login
   if (pathname === '/auth/discord' && req.method === 'GET') {
     if (!cfg.clientId || !cfg.clientSecret) {
@@ -1744,9 +1926,11 @@ async function routeApiRequest(req, res, pathname, url) {
       setCookie(res, 'fa_csrf', csrfToken, { maxAge: 86400, httpOnly: false });
     }
 
+    const botOwner = isDashboardBotOwner(auth.data.user.id);
     return sendJson(req, res, 200, {
       authenticated: true,
-      user: auth.data.user,
+      isBotOwner: botOwner,
+      user: { ...auth.data.user, isBotOwner: botOwner },
       guilds: auth.data.guilds || [],
       csrfToken,
     });

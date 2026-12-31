@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect } from "react";
 import HeroScrollMask from "../components/landing/HeroScrollMask";
+import PublicFooter from "../components/PublicFooter";
 
 const CylinderShowcase = lazy(() =>
   import("../components/landing/CylinderShowcase")
@@ -15,7 +16,7 @@ function ShowcaseSkeleton() {
   );
 }
 
-export default function LandingPage({ onDashboard, onAddToDiscord, onNavigateLegal, onNavigatePricing }) {
+export default function LandingPage({ onDashboard, onAddToDiscord, onNavigateLegal, onNavigatePricing, onNavigate }) {
   useEffect(() => {
     document.documentElement.classList.add("no-scrollbar");
     document.body.classList.add("no-scrollbar");
@@ -31,6 +32,7 @@ export default function LandingPage({ onDashboard, onAddToDiscord, onNavigateLeg
         onDashboard={onDashboard}
         onAddToDiscord={onAddToDiscord}
         onPricing={onNavigatePricing}
+        onNavigate={onNavigate}
       />
 
       <Suspense fallback={<ShowcaseSkeleton />}>
@@ -40,46 +42,14 @@ export default function LandingPage({ onDashboard, onAddToDiscord, onNavigateLeg
         />
       </Suspense>
 
-      <footer className="fa-home-footer">
-        <span>© 2026 FALLEN ANGEL · ALL-IN-ONE DISCORD BOT</span>
-        <div className="fa-footer-links">
-          <a
-            href="/pricing"
-            onClick={(e) => {
-              if (onNavigatePricing) {
-                e.preventDefault();
-                onNavigatePricing();
-              }
-            }}
-          >
-            Pricing
-          </a>
-          <a href="/docs">Docs</a>
-          <a
-            href="/commands.json"
-            target="_blank"
-            rel="noreferrer"
-          >
-            commands.json
-          </a>
-          <button
-            type="button"
-            onClick={() => onNavigateLegal?.("terms")}
-          >
-            Terms
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateLegal?.("privacy")}
-          >
-            Privacy
-          </button>
-          <span className="fa-status">
-            <span className="fa-status-dot" aria-hidden="true" />
-            SYSTEM ONLINE
-          </span>
-        </div>
-      </footer>
+      <PublicFooter
+        onNavigate={(path) => {
+          if (onNavigate) return onNavigate(path);
+          if (path === "/terms") return onNavigateLegal?.("terms");
+          if (path === "/privacy") return onNavigateLegal?.("privacy");
+          if (path === "/pricing") return onNavigatePricing?.();
+        }}
+      />
     </main>
   );
 }

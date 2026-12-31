@@ -7,8 +7,18 @@ import { COVER_BY_ID } from "../components/arcade/GameCovers";
 import "../styles/arcade.css";
 
 const ChessGame = lazy(() => import("../components/arcade/ChessGame"));
+const FallenAscensionGame = lazy(() => import("../components/arcade/FallenAscensionGame"));
 
 const GAMES = [
+  {
+    id: "fallen-ascension",
+    title: "Fallen Ascension 3D",
+    genre: "3D Parkour",
+    players: "1P / Voice",
+    controls: ["WASD", "Space", "R"],
+    tone: "gold",
+    iframeSrc: null,
+  },
   {
     id: "astray",
     title: "Astray 3D",
@@ -389,6 +399,23 @@ export default function ActivityArcade() {
               }
             }}
           />
+        ) : activeGame.id === "fallen-ascension" ? (
+          <div className="fa-console-native-wrap">
+            <Suspense
+              fallback={
+                <div className="fa-console-loading">
+                  <Gamepad2 size={30} strokeWidth={2.2} />
+                  <span>LOADING FALLEN ASCENSION 3D</span>
+                </div>
+              }
+            >
+              <FallenAscensionGame
+                key="fallen-ascension"
+                participants={displayParticipants}
+                currentUser={currentUser}
+              />
+            </Suspense>
+          </div>
         ) : (
           <div className="fa-console-native-wrap">
             <Suspense

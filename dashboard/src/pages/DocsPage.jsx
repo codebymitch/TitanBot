@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BookOpen,
   Coins,
+  Crown,
   Gift,
   Home,
   LayoutGrid,
@@ -16,6 +17,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import PublicFooter from '../components/PublicFooter';
 
 export const DOCS_SECTIONS = [
   {
@@ -302,6 +304,50 @@ export const DOCS_SECTIONS = [
       },
     ],
   },
+  {
+    slug: 'pro-billing',
+    title: 'Pro & Quest Unlocks',
+    icon: Crown,
+    tagline: 'Unlock Fallen Angel Pro per server using free community quests, pause-and-resume Instagram rewards, Top.gg reviews, Drop Codes, or paid plans.',
+    topics: [
+      {
+        id: 'instagram-pause-resume',
+        title: 'Instagram Follow Quest & Pause/Resume (+7 Days)',
+        commands: ['/app-admin pause-insta'],
+        paragraphs: [
+          'Follow Fallen Angel on Instagram and enter your @instagram_username on your server\'s Unlock Pro page to activate +7 Days of Fallen Angel Pro.',
+          'Each Instagram handle can link to one server at a time. If you unfollow later, your server\'s Pro status pauses immediately while preserving your exact unused milliseconds in PostgreSQL—re-following and clicking Resume restores every remaining day.',
+        ],
+        bullets: [
+          'Unfollowing pauses Pro immediately without wiping your remaining days.',
+          'Following back and re-verifying restores expires_at = now + remaining_ms.',
+        ],
+      },
+      {
+        id: 'topgg-milestone-quests',
+        title: 'Top.gg 4–5★ Reviews & 50+ Member Milestones',
+        paragraphs: [
+          'Vote for Fallen Angel on Top.gg and leave a 4–5 star review to claim +7 Days Pro cleanly (extending any active Pro period automatically).',
+          'When your server crosses 50+ members with Fallen Angel active, the Server Owner receives a celebratory DM with a link to the dashboard plus a 1-click button to claim +14 Days Free Pro.',
+        ],
+      },
+      {
+        id: 'secret-drop-codes',
+        title: 'Instagram Secret Drop Codes (/redeem)',
+        commands: ['/redeem', '/app-admin create-code'],
+        paragraphs: [
+          'Watch Fallen Angel\'s Instagram Stories and Reels for limited-use Drop Codes like ANGEL50. Redeem inside Discord using /redeem <code> or enter it directly on the Unlock Pro page.',
+        ],
+      },
+      {
+        id: 'per-server-pro-gating',
+        title: 'Per-Server Pro Customization & Billing',
+        paragraphs: [
+          'Every Pro unlock is scoped strictly per Discord server. Active Pro reveals the 👑 PRO CUSTOMIZATION tab exclusively for that server—unlocking white-label bot nickname/avatar/bio, custom Welcome & Rank card art, permanent transcripts, and 2× XP/Coins.',
+        ],
+      },
+    ],
+  },
 ];
 
 export default function DocsPage({
@@ -567,6 +613,7 @@ export default function DocsPage({
                   </button>
                 )}
               </div>
+              <PublicFooter onNavigate={(path) => (onBackHome ? onBackHome(path) : null)} />
             </div>
           </div>
         </main>

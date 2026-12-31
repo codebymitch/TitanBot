@@ -320,6 +320,27 @@ export default {
               });
               await interaction.respond([]);
             }
+          } else if (interaction.commandName === 'app-admin' && focusedOption.name === 'username') {
+            try {
+              if (!isBotOwner(interaction.user.id)) {
+                await interaction.respond([]);
+              } else {
+                const { listInstagramLinkedGuilds } = await import('../services/premiumService.js');
+                const linked = await listInstagramLinkedGuilds();
+                const q = String(focusedOption.value || '').trim().replace(/^@+/, '').toLowerCase();
+                const filtered = linked.filter((r) =>
+                  String(r.instagram_username || '').toLowerCase().includes(q)
+                );
+                await interaction.respond(
+                  filtered.slice(0, 25).map((r) => ({
+                    name: `@${r.instagram_username} (${r.status} • Guild ${r.guild_id})`.slice(0, 100),
+                    value: r.instagram_username,
+                  }))
+                );
+              }
+            } catch {
+              await interaction.respond([]);
+            }
           } else if (interaction.commandName === 'app-admin' && focusedOption.name === 'application') {
             try {
               const { getApplicationRoles } = await import('../utils/database.js');

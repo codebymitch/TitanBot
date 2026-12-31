@@ -80,7 +80,7 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
         title="Tickets & Transcripts"
         description="Deploy support panels, assign Support Staff roles, and inspect saved ticket transcripts."
         helpText="Configure open/closed categories and staff permissions, then click Deploy Ticket Panel to post the button."
-        actions={
+        rightSlot={
           <span className={`fa-plan-cap-pill ${isPro ? 'is-pro' : ''}`}>
             {isPro ? 'Pro • Permanent Transcripts' : 'Free Plan: 30-Day Transcripts'}
           </span>

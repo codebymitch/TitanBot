@@ -321,6 +321,15 @@ export const tableStatements = [
         guild_id VARCHAR(20) PRIMARY KEY,
         tier VARCHAR(20) NOT NULL DEFAULT 'free',
         status VARCHAR(32) NOT NULL DEFAULT 'free',
+        unlock_source VARCHAR(32),
+        instagram_username TEXT,
+        expires_at BIGINT,
+        remaining_ms BIGINT NOT NULL DEFAULT 0,
+        pause_reason TEXT,
+        owner_id TEXT,
+        topgg_claimed_at BIGINT,
+        milestone_50_claimed BOOLEAN NOT NULL DEFAULT false,
+        milestone_notified_at BIGINT,
         billing_cycle VARCHAR(16) NOT NULL DEFAULT 'monthly',
         currency VARCHAR(8) NOT NULL DEFAULT 'USD',
         provider VARCHAR(32),
@@ -353,6 +362,25 @@ export const tableStatements = [
         status VARCHAR(32) NOT NULL DEFAULT 'processed',
         payload JSONB NOT NULL DEFAULT '{}',
         created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.promo_codes} (
+        code TEXT PRIMARY KEY,
+        duration_days INTEGER NOT NULL DEFAULT 7,
+        max_uses INTEGER NOT NULL DEFAULT 1,
+        used_count INTEGER NOT NULL DEFAULT 0,
+        expires_at BIGINT,
+        created_by TEXT,
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.promo_redemptions} (
+        id SERIAL PRIMARY KEY,
+        code TEXT NOT NULL,
+        guild_id VARCHAR(20) NOT NULL,
+        redeemed_by TEXT,
+        redeemed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (code, guild_id)
     )`,
 ];
 
@@ -392,6 +420,8 @@ export const indexStatements = [
     `CREATE INDEX IF NOT EXISTS idx_custom_commands_guild_id ON ${t.custom_commands}(guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_status ON ${t.guild_subscriptions}(status)`,
     `CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_grace ON ${t.guild_subscriptions}(grace_period_until)`,
+    `CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_insta ON ${t.guild_subscriptions}(LOWER(instagram_username))`,
+    `CREATE INDEX IF NOT EXISTS idx_promo_redemptions_guild ON ${t.promo_redemptions}(guild_id)`,
     `CREATE INDEX IF NOT EXISTS idx_billing_events_guild_id ON ${t.billing_events}(guild_id, created_at DESC)`,
 ];
 

@@ -438,3 +438,28 @@ export const PremiumCardsBodySchema = z.object({
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
 }).strict();
 
+export const InstagramQuestBodySchema = z.object({
+  instagramUsername: z.string().trim().min(2).max(40),
+}).strict();
+
+export const TopggQuestBodySchema = z.object({
+  starRating: z.number().int().min(4).max(5).default(5),
+  reviewConfirmed: z.boolean().default(true),
+}).strict();
+
+export const DropCodeRedeemBodySchema = z.object({
+  code: z.string().trim().min(3).max(40),
+}).strict();
+
+export const AdminPauseInstaBodySchema = z.object({
+  instagramUsername: z.string().trim().min(2).max(40),
+}).strict();
+
+export const AdminCreateCodeBodySchema = z.object({
+  code: z.string().trim().min(3).max(40),
+  durationDays: z.number().int().min(1).max(365).default(7),
+  maxUses: z.number().int().min(1).max(10000).default(25),
+  expiresInDays: z.number().int().min(1).max(365).default(30),
+}).strict();
+
+

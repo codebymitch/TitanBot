@@ -3388,7 +3388,7 @@ export function buildSyncApprovalEmbed(guild, diff, plan) {
   return createGameEmbed({
     title: `🔄 Interactive Sync Control Panel — ${guild.name}`,
     description: [
-      `Fallen Angel checked **${guild.name}** (Setup **v${CURRENT_SETUP_VERSION}**).`,
+      `Fallen Angel checked **${guild.name}** and found new features or channels ready to sync.`,
       'Nothing will be created or posted without your approval below. Uncheck anything you want to skip!',
     ].join('\n\n'),
     color: 0x06B6D4,
@@ -3404,7 +3404,7 @@ export function buildSyncApprovalEmbed(guild, diff, plan) {
         inline: false,
       },
     ],
-    footer: `Owner/Admin Only • Setup v${CURRENT_SETUP_VERSION}`,
+    footer: 'Owner & Admin Only · Nothing changes until you confirm',
   });
 }
 
@@ -3664,34 +3664,34 @@ export async function buildSetupBannerAttachment({
 }
 
 export async function buildUpdateAvailableDmPayload(guild, { isConfigured = false } = {}) {
+  const dashboardBase = (process.env.FRONTEND_URL || 'https://fallen-angel-ruby.vercel.app').replace(/\/$/, '');
+  const dashboardUrl = `${dashboardBase}/dashboard/${guild.id}`;
+
   const lines = [
-    `Fallen Angel **v${CURRENT_SETUP_VERSION}** has a new setup/panel update ready for **${guild.name}**.`,
+    `A new update is ready for **${guild.name}**—want to sync the new features to your server?`,
     '',
-    'Nothing has been changed automatically — review or customize before syncing.',
+    'Nothing has been changed automatically. Customize everything visually on the website dashboard, or apply directly here inside Discord:',
     '',
+    '• **🌐 Open Website Dashboard** — Configure channels, roles & modules visually in your browser',
     isConfigured
-      ? '• **✅ Approve & Sync** — Reconcile channels, voice permissions, layout & panels'
-      : '• **✅ Approve & Sync** — Link or build the updated layout and guides',
-    '',
-    '• **🛠️ Customize Modules** — Toggle every category, role & auto-panel first',
-    '',
-    '• **✖️ Ignore** — Keep your server completely untouched',
+      ? '• **⚡ Customize & Apply Here** — Pick exactly which new modules & panels to sync inside Discord'
+      : '• **⚡ Customize & Apply Here** — Build & customize your server setup right inside Discord',
   ];
 
   const embed = createGameEmbed({
-    title: `🔄 Update Available — ${guild.name}`,
+    title: `✨ New Features Ready — ${guild.name}`,
     description: lines.join('\n'),
-    color: 0x06B6D4,
+    color: 0x2563EB,
     thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
-    footer: `Ask-First Protection · Setup ${CURRENT_SETUP_HASH.slice(0, 8)} · Nothing changes without your approval`,
+    footer: 'Nothing changes without your confirmation',
   });
 
   const bannerFile = await buildSetupBannerAttachment({
-    title: `FALLEN ANGEL v${CURRENT_SETUP_VERSION}`,
-    subtitle: `${guild.name} • Setup Update Available`,
-    badge: 'UPDATE READY',
-    accentColor: '#06B6D4',
-    secondaryColor: '#8B5CF6',
+    title: 'FALLEN ANGEL UPDATE',
+    subtitle: `${guild.name} • New Features Ready`,
+    badge: 'WEBSITE & DISCORD',
+    accentColor: '#2563EB',
+    secondaryColor: '#F5C418',
   });
   if (bannerFile) {
     embed.setImage('attachment://setup-banner.png');
@@ -3699,19 +3699,23 @@ export async function buildUpdateAvailableDmPayload(guild, { isConfigured = fals
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
+      .setLabel('Open Website Dashboard')
+      .setEmoji('🌐')
+      .setStyle(ButtonStyle.Link)
+      .setURL(dashboardUrl),
+    new ButtonBuilder()
+      .setCustomId(`setup_customize:${guild.id}`)
+      .setLabel('Customize & Apply Here')
+      .setEmoji('⚡')
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
       .setCustomId(`setup_sync_approve:${guild.id}`)
-      .setLabel('Approve & Sync')
+      .setLabel('Quick Sync')
       .setEmoji('✅')
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
-      .setCustomId(`setup_customize:${guild.id}`)
-      .setLabel('Customize Modules')
-      .setEmoji('🛠️')
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
       .setCustomId(`setup_dismiss:${guild.id}`)
-      .setLabel('Ignore')
-      .setEmoji('✖️')
+      .setLabel('Not Now')
       .setStyle(ButtonStyle.Secondary),
   );
 
@@ -4282,7 +4286,7 @@ export function buildMinimalistOwnerCompletionEmbed(guild, locks = {}) {
     ].join('\n'),
     color: 0x10B981,
     thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
-    footer: `Fallen Angel • Setup v${CURRENT_SETUP_VERSION}`,
+    footer: 'Fallen Angel · Ready whenever you need it',
   });
 }
 
@@ -4960,47 +4964,44 @@ export async function findFirstWritableTextChannel(guild) {
   return textChannels[0] || null;
 }
 
-export async function buildGuildCreateOwnerDmPayload(guild, { isAlreadyConfigured = false, client = null } = {}) {
-  const isCommunity = Boolean(guild.features?.includes('COMMUNITY'));
+export async function buildGuildCreateOwnerDmPayload(guild, { isAlreadyConfigured = false } = {}) {
+  const dashboardBase = (process.env.FRONTEND_URL || 'https://fallen-angel-ruby.vercel.app').replace(/\/$/, '');
+  const dashboardUrl = `${dashboardBase}/dashboard/${guild.id}`;
 
-  // Step 1 on Initial Setup if NOT already Community
-  if (!isAlreadyConfigured && !isCommunity) {
-    return await buildSetupStep1ModeDmPayload(guild, { isSyncUpdate: false });
-  }
-
-  // If ALREADY Community on Initial Setup, skip Step 1 and open Step 2 Full Customizer directly
-  if (!isAlreadyConfigured && isCommunity) {
-    const state = client
-      ? await getSetupCustomizerState(client, guild)
-      : getDefaultSetupCustomizerState(guild, { serverMode: 'public' });
-    return await buildSetupCustomizerPayload(guild, state, { isOwnerDm: true, isSyncMode: false });
-  }
-
-  const description = [
-    `**Fallen Angel** detected existing configuration for **${guild.name}**.`,
-    '',
-    'No channels, roles, or pinned messages have been modified automatically.',
-    '',
-    '• **Quick Sync** — Link & refresh your server layout cleanly',
-    '• **Customize Setup** — Choose specific categories, channels, roles & auto-panels',
-    '',
-    'You can also run `/setup wizard` or `/setup sync` inside your server anytime.',
-  ].join('\n');
+  const description = isAlreadyConfigured
+    ? [
+        `Fallen Angel is connected to **${guild.name}** and ready whenever you are.`,
+        '',
+        'Nothing has been changed automatically. Customize everything visually on the website dashboard, or set things up directly inside Discord:',
+        '',
+        '• **🌐 Open Website Dashboard** — Visual layout, roles, Auto-Mod & Pro unlocks',
+        '• **⚡ Customize & Apply Here** — Choose modules & panels right inside Discord',
+      ].join('\n')
+    : [
+        `Thanks for inviting Fallen Angel to **${guild.name}**!`,
+        '',
+        'Your server layout, moderation tools, economy, mini-games, and leveling are ready to configure—nothing changes until you choose:',
+        '',
+        '• **🌐 Open Website Dashboard** — Recommended visual builder for channels, roles & settings',
+        '• **⚡ Customize & Apply Here** — Prefer staying in Discord? Open the interactive module customizer right here',
+      ].join('\n');
 
   const embed = createGameEmbed({
-    title: `🪽 Welcome Back to Fallen Angel — ${guild.name}`,
+    title: isAlreadyConfigured
+      ? `🪽 Welcome Back — ${guild.name}`
+      : `🪽 Thanks for Adding Fallen Angel — ${guild.name}`,
     description,
-    color: 0x8B5CF6,
+    color: 0x2563EB,
     thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
-    footer: 'Ask-First Setup · Nothing changes until you choose an option',
+    footer: 'Nothing changes until you apply · Always reversible',
   });
 
   const bannerFile = await buildSetupBannerAttachment({
-    title: 'FALLEN ANGEL SETUP',
-    subtitle: `${guild.name} • Layout Ready`,
-    badge: isCommunity ? 'COMMUNITY SERVER' : 'ASK-FIRST SETUP',
-    accentColor: '#8B5CF6',
-    secondaryColor: '#06B6D4',
+    title: 'FALLEN ANGEL',
+    subtitle: `${guild.name} • Ready to Customize`,
+    badge: isAlreadyConfigured ? 'WELCOME BACK' : 'WEBSITE-FIRST SETUP',
+    accentColor: '#2563EB',
+    secondaryColor: '#F5C418',
   });
   if (bannerFile) {
     embed.setImage('attachment://setup-banner.png');
@@ -5008,14 +5009,19 @@ export async function buildGuildCreateOwnerDmPayload(guild, { isAlreadyConfigure
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId(`setup_build:${guild.id}`)
-      .setLabel('Quick Sync')
-      .setEmoji('🚀')
-      .setStyle(ButtonStyle.Primary),
+      .setLabel('Open Website Dashboard')
+      .setEmoji('🌐')
+      .setStyle(ButtonStyle.Link)
+      .setURL(dashboardUrl),
     new ButtonBuilder()
       .setCustomId(`setup_customize:${guild.id}`)
-      .setLabel('Customize Setup')
-      .setEmoji('🛠️')
+      .setLabel('Customize & Apply Here')
+      .setEmoji('⚡')
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId(`setup_build:${guild.id}`)
+      .setLabel('Quick Setup')
+      .setEmoji('🚀')
       .setStyle(ButtonStyle.Secondary),
   );
 
@@ -5027,29 +5033,30 @@ export async function buildGuildCreateOwnerDmPayload(guild, { isAlreadyConfigure
 }
 
 export async function buildServerWelcomeSetupCard(guild, { isAlreadyConfigured = false } = {}) {
+  const dashboardBase = (process.env.FRONTEND_URL || 'https://fallen-angel-ruby.vercel.app').replace(/\/$/, '');
+  const dashboardUrl = `${dashboardBase}/dashboard/${guild.id}`;
   const isCommunity = Boolean(guild?.features?.includes('COMMUNITY'));
   const embed = createGameEmbed({
     title: `🪽 Fallen Angel Setup — ${guild.name}`,
     description: [
       isAlreadyConfigured
-        ? `Fallen Angel has existing configuration data for **${guild.name}**. Choose an option below when you are ready.`
-        : `Set up **${guild.name}** with automated Roles, Server Status counters, Activity Hub, Economy & Casino, **🐚 | Lounge**, Tickets, and Logs.`,
+        ? `Fallen Angel is connected to **${guild.name}**. Customize modules visually on the web or right inside Discord.`
+        : `Set up **${guild.name}** with automated Roles, Server Stats, Games, Economy, Tickets, and Logs.`,
       '',
-      '• `/setup wizard` — Open the interactive customizer',
-      '• `/setup sync` — Reconcile channels & refresh panels',
-      '• `/help` — Browse all commands',
+      '• **🌐 Open Website Dashboard** — Configure visually in your browser',
+      '• **⚡ Customize & Apply Here** — Run the interactive customizer in Discord',
     ].join('\n'),
-    color: 0x8B5CF6,
+    color: 0x2563EB,
     thumbnail: guild.iconURL({ extension: 'png', size: 128 }) || undefined,
-    footer: 'Locked to Server Owner & Administrators · Controls never expire',
+    footer: 'Locked to Server Owner & Administrators',
   });
 
   const bannerFile = await buildSetupBannerAttachment({
     title: 'FALLEN ANGEL SETUP',
     subtitle: `${guild.name} • Owner & Admin Setup`,
     badge: isCommunity ? 'COMMUNITY SERVER' : 'READY TO BUILD',
-    accentColor: '#8B5CF6',
-    secondaryColor: '#06B6D4',
+    accentColor: '#2563EB',
+    secondaryColor: '#F5C418',
   });
   if (bannerFile) {
     embed.setImage('attachment://setup-banner.png');
@@ -5057,15 +5064,15 @@ export async function buildServerWelcomeSetupCard(guild, { isAlreadyConfigured =
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId(`setup_build:${guild.id}`)
-      .setLabel('Quick Setup')
-      .setEmoji('🚀')
-      .setStyle(ButtonStyle.Primary),
+      .setLabel('Open Website Dashboard')
+      .setEmoji('🌐')
+      .setStyle(ButtonStyle.Link)
+      .setURL(dashboardUrl),
     new ButtonBuilder()
       .setCustomId(`setup_customize:${guild.id}`)
-      .setLabel('Customize Setup')
-      .setEmoji('🛠️')
-      .setStyle(ButtonStyle.Secondary),
+      .setLabel('Customize & Apply Here')
+      .setEmoji('⚡')
+      .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId(`setup_dismiss:${guild.id}`)
       .setLabel('Dismiss')

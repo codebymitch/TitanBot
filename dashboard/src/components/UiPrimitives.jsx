@@ -38,6 +38,9 @@ const TITLE_DOCS_MAP = {
   'economy & casino': 'underworld-economy',
   'giveaways & birthdays': 'events-community',
   'tickets & transcripts': 'support-desk',
+  'pro customization': 'pro-billing',
+  'fallenangel pro & quests': 'pro-billing',
+  'unlock pro (free quests & plans)': 'pro-billing',
 };
 
 export function resolveDocsSlug(title = '', explicitSlug = '') {

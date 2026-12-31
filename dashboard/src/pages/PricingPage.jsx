@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Crown } from 'lucide-react';
+import { Crown } from 'lucide-react';
 import { apiRequest } from '../api';
 import PricingUi, { detectRecommendedTier } from '../components/PricingUi';
+import PublicNavbar from '../components/PublicNavbar';
+import PublicFooter from '../components/PublicFooter';
 
 export default function PricingPage({
   session = null,
   onBack,
   onOpenServerPremium,
   onLogin,
+  onNavigate,
+  onDashboard,
 }) {
   const [billingCycle, setBillingCycle] = useState('monthly');
   const [currency, setCurrency] = useState('USD');
@@ -47,41 +51,20 @@ export default function PricingPage({
 
   return (
     <div className="fa-public-pricing-shell">
-      <header className="fa-public-pricing-nav">
-        <button type="button" className="sapphire-ghost-btn" onClick={onBack}>
-          <ArrowLeft size={15} />
-          <span>Back</span>
-        </button>
+      <PublicNavbar
+        active="pricing"
+        onNavigate={onNavigate || ((path) => path === '/' && onBack?.())}
+        onDashboard={onDashboard || (() => (activeGuild && onOpenServerPremium ? onOpenServerPremium(activeGuild) : onLogin?.()))}
+      />
 
-        <div className="fa-public-pricing-brand">
-          <img src="/assets/fallenangel-wings.webp" alt="Fallen Angel" width={24} height={24} />
-          <span>FallenAngel Pro</span>
-        </div>
-
-        <button
-          type="button"
-          className="sapphire-gold-btn btn-3d"
-          onClick={() => {
-            if (activeGuild && onOpenServerPremium) {
-              onOpenServerPremium(activeGuild);
-            } else {
-              onLogin?.();
-            }
-          }}
-        >
-          <Crown size={15} />
-          <span>{activeGuild ? 'Open Server Billing' : 'Dashboard Login'}</span>
-        </button>
-      </header>
-
-      <main className="fa-public-pricing-main">
+      <main className="fa-public-pricing-main fa-public-page-content">
         <div className="fa-public-pricing-hero">
           <span className="fa-pro-crown-badge">
-            <Crown size={13} /> Per-Server Pricing
+            <Crown size={13} /> Per-Server Pro &amp; Free Quests
           </span>
           <h1>Simple, transparent plans that scale with your server</h1>
           <p>
-            Enjoy our generous Free Plan forever — upgrade individual servers anytime with UPI, GPay, Apple Pay, PayPal, or Cards.
+            Enjoy our generous Free Plan forever—or unlock Pro per server with Instagram, Top.gg, Milestones, Drop Codes, UPI, Apple Pay, PayPal, or Cards.
           </p>
 
           {manageableGuilds.length > 0 && (
@@ -125,6 +108,8 @@ export default function PricingPage({
           }}
         />
       </main>
+
+      <PublicFooter onNavigate={onNavigate} />
     </div>
   );
 }
