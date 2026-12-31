@@ -23,9 +23,13 @@ export default function SmoothScroll({ children }) {
       return;
     }
 
+    const reducedSetting =
+      typeof document !== "undefined" &&
+      document.documentElement.getAttribute("data-motion") === "reduced";
     const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      reducedSetting ||
+      (typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
     if (prefersReduced) {
       ScrollTrigger.refresh();

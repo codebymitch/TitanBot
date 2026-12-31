@@ -15,7 +15,18 @@ export function ToastContainer({ toasts, onDismiss }) {
   return (
     <div className="fa-toast-stack" role="status" aria-live="polite">
       {toasts.map((toast) => (
-        <div key={toast.id} className={`fa-toast fa-toast-${toast.type || 'info'}`}>
+        <div
+          key={toast.id}
+          className={`fa-toast fa-toast-${toast.type || 'info'} ${toast.exiting ? 'is-exiting' : ''}`}
+        >
+          {toast.type === 'success' && (
+            <span className="fa-toast-check-wrap" aria-hidden="true">
+              <svg className="fa-toast-check-svg" viewBox="0 0 24 24" fill="none">
+                <circle className="fa-toast-check-ring" cx="12" cy="12" r="10" />
+                <path className="fa-toast-check-path" d="M7.5 12.5L10.5 15.5L16.5 9" />
+              </svg>
+            </span>
+          )}
           <div className="fa-toast-body">
             <strong>{toast.title}</strong>
             {toast.message && <span>{toast.message}</span>}
@@ -46,7 +57,7 @@ export function ToastContainer({ toasts, onDismiss }) {
 export function ErrorBanner({ error, onRetry }) {
   if (!error) return null;
   return (
-    <div className="fa-error-banner" role="alert">
+    <div className="fa-error-banner fa-shake-error" role="alert">
       <div className="fa-error-banner-left">
         <AlertTriangle size={16} />
         <span>{error}</span>
@@ -75,7 +86,18 @@ export function DashboardSkeleton() {
   );
 }
 
-export function ToggleSwitch({ checked, onChange, disabled = false, label }) {
+export function SquashToggle({ checked, onChange, disabled = false, label, tone = 'blue' }) {
+  const [pulseCount, setPulseCount] = useState(0);
+
+  const handleClick = () => {
+    if (disabled) return;
+    setPulseCount((c) => c + 1);
+    onChange?.(!checked);
+  };
+
+  const animClass =
+    pulseCount === 0 ? '' : pulseCount % 2 === 1 ? 'is-squashing-a' : 'is-squashing-b';
+
   return (
     <button
       type="button"
@@ -83,12 +105,20 @@ export function ToggleSwitch({ checked, onChange, disabled = false, label }) {
       aria-checked={Boolean(checked)}
       aria-label={label}
       disabled={disabled}
-      className={`toggle ${checked ? 'on' : ''}`}
-      onClick={() => !disabled && onChange(!checked)}
+      className={`sapphire-squash-toggle ${checked ? 'is-on' : ''} ${
+        tone === 'gold' ? 'is-gold' : ''
+      } ${animClass}`}
+      onClick={handleClick}
     >
-      <i />
+      <span className="sapphire-squash-thumb" aria-hidden="true">
+        <span className="sapphire-squash-blob" />
+      </span>
     </button>
   );
+}
+
+export function ToggleSwitch(props) {
+  return <SquashToggle {...props} />;
 }
 
 export function ChannelSelect({

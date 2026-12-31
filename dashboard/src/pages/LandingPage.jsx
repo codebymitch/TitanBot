@@ -1,11 +1,11 @@
 import React, { Suspense, lazy } from "react";
 import HeroScrollMask from "../components/landing/HeroScrollMask";
 
-const TwistingRibbon3D = lazy(() =>
-  import("../components/landing/TwistingRibbon3D")
+const CylinderShowcase = lazy(() =>
+  import("../components/landing/CylinderShowcase")
 );
 
-function RibbonSkeleton() {
+function ShowcaseSkeleton() {
   return (
     <section className="fa-ribbon-skeleton" aria-busy="true">
       <div className="fa-skeleton-block" style={{ width: 220, height: 14 }} />
@@ -15,7 +15,7 @@ function RibbonSkeleton() {
   );
 }
 
-export default function LandingPage({ onDashboard, onAddToDiscord }) {
+export default function LandingPage({ onDashboard, onAddToDiscord, onNavigateLegal }) {
   return (
     <main className="fa-landing-root">
       <HeroScrollMask
@@ -23,19 +23,40 @@ export default function LandingPage({ onDashboard, onAddToDiscord }) {
         onAddToDiscord={onAddToDiscord}
       />
 
-      <Suspense fallback={<RibbonSkeleton />}>
-        <TwistingRibbon3D
+      <Suspense fallback={<ShowcaseSkeleton />}>
+        <CylinderShowcase
           onDashboard={onDashboard}
           onAddToDiscord={onAddToDiscord}
         />
       </Suspense>
 
       <footer className="fa-home-footer">
-        <span>FALLENANGEL · ENTERPRISE DISCORD MANAGEMENT</span>
-        <span className="fa-status">
-          <span className="fa-status-dot" aria-hidden="true" />
-          SYSTEM ONLINE
-        </span>
+        <span>© 2026 FALLEN ANGEL · DISCORD CONTROL PLANE</span>
+        <div className="fa-footer-links">
+          <a
+            href="/commands.json"
+            target="_blank"
+            rel="noreferrer"
+          >
+            commands.json
+          </a>
+          <button
+            type="button"
+            onClick={() => onNavigateLegal?.("terms")}
+          >
+            Terms
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateLegal?.("privacy")}
+          >
+            Privacy
+          </button>
+          <span className="fa-status">
+            <span className="fa-status-dot" aria-hidden="true" />
+            SYSTEM ONLINE
+          </span>
+        </div>
       </footer>
     </main>
   );

@@ -1,4 +1,3 @@
-
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -24,7 +23,6 @@ export default defineConfig({
         manualChunks: {
           react: ["react", "react-dom"],
           gsap: ["gsap", "lenis"],
-          three: ["three"],
         },
       },
     },

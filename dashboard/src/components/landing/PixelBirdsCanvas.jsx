@@ -173,8 +173,12 @@ export default function PixelBirdsCanvas({ className = "", density = 26 }) {
     let rafId = null;
     let lastTime = performance.now();
     let hidden = document.hidden;
+    let inView = true;
 
     const drawFrame = (now) => {
+      rafId = null;
+      if (hidden || !inView) return;
+
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
       const t = now * 0.001;
@@ -224,16 +228,37 @@ export default function PixelBirdsCanvas({ className = "", density = 26 }) {
 
       ctx.globalAlpha = 1;
 
-      if (!prefersReduced && !hidden) {
+      const reducedNow =
+        prefersReduced || document.documentElement.getAttribute("data-motion") === "reduced";
+      if (!reducedNow && !hidden && inView) {
         rafId = requestAnimationFrame(drawFrame);
       }
     };
 
-    const onVisibility = () => {
-      hidden = document.hidden;
-      if (!hidden && !prefersReduced && rafId === null) {
+    const scheduleFrame = () => {
+      if (rafId === null && !hidden && inView) {
         lastTime = performance.now();
         rafId = requestAnimationFrame(drawFrame);
+      }
+    };
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        inView = Boolean(entries[0]?.isIntersecting);
+        if (inView) scheduleFrame();
+        else if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      },
+      { threshold: 0.01 }
+    );
+    io.observe(canvas);
+
+    const onVisibility = () => {
+      hidden = document.hidden;
+      if (!hidden && inView) {
+        scheduleFrame();
       } else if (hidden && rafId !== null) {
         cancelAnimationFrame(rafId);
         rafId = null;
@@ -246,6 +271,7 @@ export default function PixelBirdsCanvas({ className = "", density = 26 }) {
 
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
+      io.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVisibility);

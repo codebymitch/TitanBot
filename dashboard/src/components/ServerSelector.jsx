@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, LogOut, Plus, RefreshCw, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, LogOut, Plus, RefreshCw } from 'lucide-react';
 
 export default function ServerSelector({
   user,
@@ -11,9 +11,9 @@ export default function ServerSelector({
   onSelectAdmin,
   onInstall,
   onLogout,
+  onNavigateLegal,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [legalModal, setLegalModal] = useState(null); // 'terms' | 'privacy' | null
   const dropdownRef = useRef(null);
 
   useEffect(() => {
@@ -25,7 +25,6 @@ export default function ServerSelector({
     function handleEsc(e) {
       if (e.key === 'Escape') {
         setMenuOpen(false);
-        setLegalModal(null);
       }
     }
     document.addEventListener('mousedown', handleOutside);
@@ -179,42 +178,31 @@ export default function ServerSelector({
         <footer className="sapphire-picker-footer">
           <span>© 2026 Fallen Angel</span>
           <span aria-hidden="true">•</span>
-          <button type="button" onClick={() => setLegalModal('terms')}>Terms</button>
+          <a
+            href="/terms"
+            onClick={(e) => {
+              if (onNavigateLegal) {
+                e.preventDefault();
+                onNavigateLegal('terms');
+              }
+            }}
+          >
+            Terms
+          </a>
           <span aria-hidden="true">•</span>
-          <button type="button" onClick={() => setLegalModal('privacy')}>Privacy</button>
+          <a
+            href="/privacy"
+            onClick={(e) => {
+              if (onNavigateLegal) {
+                e.preventDefault();
+                onNavigateLegal('privacy');
+              }
+            }}
+          >
+            Privacy
+          </a>
         </footer>
       </div>
-
-      {legalModal && (
-        <div className="fa-modal-backdrop" onClick={() => setLegalModal(null)}>
-          <div className="fa-modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
-            <div className="fa-modal-head">
-              <div>
-                <div className="eyebrow" style={{ color: '#F5C418' }}>FALLEN ANGEL</div>
-                <h3>{legalModal === 'terms' ? 'Terms of Service' : 'Privacy Policy'}</h3>
-              </div>
-              <button type="button" className="fa-icon-btn" onClick={() => setLegalModal(null)} aria-label="Close">
-                <X size={16} />
-              </button>
-            </div>
-            <div className="fa-modal-body" style={{ fontSize: 13.5, lineHeight: 1.65, color: '#9CA3AF' }}>
-              {legalModal === 'terms' ? (
-                <p style={{ margin: 0 }}>
-                  Fallen Angel provides moderation, utility, ticket, leveling, and community automation tools for Discord
-                  servers. Server administrators are responsible for configuring permissions, filters, and custom embeds
-                  in compliance with Discord&apos;s Terms of Service and Community Guidelines.
-                </p>
-              ) : (
-                <p style={{ margin: 0 }}>
-                  Fallen Angel stores only server configuration, moderation cases, ticket transcripts, and gameplay
-                  statistics in our encrypted PostgreSQL database. OAuth2 sessions use HttpOnly AES-GCM sealed cookies
-                  and never expose tokens to the browser.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </main>
   );
 }

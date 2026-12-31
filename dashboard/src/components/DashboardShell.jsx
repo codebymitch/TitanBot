@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowLeftRight,
   Check,
   ChevronDown,
   ClipboardList,
@@ -18,6 +20,7 @@ import {
   Search,
   Settings,
   Shield,
+  SlidersHorizontal,
   Sparkles,
   Terminal,
   Ticket,
@@ -27,6 +30,7 @@ import {
 } from 'lucide-react';
 import { apiRequest, newIdempotencyKey } from '../api';
 import { DashboardSkeleton, ErrorBanner, ToastContainer } from './UiPrimitives';
+import { WebsiteSettingsModal } from './WebsiteSettingsModal';
 import OverviewPanel from './panels/OverviewPanel';
 import GeneralSettingsPanel from './panels/GeneralSettingsPanel';
 import CommandsPanel from './panels/CommandsPanel';
@@ -103,6 +107,7 @@ export default function DashboardShell({
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
 
@@ -134,17 +139,20 @@ export default function DashboardShell({
     };
   }, []);
 
-  const pushToast = useCallback((toast) => {
-    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, exiting: true } : t)));
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
+    }, 150);
   }, []);
 
-  const dismissToast = useCallback((id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
+  const pushToast = useCallback((toast) => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { ...toast, id, exiting: false }]);
+    setTimeout(() => {
+      dismissToast(id);
+    }, 4200);
+  }, [dismissToast]);
 
   const loadBundle = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
@@ -301,7 +309,13 @@ export default function DashboardShell({
             <Menu size={17} />
           </button>
 
-          <button type="button" className="sapphire-top-logo" onClick={() => selectTab('home')} title="Dashboard Home">
+          <button
+            type="button"
+            className="sapphire-top-logo"
+            onClick={() => (onLanding ? onLanding() : selectTab('home'))}
+            title="Return to Landing Page"
+            aria-label="Return to Landing Page"
+          >
             <span className="sapphire-top-logo-icon">
               <img src="/assets/fallenangel-wings.webp" alt="Fallen Angel" />
             </span>
@@ -373,7 +387,7 @@ export default function DashboardShell({
                     onSwitchServer?.();
                   }}
                 >
-                  <LayoutGrid size={14} />
+                  <ArrowLeftRight size={14} style={{ color: '#F5C418' }} />
                   <span>All Servers</span>
                 </button>
               </div>
@@ -465,6 +479,17 @@ export default function DashboardShell({
               >
                 <LayoutGrid size={14} />
                 <span>Switch Server</span>
+              </button>
+              <button
+                type="button"
+                className="sapphire-dropdown-item"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  setSettingsOpen(true);
+                }}
+              >
+                <SlidersHorizontal size={14} style={{ color: '#F5C418' }} />
+                <span>Website Settings</span>
               </button>
               <button
                 type="button"
@@ -567,12 +592,46 @@ export default function DashboardShell({
               </button>
             );
           })}
+
+          <div className="sapphire-sidebar-footer">
+            <button
+              type="button"
+              className="sapphire-nav-link sapphire-nav-settings-btn"
+              onClick={() => {
+                setMobileNavOpen(false);
+                setSettingsOpen(true);
+              }}
+            >
+              <SlidersHorizontal size={15} style={{ color: '#F5C418' }} />
+              <span>Website Settings</span>
+            </button>
+          </div>
         </aside>
 
         {/* 3. Main Canvas */}
         <main className="sapphire-main">
           <div className="sapphire-main-ambient" aria-hidden="true" />
           <div className="sapphire-main-inner">
+            {tab !== 'home' && (
+              <div className="sapphire-breadcrumb-bar">
+                <button
+                  type="button"
+                  className="sapphire-back-overview-btn"
+                  onClick={() => selectTab('home')}
+                >
+                  <ArrowLeft size={14} />
+                  <span>Back to Dashboard Overview</span>
+                </button>
+                <div className="sapphire-breadcrumb-trail" aria-label="Breadcrumb">
+                  <span className="sapphire-breadcrumb-server">{server.name}</span>
+                  <span className="sapphire-breadcrumb-sep">/</span>
+                  <span className="sapphire-breadcrumb-module">
+                    {[...PRIMARY_LINKS, ...MODULE_LINKS].find((m) => m.key === tab)?.label || 'Module'}
+                  </span>
+                </div>
+              </div>
+            )}
+
             <ErrorBanner error={error} onRetry={() => loadBundle()} />
 
             {loading && !bundle ? (
@@ -684,6 +743,17 @@ export default function DashboardShell({
           </div>
         </main>
       </div>
+
+      <WebsiteSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        syncing={syncing}
+        onRefreshCache={() => {
+          loadBundle({ silent: true });
+          pushToast({ type: 'success', title: 'Cache refreshed', message: 'Synced latest data from Neon PostgreSQL & Discord.' });
+        }}
+        onLogout={onLogout}
+      />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>

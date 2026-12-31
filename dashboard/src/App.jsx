@@ -4,8 +4,10 @@ import ServerSelector from "./components/ServerSelector";
 import MemberPortal from "./components/MemberPortal";
 import DashboardShell from "./components/DashboardShell";
 import LandingPage from "./pages/LandingPage";
+import LegalPage from "./pages/LegalPage";
 import { ShimmerText } from "./components/motion/MotionPrimitives";
 import { isActivityRoute } from "./utils/activityDetect";
+import { applyWebSettings, loadWebSettings } from "./utils/webSettings";
 
 const ActivityArcade = lazy(() => import("./pages/ActivityArcade"));
 
@@ -23,6 +25,12 @@ function parseRouteFromLocation() {
   if (pathname === "/servers") {
     return { view: "servers", guildId: null };
   }
+  if (pathname === "/terms") {
+    return { view: "terms", guildId: null };
+  }
+  if (pathname === "/privacy") {
+    return { view: "privacy", guildId: null };
+  }
 
   const qView = params.get("view");
   const qGuild = params.get("guild");
@@ -38,6 +46,8 @@ export default function App() {
   const [screen, setScreen] = useState(() => {
     const initial = parseRouteFromLocation();
     if (initial.view === "activity") return "activity";
+    if (initial.view === "terms") return "terms";
+    if (initial.view === "privacy") return "privacy";
     if (initial.view === "servers" || initial.view === "dashboard" || initial.view === "member") {
       return "loading";
     }
@@ -102,9 +112,17 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    applyWebSettings(loadWebSettings());
+  }, []);
+
+  useEffect(() => {
     const initial = parseRouteFromLocation();
     if (initial.view === "activity") {
       setScreen("activity");
+      return;
+    }
+    if (initial.view === "terms" || initial.view === "privacy") {
+      setScreen(initial.view);
       return;
     }
     if (initial.view === "servers" || initial.view === "dashboard" || initial.view === "member") {
@@ -119,6 +137,10 @@ export default function App() {
       const route = parseRouteFromLocation();
       if (route.view === "activity") {
         setScreen("activity");
+        return;
+      }
+      if (route.view === "terms" || route.view === "privacy") {
+        setScreen(route.view);
         return;
       }
       if (route.view === "landing") {
@@ -179,6 +201,14 @@ export default function App() {
   function navigateToLanding() {
     window.history.pushState({}, "", "/");
     setScreen("landing");
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
+  function navigateToLegal(type) {
+    const target = type === "privacy" ? "privacy" : "terms";
+    window.history.pushState({}, "", `/${target}`);
+    setScreen(target);
+    window.scrollTo({ top: 0, behavior: "auto" });
   }
 
   function logout() {
@@ -218,6 +248,16 @@ export default function App() {
     );
   }
 
+  if (screen === "terms" || screen === "privacy") {
+    return (
+      <LegalPage
+        type={screen}
+        onBackHome={navigateToLanding}
+        onSwitchType={navigateToLegal}
+      />
+    );
+  }
+
   if (screen === "landing") {
     return (
       <LandingPage
@@ -228,6 +268,7 @@ export default function App() {
           setScreen("loading");
           await fetchSessionAndRoute("servers");
         }}
+        onNavigateLegal={navigateToLegal}
       />
     );
   }
@@ -245,6 +286,7 @@ export default function App() {
         onSelectMember={selectMember}
         onInstall={installBot}
         onLogout={logout}
+        onNavigateLegal={navigateToLegal}
       />
     );
   }

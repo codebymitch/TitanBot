@@ -314,8 +314,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
-  border-radius: 11px;
+  padding: 11px 13px;
+  border-radius: 12px;
   border: 1px solid transparent;
   background: transparent;
   color: #ffffff;
@@ -325,16 +325,17 @@
     background 160ms ease,
     border-color 160ms ease,
     opacity 160ms ease,
-    transform 120ms ease;
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sapphire-server-row:hover {
-  background: #181a20;
-  border-color: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.15);
+  transform: translateY(-2px);
 }
 
 .sapphire-server-row:active {
-  transform: scale(0.99);
+  transform: translateY(0) scale(0.985);
 }
 
 .sapphire-server-row.inactive {
@@ -342,7 +343,7 @@
 }
 
 .sapphire-server-row.inactive:hover {
-  opacity: 0.85;
+  opacity: 0.88;
 }
 
 .sapphire-server-left {
@@ -366,6 +367,12 @@
   place-items: center;
   overflow: hidden;
   flex-shrink: 0;
+  transition: box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.sapphire-server-row.active:hover .sapphire-guild-icon {
+  border-color: rgba(245, 196, 24, 0.55);
+  box-shadow: 0 0 0 2px rgba(245, 196, 24, 0.32), 0 0 16px rgba(245, 196, 24, 0.18);
 }
 
 .sapphire-guild-icon img {
@@ -379,7 +386,7 @@
 }
 
 .sapphire-server-name {
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 700;
   color: #ffffff;
   white-space: nowrap;
@@ -390,12 +397,12 @@
 .sapphire-row-chevron {
   color: #9ca3af;
   flex-shrink: 0;
-  transition: color 160ms ease, transform 160ms ease;
+  transition: color 160ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sapphire-server-row:hover .sapphire-row-chevron {
-  color: #ffffff;
-  transform: translateX(2px);
+  color: #f5c418;
+  transform: translateX(4px);
 }
 
 .sapphire-picker-empty {
@@ -407,25 +414,28 @@
 
 .sapphire-picker-footer {
   margin-top: 20px;
-  font-size: 12px;
+  font-size: 12.5px;
   color: #6b7280;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.sapphire-picker-footer button {
+.sapphire-picker-footer button,
+.sapphire-picker-footer a {
   background: none;
   border: 0;
   padding: 0;
   color: #9ca3af;
-  font-size: 12px;
+  font-size: 12.5px;
+  text-decoration: none;
   cursor: pointer;
   transition: color 140ms ease;
 }
 
-.sapphire-picker-footer button:hover {
-  color: #ffffff;
+.sapphire-picker-footer button:hover,
+.sapphire-picker-footer a:hover {
+  color: #f5c418;
 }
 
 /* ==========================================================================
@@ -791,14 +801,24 @@
   color: #6b7280;
 }
 
-/* Main Canvas */
+.sapphire-sidebar-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.sapphire-nav-settings-btn {
+  color: #d1d5db;
+}
+
+/* Main Canvas (Spacious Sapphire Scale) */
 .sapphire-main {
   flex: 1;
   min-width: 0;
   background: #09090b;
   position: relative;
   overflow-x: hidden;
-  padding: 32px 36px 64px;
+  padding: 32px 40px 64px;
 }
 
 .sapphire-main-ambient {
@@ -809,7 +829,6 @@
   height: 420px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(245, 196, 24, 0.065) 0%, rgba(37, 99, 235, 0.06) 45%, transparent 72%);
-  filter: blur(60px);
   pointer-events: none;
   z-index: 0;
 }
@@ -817,19 +836,79 @@
 .sapphire-main-inner {
   position: relative;
   z-index: 1;
-  max-width: 1040px;
+  max-width: 1280px;
   margin: 0 auto;
+}
+
+/* Module Subpage Breadcrumb Bar */
+.sapphire-breadcrumb-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 22px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #101218;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sapphire-back-overview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #161922;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 110ms ease;
+}
+
+.sapphire-back-overview-btn:hover {
+  background: #1e2330;
+  border-color: rgba(245, 196, 24, 0.42);
+}
+
+.sapphire-back-overview-btn:active {
+  transform: scale(0.96);
+}
+
+.sapphire-breadcrumb-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.sapphire-breadcrumb-server {
+  color: #9ca3af;
+  font-weight: 500;
+}
+
+.sapphire-breadcrumb-sep {
+  color: #4b5563;
+}
+
+.sapphire-breadcrumb-module {
+  color: #f5c418;
+  font-weight: 600;
 }
 
 /* Welcome Header + 2-Column Bento Grid */
 .sapphire-welcome-header {
-  margin-bottom: 26px;
+  margin-bottom: 28px;
 }
 
 .sapphire-welcome-header h1 {
-  margin: 0 0 6px;
-  font-size: clamp(26px, 3.2vw, 34px);
-  font-weight: 800;
+  margin: 0;
+  font-size: clamp(26px, 2.8vw, 32px);
+  font-weight: 700;
   letter-spacing: -0.025em;
   color: #ffffff;
 }
@@ -840,27 +919,27 @@
 }
 
 .sapphire-welcome-header p {
-  margin: 0;
-  font-size: 14px;
+  margin: 6px 0 0;
+  font-size: 16px;
   color: #9ca3af;
 }
 
 .sapphire-bento-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  max-width: 1024px;
+  gap: 20px;
+  max-width: 1280px;
 }
 
 .sapphire-bento-card {
-  background: #121317;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: #12141a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
-  padding: 22px;
+  padding: 26px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 18px;
+  gap: 20px;
   transition:
     background 180ms ease,
     border-color 180ms ease,
@@ -876,21 +955,21 @@
 .sapphire-bento-card:nth-child(6) { animation-delay: 195ms; }
 
 .sapphire-bento-card:hover {
-  background: #181a20;
-  border-color: rgba(255, 255, 255, 0.13);
+  background: #181b23;
+  border-color: rgba(255, 255, 255, 0.14);
   transform: translateY(-2px);
 }
 
 .sapphire-bento-top {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
+  gap: 16px;
 }
 
 .sapphire-bento-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   background: rgba(37, 99, 235, 0.12);
   border: 1px solid rgba(59, 130, 246, 0.28);
   color: #60a5fa;
@@ -906,17 +985,17 @@
 }
 
 .sapphire-bento-top h3 {
-  margin: 0 0 5px;
-  font-size: 16px;
-  font-weight: 700;
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 600;
   color: #ffffff;
   letter-spacing: -0.01em;
 }
 
 .sapphire-bento-top p {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 15px;
+  line-height: 1.6;
   color: #9ca3af;
 }
 
@@ -928,7 +1007,7 @@
 }
 
 .sapphire-bento-meta {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: #6b7280;
 }
@@ -939,13 +1018,13 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 36px;
-  padding: 0 15px;
-  border-radius: 9px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
   border: 0;
   background: #2563eb;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
   transition: background 150ms ease, transform 110ms ease, box-shadow 150ms ease;
@@ -957,12 +1036,530 @@
 }
 
 .sapphire-blue-btn:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
 .sapphire-blue-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.sapphire-danger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  background: rgba(248, 113, 113, 0.12);
+  color: #fca5a5;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, transform 110ms ease;
+}
+
+.sapphire-danger-btn:hover {
+  background: rgba(248, 113, 113, 0.2);
+  color: #ffffff;
+}
+
+.sapphire-danger-btn:active {
+  transform: scale(0.96);
+}
+
+/* ==========================================================================
+   3. SQUASH & STRETCH TOGGLE (INTERRUPTIBLE 60FPS SPRING)
+   ========================================================================== */
+
+.sapphire-squash-toggle {
+  position: relative;
+  width: 48px;
+  height: 26px;
+  border-radius: 999px;
+  background: #27272a;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 220ms ease,
+    box-shadow 220ms ease,
+    transform 110ms ease;
+}
+
+.sapphire-squash-toggle:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.sapphire-squash-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sapphire-squash-toggle.is-on {
+  background: #2563eb;
+  border-color: rgba(59, 130, 246, 0.65);
+  box-shadow: 0 0 14px rgba(37, 99, 235, 0.35);
+}
+
+.sapphire-squash-toggle.is-gold.is-on {
+  background: #f5c418;
+  border-color: rgba(245, 196, 24, 0.75);
+  box-shadow: 0 0 14px rgba(245, 196, 24, 0.3);
+}
+
+.sapphire-squash-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  display: block;
+  transform: translate3d(0, 0, 0);
+  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.sapphire-squash-toggle.is-on .sapphire-squash-thumb {
+  transform: translate3d(22px, 0, 0);
+}
+
+.sapphire-squash-blob {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  transform-origin: center center;
+}
+
+.sapphire-squash-toggle.is-squashing-a .sapphire-squash-blob {
+  animation: faSquashStretchA 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sapphire-squash-toggle.is-squashing-b .sapphire-squash-blob {
+  animation: faSquashStretchB 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes faSquashStretchA {
+  0% { transform: scale(1); }
+  38% { transform: scaleX(1.28) scaleY(0.86); }
+  100% { transform: scale(1); }
+}
+
+@keyframes faSquashStretchB {
+  0% { transform: scale(1); }
+  38% { transform: scaleX(1.28) scaleY(0.86); }
+  100% { transform: scale(1); }
+}
+
+/* ==========================================================================
+   4. WEBSITE SETTINGS DRAWER / MODAL & DISPLAY PREFERENCES
+   ========================================================================== */
+
+.sapphire-settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(5, 6, 10, 0.78);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.sapphire-settings-drawer {
+  width: min(440px, 100%);
+  height: 100%;
+  background: #0e1015;
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  flex-direction: column;
+  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.75);
+  animation: sapphirePopIn 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sapphire-settings-header {
+  padding: 20px 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sapphire-settings-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.sapphire-settings-icon {
+  color: #f5c418;
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.sapphire-settings-header h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.sapphire-settings-header p {
+  margin: 0;
+  font-size: 13px;
+  color: #9ca3af;
+  line-height: 1.45;
+}
+
+.sapphire-settings-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #16181f;
+  color: #d1d5db;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.sapphire-settings-close:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.sapphire-settings-body {
+  padding: 20px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.sapphire-settings-group {
+  background: #12141a;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.sapphire-settings-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  margin-bottom: 6px;
+}
+
+.sapphire-settings-group-head svg {
+  color: #f5c418;
+}
+
+.sapphire-settings-group-desc {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #9ca3af;
+}
+
+.sapphire-settings-segmented {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sapphire-settings-segmented button {
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #171a22;
+  color: #9ca3af;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
+}
+
+.sapphire-settings-segmented button:active {
+  transform: scale(0.96);
+}
+
+.sapphire-settings-segmented button.is-active {
+  background: rgba(37, 99, 235, 0.2);
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #ffffff;
+}
+
+.sapphire-settings-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* Global Browser Settings Attribute Overrides */
+html[data-density="compact"] .sapphire-main {
+  padding: 20px 24px 44px;
+}
+
+html[data-density="compact"] .sapphire-bento-grid {
+  gap: 12px;
+}
+
+html[data-density="compact"] .sapphire-bento-card {
+  padding: 18px;
+  gap: 14px;
+}
+
+html[data-accent="mono"] .sapphire-gold-username,
+html[data-accent="mono"] .sapphire-breadcrumb-module,
+html[data-accent="mono"] .sapphire-main .module-title .eyebrow,
+html[data-accent="mono"] .sapphire-main .fa-card .eyebrow {
+  color: #ffffff;
+  text-shadow: none;
+}
+
+html[data-accent="mono"] .sapphire-bento-icon.gold {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ==========================================================================
+   5. /terms & /privacy LEGAL PAGES
+   ========================================================================== */
+
+.sapphire-legal-page {
+  min-height: 100vh;
+  background: #09090b;
+  color: #e5e7eb;
+}
+
+.sapphire-legal-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: #0d0e12;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sapphire-legal-header-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sapphire-legal-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #15171e;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 100ms ease;
+}
+
+.sapphire-legal-back:hover {
+  background: #1e212b;
+  border-color: rgba(245, 196, 24, 0.45);
+}
+
+.sapphire-legal-back:active {
+  transform: scale(0.96);
+}
+
+.sapphire-legal-tabs {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.sapphire-legal-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #12141a;
+  color: #9ca3af;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sapphire-legal-tabs button.active {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.sapphire-legal-container {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 40px 24px 80px;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.sapphire-legal-toc {
+  position: sticky;
+  top: 88px;
+  background: #12141a;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+  padding: 18px;
+}
+
+.sapphire-legal-toc-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #f5c418;
+  margin-bottom: 12px;
+}
+
+.sapphire-legal-toc nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sapphire-legal-toc nav a {
+  color: #9ca3af;
+  font-size: 13px;
+  text-decoration: none;
+  line-height: 1.4;
+  transition: color 140ms ease;
+}
+
+.sapphire-legal-toc nav a:hover {
+  color: #ffffff;
+}
+
+.sapphire-legal-article {
+  min-width: 0;
+}
+
+.sapphire-legal-eyebrow {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #f5c418;
+  margin-bottom: 8px;
+}
+
+.sapphire-legal-article h1 {
+  margin: 0 0 10px;
+  font-size: clamp(28px, 3.6vw, 40px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+.sapphire-legal-meta {
+  margin: 0 0 32px;
+  font-size: 14px;
+  color: #9ca3af;
+  padding-bottom: 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sapphire-legal-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.sapphire-legal-section {
+  background: #12141a;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 16px;
+  padding: 24px 26px;
+  scroll-margin-top: 86px;
+}
+
+.sapphire-legal-section h2 {
+  margin: 0 0 12px;
+  font-size: 19px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.sapphire-legal-section p,
+.sapphire-legal-section li {
+  font-size: 15px;
+  line-height: 1.7;
+  color: #d1d5db;
+}
+
+.sapphire-legal-section p {
+  margin: 0 0 10px;
+}
+
+.sapphire-legal-section p:last-child {
+  margin-bottom: 0;
+}
+
+.sapphire-legal-section ul {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sapphire-legal-footer {
+  margin-top: 36px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.sapphire-legal-footer button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #9ca3af;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.sapphire-legal-footer button:hover {
+  color: #f5c418;
 }
 
 /* Override legacy module styles inside Sapphire Main so every panel looks crisp & cohesive */
@@ -974,7 +1571,7 @@
 
 .sapphire-main .module-title {
   padding-bottom: 20px;
-  margin-bottom: 22px;
+  margin-bottom: 24px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
 
@@ -987,8 +1584,8 @@
 }
 
 .sapphire-main .module-title h2 {
-  font-size: 26px;
-  font-weight: 800;
+  font-size: 28px;
+  font-weight: 700;
   letter-spacing: -0.025em;
   margin: 6px 0 8px;
   color: #ffffff;
@@ -999,16 +1596,17 @@
 }
 
 .sapphire-main .module-title p {
-  font-size: 13.5px;
+  font-size: 15px;
+  line-height: 1.6;
   color: #9ca3af;
-  max-width: 680px;
+  max-width: 720px;
 }
 
 .sapphire-main .fa-card {
-  background: #121317;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 14px;
-  padding: 20px;
+  background: #12141a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 24px;
 }
 
 .sapphire-main .fa-input,
@@ -1029,9 +1627,9 @@
 
 .sapphire-main .blue-button {
   background: #2563eb;
-  border-radius: 9px;
+  border-radius: 10px;
   padding: 10px 16px;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 
@@ -1041,26 +1639,7 @@
 }
 
 .sapphire-main .blue-button:active {
-  transform: scale(0.97);
-}
-
-.sapphire-main .toggle {
-  border-radius: 999px;
-  background: #1f222b;
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-.sapphire-main .toggle i {
-  border-radius: 50%;
-}
-
-.sapphire-main .toggle.on {
-  background: #2563eb;
-  border-color: #3b82f6;
-}
-
-.sapphire-main .toggle.on i {
-  background: #ffffff;
+  transform: scale(0.96);
 }
 
 .sapphire-main .fa-subtabs button.active {
@@ -1109,6 +1688,15 @@
 
   .sapphire-bento-grid {
     grid-template-columns: 1fr;
+  }
+
+  .sapphire-legal-container {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .sapphire-legal-toc {
+    position: static;
   }
 }
 

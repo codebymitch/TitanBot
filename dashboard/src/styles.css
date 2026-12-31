@@ -1810,8 +1810,7 @@
 .fa-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(6px);
+  background: rgba(5, 6, 10, 0.84);
   z-index: 1000;
   display: flex;
   align-items: center;

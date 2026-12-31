@@ -103,14 +103,12 @@ html.lenis body {
 }
 
 .fa-landing-root .fa-nav-top {
-  background: rgba(5, 5, 8, 0.52);
-  backdrop-filter: blur(8px);
+  background: rgba(9, 9, 11, 0.72);
 }
 
 .fa-landing-root .fa-nav-scrolled {
-  background: rgba(5, 5, 8, 0.84);
-  backdrop-filter: blur(18px);
-  border-bottom-color: rgba(255, 255, 255, 0.13);
+  background: rgba(13, 14, 18, 0.96);
+  border-bottom-color: rgba(255, 255, 255, 0.12);
 }
 
 .fa-landing-root .fa-brand {
@@ -284,8 +282,7 @@ html.lenis body {
   padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid var(--fa-border-hairline);
-  background: rgba(10, 11, 16, 0.65);
-  backdrop-filter: blur(10px);
+  background: rgba(13, 14, 18, 0.88);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.24em;
@@ -865,3 +862,274 @@ html.lenis body {
     align-items: flex-start;
   }
 }
+
+/* ==========================================================================
+   3D TILTED CYLINDER CARD CAROUSEL & CLEAN PORTAL
+   ========================================================================== */
+.fa-cylinder-section {
+  position: relative;
+  z-index: 4;
+  background: linear-gradient(180deg, #09090b 0%, #0d0e12 50%, #09090b 100%);
+  padding: clamp(72px, 9vw, 120px) clamp(20px, 5vw, 72px) 96px;
+  overflow: hidden;
+}
+
+.fa-cylinder-header {
+  max-width: 960px;
+  margin: 0 auto 36px;
+  text-align: center;
+}
+
+.fa-cylinder-header h2 {
+  margin: 0;
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  font-size: clamp(2rem, 4.4vw, 3.6rem);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  color: #ffffff;
+}
+
+.fa-cylinder-lead {
+  margin: 16px auto 0;
+  max-width: 600px;
+  color: #9ca3af;
+  font-size: 15.5px;
+  line-height: 1.7;
+}
+
+.fa-cylinder-controls {
+  margin-top: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.fa-cyl-nav-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #12141a;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 110ms ease;
+}
+
+.fa-cyl-nav-btn:hover {
+  background: #181a20;
+  border-color: rgba(245, 196, 24, 0.45);
+}
+
+.fa-cyl-nav-btn:active {
+  transform: scale(0.94);
+}
+
+.fa-cyl-hint {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #9ca3af;
+}
+
+.fa-cylinder-stage {
+  position: relative;
+  width: 100%;
+  height: 410px;
+  max-width: 1220px;
+  margin: 0 auto 72px;
+  perspective: 1400px;
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y;
+  display: grid;
+  place-items: center;
+}
+
+.fa-cylinder-stage:active {
+  cursor: grabbing;
+}
+
+.fa-cylinder-ring {
+  position: relative;
+  width: 300px;
+  height: 330px;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.fa-cyl-card {
+  position: absolute;
+  inset: 0;
+  padding: 24px;
+  border-radius: 18px;
+  background: #12141a;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  backface-visibility: visible;
+  will-change: transform, opacity;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  transition: border-color 180ms ease;
+}
+
+.fa-cyl-card.fa-cyl-gold:hover {
+  border-color: rgba(245, 196, 24, 0.55);
+}
+
+.fa-cyl-card.fa-cyl-blue:hover {
+  border-color: rgba(37, 99, 235, 0.6);
+}
+
+.fa-cyl-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+  background: radial-gradient(
+    240px circle at var(--glare-x, 50%) var(--glare-y, 50%),
+    rgba(245, 196, 24, 0.12),
+    rgba(37, 99, 235, 0.08) 45%,
+    transparent 75%
+  );
+}
+
+.fa-cyl-card:hover .fa-cyl-glare {
+  opacity: 1;
+}
+
+.fa-cyl-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.fa-cyl-index {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #9ca3af;
+}
+
+.fa-cyl-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+}
+
+.fa-cyl-icon-blue {
+  background: rgba(37, 99, 235, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: #60a5fa;
+}
+
+.fa-cyl-icon-gold {
+  background: rgba(245, 196, 24, 0.12);
+  border: 1px solid rgba(245, 196, 24, 0.35);
+  color: #f5c418;
+}
+
+.fa-cyl-card h3 {
+  margin: 14px 0 8px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.fa-cyl-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #9ca3af;
+  flex: 1;
+}
+
+.fa-cyl-card-foot {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.fa-cyl-card-foot small {
+  display: block;
+  font-size: 10.5px;
+  color: #6b7280;
+  margin-bottom: 2px;
+}
+
+.fa-cyl-card-foot strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.fa-cyl-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 0;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, transform 110ms ease;
+}
+
+.fa-cyl-open-btn:hover {
+  background: #1d4ed8;
+}
+
+.fa-cyl-open-btn:active {
+  transform: scale(0.96);
+}
+
+.fa-portal-clean {
+  background: #12141a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sapphire-portal-cta {
+  height: 44px;
+  padding: 0 22px;
+  font-size: 14px;
+}
+
+.fa-footer-links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.fa-footer-links a,
+.fa-footer-links button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #9ca3af;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.fa-footer-links a:hover,
+.fa-footer-links button:hover {
+  color: #f5c418;
+}
+

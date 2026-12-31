@@ -347,33 +347,72 @@
 .fa-toast {
   pointer-events: auto;
   min-width: 260px;
-  max-width: 360px;
+  max-width: 380px;
   padding: 12px 14px;
   border-radius: var(--fa-radius-md);
-  border: 1px solid var(--fa-border-strong);
-  background: rgba(14, 16, 23, 0.94);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #12141b;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.62);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   will-change: transform, opacity;
-  animation: fa-toast-arc-in var(--fa-dur-slow) var(--fa-ease-out) forwards;
+  animation: fa-toast-arc-in 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+.fa-toast.is-exiting,
 .fa-toast[data-exiting="true"] {
-  animation: fa-toast-fast-out var(--fa-dur-fast) var(--fa-ease-in-out) forwards;
+  animation: fa-toast-fast-out 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.fa-toast-check-wrap {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.fa-toast-check-svg {
+  width: 22px;
+  height: 22px;
+}
+
+.fa-toast-check-ring {
+  stroke: #34d399;
+  stroke-width: 1.8;
+  stroke-dasharray: 64;
+  stroke-dashoffset: 64;
+  animation: faToastRingDraw 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fa-toast-check-path {
+  stroke: #34d399;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  animation: faToastCheckDraw 240ms 90ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes faToastRingDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes faToastCheckDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 @keyframes fa-toast-arc-in {
   0% {
     opacity: 0;
-    transform: translate3d(28px, 24px, 0) scale(0.95);
-  }
-  55% {
-    opacity: 1;
-    transform: translate3d(-4px, -2px, 0) scale(1);
+    transform: translate3d(24px, 16px, 0) scale(0.94);
   }
   100% {
     opacity: 1;
@@ -388,7 +427,7 @@
   }
   to {
     opacity: 0;
-    transform: translate3d(18px, 6px, 0) scale(0.95);
+    transform: translate3d(22px, 0, 0) scale(0.94);
   }
 }
 
