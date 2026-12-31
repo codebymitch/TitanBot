@@ -1,7 +1,16 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ExternalLink, FileText, Lock, Send, Ticket, Trash2 } from 'lucide-react';
 import { apiRequest } from '../../api';
-import { ChannelSelect, RoleSelect, ToggleSwitch, TranscriptModal } from '../UiPrimitives';
+import {
+  ChannelSelect,
+  ModuleHeader,
+  RoleSelect,
+  SettingRow,
+  SettingsCard,
+  SquashToggle,
+  TranscriptModal,
+  UnsavedChangesBar,
+} from '../UiPrimitives';
 
 export default function TicketsPanel({ serverId, bundle, patchConfig, runAction, reloadBundle }) {
   const meta = bundle?.metadata || {};
@@ -16,8 +25,28 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
     panelMessage: guildConfig.ticketPanelMessage || 'Click the button below to create a support ticket.',
     buttonLabel: guildConfig.ticketButtonLabel || 'Create Ticket',
   });
+  const [maxTicketsDraft, setMaxTicketsDraft] = useState(guildConfig.maxTicketsPerUser ?? 3);
+  const [savingMax, setSavingMax] = useState(false);
   const [formErr, setFormErr] = useState('');
   const [activeTranscript, setActiveTranscript] = useState(null);
+
+  const dirty = useMemo(
+    () => Number(maxTicketsDraft) !== Number(guildConfig.maxTicketsPerUser ?? 3),
+    [maxTicketsDraft, guildConfig.maxTicketsPerUser]
+  );
+
+  async function saveMaxTickets() {
+    setSavingMax(true);
+    try {
+      await patchConfig(
+        'tickets',
+        { maxTicketsPerUser: Math.max(1, Math.min(50, Number(maxTicketsDraft) || 3)) },
+        'Ticket settings saved'
+      );
+    } finally {
+      setSavingMax(false);
+    }
+  }
 
   async function deployPanel(updateExisting = false) {
     if (!panelForm.channelId) {
@@ -25,10 +54,16 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
       return;
     }
     setFormErr('');
-    await runAction('deploy-ticket-panel', {
-      ...panelForm,
-      updateExisting,
-    }, updateExisting ? 'Updated live Ticket Panel in Discord' : 'Deployed Ticket Panel to Discord');
+    const ch = (meta.channels || []).find((c) => c.id === panelForm.channelId);
+    await runAction(
+      'deploy-ticket-panel',
+      { ...panelForm, updateExisting },
+      updateExisting
+        ? 'Ticket panel updated in Discord'
+        : ch
+          ? `Ticket panel deployed to #${ch.name}`
+          : 'Ticket panel deployed'
+    );
   }
 
   async function openTranscript(channelId) {
@@ -38,57 +73,58 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
 
   return (
     <div className="dash-content">
-      <div className="module-title">
-        <div className="eyebrow">TICKET SYSTEM</div>
-        <h2>Support tickets &amp; <em>transcripts.</em></h2>
-        <p>Configure ticket categories, staff roles, deploy interactive panels to Discord, and inspect transcripts.</p>
-      </div>
+      <ModuleHeader
+        icon={Ticket}
+        title="Tickets & Transcripts"
+        description="Deploy support panels, assign Support Staff roles, and inspect saved ticket transcripts."
+        helpText="Configure open/closed categories and staff permissions, then click Deploy Ticket Panel to post the button."
+      />
 
-      <section className="fa-card">
-        <div className="fa-card-head">
-          <div>
-            <div className="eyebrow">LIVE PANEL DEPLOYMENT</div>
-            <h3>Deploy or Update Ticket Panel</h3>
-          </div>
-          {panelInfo.exists && panelInfo.messageUrl && (
-            <a href={panelInfo.messageUrl} target="_blank" rel="noreferrer" className="fa-pill-btn">
-              Active in Discord <ExternalLink size={12} />
-            </a>
-          )}
-        </div>
-
-        <div className="fa-form-grid">
-          <div className="fa-field">
-            <label>Target Panel Channel</label>
+      <div className="fa-stack">
+        <SettingsCard
+          title="Ticket Panel Deployment"
+          description="Post or update the interactive Open Ticket button inside a Discord channel."
+          action={
+            panelInfo.exists && panelInfo.messageUrl ? (
+              <a href={panelInfo.messageUrl} target="_blank" rel="noreferrer" className="fa-pill-btn">
+                Active in Discord <ExternalLink size={12} />
+              </a>
+            ) : null
+          }
+        >
+          <SettingRow title="Panel Channel" description="Text channel where the ticket creation panel will live.">
             <ChannelSelect
               channels={meta.channels || []}
               filter="text"
               value={panelForm.channelId}
-              onChange={(channelId) => setPanelForm((f) => ({ ...f, channelId: channelId || '' }))}
+              onChange={(channelId) => {
+                setPanelForm((f) => ({ ...f, channelId: channelId || '' }));
+                setFormErr('');
+              }}
             />
-          </div>
-          <div className="fa-field">
-            <label>Button Label</label>
-            <input
-              type="text"
-              className="fa-input"
-              maxLength={80}
-              value={panelForm.buttonLabel}
-              onChange={(e) => setPanelForm((f) => ({ ...f, buttonLabel: e.target.value }))}
-            />
-          </div>
-          <div className="fa-field">
-            <label>Panel Title</label>
-            <input
-              type="text"
-              className="fa-input"
-              maxLength={256}
-              value={panelForm.panelTitle}
-              onChange={(e) => setPanelForm((f) => ({ ...f, panelTitle: e.target.value }))}
-            />
-          </div>
-          <div className="fa-field full">
-            <label>Panel Description</label>
+          </SettingRow>
+
+          <SettingRow title="Panel Title & Button" description="Title shown on the embed and text on the button.">
+            <div className="sapphire-inline-controls">
+              <input
+                type="text"
+                className="fa-input sapphire-compact-input"
+                maxLength={256}
+                value={panelForm.panelTitle}
+                onChange={(e) => setPanelForm((f) => ({ ...f, panelTitle: e.target.value }))}
+              />
+              <input
+                type="text"
+                className="fa-input sapphire-compact-input"
+                style={{ width: 160 }}
+                maxLength={80}
+                value={panelForm.buttonLabel}
+                onChange={(e) => setPanelForm((f) => ({ ...f, buttonLabel: e.target.value }))}
+              />
+            </div>
+          </SettingRow>
+
+          <SettingRow title="Panel Description" description="Instructions displayed above the Create Ticket button." stack>
             <textarea
               className="fa-textarea"
               maxLength={2000}
@@ -96,31 +132,25 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
               value={panelForm.panelMessage}
               onChange={(e) => setPanelForm((f) => ({ ...f, panelMessage: e.target.value }))}
             />
-          </div>
-          {formErr && <p className="fa-field-error full">{formErr}</p>}
-          <div className="full fa-row-actions">
-            <button type="button" className="blue-button" onClick={() => deployPanel(false)}>
-              <Send size={14} /> Deploy Ticket Panel
-            </button>
-            {panelInfo.exists && (
-              <button type="button" className="fa-pill-btn" onClick={() => deployPanel(true)}>
-                Update Existing Panel
+            {formErr && <p className="fa-field-error fa-shake-error">{formErr}</p>}
+            <div className="fa-row-actions" style={{ marginTop: 12 }}>
+              <button type="button" className="sapphire-blue-btn sapphire-3d-btn" onClick={() => deployPanel(false)}>
+                <Send size={14} /> Deploy Ticket Panel
               </button>
-            )}
-          </div>
-        </div>
-      </section>
+              {panelInfo.exists && (
+                <button type="button" className="sapphire-ghost-btn" onClick={() => deployPanel(true)}>
+                  Update Existing Panel
+                </button>
+              )}
+            </div>
+          </SettingRow>
+        </SettingsCard>
 
-      <section className="fa-card" style={{ marginTop: 22 }}>
-        <div className="fa-card-head">
-          <div>
-            <div className="eyebrow">ROUTING &amp; PERMISSIONS</div>
-            <h3>Categories, Staff &amp; Behavior</h3>
-          </div>
-        </div>
-        <div className="fa-form-grid">
-          <div className="fa-field">
-            <label>Open Tickets Category</label>
+        <SettingsCard
+          title="Routing, Staff & Behavior"
+          description="Set ticket categories, staff access, and automatic DM summaries."
+        >
+          <SettingRow title="Open Tickets Category" description="New ticket channels are created under this category.">
             <ChannelSelect
               channels={meta.channels || []}
               filter="category"
@@ -128,9 +158,9 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
               placeholder="Auto-create 'Tickets' category"
               onChange={(id) => patchConfig('tickets', { ticketCategoryId: id }, 'Open ticket category updated')}
             />
-          </div>
-          <div className="fa-field">
-            <label>Closed Tickets Category</label>
+          </SettingRow>
+
+          <SettingRow title="Closed Tickets Category" description="Optional category to move closed tickets into.">
             <ChannelSelect
               channels={meta.channels || []}
               filter="category"
@@ -138,18 +168,18 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
               placeholder="Keep in place on close"
               onChange={(id) => patchConfig('tickets', { ticketClosedCategoryId: id }, 'Closed ticket category updated')}
             />
-          </div>
-          <div className="fa-field">
-            <label>Support Staff Role</label>
+          </SettingRow>
+
+          <SettingRow title="Support Staff Role" description="Role granted view and reply access inside every new ticket.">
             <RoleSelect
               roles={meta.roles || []}
               value={guildConfig.ticketStaffRoleId}
               placeholder="Select staff role..."
               onChange={(id) => patchConfig('tickets', { ticketStaffRoleId: id }, 'Ticket staff role updated')}
             />
-          </div>
-          <div className="fa-field">
-            <label>Ticket Lifecycle Logs Channel</label>
+          </SettingRow>
+
+          <SettingRow title="Ticket Logs Channel" description="Channel receiving ticket open, claim, and close events.">
             <ChannelSelect
               channels={meta.channels || []}
               filter="text"
@@ -157,9 +187,9 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
               placeholder="Disabled"
               onChange={(id) => patchConfig('tickets', { ticketLogsChannelId: id }, 'Ticket logs channel updated')}
             />
-          </div>
-          <div className="fa-field">
-            <label>Transcript Channel (Discord export)</label>
+          </SettingRow>
+
+          <SettingRow title="Transcript Export Channel" description="Channel where closed ticket transcripts are posted.">
             <ChannelSelect
               channels={meta.channels || []}
               filter="text"
@@ -167,122 +197,112 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
               placeholder="Web viewer only"
               onChange={(id) => patchConfig('tickets', { ticketTranscriptChannelId: id }, 'Transcript channel updated')}
             />
-          </div>
-          <div className="fa-field">
-            <label>Max Open Tickets Per User</label>
+          </SettingRow>
+
+          <SettingRow title="Max Open Tickets Per User" description="Maximum simultaneous open tickets per member.">
             <input
               type="number"
               min={1}
               max={50}
-              className="fa-input"
-              value={guildConfig.maxTicketsPerUser ?? 3}
-              onChange={(e) => patchConfig('tickets', { maxTicketsPerUser: Math.max(1, Math.min(50, Number(e.target.value) || 3)) }, 'Max tickets updated')}
+              className="fa-input sapphire-number-input"
+              value={maxTicketsDraft}
+              onChange={(e) => setMaxTicketsDraft(e.target.value)}
             />
-          </div>
-        </div>
+          </SettingRow>
 
-        <div className="settings-list" style={{ marginTop: 18 }}>
-          <div className="setting">
-            <div>
-              <b>DM User on Ticket Close</b>
-              <p>Send a closure summary and feedback survey via DM when a ticket closes.</p>
-            </div>
-            <ToggleSwitch
+          <SettingRow title="DM User on Ticket Close" description="Send a closure summary and feedback prompt via DM.">
+            <SquashToggle
               label="DM on close"
               checked={guildConfig.dmOnClose !== false}
               onChange={(val) => patchConfig('tickets', { dmOnClose: val }, `DM on close ${val ? 'enabled' : 'disabled'}`)}
             />
-          </div>
-          <div className="setting">
-            <div>
-              <b>Priority Control Buttons</b>
-              <p>Show Low/High priority buttons inside newly opened tickets.</p>
-            </div>
-            <ToggleSwitch
+          </SettingRow>
+
+          <SettingRow title="Priority Control Buttons" description="Show Low/High priority buttons inside newly opened tickets.">
+            <SquashToggle
               label="Priority buttons"
               checked={Boolean(guildConfig.tickets?.enablePriority)}
-              onChange={(val) => patchConfig('tickets', { tickets: { enablePriority: val } }, `Priority buttons ${val ? 'enabled' : 'disabled'}`)}
+              onChange={(val) =>
+                patchConfig('tickets', { tickets: { enablePriority: val } }, `Priority buttons ${val ? 'enabled' : 'disabled'}`)
+              }
             />
-          </div>
-        </div>
-      </section>
+          </SettingRow>
+        </SettingsCard>
 
-      <div className="fa-split-grid" style={{ marginTop: 22 }}>
-        <section className="fa-card">
-          <div className="fa-card-head">
-            <div>
-              <div className="eyebrow">ACTIVE CHANNELS</div>
-              <h3>Tickets ({tickets.length})</h3>
+        <SettingsCard title={`Active Tickets (${tickets.length})`} description="Open or recently active support ticket channels.">
+          <div style={{ padding: '20px 24px' }}>
+            <div className="fa-table-list">
+              {tickets.length === 0 ? (
+                <p className="fa-muted">No tickets recorded yet.</p>
+              ) : (
+                tickets.map((t) => (
+                  <div key={t.channelId || t.id} className="fa-list-row">
+                    <div>
+                      <strong><Ticket size={13} /> {t.channelId} · {t.status}</strong>
+                      <small>Owner: {t.userId} · Priority: {t.priority || 'none'}</small>
+                    </div>
+                    <div className="fa-row-actions">
+                      {t.status === 'open' && (
+                        <button
+                          type="button"
+                          className="fa-pill-btn"
+                          onClick={async () => {
+                            await runAction('manage-ticket', { channelId: t.channelId || t.id, action: 'close' }, 'Ticket closed');
+                            reloadBundle();
+                          }}
+                        >
+                          <Lock size={12} /> Close
+                        </button>
+                      )}
+                      {t.status !== 'deleted' && (
+                        <button
+                          type="button"
+                          className="fa-pill-btn danger"
+                          onClick={async () => {
+                            await runAction('manage-ticket', { channelId: t.channelId || t.id, action: 'delete' }, 'Ticket archived & deleted');
+                            reloadBundle();
+                          }}
+                        >
+                          <Trash2 size={12} /> Delete
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
-          <div className="fa-table-list">
-            {tickets.length === 0 ? (
-              <p className="fa-muted">No tickets recorded yet.</p>
-            ) : (
-              tickets.map((t) => (
-                <div key={t.channelId || t.id} className="fa-list-row">
-                  <div>
-                    <strong><Ticket size={13} /> {t.channelId} · {t.status}</strong>
-                    <small>Owner: {t.userId} · Priority: {t.priority || 'none'}</small>
-                  </div>
-                  <div className="fa-row-actions">
-                    {t.status === 'open' && (
-                      <button
-                        type="button"
-                        className="fa-pill-btn"
-                        onClick={async () => {
-                          await runAction('manage-ticket', { channelId: t.channelId || t.id, action: 'close' }, 'Ticket closed');
-                          reloadBundle();
-                        }}
-                      >
-                        <Lock size={12} /> Close
-                      </button>
-                    )}
-                    {t.status !== 'deleted' && (
-                      <button
-                        type="button"
-                        className="fa-pill-btn danger"
-                        onClick={async () => {
-                          await runAction('manage-ticket', { channelId: t.channelId || t.id, action: 'delete' }, 'Ticket deleting & archiving transcript');
-                          reloadBundle();
-                        }}
-                      >
-                        <Trash2 size={12} /> Delete
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
+        </SettingsCard>
 
-        <section className="fa-card">
-          <div className="fa-card-head">
-            <div>
-              <div className="eyebrow">ARCHIVED</div>
-              <h3>Saved Transcripts ({transcripts.length})</h3>
+        <SettingsCard title={`Saved Transcripts (${transcripts.length})`} description="Readable archives saved automatically whenever a ticket is closed.">
+          <div style={{ padding: '20px 24px' }}>
+            <div className="fa-table-list">
+              {transcripts.length === 0 ? (
+                <p className="fa-muted">Transcripts appear here automatically when a ticket is closed or deleted.</p>
+              ) : (
+                transcripts.map((tr) => (
+                  <div key={tr.channel_id} className="fa-list-row">
+                    <div>
+                      <strong>#{tr.channel_name || tr.channel_id}</strong>
+                      <small>User: {tr.owner_user_id || '—'} · {tr.message_count} msgs</small>
+                    </div>
+                    <button type="button" className="fa-pill-btn" onClick={() => openTranscript(tr.channel_id)}>
+                      <FileText size={13} /> Inspect
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
-          <div className="fa-table-list">
-            {transcripts.length === 0 ? (
-              <p className="fa-muted">Transcripts are automatically saved whenever a ticket is closed or deleted.</p>
-            ) : (
-              transcripts.map((tr) => (
-                <div key={tr.channel_id} className="fa-list-row">
-                  <div>
-                    <strong>#{tr.channel_name || tr.channel_id}</strong>
-                    <small>User: {tr.owner_user_id || '—'} · {tr.message_count} msgs</small>
-                  </div>
-                  <button type="button" className="fa-pill-btn" onClick={() => openTranscript(tr.channel_id)}>
-                    <FileText size={13} /> Inspect
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
+        </SettingsCard>
       </div>
+
+      <UnsavedChangesBar
+        dirty={dirty}
+        saving={savingMax}
+        onReset={() => setMaxTicketsDraft(guildConfig.maxTicketsPerUser ?? 3)}
+        onSave={saveMaxTickets}
+      />
 
       <TranscriptModal transcript={activeTranscript} onClose={() => setActiveTranscript(null)} />
     </div>

@@ -3,6 +3,24 @@
 import { z } from 'zod';
 
 export const SnowflakeSchema = z.string().regex(/^\d{17,20}$/, 'Invalid Discord Snowflake ID');
+export const EntityIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, 'Invalid identifier');
+
+const SafeRecordKey = z
+  .string()
+  .min(1)
+  .max(64)
+  .refine((k) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype', 'Forbidden key');
+
+const boundedRecord = (valSchema, maxEntries = 300) =>
+  z.record(SafeRecordKey, valSchema).refine(
+    (obj) => Object.keys(obj).length <= maxEntries,
+    `Too many entries (max ${maxEntries})`
+  );
+
+export const ResolveStatusBodySchema = z.object({
+  status: z.enum(['open', 'resolved', 'appealed', 'deleted']).default('resolved'),
+  note: z.string().max(500).optional(),
+}).strict();
 
 export const ConfigPatchBodySchema = z.object({
   domain: z.enum([
@@ -43,9 +61,9 @@ export const ConfigPatchBodySchema = z.object({
     tickets: z.object({ enablePriority: z.boolean().optional() }).optional(),
     birthdayChannelId: SnowflakeSchema.nullable().optional(),
     birthdayRoleId: SnowflakeSchema.nullable().optional(),
-    disabledCommands: z.record(z.boolean()).optional(),
-    disabledCategories: z.record(z.boolean()).optional(),
-    commandRestrictions: z.record(z.object({
+    disabledCommands: boundedRecord(z.boolean()).optional(),
+    disabledCategories: boundedRecord(z.boolean()).optional(),
+    commandRestrictions: boundedRecord(z.object({
       allowedRoles: z.array(SnowflakeSchema).max(50).default([]),
       blockedRoles: z.array(SnowflakeSchema).max(50).default([]),
       allowedChannels: z.array(SnowflakeSchema).max(50).default([]),
@@ -102,7 +120,7 @@ export const ConfigPatchBodySchema = z.object({
       levelUpChannel: SnowflakeSchema.nullable().optional(),
       ignoredChannels: z.array(SnowflakeSchema).max(100).optional(),
       ignoredRoles: z.array(SnowflakeSchema).max(100).optional(),
-      roleRewards: z.record(SnowflakeSchema).optional(),
+      roleRewards: boundedRecord(SnowflakeSchema, 100).optional(),
       announceLevelUp: z.boolean().optional(),
       xpMultiplier: z.number().min(0.1).max(10).optional(),
     }).optional(),
@@ -130,7 +148,7 @@ export const ConfigPatchBodySchema = z.object({
         users: z.array(SnowflakeSchema).max(100).optional(),
         channels: z.array(SnowflakeSchema).max(100).optional(),
       }).optional(),
-      enabledEvents: z.record(z.boolean()).optional(),
+      enabledEvents: boundedRecord(z.boolean(), 60).optional(),
     }).optional(),
     verification: z.object({
       enabled: z.boolean().optional(),
@@ -149,9 +167,30 @@ export const ConfigPatchBodySchema = z.object({
       welcomeMessage: z.string().max(2000).optional(),
       boostMessage: z.string().max(2000).optional(),
       boostChannelId: SnowflakeSchema.nullable().optional(),
-      rulesEmbeds: z.array(z.any()).max(10).optional(),
-      infoGuides: z.array(z.any()).max(10).optional(),
-      customEmbeds: z.array(z.any()).max(25).optional(),
+      rulesEmbeds: z.array(z.object({
+        channelId: SnowflakeSchema.nullable().optional(),
+        messageId: SnowflakeSchema.nullable().optional(),
+        title: z.string().max(256).optional(),
+        description: z.string().max(4000).optional(),
+        footer: z.string().max(500).optional(),
+        color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+      })).max(10).optional(),
+      infoGuides: z.array(z.object({
+        channelId: SnowflakeSchema.nullable().optional(),
+        messageId: SnowflakeSchema.nullable().optional(),
+        title: z.string().max(256).optional(),
+        description: z.string().max(4000).optional(),
+        footer: z.string().max(500).optional(),
+        color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+      })).max(10).optional(),
+      customEmbeds: z.array(z.object({
+        channelId: SnowflakeSchema.nullable().optional(),
+        messageId: SnowflakeSchema.nullable().optional(),
+        title: z.string().max(256).optional(),
+        description: z.string().max(4000).optional(),
+        footer: z.string().max(500).optional(),
+        color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+      })).max(25).optional(),
       ticketPanel: z.object({
         title: z.string().max(256).optional(),
         description: z.string().max(4096).optional(),

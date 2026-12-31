@@ -1,16 +1,23 @@
 import React from 'react';
 import { ClipboardList } from 'lucide-react';
-import { ChannelSelect, MultiEntityPicker, ToggleSwitch } from '../UiPrimitives';
+import {
+  ChannelSelect,
+  InlinePillPicker,
+  ModuleHeader,
+  SettingRow,
+  SettingsCard,
+  SquashToggle,
+} from '../UiPrimitives';
 
 const LOG_EVENT_LABELS = [
-  { key: 'messageDelete', label: 'Message Delete' },
-  { key: 'messageUpdate', label: 'Message Edit' },
-  { key: 'memberJoin', label: 'Member Join' },
-  { key: 'memberLeave', label: 'Member Leave' },
-  { key: 'memberBan', label: 'Member Ban / Unban' },
-  { key: 'roleUpdate', label: 'Role Changes' },
-  { key: 'channelUpdate', label: 'Channel Updates' },
-  { key: 'voiceState', label: 'Voice State' },
+  { key: 'messageDelete', label: 'Message Delete', desc: 'Log deleted messages and attachments.' },
+  { key: 'messageUpdate', label: 'Message Edit', desc: 'Log before/after text when messages are edited.' },
+  { key: 'memberJoin', label: 'Member Join', desc: 'Log new members joining your server.' },
+  { key: 'memberLeave', label: 'Member Leave', desc: 'Log members leaving or being removed.' },
+  { key: 'memberBan', label: 'Member Ban / Unban', desc: 'Log server bans and unbans.' },
+  { key: 'roleUpdate', label: 'Role Changes', desc: 'Log role grants, removals, and edits.' },
+  { key: 'channelUpdate', label: 'Channel Updates', desc: 'Log channel creations, edits, and deletions.' },
+  { key: 'voiceState', label: 'Voice Activity', desc: 'Log voice channel joins, leaves, and moves.' },
 ];
 
 export default function LoggingPanel({ bundle, patchConfig }) {
@@ -20,34 +27,35 @@ export default function LoggingPanel({ bundle, patchConfig }) {
 
   return (
     <div className="dash-content">
-      <div className="module-title">
-        <div className="eyebrow">AUDIT &amp; EVENT LOGGING</div>
-        <h2>Server logging &amp; <em>filters.</em></h2>
-        <p>Route moderation, member, message, application, and report events into dedicated Discord log channels.</p>
-      </div>
+      <ModuleHeader
+        icon={ClipboardList}
+        title="Logging"
+        description="Route audit, application, and report events into dedicated Discord log channels."
+        helpText="Choose where moderation and server activity logs appear, and ignore noisy channels like bot-spam."
+      />
 
-      <section className="fa-card">
-        <div className="fa-card-head">
-          <div>
-            <div className="eyebrow">AUDIT LOG ROUTING</div>
-            <h3><ClipboardList size={15} /> Log Channels &amp; Events</h3>
-          </div>
-          <ToggleSwitch
-            label="Enable Logging"
-            checked={Boolean(logging.enabled)}
-            onChange={(val) =>
-              patchConfig(
-                'logging',
-                { logging: { ...logging, enabled: val } },
-                `Audit logging ${val ? 'enabled' : 'disabled'}`
-              )
-            }
-          />
-        </div>
-
-        <div className="fa-form-grid">
-          <div className="fa-field">
-            <label>Audit Log Channel</label>
+      <div className="fa-stack">
+        <SettingsCard
+          title="Log Channels"
+          description="Enable server event logging and choose destination channels."
+          action={
+            <SquashToggle
+              label="Enable Logging"
+              checked={Boolean(logging.enabled)}
+              onChange={(val) =>
+                patchConfig(
+                  'logging',
+                  { logging: { ...logging, enabled: val } },
+                  `Logging ${val ? 'enabled' : 'disabled'}`
+                )
+              }
+            />
+          }
+        >
+          <SettingRow
+            title="Audit Log Channel"
+            description="Receives message edits/deletes, member updates, and moderation events."
+          >
             <ChannelSelect
               channels={meta.channels || []}
               filter="text"
@@ -61,10 +69,12 @@ export default function LoggingPanel({ bundle, patchConfig }) {
                 )
               }
             />
-          </div>
+          </SettingRow>
 
-          <div className="fa-field">
-            <label>Applications Log Channel</label>
+          <SettingRow
+            title="Applications Log Channel"
+            description="Receives staff or community application submissions."
+          >
             <ChannelSelect
               channels={meta.channels || []}
               filter="text"
@@ -78,10 +88,12 @@ export default function LoggingPanel({ bundle, patchConfig }) {
                 )
               }
             />
-          </div>
+          </SettingRow>
 
-          <div className="fa-field">
-            <label>Reports Log Channel</label>
+          <SettingRow
+            title="Reports Log Channel"
+            description="Receives member reports filed through commands."
+          >
             <ChannelSelect
               channels={meta.channels || []}
               filter="text"
@@ -95,15 +107,19 @@ export default function LoggingPanel({ bundle, patchConfig }) {
                 )
               }
             />
-          </div>
+          </SettingRow>
 
-          <div className="fa-field full">
-            <label>Ignored Channels (exclude from message edit/delete logs)</label>
-            <MultiEntityPicker
+          <SettingRow
+            title="Ignored Channels"
+            description="Exclude noisy channels from message edit and delete logs."
+            stack
+          >
+            <InlinePillPicker
               type="channel"
               items={(meta.channels || []).filter((c) => c.isText)}
               selectedIds={logging.ignore?.channels || []}
               placeholder="Search channels to ignore..."
+              emptyText="No ignored channels"
               onChange={(ids) =>
                 patchConfig(
                   'logging',
@@ -112,41 +128,38 @@ export default function LoggingPanel({ bundle, patchConfig }) {
                 )
               }
             />
-          </div>
+          </SettingRow>
+        </SettingsCard>
 
-          <div className="fa-field full">
-            <label>Tracked Event Categories</label>
-            <div className="fa-form-grid">
-              {LOG_EVENT_LABELS.map((ev) => {
-                const enabled = logging.enabledEvents?.[ev.key] !== false;
-                return (
-                  <div key={ev.key} className="fa-toggle-row">
-                    <div>
-                      <b>{ev.label}</b>
-                    </div>
-                    <ToggleSwitch
-                      label={ev.label}
-                      checked={enabled}
-                      onChange={(val) =>
-                        patchConfig(
-                          'logging',
-                          {
-                            logging: {
-                              ...logging,
-                              enabledEvents: { ...(logging.enabledEvents || {}), [ev.key]: val },
-                            },
-                          },
-                          `${ev.label} logging ${val ? 'enabled' : 'disabled'}`
-                        )
-                      }
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </section>
+        <SettingsCard
+          title="Tracked Events"
+          description="Toggle which activity types are sent to your audit log channel."
+        >
+          {LOG_EVENT_LABELS.map((ev) => {
+            const enabled = logging.enabledEvents?.[ev.key] !== false;
+            return (
+              <SettingRow key={ev.key} title={ev.label} description={ev.desc}>
+                <SquashToggle
+                  label={ev.label}
+                  checked={enabled}
+                  onChange={(val) =>
+                    patchConfig(
+                      'logging',
+                      {
+                        logging: {
+                          ...logging,
+                          enabledEvents: { ...(logging.enabledEvents || {}), [ev.key]: val },
+                        },
+                      },
+                      `${ev.label} logging ${val ? 'enabled' : 'disabled'}`
+                    )
+                  }
+                />
+              </SettingRow>
+            );
+          })}
+        </SettingsCard>
+      </div>
     </div>
   );
 }

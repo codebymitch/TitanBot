@@ -703,34 +703,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fa-intro,
-  .fa-intro-gif,
-  .fa-intro-shade,
-  .fa-hero-wings,
-  .fa-hero-content,
-  .fa-nav,
-  .fa-home-footer {
-    animation-duration: 0.01ms !important;
-    animation-delay: 0ms !important;
-  }
-
-  .fa-intro {
-    opacity: 0.17;
-  }
-
-  .fa-hero-wings {
-    opacity: 0.36;
-    transform: none;
-  }
-
-  .fa-hero-content,
-  .fa-nav,
-  .fa-home-footer {
-    opacity: 1;
-    transform: none;
-  }
-}
+/* Reduced motion controlled strictly by Website Settings (html[data-motion="reduced"]) */
 
 
 /* FIX: Full-screen FallenAngel intro */

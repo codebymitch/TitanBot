@@ -187,6 +187,7 @@ export default function DashboardShell({
       rollbackPatch[key] = prevCfg[key] !== undefined ? prevCfg[key] : null;
     }
 
+    // Immediate <16ms optimistic UI update + confirmation toast
     if (prevBundle) {
       setBundle((curr) =>
         curr
@@ -198,6 +199,34 @@ export default function DashboardShell({
       );
     }
 
+    pushToast({
+      type: 'success',
+      title: successMessage,
+      onUndo: async () => {
+        if (prevBundle) {
+          setBundle((curr) => (curr ? { ...curr, guildConfig: prevCfg } : curr));
+        }
+        try {
+          const reverted = await apiRequest(`/api/guilds/${server.id}/config`, {
+            method: 'PATCH',
+            body: { domain, patch: rollbackPatch },
+            timeoutMs: 10000,
+          });
+          setBundle((curr) =>
+            curr
+              ? {
+                  ...curr,
+                  guildConfig: reverted?.guildConfig || { ...(curr.guildConfig || {}), ...rollbackPatch },
+                }
+              : curr
+          );
+          pushToast({ type: 'info', title: 'Change undone' });
+        } catch (undoErr) {
+          pushToast({ type: 'error', title: 'Could not undo change', message: undoErr.message });
+        }
+      },
+    });
+
     try {
       const res = await apiRequest(`/api/guilds/${server.id}/config`, {
         method: 'PATCH',
@@ -208,43 +237,21 @@ export default function DashboardShell({
       if (res?.guildConfig) {
         setBundle((curr) => (curr ? { ...curr, guildConfig: res.guildConfig } : curr));
       }
-
-      pushToast({
-        type: 'success',
-        title: successMessage,
-        message: 'Saved to Neon PostgreSQL',
-        onUndo: async () => {
-          try {
-            const reverted = await apiRequest(`/api/guilds/${server.id}/config`, {
-              method: 'PATCH',
-              body: { domain, patch: rollbackPatch },
-              timeoutMs: 10000,
-            });
-            setBundle((curr) =>
-              curr
-                ? {
-                    ...curr,
-                    guildConfig: reverted?.guildConfig || { ...(curr.guildConfig || {}), ...rollbackPatch },
-                  }
-                : curr
-            );
-            pushToast({ type: 'info', title: 'Change undone', message: 'Previous config restored.' });
-          } catch (undoErr) {
-            pushToast({ type: 'error', title: 'Undo failed', message: undoErr.message });
-          }
-        },
-      });
       return res;
     } catch (err) {
       if (prevBundle) {
         setBundle((curr) => (curr ? { ...curr, guildConfig: prevCfg } : curr));
       }
-      pushToast({ type: 'error', title: 'Save failed', message: err.message });
+      pushToast({
+        type: 'error',
+        title: 'Could not save settings — reverted',
+        message: err.message || 'Please try again.',
+      });
       throw err;
     }
   }, [server.id, pushToast]);
 
-  const runAction = useCallback(async (action, payload, successMessage = 'Executed live in Discord') => {
+  const runAction = useCallback(async (action, payload, successMessage = 'Changes saved') => {
     try {
       const res = await apiRequest(`/api/guilds/${server.id}/actions/${action}`, {
         method: 'POST',
@@ -255,11 +262,10 @@ export default function DashboardShell({
       pushToast({
         type: 'success',
         title: successMessage,
-        message: 'Synced with Discord & PostgreSQL',
       });
       return res;
     } catch (err) {
-      pushToast({ type: 'error', title: 'Action failed', message: err.message });
+      pushToast({ type: 'error', title: 'Action could not complete', message: err.message });
       throw err;
     }
   }, [server.id, pushToast]);
@@ -543,21 +549,25 @@ export default function DashboardShell({
               className={`sapphire-home-pill ${tab === 'home' ? 'active' : ''}`}
               onClick={() => selectTab('home')}
             >
-              <Home size={15} />
+              <Home size={16} />
               <span>Home</span>
             </button>
 
             <button
               type="button"
-              className="sapphire-sync-circle"
-              title="Sync cache & refresh data"
-              aria-label="Sync cache"
-              onClick={() => {
-                loadBundle({ silent: true });
-                pushToast({ type: 'info', title: 'Cache synced', message: 'Refreshed from Neon PostgreSQL & Discord.' });
+              className="sapphire-fetch-pill"
+              title="Fetch latest Discord roles & channels"
+              onClick={async () => {
+                await loadBundle({ silent: true });
+                pushToast({ type: 'success', title: 'Roles and channels refreshed' });
               }}
             >
-              {syncDone ? <Check size={14} style={{ color: '#34D399' }} /> : <RefreshCw size={14} className={syncing ? 'fa-spin' : ''} />}
+              {syncDone ? (
+                <Check size={14} style={{ color: '#34D399' }} />
+              ) : (
+                <RefreshCw size={14} className={syncing ? 'fa-spin' : ''} />
+              )}
+              <span>Fetch roles/channels</span>
             </button>
           </div>
 
@@ -748,9 +758,9 @@ export default function DashboardShell({
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         syncing={syncing}
-        onRefreshCache={() => {
-          loadBundle({ silent: true });
-          pushToast({ type: 'success', title: 'Cache refreshed', message: 'Synced latest data from Neon PostgreSQL & Discord.' });
+        onRefreshCache={async () => {
+          await loadBundle({ silent: true });
+          pushToast({ type: 'success', title: 'Roles and channels refreshed' });
         }}
         onLogout={onLogout}
       />

@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { BookOpen, Check, MessageSquare, Send, Shield, Ticket } from 'lucide-react';
-import { ChannelSelect } from '../UiPrimitives';
+import {
+  ChannelSelect,
+  ModuleHeader,
+  SettingRow,
+  SettingsCard,
+} from '../UiPrimitives';
 
 const TEMPLATE_TYPES = [
   { key: 'rules', label: 'Server Rules', icon: Shield },
@@ -89,6 +94,7 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
     }
     setErr('');
 
+    const ch = (meta.channels || []).find((c) => c.id === current.channelId);
     const res = await runAction(
       'save-message-template',
       {
@@ -102,7 +108,11 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
         buttonLabel: current.buttonLabel?.trim() || undefined,
         publishNow,
       },
-      publishNow ? 'Embed published & template saved!' : 'Template saved to database!'
+      publishNow
+        ? ch
+          ? `Embed published to #${ch.name}`
+          : 'Embed published to Discord'
+        : 'Message template saved'
     );
 
     if (res?.result?.messageId) {
@@ -121,14 +131,12 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
 
   return (
     <div className="dash-content">
-      <div className="module-title">
-        <div className="eyebrow">MESSAGES &amp; AUTO-PANELS</div>
-        <h2>Custom messages &amp; <em>live embeds.</em></h2>
-        <p>
-          Create and edit your Server Rules, Ticket panel, Info guides, and custom embeds. Saving publishes or updates
-          them directly inside Discord via REST API.
-        </p>
-      </div>
+      <ModuleHeader
+        icon={MessageSquare}
+        title="Messages"
+        description="Create and edit your Server Rules, Ticket panel, Info guides, and custom Discord embeds."
+        helpText="Saving with a target channel posts a new embed or edits the existing message ID in place."
+      />
 
       <div className="fa-subtabs">
         {TEMPLATE_TYPES.map((t) => {
@@ -149,116 +157,91 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
         })}
       </div>
 
-      <div className="fa-split-grid">
-        <section className="fa-card">
-          <div className="fa-card-head">
-            <div>
-              <div className="eyebrow">TEMPLATE EDITOR</div>
-              <h3>{TEMPLATE_TYPES.find((t) => t.key === templateKey)?.label}</h3>
-            </div>
-          </div>
+      <div className="fa-stack">
+        <SettingsCard
+          title={TEMPLATE_TYPES.find((t) => t.key === templateKey)?.label || 'Embed Editor'}
+          description="Pick a channel, style your embed, and preview it before posting."
+        >
+          <SettingRow title="Target Channel" description="Text channel where the embed will be published.">
+            <ChannelSelect
+              channels={meta.channels || []}
+              filter="text"
+              value={current.channelId}
+              onChange={(id) => {
+                updateCurrent({ channelId: id || '' });
+                setErr('');
+              }}
+            />
+          </SettingRow>
 
-          <div className="fa-form-grid">
-            <div className="fa-field">
-              <label>Target Channel</label>
-              <ChannelSelect
-                channels={meta.channels || []}
-                filter="text"
-                value={current.channelId}
-                onChange={(id) => updateCurrent({ channelId: id || '' })}
-              />
-            </div>
-
-            <div className="fa-field">
-              <label>Embed Accent Color</label>
-              <input
-                type="color"
-                className="fa-input"
-                value={current.color}
-                onChange={(e) => updateCurrent({ color: e.target.value })}
-              />
-            </div>
-
-            <div className="fa-field full">
-              <label>Embed Title</label>
+          <SettingRow title="Embed Title & Accent Color" description="Main headline and left border color.">
+            <div className="sapphire-inline-controls">
               <input
                 type="text"
-                className="fa-input"
+                className="fa-input sapphire-compact-input"
                 maxLength={256}
                 value={current.title}
                 onChange={(e) => updateCurrent({ title: e.target.value })}
               />
-            </div>
-
-            <div className="fa-field full">
-              <label>Embed Description (Discord Markdown supported)</label>
-              <textarea
-                className="fa-textarea"
-                rows={6}
-                maxLength={4000}
-                value={current.description}
-                onChange={(e) => updateCurrent({ description: e.target.value })}
+              <input
+                type="color"
+                className="fa-color"
+                value={current.color}
+                onChange={(e) => updateCurrent({ color: e.target.value })}
               />
             </div>
+          </SettingRow>
 
-            <div className="fa-field">
-              <label>Footer Text</label>
+          <SettingRow title="Embed Body" description="Supports Discord Markdown (bold, links, lists, mentions)." stack>
+            <textarea
+              className="fa-textarea"
+              rows={5}
+              maxLength={4000}
+              value={current.description}
+              onChange={(e) => updateCurrent({ description: e.target.value })}
+            />
+          </SettingRow>
+
+          <SettingRow
+            title={templateKey === 'ticket' ? 'Footer & Button Label' : 'Footer & Existing Message ID'}
+            description={
+              templateKey === 'ticket'
+                ? 'Footer line and interactive ticket button label.'
+                : 'Optional footer line and message ID to edit an already posted embed in place.'
+            }
+          >
+            <div className="sapphire-inline-controls">
               <input
                 type="text"
-                className="fa-input"
+                className="fa-input sapphire-compact-input"
                 maxLength={500}
+                placeholder="Footer text"
                 value={current.footer}
                 onChange={(e) => updateCurrent({ footer: e.target.value })}
               />
-            </div>
-
-            {templateKey === 'ticket' ? (
-              <div className="fa-field">
-                <label>Ticket Button Label</label>
+              {templateKey === 'ticket' ? (
                 <input
                   type="text"
-                  className="fa-input"
+                  className="fa-input sapphire-compact-input"
+                  style={{ width: 160 }}
                   maxLength={80}
                   value={current.buttonLabel}
                   onChange={(e) => updateCurrent({ buttonLabel: e.target.value })}
                 />
-              </div>
-            ) : (
-              <div className="fa-field">
-                <label>Existing Message ID (optional — edits in place)</label>
+              ) : (
                 <input
                   type="text"
-                  className="fa-input"
-                  placeholder="Leave blank to post new message"
+                  className="fa-input sapphire-compact-input"
+                  placeholder="Optional Message ID"
                   value={current.messageId || ''}
                   onChange={(e) => updateCurrent({ messageId: e.target.value })}
                 />
-              </div>
-            )}
-
-            {err && <p className="fa-field-error full">{err}</p>}
-
-            <div className="full fa-row-actions">
-              <button type="button" className="sapphire-blue-btn" onClick={() => saveTemplate(true)}>
-                {savedFlash ? <Check size={14} /> : <Send size={14} />}
-                <span>{current.messageId ? 'Save & Update Live Embed' : 'Save & Post to Discord'}</span>
-              </button>
-              <button type="button" className="fa-pill-btn" onClick={() => saveTemplate(false)}>
-                Save Draft Only
-              </button>
+              )}
             </div>
-          </div>
-        </section>
+          </SettingRow>
 
-        <div className="fa-stack">
-          <section className="fa-card">
-            <div className="fa-card-head">
-              <div>
-                <div className="eyebrow">LIVE DISCORD PREVIEW</div>
-                <h3>Embed Preview</h3>
-              </div>
-            </div>
-            <div className="fa-discord-preview">
+          <SettingRow title="Live Discord Preview" description="Preview how your embed will look inside Discord." stack>
+            <div className="fa-discord-preview" style={{ width: '100%' }}>
               <div className="fa-discord-bar" style={{ background: current.color || '#2563EB' }} />
               <div className="fa-discord-body">
                 <strong>{current.title || 'Embed Title'}</strong>
@@ -285,18 +268,26 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
                 )}
               </div>
             </div>
-          </section>
 
-          <section className="fa-card">
-            <div className="fa-card-head">
-              <div>
-                <div className="eyebrow">SAVED TEMPLATES</div>
-                <h3>Recent Templates ({savedEmbedsList.length})</h3>
-              </div>
+            {err && <p className="fa-field-error fa-shake-error" style={{ marginTop: 12 }}>{err}</p>}
+
+            <div className="fa-row-actions" style={{ marginTop: 14 }}>
+              <button type="button" className="sapphire-blue-btn sapphire-3d-btn" onClick={() => saveTemplate(true)}>
+                {savedFlash ? <Check size={14} /> : <Send size={14} />}
+                <span>{current.messageId ? 'Save & Update Live Embed' : 'Save & Post to Discord'}</span>
+              </button>
+              <button type="button" className="sapphire-ghost-btn" onClick={() => saveTemplate(false)}>
+                Save Draft Only
+              </button>
             </div>
+          </SettingRow>
+        </SettingsCard>
+
+        <SettingsCard title={`Saved Templates (${savedEmbedsList.length})`} description="Recently saved rules, info guides, and custom embeds.">
+          <div style={{ padding: '20px 24px' }}>
             {savedEmbedsList.length === 0 ? (
-              <p className="fa-muted" style={{ fontSize: 13 }}>
-                No custom templates saved yet. Publish your first embed on the left.
+              <p className="fa-muted" style={{ fontSize: 14 }}>
+                No custom templates saved yet. Publish your first embed above.
               </p>
             ) : (
               <div className="fa-list">
@@ -305,7 +296,7 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
                     <div>
                       <strong>{item.title}</strong>{' '}
                       <span className="fa-badge gold">{item.kind}</span>
-                      <div className="fa-muted" style={{ fontSize: 12 }}>
+                      <div className="fa-muted" style={{ fontSize: 12.5 }}>
                         {item.channelId ? `Channel ${item.channelId}` : 'Draft'}
                         {item.messageId ? ` · Msg ${item.messageId}` : ''}
                       </div>
@@ -314,8 +305,8 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
                 ))}
               </div>
             )}
-          </section>
-        </div>
+          </div>
+        </SettingsCard>
       </div>
     </div>
   );

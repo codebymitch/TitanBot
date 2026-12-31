@@ -1,5 +1,6 @@
 // dashboard/lib/router.js — Direct Neon PostgreSQL + Discord v10 REST API router (zero Railway dependency)
 
+import crypto from 'node:crypto';
 import {
   checkHttpRateLimit,
   clearCookie,
@@ -16,7 +17,13 @@ import {
   unsealCookieValue,
   verifyCsrfAndOrigin,
 } from './security.js';
-import { ActionPayloadSchemas, ConfigPatchBodySchema, SnowflakeSchema } from './validators.js';
+import {
+  ActionPayloadSchemas,
+  ConfigPatchBodySchema,
+  EntityIdSchema,
+  ResolveStatusBodySchema,
+  SnowflakeSchema,
+} from './validators.js';
 import { buildWsAuthInfo, notifyBotGateway, resolveBotGatewayUrl } from './gatewayClient.js';
 import { buildCommandAccessSnapshot } from './commandCatalog.js';
 import {
@@ -90,21 +97,20 @@ function resolveFrontendUrl(req) {
   if (process.env.FRONTEND_URL) {
     return process.env.FRONTEND_URL.replace(/\/$/, '');
   }
-  if (req) {
-    const hostHeader = req.headers['x-forwarded-host'] || req.headers.host;
-    const host = typeof hostHeader === 'string' ? hostHeader.split(',')[0].trim() : '';
-    if (host) {
-      const protoHeader = req.headers['x-forwarded-proto'];
-      const proto = typeof protoHeader === 'string'
-        ? protoHeader.split(',')[0].trim()
-        : (host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https');
-      return `${proto}://${host}`;
-    }
-  }
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
     return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/\/$/, '')}`;
   }
-  return 'http://localhost:5173';
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL.replace(/\/$/, '')}`;
+  }
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+  if (!isProd && req?.headers?.host) {
+    const rawHost = String(req.headers.host).split(',')[0].trim();
+    if (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost)) {
+      return `http://${rawHost}`;
+    }
+  }
+  return isProd ? 'https://fallen-angel-ruby.vercel.app' : 'http://localhost:5173';
 }
 
 function getConfig(req = null) {
@@ -112,11 +118,18 @@ function getConfig(req = null) {
   const clientId = process.env.DISCORD_CLIENT_ID || process.env.CLIENT_ID || '';
   const clientSecret = process.env.DISCORD_CLIENT_SECRET || '';
   const botToken = getBotToken();
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
   const sessionSecret =
     process.env.SESSION_SECRET ||
     process.env.DASHBOARD_SESSION_SECRET ||
     clientSecret ||
-    'dev-insecure-fallback-change-me';
+    (isProd ? '' : 'dev-local-session-secret');
+
+  if (isProd && !sessionSecret) {
+    const err = new Error('Server session secret is not configured.');
+    err.statusCode = 500;
+    throw err;
+  }
 
   const rawBotPermissions = (process.env.DISCORD_BOT_PERMISSIONS || '').trim();
   const botPermissions =
@@ -290,28 +303,39 @@ async function assertGuildAdminAccess(sessionData, guildId) {
   // Live verify bot presence & member permissions via Discord REST if DISCORD_TOKEN is present
   if (getBotToken()) {
     const live = await fetchMemberPermissions(guildId, sessionData.user.id);
-    if (live) {
-      if (!live.inGuild) {
-        const err = new Error('You are not a member of this server.');
-        err.statusCode = 403;
-        throw err;
-      }
-      if (!live.canManageGuild) {
-        const err = new Error('You need Manage Server or Administrator permission in this Discord server.');
-        err.statusCode = 403;
-        throw err;
-      }
-    } else {
+    if (!live) {
       const botIn = await checkBotInGuild(guildId);
       if (!botIn) {
         const err = new Error('Fallen Angel is not installed in this server.');
         err.statusCode = 404;
         throw err;
       }
+      const err = new Error('Could not verify your server permissions with Discord.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (!live.inGuild) {
+      const err = new Error('You are not a member of this server.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (!live.canManageGuild) {
+      const err = new Error('You need Manage Server or Administrator permission in this Discord server.');
+      err.statusCode = 403;
+      throw err;
     }
   }
 
   return guild;
+}
+
+function checkUserRateLimit(res, userId, bucket = 'mut', maxAttempts = 45, windowMs = 60_000) {
+  const rl = checkHttpRateLimit(`user:${bucket}:${userId}`, maxAttempts, windowMs);
+  if (!rl.allowed) {
+    res.setHeader('Retry-After', String(rl.retryAfterSec));
+    return rl;
+  }
+  return rl;
 }
 
 async function assertGuildMemberAccess(sessionData, guildId) {
@@ -550,7 +574,7 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
       const winners = [];
       const count = Math.min(pool.length, Number(gw.winnerCount) || 1);
       for (let i = 0; i < count; i++) {
-        const idx = Math.floor(Math.random() * pool.length);
+        const idx = crypto.randomInt(pool.length);
         winners.push(pool.splice(idx, 1)[0]);
       }
 
@@ -1341,6 +1365,10 @@ async function routeApiRequest(req, res, pathname, url) {
   if (pathname === '/api/guilds/refresh' && req.method === 'POST') {
     const auth = await getAuthenticatedSession(req);
     if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
+    const urlCheck = checkUserRateLimit(res, auth.data.user.id, 'refresh', 12, 60_000);
+    if (!urlCheck.allowed) {
+      return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${urlCheck.retryAfterSec}s.` });
+    }
     const guilds = await buildGuildList(auth.data.accessToken, { bypassBotCache: true });
     auth.data.guilds = guilds;
     await saveSession(auth.sessionId, auth.data, 86400);
@@ -1477,11 +1505,13 @@ async function routeApiRequest(req, res, pathname, url) {
     });
   }
 
-  // Admin: Patch Guild Config directly in Neon PostgreSQL
+  // Admin: Patch Guild Config
   const configMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/config$/);
   if (configMatch && (req.method === 'PATCH' || req.method === 'POST')) {
     const auth = await getAuthenticatedSession(req);
     if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'config', 45, 60_000);
+    if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
     const guildId = SnowflakeSchema.parse(configMatch[1]);
     await assertGuildAdminAccess(auth.data, guildId);
 
@@ -1494,7 +1524,6 @@ async function routeApiRequest(req, res, pathname, url) {
     }
 
     const updated = await patchGuildConfig(guildId, parsed.data.patch);
-    // Optional non-blocking webhook notify if BOT_GATEWAY_URL is set
     notifyBotGateway(guildId, parsed.data.domain, 'config_patch').catch(() => {});
 
     return sendJson(req, res, 200, { ok: true, config: updated, guildConfig: updated });
@@ -1523,13 +1552,19 @@ async function routeApiRequest(req, res, pathname, url) {
   if (caseResolveMatch && req.method === 'POST') {
     const auth = await getAuthenticatedSession(req);
     if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'resolve', 30, 60_000);
+    if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
     const guildId = SnowflakeSchema.parse(caseResolveMatch[1]);
+    const caseId = EntityIdSchema.parse(caseResolveMatch[2]);
     await assertGuildAdminAccess(auth.data, guildId);
-    const body = await readJsonBody(req);
-    const updated = await resolveModCase(guildId, caseResolveMatch[2], {
+    const bodyParsed = ResolveStatusBodySchema.safeParse(await readJsonBody(req));
+    if (!bodyParsed.success) {
+      return sendJson(req, res, 400, { error: 'Invalid case resolution payload.' });
+    }
+    const updated = await resolveModCase(guildId, caseId, {
       actorUserId: auth.data.user.id,
-      status: body.status,
-      note: body.note,
+      status: bodyParsed.data.status,
+      note: bodyParsed.data.note,
     });
     if (!updated) return sendJson(req, res, 404, { error: 'Case not found.' });
     notifyBotGateway(guildId, 'moderation', 'case_resolved').catch(() => {});
@@ -1541,14 +1576,20 @@ async function routeApiRequest(req, res, pathname, url) {
   if (warnResolveMatch && req.method === 'POST') {
     const auth = await getAuthenticatedSession(req);
     if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'resolve', 30, 60_000);
+    if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
     const guildId = SnowflakeSchema.parse(warnResolveMatch[1]);
     const targetUserId = SnowflakeSchema.parse(warnResolveMatch[2]);
+    const warningId = EntityIdSchema.parse(warnResolveMatch[3]);
     await assertGuildAdminAccess(auth.data, guildId);
-    const body = await readJsonBody(req);
-    const updated = await resolveWarning(guildId, targetUserId, warnResolveMatch[3], {
+    const bodyParsed = ResolveStatusBodySchema.safeParse(await readJsonBody(req));
+    if (!bodyParsed.success) {
+      return sendJson(req, res, 400, { error: 'Invalid warning resolution payload.' });
+    }
+    const updated = await resolveWarning(guildId, targetUserId, warningId, {
       actorUserId: auth.data.user.id,
-      status: body.status,
-      note: body.note,
+      status: bodyParsed.data.status,
+      note: bodyParsed.data.note,
     });
     notifyBotGateway(guildId, 'moderation', 'warning_resolved').catch(() => {});
     return sendJson(req, res, 200, { ok: true, warning: updated });
@@ -1567,11 +1608,13 @@ async function routeApiRequest(req, res, pathname, url) {
     return sendJson(req, res, 200, { transcript });
   }
 
-  // Admin: Execute Live Discord REST + Postgres Action
+  // Admin: Execute Live Discord REST Action
   const actionMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/actions\/([^/]+)$/);
   if (actionMatch && req.method === 'POST') {
     const auth = await getAuthenticatedSession(req);
     if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'action', 25, 60_000);
+    if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
     const guildId = SnowflakeSchema.parse(actionMatch[1]);
     const action = actionMatch[2].toLowerCase();
     await assertGuildAdminAccess(auth.data, guildId);

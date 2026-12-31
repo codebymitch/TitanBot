@@ -4,6 +4,8 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { isActivityRoute } from "../utils/activityDetect";
 
+import { isAppReducedMotion } from "../utils/webSettings";
+
 gsap.registerPlugin(ScrollTrigger);
 
 const SmoothScrollContext = createContext({
@@ -23,15 +25,7 @@ export default function SmoothScroll({ children }) {
       return;
     }
 
-    const reducedSetting =
-      typeof document !== "undefined" &&
-      document.documentElement.getAttribute("data-motion") === "reduced";
-    const prefersReduced =
-      reducedSetting ||
-      (typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-
-    if (prefersReduced) {
+    if (isAppReducedMotion()) {
       ScrollTrigger.refresh();
       return;
     }

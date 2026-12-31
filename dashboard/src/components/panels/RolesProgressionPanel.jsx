@@ -1,6 +1,13 @@
-import React, { useState } from 'react';
-import { Award, Save, Sparkles, Trophy, Users } from 'lucide-react';
-import { MultiEntityPicker, RoleSelect } from '../UiPrimitives';
+import React, { useMemo, useState } from 'react';
+import { Sparkles, Users } from 'lucide-react';
+import {
+  InlinePillPicker,
+  ModuleHeader,
+  RoleSelect,
+  SettingRow,
+  SettingsCard,
+  UnsavedChangesBar,
+} from '../UiPrimitives';
 
 const LEVEL_TIERS = [
   { level: '2', label: 'Level 2+ — 🌱・Shy' },
@@ -24,35 +31,57 @@ export default function RolesProgressionPanel({ bundle, runAction, reloadBundle 
   const welcome = bundle?.welcomeConfig || {};
   const locks = bundle?.channelLocks || {};
 
-  const [roleIds, setRoleIds] = useState(welcome.roleIds || []);
-  const [botRoleIds, setBotRoleIds] = useState(welcome.botRoleIds || []);
-  const [autoRoleDelay, setAutoRoleDelay] = useState(Number(welcome.autoRoleDelay || 0));
+  const initialJoin = useMemo(
+    () => ({
+      roleIds: welcome.roleIds || [],
+      botRoleIds: welcome.botRoleIds || [],
+      autoRoleDelay: Number(welcome.autoRoleDelay || 0),
+    }),
+    [welcome.roleIds, welcome.botRoleIds, welcome.autoRoleDelay]
+  );
 
-  const [tierRoles, setTierRoles] = useState(() => ({
-    '2': locks.levelTierRoles?.['2'] || null,
-    '5': locks.levelTierRoles?.['5'] || null,
-    '10': locks.levelTierRoles?.['10'] || null,
-    '15': locks.levelTierRoles?.['15'] || null,
-    '25': locks.levelTierRoles?.['25'] || null,
-    '40': locks.levelTierRoles?.['40'] || null,
-  }));
+  const initialTiers = useMemo(
+    () => ({
+      '2': locks.levelTierRoles?.['2'] || null,
+      '5': locks.levelTierRoles?.['5'] || null,
+      '10': locks.levelTierRoles?.['10'] || null,
+      '15': locks.levelTierRoles?.['15'] || null,
+      '25': locks.levelTierRoles?.['25'] || null,
+      '40': locks.levelTierRoles?.['40'] || null,
+    }),
+    [locks.levelTierRoles]
+  );
 
-  const [achRoles, setAchRoles] = useState(() => ({
-    gambler: locks.achievementRoles?.gambler || null,
-    investor: locks.achievementRoles?.investor || null,
-    miner: locks.achievementRoles?.miner || null,
-    puzzle_master: locks.achievementRoles?.puzzle_master || null,
-    dedicated: locks.achievementRoles?.dedicated || null,
-  }));
+  const initialAchs = useMemo(
+    () => ({
+      gambler: locks.achievementRoles?.gambler || null,
+      investor: locks.achievementRoles?.investor || null,
+      miner: locks.achievementRoles?.miner || null,
+      puzzle_master: locks.achievementRoles?.puzzle_master || null,
+      dedicated: locks.achievementRoles?.dedicated || null,
+    }),
+    [locks.achievementRoles]
+  );
 
-  async function saveJoinRoles() {
-    await runAction(
-      'update-welcome',
-      { roleIds, botRoleIds, autoRoleDelay },
-      'Auto-join roles saved'
-    );
-    reloadBundle?.();
-  }
+  const [roleIds, setRoleIds] = useState(initialJoin.roleIds);
+  const [botRoleIds, setBotRoleIds] = useState(initialJoin.botRoleIds);
+  const [autoRoleDelay, setAutoRoleDelay] = useState(initialJoin.autoRoleDelay);
+  const [tierRoles, setTierRoles] = useState(initialTiers);
+  const [achRoles, setAchRoles] = useState(initialAchs);
+  const [saving, setSaving] = useState(false);
+
+  const joinDirty = useMemo(
+    () =>
+      JSON.stringify({ roleIds, botRoleIds, autoRoleDelay }) !== JSON.stringify(initialJoin),
+    [roleIds, botRoleIds, autoRoleDelay, initialJoin]
+  );
+  const progDirty = useMemo(
+    () =>
+      JSON.stringify(tierRoles) !== JSON.stringify(initialTiers) ||
+      JSON.stringify(achRoles) !== JSON.stringify(initialAchs),
+    [tierRoles, initialTiers, achRoles, initialAchs]
+  );
+  const dirty = joinDirty || progDirty;
 
   async function saveProgression(createMissing = false) {
     const res = await runAction(
@@ -64,7 +93,7 @@ export default function RolesProgressionPanel({ bundle, runAction, reloadBundle 
         achievementRoles: achRoles,
         createMissing,
       },
-      createMissing ? 'Created & synced missing progression roles in Discord!' : 'Progression & achievement roles saved'
+      createMissing ? 'Missing progression roles created' : 'Progression & habit roles saved'
     );
     if (res?.result?.levelTierRoles) {
       setTierRoles((prev) => ({ ...prev, ...res.result.levelTierRoles }));
@@ -75,133 +104,132 @@ export default function RolesProgressionPanel({ bundle, runAction, reloadBundle 
     reloadBundle?.();
   }
 
+  async function handleSaveAll() {
+    setSaving(true);
+    try {
+      if (joinDirty) {
+        await runAction(
+          'update-welcome',
+          { roleIds, botRoleIds, autoRoleDelay },
+          'Auto-join roles saved'
+        );
+      }
+      if (progDirty) {
+        await saveProgression(false);
+      } else {
+        reloadBundle?.();
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleReset() {
+    setRoleIds(initialJoin.roleIds);
+    setBotRoleIds(initialJoin.botRoleIds);
+    setAutoRoleDelay(initialJoin.autoRoleDelay);
+    setTierRoles(initialTiers);
+    setAchRoles(initialAchs);
+  }
+
   return (
     <div className="dash-content">
-      <div className="module-title">
-        <div className="eyebrow">JOIN &amp; GRIND ROLES</div>
-        <h2>Role greetings &amp; <em>progression.</em></h2>
-        <p>
-          Configure hierarchy-safe auto-join roles for humans and bots, plus Fallen Angel&apos;s 6 level-tier roles and
-          5 economy habit achievement badges.
-        </p>
-      </div>
+      <ModuleHeader
+        icon={Users}
+        title="Join & Grind Roles"
+        description="Assign auto-join roles, 6 chat level tiers, and 5 economy habit badges."
+        helpText="Use Auto-Create Missing if you want Fallen Angel to automatically create any unassigned tier or badge roles in Discord."
+      />
 
       <div className="fa-stack">
-        <section className="fa-card">
-          <div className="fa-card-head">
-            <div>
-              <div className="eyebrow">JOIN ASSIGNMENT</div>
-              <h3><Users size={15} /> Auto-Join Roles</h3>
-            </div>
-            <div className="fa-inline-group">
-              <label style={{ fontSize: 12, color: '#9CA3AF' }}>Delay (sec)</label>
-              <input
-                type="number"
-                min={0}
-                max={300}
-                className="fa-input small"
-                style={{ width: 84 }}
-                value={autoRoleDelay}
-                onChange={(e) => setAutoRoleDelay(Math.max(0, Math.min(300, Number(e.target.value) || 0)))}
-              />
-            </div>
-          </div>
+        <SettingsCard
+          title="Auto-Join Roles"
+          description="Roles automatically granted right when humans or bots join."
+        >
+          <SettingRow title="Assignment Delay (seconds)" description="Optional wait before granting auto-join roles (0–300s).">
+            <input
+              type="number"
+              min={0}
+              max={300}
+              className="fa-input sapphire-number-input"
+              value={autoRoleDelay}
+              onChange={(e) => setAutoRoleDelay(Math.max(0, Math.min(300, Number(e.target.value) || 0)))}
+            />
+          </SettingRow>
 
-          <div className="fa-form-grid">
-            <div className="fa-field">
-              <label>Human Member Auto-Roles</label>
-              <MultiEntityPicker
-                items={meta.roles || []}
-                selectedIds={roleIds}
-                type="role"
-                onlySafeRoles
-                maxItems={10}
-                placeholder="Search safe member roles..."
-                onChange={setRoleIds}
-              />
-            </div>
-            <div className="fa-field">
-              <label>Bot Auto-Roles</label>
-              <MultiEntityPicker
-                items={meta.roles || []}
-                selectedIds={botRoleIds}
-                type="role"
-                onlySafeRoles
-                maxItems={10}
-                placeholder="Search bot roles..."
-                onChange={setBotRoleIds}
-              />
-            </div>
-          </div>
+          <SettingRow title="Human Member Auto-Roles" description="Safe roles granted to new members." stack>
+            <InlinePillPicker
+              items={meta.roles || []}
+              selectedIds={roleIds}
+              type="role"
+              onlySafeRoles
+              maxItems={10}
+              placeholder="Search safe roles..."
+              emptyText="No member auto-roles"
+              onChange={setRoleIds}
+            />
+          </SettingRow>
 
-          <div className="fa-row-actions" style={{ marginTop: 12 }}>
-            <button type="button" className="sapphire-blue-btn" onClick={saveJoinRoles}>
-              <Save size={14} /> Save Auto-Join Roles
+          <SettingRow title="Bot Auto-Roles" description="Roles granted automatically to newly invited bots." stack>
+            <InlinePillPicker
+              items={meta.roles || []}
+              selectedIds={botRoleIds}
+              type="role"
+              onlySafeRoles
+              maxItems={10}
+              placeholder="Search bot roles..."
+              emptyText="No bot auto-roles"
+              onChange={setBotRoleIds}
+            />
+          </SettingRow>
+        </SettingsCard>
+
+        <SettingsCard
+          title="6 Level-Tier Roles"
+          description="Automatically awarded as members level up through chatting."
+          action={
+            <button type="button" className="sapphire-ghost-btn" onClick={() => saveProgression(true)}>
+              <Sparkles size={13} /> Auto-Create Missing
             </button>
-          </div>
-        </section>
+          }
+        >
+          {LEVEL_TIERS.map((tier) => (
+            <SettingRow key={tier.level} title={tier.label} description={`Unlocked at chat level ${tier.level}.`}>
+              <RoleSelect
+                roles={meta.roles || []}
+                onlySafe
+                value={tierRoles[tier.level]}
+                placeholder="Not assigned"
+                onChange={(rid) => setTierRoles((prev) => ({ ...prev, [tier.level]: rid }))}
+              />
+            </SettingRow>
+          ))}
+        </SettingsCard>
 
-        <div className="fa-split-grid">
-          <section className="fa-card">
-            <div className="fa-card-head">
-              <div>
-                <div className="eyebrow">CHAT PROGRESSION</div>
-                <h3><Award size={15} /> 6 Level-Tier Roles</h3>
-              </div>
-              <button type="button" className="fa-pill-btn" onClick={() => saveProgression(true)}>
-                <Sparkles size={13} /> Auto-Create Missing
-              </button>
-            </div>
-
-            <div className="fa-form-grid">
-              {LEVEL_TIERS.map((tier) => (
-                <div key={tier.level} className="fa-field">
-                  <label>{tier.label}</label>
-                  <RoleSelect
-                    roles={meta.roles || []}
-                    onlySafe
-                    value={tierRoles[tier.level]}
-                    placeholder="Not assigned"
-                    onChange={(rid) => setTierRoles((prev) => ({ ...prev, [tier.level]: rid }))}
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="fa-card">
-            <div className="fa-card-head">
-              <div>
-                <div className="eyebrow">LIFESTYLE BADGES</div>
-                <h3><Trophy size={15} /> 5 Economy Habit Roles</h3>
-              </div>
-            </div>
-
-            <div className="fa-form-grid">
-              {HABIT_ACHIEVEMENTS.map((ach) => (
-                <div key={ach.key} className="fa-field">
-                  <label>
-                    {ach.label} <span className="fa-muted" style={{ fontWeight: 400 }}>({ach.hint})</span>
-                  </label>
-                  <RoleSelect
-                    roles={meta.roles || []}
-                    onlySafe
-                    value={achRoles[ach.key]}
-                    placeholder="Not assigned"
-                    onChange={(rid) => setAchRoles((prev) => ({ ...prev, [ach.key]: rid }))}
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-
-        <div>
-          <button type="button" className="sapphire-blue-btn" onClick={() => saveProgression(false)}>
-            <Save size={14} /> Save Progression &amp; Habit Roles
-          </button>
-        </div>
+        <SettingsCard
+          title="5 Economy Habit Badges"
+          description="Prestige roles unlocked through casino, investing, mining, puzzle wins, and daily streaks."
+        >
+          {HABIT_ACHIEVEMENTS.map((ach) => (
+            <SettingRow key={ach.key} title={ach.label} description={`Requirement: ${ach.hint}.`}>
+              <RoleSelect
+                roles={meta.roles || []}
+                onlySafe
+                value={achRoles[ach.key]}
+                placeholder="Not assigned"
+                onChange={(rid) => setAchRoles((prev) => ({ ...prev, [ach.key]: rid }))}
+              />
+            </SettingRow>
+          ))}
+        </SettingsCard>
       </div>
+
+      <UnsavedChangesBar
+        dirty={dirty}
+        saving={saving}
+        onReset={handleReset}
+        onSave={handleSaveAll}
+      />
     </div>
   );
 }

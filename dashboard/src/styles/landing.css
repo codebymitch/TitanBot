@@ -252,10 +252,17 @@ html.lenis body {
     linear-gradient(180deg, rgba(5, 5, 8, 0.55) 0%, transparent 25%, rgba(5, 5, 8, 0.85) 100%);
 }
 
-.fa-pixel-birds-canvas {
+.fa-hero-birds-layer {
   position: absolute;
   inset: 0;
   z-index: 2;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.fa-pixel-birds-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
@@ -272,7 +279,7 @@ html.lenis body {
 
 .fa-hero-eyebrow {
   position: absolute;
-  top: 98px;
+  top: 94px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 5;
@@ -282,10 +289,10 @@ html.lenis body {
   padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid var(--fa-border-hairline);
-  background: rgba(13, 14, 18, 0.88);
-  font-size: 10px;
+  background: rgba(13, 14, 18, 0.92);
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.24em;
+  letter-spacing: 0.16em;
   color: var(--fa-ice);
   white-space: nowrap;
 }
@@ -293,15 +300,15 @@ html.lenis body {
 .fa-hero-lower {
   position: absolute;
   left: 50%;
-  bottom: clamp(68px, 11vh, 112px);
+  bottom: clamp(64px, 10vh, 106px);
   transform: translateX(-50%);
   z-index: 5;
-  width: min(92%, 680px);
+  width: min(92%, 720px);
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 22px;
+  gap: 20px;
 }
 
 .fa-hero-tagline {
@@ -309,10 +316,20 @@ html.lenis body {
   will-change: transform, opacity;
 }
 
+.fa-hero-headline {
+  margin: 0 0 10px;
+  font-family: var(--fa-font-display);
+  font-size: clamp(22px, 2.8vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+  color: #ffffff;
+}
+
 .fa-hero-tagline p {
   margin: 0;
-  font-size: clamp(14px, 1.55vw, 17px);
-  line-height: 1.7;
+  font-size: clamp(14.5px, 1.55vw, 17px);
+  line-height: 1.65;
   color: var(--fa-text-secondary);
 }
 
@@ -965,24 +982,38 @@ html.lenis body {
   inset: 0;
   padding: 24px;
   border-radius: 18px;
-  background: #12141a;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, #161820 0%, #111319 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   backface-visibility: visible;
   will-change: transform, opacity;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 24px 60px rgba(0, 0, 0, 0.72);
   overflow: hidden;
-  transition: border-color 180ms ease;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
-.fa-cyl-card.fa-cyl-gold:hover {
-  border-color: rgba(245, 196, 24, 0.55);
-}
+@media (hover: hover) and (pointer: fine) {
+  .fa-cyl-card.fa-cyl-gold:hover {
+    border-color: rgba(245, 196, 24, 0.55);
+    box-shadow:
+      inset 0 1px 0 rgba(245, 196, 24, 0.25),
+      0 26px 65px rgba(0, 0, 0, 0.8);
+  }
 
-.fa-cyl-card.fa-cyl-blue:hover {
-  border-color: rgba(37, 99, 235, 0.6);
+  .fa-cyl-card.fa-cyl-blue:hover {
+    border-color: rgba(37, 99, 235, 0.6);
+    box-shadow:
+      inset 0 1px 0 rgba(96, 165, 250, 0.25),
+      0 26px 65px rgba(0, 0, 0, 0.8);
+  }
+
+  .fa-cyl-card:hover .fa-cyl-glare {
+    opacity: 1;
+  }
 }
 
 .fa-cyl-glare {
@@ -993,14 +1024,10 @@ html.lenis body {
   transition: opacity 180ms ease;
   background: radial-gradient(
     240px circle at var(--glare-x, 50%) var(--glare-y, 50%),
-    rgba(245, 196, 24, 0.12),
-    rgba(37, 99, 235, 0.08) 45%,
+    rgba(245, 196, 24, 0.14),
+    rgba(37, 99, 235, 0.1) 45%,
     transparent 75%
   );
-}
-
-.fa-cyl-card:hover .fa-cyl-glare {
-  opacity: 1;
 }
 
 .fa-cyl-card-top {

@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { Send, Sparkles, Trash2 } from 'lucide-react';
-import { ChannelSelect, MultiEntityPicker } from '../UiPrimitives';
+import {
+  ChannelSelect,
+  InlinePillPicker,
+  ModuleHeader,
+  SettingRow,
+  SettingsCard,
+} from '../UiPrimitives';
 
 export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) {
   const meta = bundle?.metadata || {};
@@ -21,59 +27,62 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
     if (!rrForm.title.trim() || !rrForm.description.trim()) return setFormErr('Title and description are required.');
     if (!rrForm.roleIds.length) return setFormErr('Select at least 1 safe role.');
     setFormErr('');
-    await runAction('deploy-reaction-role', rrForm, 'Reaction Role panel published to Discord');
+    const ch = (meta.channels || []).find((c) => c.id === rrForm.channelId);
+    await runAction(
+      'deploy-reaction-role',
+      rrForm,
+      ch ? `Reaction role menu posted to #${ch.name}` : 'Reaction role menu published'
+    );
     setRrForm((f) => ({ ...f, roleIds: [] }));
     reloadBundle?.();
   }
 
   return (
     <div className="dash-content">
-      <div className="module-title">
-        <div className="eyebrow">REACTION ROLES</div>
-        <h2>Self-assignable <em>role menus.</em></h2>
-        <p>Publish hierarchy-safe Discord select-menu panels so members can claim cosmetic or ping roles instantly.</p>
-      </div>
+      <ModuleHeader
+        icon={Sparkles}
+        title="Reaction Roles"
+        description="Publish self-assignable role menus so members can pick cosmetic or ping roles."
+        helpText="Only roles sitting safely below Fallen Angel's role can be offered in self-assignable menus."
+      />
 
       <div className="fa-stack">
-        <section className="fa-card">
-          <div className="fa-card-head">
-            <div>
-              <div className="eyebrow">PUBLISH TO DISCORD</div>
-              <h3><Sparkles size={15} /> Create Reaction Role Panel</h3>
-            </div>
-          </div>
-
-          <form onSubmit={submitReactionRole} className="fa-form-grid">
-            <div className="fa-field">
-              <label>Target Channel</label>
+        <SettingsCard
+          title="Create Reaction Role Menu"
+          description="Choose a channel, customize the embed, and pick safe roles to include."
+        >
+          <form onSubmit={submitReactionRole}>
+            <SettingRow title="Target Channel" description="Channel where the role selection menu will be posted.">
               <ChannelSelect
                 channels={meta.channels || []}
                 filter="text"
                 value={rrForm.channelId}
-                onChange={(id) => setRrForm((f) => ({ ...f, channelId: id || '' }))}
+                onChange={(id) => {
+                  setRrForm((f) => ({ ...f, channelId: id || '' }));
+                  setFormErr('');
+                }}
               />
-            </div>
-            <div className="fa-field">
-              <label>Embed Accent Color</label>
-              <input
-                type="color"
-                className="fa-input"
-                value={rrForm.color}
-                onChange={(e) => setRrForm((f) => ({ ...f, color: e.target.value }))}
-              />
-            </div>
-            <div className="fa-field full">
-              <label>Panel Title</label>
-              <input
-                type="text"
-                className="fa-input"
-                maxLength={256}
-                value={rrForm.title}
-                onChange={(e) => setRrForm((f) => ({ ...f, title: e.target.value }))}
-              />
-            </div>
-            <div className="fa-field full">
-              <label>Description</label>
+            </SettingRow>
+
+            <SettingRow title="Panel Title & Accent Color" description="Header and sidebar accent color for the Discord embed.">
+              <div className="sapphire-inline-controls">
+                <input
+                  type="text"
+                  className="fa-input sapphire-compact-input"
+                  maxLength={256}
+                  value={rrForm.title}
+                  onChange={(e) => setRrForm((f) => ({ ...f, title: e.target.value }))}
+                />
+                <input
+                  type="color"
+                  className="fa-color"
+                  value={rrForm.color}
+                  onChange={(e) => setRrForm((f) => ({ ...f, color: e.target.value }))}
+                />
+              </div>
+            </SettingRow>
+
+            <SettingRow title="Description" description="Shown inside the embed above the role picker dropdown." stack>
               <textarea
                 className="fa-textarea"
                 rows={3}
@@ -81,63 +90,63 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
                 value={rrForm.description}
                 onChange={(e) => setRrForm((f) => ({ ...f, description: e.target.value }))}
               />
-            </div>
-            <div className="fa-field full">
-              <label>Self-Assignable Roles (hierarchy-safe)</label>
-              <MultiEntityPicker
+            </SettingRow>
+
+            <SettingRow title="Self-Assignable Roles" description="Safe roles members can toggle for themselves." stack>
+              <InlinePillPicker
                 type="role"
                 onlySafeRoles
                 items={meta.roles || []}
                 selectedIds={rrForm.roleIds}
-                onChange={(ids) => setRrForm((f) => ({ ...f, roleIds: ids }))}
+                onChange={(ids) => {
+                  setRrForm((f) => ({ ...f, roleIds: ids }));
+                  setFormErr('');
+                }}
                 placeholder="Search safe roles..."
+                emptyText="No roles selected"
               />
-            </div>
-            {formErr && <p className="fa-field-error full">{formErr}</p>}
-            <div className="fa-field full">
-              <button type="submit" className="sapphire-blue-btn">
-                <Send size={14} /> Deploy Reaction Role Panel
-              </button>
-            </div>
+              {formErr && <p className="fa-field-error fa-shake-error" style={{ marginTop: 10 }}>{formErr}</p>}
+              <div style={{ marginTop: 14 }}>
+                <button type="submit" className="sapphire-blue-btn sapphire-3d-btn">
+                  <Send size={14} /> Deploy Reaction Role Panel
+                </button>
+              </div>
+            </SettingRow>
           </form>
-        </section>
+        </SettingsCard>
 
-        <section className="fa-card">
-          <div className="fa-card-head">
-            <div>
-              <div className="eyebrow">ACTIVE PANELS</div>
-              <h3>Published Panels ({reactionRoles.length})</h3>
-            </div>
-          </div>
-          {reactionRoles.length === 0 ? (
-            <p className="fa-muted" style={{ fontSize: 13 }}>No active reaction role panels found for this server.</p>
-          ) : (
-            <div className="fa-list">
-              {reactionRoles.map((panel) => {
-                const chName = (meta.channels || []).find((c) => c.id === panel.channelId)?.name || panel.channelId;
-                const roleList = Array.isArray(panel.roles) ? panel.roles : Object.values(panel.roles || {});
-                return (
-                  <div key={panel.messageId} className="fa-list-row">
-                    <div>
-                      <strong>#{chName}</strong> · <span className="fa-muted">{roleList.length} roles bound</span>
-                      <div className="fa-muted" style={{ fontSize: 12 }}>Message ID: {panel.messageId}</div>
+        <SettingsCard title={`Published Panels (${reactionRoles.length})`} description="Active role menus in this server.">
+          <div style={{ padding: '20px 24px' }}>
+            {reactionRoles.length === 0 ? (
+              <p className="fa-muted" style={{ fontSize: 14 }}>No active reaction role panels found for this server.</p>
+            ) : (
+              <div className="fa-list">
+                {reactionRoles.map((panel) => {
+                  const chName = (meta.channels || []).find((c) => c.id === panel.channelId)?.name || panel.channelId;
+                  const roleList = Array.isArray(panel.roles) ? panel.roles : Object.values(panel.roles || {});
+                  return (
+                    <div key={panel.messageId} className="fa-list-row">
+                      <div>
+                        <strong>#{chName}</strong> · <span className="fa-muted">{roleList.length} roles bound</span>
+                        <div className="fa-muted" style={{ fontSize: 12.5 }}>Message ID: {panel.messageId}</div>
+                      </div>
+                      <button
+                        type="button"
+                        className="fa-pill-btn danger"
+                        onClick={async () => {
+                          await runAction('delete-reaction-role', { messageId: panel.messageId }, 'Reaction role panel removed');
+                          reloadBundle?.();
+                        }}
+                      >
+                        <Trash2 size={13} /> Delete
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="fa-pill-btn danger"
-                      onClick={async () => {
-                        await runAction('delete-reaction-role', { messageId: panel.messageId }, 'Reaction role panel removed');
-                        reloadBundle?.();
-                      }}
-                    >
-                      <Trash2 size={13} /> Delete
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </SettingsCard>
       </div>
     </div>
   );

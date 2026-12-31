@@ -1,5 +1,19 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Check, Download, FileText, RefreshCw, Search, ShieldAlert, Undo2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  FileText,
+  HelpCircle,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Search,
+  ShieldAlert,
+  Undo2,
+  X,
+} from 'lucide-react';
 
 export function useDebouncedValue(value, delayMs = 300) {
   const [debounced, setDebounced] = useState(value);
@@ -82,6 +96,131 @@ export function DashboardSkeleton() {
       </div>
       <div className="fa-skel fa-skel-block" />
       <div className="fa-skel fa-skel-block" />
+    </div>
+  );
+}
+
+/* Sapphire Strict 3-Size Header: 30px title + 28px left icon + ? help popover */
+export function ModuleHeader({ icon: Icon, title, description, helpText, rightSlot }) {
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpRef = useRef(null);
+
+  useEffect(() => {
+    if (!helpOpen) return undefined;
+    const onDown = (e) => {
+      if (helpRef.current && !helpRef.current.contains(e.target)) {
+        setHelpOpen(false);
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setHelpOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [helpOpen]);
+
+  return (
+    <header className="sapphire-page-header">
+      <div className="sapphire-page-header-top">
+        <div className="sapphire-page-title-wrap">
+          {Icon && (
+            <span className="sapphire-page-icon" aria-hidden="true">
+              <Icon size={28} strokeWidth={2} />
+            </span>
+          )}
+          <h1>{title}</h1>
+        </div>
+
+        <div className="sapphire-page-header-actions">
+          {rightSlot}
+          {(helpText || description) && (
+            <div className="sapphire-help-wrap" ref={helpRef}>
+              <button
+                type="button"
+                className="sapphire-help-btn"
+                aria-label="About this page"
+                aria-expanded={helpOpen}
+                onClick={() => setHelpOpen((o) => !o)}
+              >
+                <HelpCircle size={18} />
+              </button>
+              {helpOpen && (
+                <div className="sapphire-help-popover">
+                  <strong>{title}</strong>
+                  <p>{helpText || description}</p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {description && <p className="sapphire-page-desc">{description}</p>}
+    </header>
+  );
+}
+
+/* Sapphire Unified Stacked Card */
+export function SettingsCard({ title, description, action, children, className = '' }) {
+  return (
+    <section className={`sapphire-stacked-card ${className}`}>
+      {(title || description || action) && (
+        <div className="sapphire-stacked-card-head">
+          <div>
+            {title && <h2>{title}</h2>}
+            {description && <p>{description}</p>}
+          </div>
+          {action && <div className="sapphire-stacked-card-action">{action}</div>}
+        </div>
+      )}
+      <div className="sapphire-stacked-rows">{children}</div>
+    </section>
+  );
+}
+
+/* Sapphire Spacious Horizontal Setting Row (16px title + 14px description on left, compact control on right) */
+export function SettingRow({ title, description, children, stack = false, className = '' }) {
+  return (
+    <div className={`sapphire-setting-row ${stack ? 'is-stacked' : ''} ${className}`}>
+      <div className="sapphire-setting-info">
+        <div className="sapphire-setting-title">{title}</div>
+        {description && <p className="sapphire-setting-desc">{description}</p>}
+      </div>
+      <div className="sapphire-setting-control">{children}</div>
+    </div>
+  );
+}
+
+/* Single Sticky Unsaved-Changes Bar */
+export function UnsavedChangesBar({ dirty, saving = false, onReset, onSave, saveLabel = 'Save Changes' }) {
+  if (!dirty) return null;
+  return (
+    <div className="sapphire-unsaved-bar" role="region" aria-label="Unsaved changes">
+      <div className="sapphire-unsaved-copy">
+        <span className="sapphire-unsaved-dot" aria-hidden="true" />
+        <span>You have unsaved changes</span>
+      </div>
+      <div className="sapphire-unsaved-actions">
+        {onReset && (
+          <button type="button" className="sapphire-ghost-btn" onClick={onReset} disabled={saving}>
+            <RotateCcw size={14} />
+            <span>Reset</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className="sapphire-blue-btn sapphire-3d-btn"
+          onClick={onSave}
+          disabled={saving}
+        >
+          <Save size={14} />
+          <span>{saving ? 'Saving...' : saveLabel}</span>
+        </button>
+      </div>
     </div>
   );
 }
@@ -201,95 +340,171 @@ export function RoleSelect({
   );
 }
 
-export function MultiEntityPicker({
+/* Sapphire Inline Pill Picker: #111318 pill tray + origin-aware '+' popover dropdown (zero nested grey scrollbars!) */
+export function InlinePillPicker({
   items = [],
   selectedIds = [],
   onChange,
   type = 'channel',
   onlySafeRoles = false,
   placeholder = 'Search...',
+  emptyText = 'None selected',
   maxItems = 25,
 }) {
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const debouncedQuery = useDebouncedValue(query, 200);
+  const wrapRef = useRef(null);
+  const inputRef = useRef(null);
+
   const selectedSet = useMemo(() => new Set(selectedIds || []), [selectedIds]);
 
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
   const filtered = useMemo(() => {
-    const q = debouncedQuery.trim().toLowerCase();
+    const q = query.trim().toLowerCase();
     return items.filter((item) => {
       if (type === 'role') {
         if (item.managed) return false;
         if (onlySafeRoles && (item.isDangerous || !item.botAssignable || !item.actorAssignable)) return false;
       }
       if (!q) return true;
-      return item.name.toLowerCase().includes(q);
+      return (item.name || '').toLowerCase().includes(q);
     });
-  }, [items, type, onlySafeRoles, debouncedQuery]);
+  }, [items, type, onlySafeRoles, query]);
 
   function toggle(id) {
     if (selectedSet.has(id)) {
-      onChange((selectedIds || []).filter((x) => x !== id));
+      onChange?.((selectedIds || []).filter((x) => x !== id));
     } else if ((selectedIds || []).length < maxItems) {
-      onChange([...(selectedIds || []), id]);
+      onChange?.([...(selectedIds || []), id]);
     }
   }
 
   return (
-    <div className="fa-multi-picker">
-      <div className="fa-multi-chips">
-        {(selectedIds || []).length === 0 ? (
-          <span className="fa-muted">None selected</span>
-        ) : (
-          (selectedIds || []).map((id) => {
-            const item = items.find((i) => i.id === id);
-            return (
-              <span key={id} className="fa-chip">
-                {type === 'role' ? '@' : '#'}{item?.name || id}
-                <button type="button" onClick={() => toggle(id)} aria-label="Remove">
-                  <X size={11} />
-                </button>
-              </span>
-            );
-          })
-        )}
-      </div>
-      <div className="fa-search-input-wrap">
-        <Search size={13} />
-        <input
-          type="text"
-          className="fa-input small"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={placeholder}
-        />
-      </div>
-      <div className="fa-multi-list">
-        {filtered.slice(0, 40).map((item) => {
-          const checked = selectedSet.has(item.id);
-          const hierarchyBlocked = type === 'role' && (!item.botAssignable || !item.actorAssignable);
+    <div className="sapphire-pill-picker" ref={wrapRef}>
+      <div className="sapphire-pill-tray">
+        {(selectedIds || []).map((id) => {
+          const item = items.find((i) => i.id === id);
+          const prefix = type === 'role' ? '@' : item?.isVoice ? '🔊 ' : '#';
+          const roleColor = item?.color && item.color !== '#000000' ? item.color : '#9CA3AF';
           return (
-            <button
-              key={item.id}
-              type="button"
-              disabled={onlySafeRoles && hierarchyBlocked}
-              className={`fa-multi-option ${checked ? 'selected' : ''}`}
-              onClick={() => toggle(item.id)}
-            >
-              <span>
-                {type === 'role' && (
-                  <i className="fa-role-dot" style={{ background: item.color && item.color !== '#000000' ? item.color : '#8b93a1' }} />
-                )}
-                {type === 'role' ? '@' : '#'}{item.name}
-                {hierarchyBlocked && <em className="fa-warn-tag"><ShieldAlert size={11} /> Hierarchy</em>}
+            <span key={id} className="sapphire-selected-pill">
+              {type === 'role' && (
+                <span className="sapphire-pill-dot" style={{ background: roleColor }} aria-hidden="true" />
+              )}
+              <span className="sapphire-pill-label">
+                {prefix}
+                {item?.name || id}
               </span>
-              {checked && <Check size={13} />}
-            </button>
+              <button
+                type="button"
+                className="sapphire-pill-remove"
+                onClick={() => toggle(id)}
+                aria-label={`Remove ${item?.name || id}`}
+              >
+                <X size={12} />
+              </button>
+            </span>
           );
         })}
-        {filtered.length === 0 && <div className="fa-muted pad">No matches</div>}
+
+        {(selectedIds || []).length === 0 && (
+          <span className="sapphire-pill-empty">{emptyText}</span>
+        )}
+
+        <button
+          type="button"
+          className={`sapphire-pill-add-btn ${open ? 'is-open' : ''}`}
+          aria-expanded={open}
+          aria-label={`Add ${type === 'role' ? 'role' : 'channel'}`}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <Plus size={14} />
+        </button>
       </div>
+
+      {open && (
+        <div className="sapphire-pill-popover" role="listbox" aria-multiselectable="true">
+          <div className="sapphire-pill-search">
+            <Search size={13} />
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={placeholder || `Search ${type === 'role' ? 'roles' : 'channels'}...`}
+            />
+            {query && (
+              <button type="button" className="sapphire-search-clear" onClick={() => setQuery('')} aria-label="Clear">
+                <X size={11} />
+              </button>
+            )}
+          </div>
+
+          <div className="sapphire-pill-options sapphire-thin-scroll">
+            {filtered.slice(0, 60).map((item) => {
+              const checked = selectedSet.has(item.id);
+              const hierarchyBlocked = type === 'role' && (!item.botAssignable || !item.actorAssignable);
+              const roleColor = item.color && item.color !== '#000000' ? item.color : '#8b93a1';
+              const prefix = type === 'role' ? '@' : item.isVoice ? '🔊 ' : '#';
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="option"
+                  aria-selected={checked}
+                  disabled={onlySafeRoles && hierarchyBlocked}
+                  className={`sapphire-pill-option ${checked ? 'is-selected' : ''}`}
+                  onClick={() => toggle(item.id)}
+                >
+                  <span className="sapphire-pill-option-left">
+                    {type === 'role' && (
+                      <span className="sapphire-pill-dot" style={{ background: roleColor }} aria-hidden="true" />
+                    )}
+                    <span>
+                      {prefix}
+                      {item.name}
+                    </span>
+                    {hierarchyBlocked && (
+                      <em className="fa-warn-tag">
+                        <ShieldAlert size={11} /> Higher role
+                      </em>
+                    )}
+                  </span>
+                  {checked && <Check size={14} className="sapphire-pill-option-check" />}
+                </button>
+              );
+            })}
+            {filtered.length === 0 && <div className="sapphire-pill-no-results">No matches found</div>}
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+/* Keep MultiEntityPicker exported as an alias so every panel renders Sapphire InlinePillPicker seamlessly */
+export function MultiEntityPicker(props) {
+  return <InlinePillPicker {...props} />;
 }
 
 export function TranscriptModal({ transcript, onClose }) {
@@ -313,8 +528,7 @@ export function TranscriptModal({ transcript, onClose }) {
       <div className="fa-modal fa-modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="fa-modal-head">
           <div>
-            <small className="eyebrow">TICKET TRANSCRIPT</small>
-            <h3>#{transcript.channel_name || transcript.channel_id}</h3>
+            <h3>#{transcript.channel_name || transcript.channel_id} — Ticket Transcript</h3>
           </div>
           <div className="fa-modal-actions">
             <button type="button" className={`fa-pill-btn ${mode === 'html' ? 'active' : ''}`} onClick={() => setMode('html')}>
@@ -334,13 +548,13 @@ export function TranscriptModal({ transcript, onClose }) {
         <div className="fa-modal-body">
           {mode === 'html' ? (
             <iframe
-              title="Ticket Transcript"
-              className="fa-transcript-frame"
+              title="Ticket Transcript HTML"
+              className="fa-transcript-iframe"
               sandbox=""
-              srcDoc={transcript.html_content || '<p>Empty transcript</p>'}
+              srcDoc={transcript.html_content || '<p>No HTML content stored.</p>'}
             />
           ) : (
-            <pre className="fa-transcript-pre">{transcript.text_content || 'No messages captured.'}</pre>
+            <pre className="fa-transcript-pre">{transcript.text_content || 'No text content stored.'}</pre>
           )}
         </div>
       </div>

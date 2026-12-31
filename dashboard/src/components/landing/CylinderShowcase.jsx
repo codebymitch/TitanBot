@@ -11,6 +11,7 @@ import {
   Sparkles,
   Ticket,
 } from "lucide-react";
+import { isAppReducedMotion } from "../../utils/webSettings";
 
 const CYLINDER_CARDS = [
   {
@@ -20,9 +21,9 @@ const CYLINDER_CARDS = [
     accent: "blue",
     title: "Moderation & Auto-Mod",
     summary:
-      "Anti-spam, mention throttling, raid containment, case tracking, and instant moderation actions.",
-    statLabel: "Filter latency",
-    statValue: "14ms",
+      "Stop spam, mass mentions, invite links, and raids automatically—with clean warning and case logs.",
+    statLabel: "Protection",
+    statValue: "24/7 Auto",
     Icon: ShieldCheck,
   },
   {
@@ -32,21 +33,21 @@ const CYLINDER_CARDS = [
     accent: "gold",
     title: "Tickets & Transcripts",
     summary:
-      "Thread-safe ticket lifecycles with priority queues, staff claiming, and permanent HTML & text archives.",
-    statLabel: "Retention",
-    statValue: "100%",
+      "Clean support panels with staff claiming, priority tags, and readable ticket transcripts saved automatically.",
+    statLabel: "Archives",
+    statValue: "Full HTML",
     Icon: Ticket,
   },
   {
     id: "music",
     index: "03",
-    tag: "AUDIO ENGINE",
+    tag: "VOICE & MUSIC",
     accent: "blue",
-    title: "Lavalink v4 Music",
+    title: "Music & Voice Games",
     summary:
-      "Lossless multi-node playback, resilient voice-state recovery, DJ role enforcement, and queue persistence.",
-    statLabel: "Bitrate",
-    statValue: "320k",
+      "Smooth high-bitrate music playback, DJ role controls, Join-to-Create lounges, and built-in voice games.",
+    statLabel: "Audio quality",
+    statValue: "320 kbps",
     Icon: Music2,
   },
   {
@@ -56,31 +57,31 @@ const CYLINDER_CARDS = [
     accent: "gold",
     title: "Economy, Crime & Casino",
     summary:
-      "PostgreSQL guild-isolated ledgers, XP tier roles, stealth crimes with bail, and interactive casino games.",
-    statLabel: "Isolation",
-    statValue: "Neon PG",
+      "Reward active members with XP level roles, custom server currency, stealth crimes, bail, and casino games.",
+    statLabel: "Minigames",
+    statValue: "Casino + XP",
     Icon: Coins,
   },
   {
     id: "setup",
     index: "05",
-    tag: "ARCHITECTURE",
+    tag: "1-CLICK SETUP",
     accent: "blue",
     title: "1-Click Server Setup",
     summary:
-      "Provision clean categories, locked activity channels, server stat counters, and Join-to-Create voice lounges.",
-    statLabel: "Setup sync",
+      "Auto-build organized categories, channel locks, live member counters, and Join-to-Create voice channels.",
+    statLabel: "Setup time",
     statValue: "1-Click",
     Icon: LayoutGrid,
   },
   {
     id: "embeds",
     index: "06",
-    tag: "AUTOMATION",
+    tag: "CUSTOMIZATION",
     accent: "gold",
     title: "Custom Embeds & Roles",
     summary:
-      "Live Discord embed templates for rules and guides, self-assignable role menus, and custom prefix commands.",
+      "Design and publish server rules, guides, reaction role menus, and custom commands without leaving the web.",
     statLabel: "Commands",
     statValue: "99+",
     Icon: MessageSquare,
@@ -93,7 +94,7 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
   const ringRef = useRef(null);
   const cardRefs = useRef([]);
 
-  // Pure ref-based physics & tilt state (ZERO React useState updates on drag/scroll/mousemove!)
+  // Pure ref-based physics & tilt state (ZERO React useState updates on drag/scroll/mousemove)
   const physicsRef = useRef({
     angle: 0,
     velocity: 0,
@@ -117,9 +118,7 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
     const count = CYLINDER_CARDS.length;
     const stepDeg = 360 / count;
 
-    const isReduced = () =>
-      document.documentElement.getAttribute("data-motion") === "reduced" ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isReduced = () => isAppReducedMotion();
 
     const getRadius = () => {
       const w = stage.clientWidth || window.innerWidth;
@@ -167,8 +166,8 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
         }
 
         // Smooth 3D tilt interpolation without React re-renders
-        p.tiltX += (p.targetTiltX - p.tiltX) * 0.1;
-        p.tiltY += (p.targetTiltY - p.tiltY) * 0.1;
+        p.tiltX += (p.targetTiltX - p.tiltX) * 0.12;
+        p.tiltY += (p.targetTiltY - p.tiltY) * 0.12;
 
         ring.style.transform = `translate3d(0, 0, -140px) rotateX(${p.tiltX.toFixed(
           2
@@ -180,13 +179,14 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
           if (!el) return;
           const worldDeg = ((i * stepDeg + p.angle + p.tiltY) % 360 + 360) % 360;
           const rad = (worldDeg * Math.PI) / 180;
-          const depth = Math.cos(rad); // 1 = front, -1 = back
-          const opacity = Math.max(0.22, Math.min(1, 0.42 + (depth + 1) * 0.34));
+          const depth = Math.cos(rad);
+          const opacity = Math.max(0.24, Math.min(1, 0.44 + (depth + 1) * 0.34));
           el.style.opacity = opacity.toFixed(3);
           el.style.zIndex = String(Math.round((depth + 1) * 50));
-          // Keep card tilt target available without touching layout
+          const cardRx = Number(el.dataset.rx || 0);
+          const cardRy = Number(el.dataset.ry || 0);
           if (p.hoveredCard === i) {
-            el.style.transform = `rotateY(${i * stepDeg}deg) translateZ(${radius + 18}px)`;
+            el.style.transform = `rotateY(${i * stepDeg}deg) translateZ(${radius + 22}px) rotateX(${cardRx}deg) rotateY(${cardRy}deg)`;
           } else {
             el.style.transform = `rotateY(${i * stepDeg}deg) translateZ(${radius}px)`;
           }
@@ -198,7 +198,6 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
 
     rafId = requestAnimationFrame(tick);
 
-    // Drag & wheel momentum handlers directly on stage
     const onPointerDown = (e) => {
       if (e.target.closest("button, a")) return;
       const p = physicsRef.current;
@@ -216,8 +215,8 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
       const ny = (e.clientY - rect.top) / Math.max(rect.height, 1) - 0.5;
 
       if (!isReduced()) {
-        p.targetTiltX = 7 - ny * 7;
-        p.targetTiltY = nx * 8;
+        p.targetTiltX = 7 - ny * 8;
+        p.targetTiltY = nx * 9;
       }
 
       if (p.dragging) {
@@ -274,12 +273,25 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
 
   const handleCardMove = (e, idx) => {
     const el = cardRefs.current[idx];
-    if (!el) return;
+    if (!el || isAppReducedMotion()) return;
     const rect = el.getBoundingClientRect();
-    const px = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 100;
-    const py = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 100;
-    el.style.setProperty("--glare-x", `${px.toFixed(1)}%`);
-    el.style.setProperty("--glare-y", `${py.toFixed(1)}%`);
+    const px = (e.clientX - rect.left) / Math.max(rect.width, 1);
+    const py = (e.clientY - rect.top) / Math.max(rect.height, 1);
+    el.style.setProperty("--glare-x", `${(px * 100).toFixed(1)}%`);
+    el.style.setProperty("--glare-y", `${(py * 100).toFixed(1)}%`);
+    el.dataset.rx = ((0.5 - py) * 10).toFixed(2);
+    el.dataset.ry = ((px - 0.5) * 10).toFixed(2);
+  };
+
+  const handleCardLeave = (idx) => {
+    const el = cardRefs.current[idx];
+    if (el) {
+      el.dataset.rx = "0";
+      el.dataset.ry = "0";
+    }
+    if (physicsRef.current.hoveredCard === idx) {
+      physicsRef.current.hoveredCard = -1;
+    }
   };
 
   return (
@@ -287,17 +299,17 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
       ref={sectionRef}
       id="fa-about"
       className="fa-cylinder-section"
-      aria-label="FallenAngel 3D Capabilities Carousel"
+      aria-label="Fallen Angel Feature Showcase"
     >
       <div className="fa-cylinder-header">
-        <p className="fa-section-eyebrow">SYSTEM ARCHITECTURE</p>
+        <p className="fa-section-eyebrow">EVERYTHING IN ONE BOT</p>
         <h2>
-          Engineered for scale.{" "}
-          <span className="fa-muted-heading">Built for calm control.</span>
+          One bot to run{" "}
+          <span className="fa-muted-heading">your whole server.</span>
         </h2>
         <p className="fa-cylinder-lead">
-          Drag or spin the 3D showcase to inspect Fallen Angel&apos;s modular Discord.js v14 core backed by
-          Neon Serverless PostgreSQL and Discord REST sync.
+          Drag or spin the showcase to explore moderation, support tickets, leveling, economy,
+          custom embeds, and voice games—all configurable in seconds.
         </p>
 
         <div className="fa-cylinder-controls">
@@ -309,7 +321,7 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
           >
             <ChevronLeft size={16} />
           </button>
-          <span className="fa-cyl-hint">DRAG TO ROTATE · 6 CORE MODULES</span>
+          <span className="fa-cyl-hint">DRAG TO ROTATE · 6 CORE FEATURES</span>
           <button
             type="button"
             className="fa-cyl-nav-btn"
@@ -321,7 +333,7 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
         </div>
       </div>
 
-      {/* 3D Tilted Cylinder Card Carousel (perspective: 1400px, pure CSS 3D + rAF refs) */}
+      {/* 3D Tilted Cylinder Card Carousel */}
       <div ref={stageRef} className="fa-cylinder-stage">
         <div ref={ringRef} className="fa-cylinder-ring">
           {CYLINDER_CARDS.map((card, idx) => {
@@ -336,11 +348,7 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
                 onMouseEnter={() => {
                   physicsRef.current.hoveredCard = idx;
                 }}
-                onMouseLeave={() => {
-                  if (physicsRef.current.hoveredCard === idx) {
-                    physicsRef.current.hoveredCard = -1;
-                  }
-                }}
+                onMouseLeave={() => handleCardLeave(idx)}
                 onMouseMove={(e) => handleCardMove(e, idx)}
               >
                 <span className="fa-cyl-glare" aria-hidden="true" />
@@ -363,7 +371,7 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
                   </div>
                   <button
                     type="button"
-                    className="fa-cyl-open-btn"
+                    className="fa-cyl-open-btn sapphire-3d-btn"
                     onClick={onDashboard}
                   >
                     Configure <ArrowRight size={13} />
@@ -375,20 +383,20 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
         </div>
       </div>
 
-      {/* Clean Portal CTA (no old picture wrapper!) */}
+      {/* Clean Portal CTA */}
       <div id="fa-portal" className="fa-portal-section">
         <div className="fa-portal-card fa-portal-clean">
           <div className="fa-portal-badge">
             <Sparkles size={13} aria-hidden="true" />
-            <span>DISCORD OAUTH2 · INSTANT NEON POSTGRES SYNC</span>
+            <span>DISCORD LOGIN · INSTANT SERVER SYNC</span>
           </div>
 
           <h2>
-            Step inside the <span className="sapphire-gold-username">control plane.</span>
+            Ready to upgrade <span className="sapphire-gold-username">your community?</span>
           </h2>
           <p>
-            Authenticate with Discord to view every guild you manage, configure Auto-Mod, custom embeds,
-            and progression roles in real time, and deploy Fallen Angel in one click.
+            Sign in with Discord to pick your server, set up channels in one click, customize rules and
+            ticket panels, and watch updates go live immediately.
           </p>
 
           <div className="fa-portal-stats">
@@ -397,19 +405,19 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
               <strong>99+</strong>
             </div>
             <div>
-              <small>DATABASE</small>
-              <strong>Neon PostgreSQL</strong>
+              <small>SERVER SETUP</small>
+              <strong>1-Click Auto</strong>
             </div>
             <div>
-              <small>SYNC LATENCY</small>
-              <strong>Instant REST</strong>
+              <small>UPDATES</small>
+              <strong>Live Sync</strong>
             </div>
           </div>
 
           <div className="fa-portal-actions">
             <button
               type="button"
-              className="sapphire-blue-btn sapphire-portal-cta"
+              className="sapphire-blue-btn sapphire-3d-btn sapphire-portal-cta"
               onClick={onDashboard}
             >
               <span>Open Dashboard</span>

@@ -1,28 +1,36 @@
-import React, { useState } from 'react';
-import { BarChart3, Lock, Mic, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
-import { ChannelSelect, MultiEntityPicker, ToggleSwitch } from '../UiPrimitives';
+import React, { useMemo, useState } from 'react';
+import { BarChart3, LayoutGrid, Mic, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  ChannelSelect,
+  InlinePillPicker,
+  ModuleHeader,
+  SettingRow,
+  SettingsCard,
+  SquashToggle,
+  UnsavedChangesBar,
+} from '../UiPrimitives';
 
 const CHANNEL_LOCK_SLOTS = [
-  { key: 'welcomeChannelId', label: 'Welcome Channel' },
-  { key: 'rulesChannelId', label: 'Rules Channel' },
-  { key: 'boostsChannelId', label: 'Boosts Channel' },
-  { key: 'levelChannelId', label: 'Level & Rank Channel' },
-  { key: 'selfrolesChannelId', label: 'Self-Roles Channel' },
-  { key: 'birthdaysChannelId', label: 'Birthdays Channel' },
-  { key: 'economyChannelId', label: 'Economy Channel' },
-  { key: 'crimeChannelId', label: 'Crime & Bail Channel' },
-  { key: 'casinoChannelId', label: 'Casino Floor Channel' },
-  { key: 'gamesChannelId', label: 'Mini-Games Channel' },
-  { key: 'puzzleChannelId', label: 'Puzzle Arena Channel' },
-  { key: 'partyChannelId', label: 'Party & Trivia Channel' },
-  { key: 'eventsChannelId', label: 'Events & Polls Channel' },
-  { key: 'giveawaysChannelId', label: 'Giveaways Channel' },
-  { key: 'ticketChannelId', label: 'Ticket Panel Channel' },
-  { key: 'transcriptsChannelId', label: 'Transcripts Channel' },
-  { key: 'staffChannelId', label: 'Staff / Mod Channel' },
-  { key: 'modLogsChannelId', label: 'Moderation Logs Channel' },
-  { key: 'memberLogsChannelId', label: 'Member Logs Channel' },
-  { key: 'musicChannelId', label: 'Music Commands Channel' },
+  { key: 'welcomeChannelId', label: 'Welcome Channel', desc: 'Dedicated channel for member welcome greetings.' },
+  { key: 'rulesChannelId', label: 'Rules Channel', desc: 'Channel where server rules embeds are kept.' },
+  { key: 'boostsChannelId', label: 'Boosts Channel', desc: 'Channel for server boost thank-you messages.' },
+  { key: 'levelChannelId', label: 'Level & Rank Channel', desc: 'Commands like /rank and /leaderboard stay in this channel.' },
+  { key: 'selfrolesChannelId', label: 'Self-Roles Channel', desc: 'Reaction role menus and self-assignable role panels.' },
+  { key: 'birthdaysChannelId', label: 'Birthdays Channel', desc: 'Automated daily birthday celebrations.' },
+  { key: 'economyChannelId', label: 'Economy Channel', desc: 'Currency commands such as /balance, /daily, and /work.' },
+  { key: 'crimeChannelId', label: 'Crime & Bail Channel', desc: 'Crime, heist, and jail bail commands.' },
+  { key: 'casinoChannelId', label: 'Casino Floor Channel', desc: 'Blackjack, roulette, slots, and casino games.' },
+  { key: 'gamesChannelId', label: 'Mini-Games Channel', desc: 'Mini-games and community duel commands.' },
+  { key: 'puzzleChannelId', label: 'Puzzle Arena Channel', desc: 'Wordle, trivia, and puzzle challenges.' },
+  { key: 'partyChannelId', label: 'Party & Trivia Channel', desc: 'Group party games and voice trivia.' },
+  { key: 'eventsChannelId', label: 'Events & Polls Channel', desc: 'Community polls and event signups.' },
+  { key: 'giveawaysChannelId', label: 'Giveaways Channel', desc: 'Active giveaway announcements and draws.' },
+  { key: 'ticketChannelId', label: 'Ticket Panel Channel', desc: 'Channel hosting the Open Ticket button.' },
+  { key: 'transcriptsChannelId', label: 'Transcripts Channel', desc: 'Archive channel for closed ticket logs.' },
+  { key: 'staffChannelId', label: 'Staff / Mod Channel', desc: 'Private staff notifications and reports.' },
+  { key: 'modLogsChannelId', label: 'Moderation Logs Channel', desc: 'Record of warnings, timeouts, kicks, and bans.' },
+  { key: 'memberLogsChannelId', label: 'Member Logs Channel', desc: 'Member joins, leaves, and role updates.' },
+  { key: 'musicChannelId', label: 'Music Commands Channel', desc: 'Dedicated text channel for music queue controls.' },
 ];
 
 export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
@@ -31,13 +39,28 @@ export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
   const counters = bundle?.counters || [];
   const jtcConfig = bundle?.jtcConfig || {};
 
-  const [lockDraft, setLockDraft] = useState(() => {
+  const initialLocks = useMemo(() => {
     const init = { enforceChannels: locks.enforceChannels !== false };
     for (const s of CHANNEL_LOCK_SLOTS) {
       init[s.key] = locks[s.key] || null;
     }
     return init;
-  });
+  }, [locks]);
+
+  const initialJtc = useMemo(
+    () => ({
+      enabled: Boolean(jtcConfig.enabled),
+      channelNameTemplate: jtcConfig.channelNameTemplate || "{user}'s Channel",
+      userLimit: Number(jtcConfig.userLimit ?? 0),
+      bitrate: Number(jtcConfig.bitrate ?? 64000),
+      triggerChannels: jtcConfig.triggerChannels || [],
+    }),
+    [jtcConfig]
+  );
+
+  const [lockDraft, setLockDraft] = useState(initialLocks);
+  const [jtcForm, setJtcForm] = useState(initialJtc);
+  const [saving, setSaving] = useState(false);
 
   const [counterForm, setCounterForm] = useState({
     type: 'members',
@@ -45,17 +68,49 @@ export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
     categoryId: '',
   });
 
-  const [jtcForm, setJtcForm] = useState({
-    enabled: Boolean(jtcConfig.enabled),
-    channelNameTemplate: jtcConfig.channelNameTemplate || "{user}'s Channel",
-    userLimit: Number(jtcConfig.userLimit ?? 0),
-    bitrate: Number(jtcConfig.bitrate ?? 64000),
-    triggerChannels: jtcConfig.triggerChannels || [],
-  });
+  const locksDirty = useMemo(
+    () => JSON.stringify(lockDraft) !== JSON.stringify(initialLocks),
+    [lockDraft, initialLocks]
+  );
+  const jtcDirty = useMemo(
+    () => JSON.stringify(jtcForm) !== JSON.stringify(initialJtc),
+    [jtcForm, initialJtc]
+  );
+  const dirty = locksDirty || jtcDirty;
 
   async function saveLocks(next = lockDraft) {
-    await runAction('update-channel-locks', next, 'Server channel layout & locks saved');
+    await runAction('update-channel-locks', next, 'Channel layout settings saved');
     reloadBundle?.();
+  }
+
+  async function saveJtc(next = jtcForm) {
+    await runAction(
+      'update-jtc',
+      {
+        enabled: next.enabled,
+        channelNameTemplate: next.channelNameTemplate.trim() || "{user}'s Channel",
+        userLimit: Number(next.userLimit) || 0,
+        bitrate: Number(next.bitrate) || 64000,
+        triggerChannels: next.triggerChannels,
+      },
+      'Join-to-Create voice channel updated'
+    );
+    reloadBundle?.();
+  }
+
+  async function handleSaveAll() {
+    setSaving(true);
+    try {
+      if (locksDirty) await saveLocks(lockDraft);
+      if (jtcDirty) await saveJtc(jtcForm);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleReset() {
+    setLockDraft(initialLocks);
+    setJtcForm(initialJtc);
   }
 
   async function createCounter(e) {
@@ -68,145 +123,163 @@ export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
         channelType: counterForm.channelType,
         categoryId: counterForm.categoryId || null,
       },
-      'Created live server stat counter channel'
-    );
-    reloadBundle?.();
-  }
-
-  async function saveJtc(e) {
-    e.preventDefault();
-    await runAction(
-      'update-jtc',
-      {
-        enabled: jtcForm.enabled,
-        channelNameTemplate: jtcForm.channelNameTemplate.trim() || "{user}'s Channel",
-        userLimit: Number(jtcForm.userLimit) || 0,
-        bitrate: Number(jtcForm.bitrate) || 64000,
-        triggerChannels: jtcForm.triggerChannels,
-      },
-      'Join-to-Create voice lounge settings saved'
+      'Live counter channel created'
     );
     reloadBundle?.();
   }
 
   return (
     <div className="dash-content">
-      <div className="module-title">
-        <div className="eyebrow">LAYOUT &amp; 1-CLICK SETUP</div>
-        <h2>Channels, locks &amp; <em>voice lounges.</em></h2>
-        <p>
-          Configure dedicated command channels, enforce category locks, manage live member counters, and set up
-          Join-to-Create voice lounges. Run <code>/setup</code> in Discord anytime for automated category provisioning.
-        </p>
-      </div>
+      <ModuleHeader
+        icon={LayoutGrid}
+        title="Layout & 1-Click Setup"
+        description="Lock commands to dedicated channels, manage live stat counters, and configure Join-to-Create voice rooms. Run /setup in Discord anytime for automatic server setup."
+        helpText="Map each feature to its own channel so members keep chats organized. Edited fields appear in the bottom Save Changes bar."
+      />
 
       <div className="fa-stack">
-        <section className="fa-card">
-          <div className="fa-card-head">
-            <div>
-              <div className="eyebrow">CHANNEL ENFORCEMENT</div>
-              <h3><Lock size={15} /> Channel Locks &amp; Hub Routing</h3>
-            </div>
-            <div className="fa-inline-group">
-              <span className="fa-muted" style={{ fontSize: 12 }}>
-                {lockDraft.enforceChannels ? 'Strict Channel Locks ON' : 'Locks Relaxed'}
-              </span>
-              <ToggleSwitch
-                label="Enforce Dedicated Channels"
-                checked={lockDraft.enforceChannels}
-                onChange={(val) => {
-                  const next = { ...lockDraft, enforceChannels: val };
-                  setLockDraft(next);
-                  saveLocks(next);
-                }}
-              />
-            </div>
-          </div>
+        <SettingsCard
+          title="Join-to-Create Voice Lounges"
+          description="Automatically spin up private temporary voice channels when members join a trigger channel."
+          action={
+            <SquashToggle
+              label="Enable Join-to-Create"
+              checked={jtcForm.enabled}
+              onChange={(val) => {
+                const next = { ...jtcForm, enabled: val };
+                setJtcForm(next);
+                saveJtc(next);
+              }}
+            />
+          }
+        >
+          <SettingRow
+            title="Channel Name Template"
+            description="Supports {user} for the creator's display name."
+          >
+            <input
+              type="text"
+              className="fa-input sapphire-compact-input"
+              maxLength={100}
+              value={jtcForm.channelNameTemplate}
+              onChange={(e) => setJtcForm((f) => ({ ...f, channelNameTemplate: e.target.value }))}
+            />
+          </SettingRow>
 
-          <div className="fa-form-grid">
-            {CHANNEL_LOCK_SLOTS.map((slot) => (
-              <div key={slot.key} className="fa-field">
-                <label>{slot.label}</label>
-                <ChannelSelect
-                  channels={meta.channels || []}
-                  filter="text"
-                  value={lockDraft[slot.key]}
-                  placeholder="Not locked"
-                  onChange={(id) => setLockDraft((prev) => ({ ...prev, [slot.key]: id }))}
-                />
-              </div>
-            ))}
-          </div>
+          <SettingRow
+            title="User Limit"
+            description="Maximum members allowed per temporary room (0 = unlimited)."
+          >
+            <input
+              type="number"
+              className="fa-input sapphire-number-input"
+              min={0}
+              max={99}
+              value={jtcForm.userLimit}
+              onChange={(e) => setJtcForm((f) => ({ ...f, userLimit: Number(e.target.value) }))}
+            />
+          </SettingRow>
 
-          <div className="fa-row-actions" style={{ marginTop: 14 }}>
-            <button type="button" className="sapphire-blue-btn" onClick={() => saveLocks(lockDraft)}>
-              <Save size={14} /> Save Layout Mapping
+          <SettingRow
+            title="Voice Bitrate (bps)"
+            description="Audio quality for created channels (e.g. 64000 or 96000)."
+          >
+            <input
+              type="number"
+              className="fa-input sapphire-number-input"
+              min={8000}
+              max={384000}
+              step={1000}
+              value={jtcForm.bitrate}
+              onChange={(e) => setJtcForm((f) => ({ ...f, bitrate: Number(e.target.value) }))}
+            />
+          </SettingRow>
+
+          <SettingRow
+            title="Trigger Voice Channels"
+            description="Members joining any selected voice channel get moved into their own temporary room."
+            stack
+          >
+            <InlinePillPicker
+              type="channel"
+              items={(meta.channels || []).filter((c) => c.isVoice)}
+              selectedIds={jtcForm.triggerChannels}
+              maxItems={10}
+              placeholder="Search voice channels..."
+              emptyText="No trigger voice channels selected"
+              onChange={(ids) => setJtcForm((f) => ({ ...f, triggerChannels: ids }))}
+            />
+          </SettingRow>
+        </SettingsCard>
+
+        <SettingsCard
+          title="Live Stat Counter Channels"
+          description="Show live member and bot counts directly in your server channel list."
+          action={
+            <button
+              type="button"
+              className="sapphire-ghost-btn"
+              onClick={async () => {
+                await runAction('manage-counter', { action: 'refresh' }, 'Stat counter channels refreshed');
+                reloadBundle?.();
+              }}
+            >
+              <RefreshCw size={13} /> Refresh
             </button>
-          </div>
-        </section>
+          }
+        >
+          <SettingRow
+            title="Metric to Display"
+            description="Choose whether the channel displays total members, humans, or bots."
+          >
+            <select
+              className="fa-select"
+              value={counterForm.type}
+              onChange={(e) => setCounterForm((f) => ({ ...f, type: e.target.value }))}
+            >
+              <option value="members">Total Members</option>
+              <option value="members_only">Human Members</option>
+              <option value="bots">Bot Count</option>
+            </select>
+          </SettingRow>
 
-        <div className="fa-split-grid">
-          <section className="fa-card">
-            <div className="fa-card-head">
-              <div>
-                <div className="eyebrow">SERVER STATS</div>
-                <h3><BarChart3 size={15} /> Live Counter Channels</h3>
-              </div>
+          <SettingRow
+            title="Channel Style & Category"
+            description="Locked voice channels are recommended for clean read-only counters."
+          >
+            <div className="sapphire-inline-controls">
+              <select
+                className="fa-select"
+                value={counterForm.channelType}
+                onChange={(e) => setCounterForm((f) => ({ ...f, channelType: e.target.value }))}
+              >
+                <option value="voice">Voice Channel</option>
+                <option value="text">Text Channel</option>
+              </select>
+              <ChannelSelect
+                channels={meta.channels || []}
+                filter="category"
+                value={counterForm.categoryId}
+                placeholder="Top of server"
+                onChange={(id) => setCounterForm((f) => ({ ...f, categoryId: id || '' }))}
+              />
               <button
                 type="button"
-                className="fa-pill-btn"
-                onClick={async () => {
-                  await runAction('manage-counter', { action: 'refresh' }, 'Refreshed stat counter channels');
-                  reloadBundle?.();
-                }}
+                className="sapphire-blue-btn sapphire-3d-btn"
+                onClick={createCounter}
               >
-                <RefreshCw size={13} /> Refresh
+                <Plus size={14} /> Create
               </button>
             </div>
+          </SettingRow>
 
-            <form onSubmit={createCounter} className="fa-form-grid">
-              <div className="fa-field">
-                <label>Metric</label>
-                <select
-                  className="fa-select"
-                  value={counterForm.type}
-                  onChange={(e) => setCounterForm((f) => ({ ...f, type: e.target.value }))}
-                >
-                  <option value="members">Total Members</option>
-                  <option value="members_only">Human Members</option>
-                  <option value="bots">Bot Count</option>
-                </select>
-              </div>
-              <div className="fa-field">
-                <label>Channel Type</label>
-                <select
-                  className="fa-select"
-                  value={counterForm.channelType}
-                  onChange={(e) => setCounterForm((f) => ({ ...f, channelType: e.target.value }))}
-                >
-                  <option value="voice">Voice Channel (Locked)</option>
-                  <option value="text">Text Channel</option>
-                </select>
-              </div>
-              <div className="fa-field full">
-                <label>Parent Category (optional)</label>
-                <ChannelSelect
-                  channels={meta.channels || []}
-                  filter="category"
-                  value={counterForm.categoryId}
-                  placeholder="Top of server"
-                  onChange={(id) => setCounterForm((f) => ({ ...f, categoryId: id || '' }))}
-                />
-              </div>
-              <div className="fa-field full">
-                <button type="submit" className="sapphire-blue-btn">
-                  <Plus size={14} /> Create Counter Channel
-                </button>
-              </div>
-            </form>
-
-            {counters.length > 0 && (
-              <div className="fa-list">
+          {counters.length > 0 && (
+            <SettingRow
+              title="Active Counter Channels"
+              description="Remove any stat counter channel you no longer need."
+              stack
+            >
+              <div className="fa-list" style={{ width: '100%' }}>
                 {counters.map((c) => {
                   const chName = (meta.channels || []).find((ch) => ch.id === c.channelId)?.name || c.channelId;
                   return (
@@ -218,7 +291,7 @@ export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
                         type="button"
                         className="fa-pill-btn danger"
                         onClick={async () => {
-                          await runAction('manage-counter', { action: 'delete', counterId: c.id }, 'Counter deleted');
+                          await runAction('manage-counter', { action: 'delete', counterId: c.id }, 'Counter channel deleted');
                           reloadBundle?.();
                         }}
                       >
@@ -228,76 +301,45 @@ export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
                   );
                 })}
               </div>
-            )}
-          </section>
+            </SettingRow>
+          )}
+        </SettingsCard>
 
-          <section className="fa-card">
-            <div className="fa-card-head">
-              <div>
-                <div className="eyebrow">VOICE LOUNGES</div>
-                <h3><Mic size={15} /> Join-to-Create</h3>
-              </div>
-              <ToggleSwitch
-                label="Enable Join-to-Create"
-                checked={jtcForm.enabled}
-                onChange={(val) => setJtcForm((f) => ({ ...f, enabled: val }))}
+        <SettingsCard
+          title="Channel Locks & Feature Routing"
+          description="Keep games, economy, tickets, and logs confined to their dedicated channels."
+          action={
+            <SquashToggle
+              label="Enforce Dedicated Channels"
+              checked={lockDraft.enforceChannels}
+              onChange={(val) => {
+                const next = { ...lockDraft, enforceChannels: val };
+                setLockDraft(next);
+                saveLocks(next);
+              }}
+            />
+          }
+        >
+          {CHANNEL_LOCK_SLOTS.map((slot) => (
+            <SettingRow key={slot.key} title={slot.label} description={slot.desc}>
+              <ChannelSelect
+                channels={meta.channels || []}
+                filter="text"
+                value={lockDraft[slot.key]}
+                placeholder="Not locked"
+                onChange={(id) => setLockDraft((prev) => ({ ...prev, [slot.key]: id }))}
               />
-            </div>
-
-            <form onSubmit={saveJtc} className="fa-form-grid">
-              <div className="fa-field full">
-                <label>Temp Channel Name Template</label>
-                <input
-                  type="text"
-                  className="fa-input"
-                  maxLength={100}
-                  value={jtcForm.channelNameTemplate}
-                  onChange={(e) => setJtcForm((f) => ({ ...f, channelNameTemplate: e.target.value }))}
-                />
-              </div>
-              <div className="fa-field">
-                <label>User Limit (0 = unlimited)</label>
-                <input
-                  type="number"
-                  className="fa-input"
-                  min={0}
-                  max={99}
-                  value={jtcForm.userLimit}
-                  onChange={(e) => setJtcForm((f) => ({ ...f, userLimit: Number(e.target.value) }))}
-                />
-              </div>
-              <div className="fa-field">
-                <label>Bitrate (bps)</label>
-                <input
-                  type="number"
-                  className="fa-input"
-                  min={8000}
-                  max={384000}
-                  step={1000}
-                  value={jtcForm.bitrate}
-                  onChange={(e) => setJtcForm((f) => ({ ...f, bitrate: Number(e.target.value) }))}
-                />
-              </div>
-              <div className="fa-field full">
-                <label>Trigger Voice Channels</label>
-                <MultiEntityPicker
-                  type="channel"
-                  items={(meta.channels || []).filter((c) => c.isVoice)}
-                  selectedIds={jtcForm.triggerChannels}
-                  maxItems={10}
-                  placeholder="Select voice channels..."
-                  onChange={(ids) => setJtcForm((f) => ({ ...f, triggerChannels: ids }))}
-                />
-              </div>
-              <div className="fa-field full">
-                <button type="submit" className="sapphire-blue-btn">
-                  <Save size={14} /> Save Join-to-Create
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
+            </SettingRow>
+          ))}
+        </SettingsCard>
       </div>
+
+      <UnsavedChangesBar
+        dirty={dirty}
+        saving={saving}
+        onReset={handleReset}
+        onSave={handleSaveAll}
+      />
     </div>
   );
 }

@@ -123,9 +123,7 @@
 
 .fa-cinematic-title-outline {
   position: relative;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  -webkit-text-stroke: 1.5px rgba(245, 245, 250, 0.88);
+  color: #ffffff;
 }
 
 .fa-cinematic-title-fill {
@@ -133,7 +131,6 @@
   inset: 0;
   z-index: 2;
   color: #f2f2f5;
-  -webkit-text-fill-color: #f2f2f5;
   pointer-events: none;
   overflow: hidden;
   transition: clip-path 80ms linear;
@@ -458,17 +455,7 @@
   }
 }
 
-/* Respect reduced-motion preferences. */
-@media (prefers-reduced-motion: reduce) {
-  .fa-cinematic-page .fa-cinematic-arrow {
-    animation: none;
-  }
-
-  .fa-cinematic-tagline,
-  .fa-cinematic-cta {
-    transition-duration: 0.01ms;
-  }
-}
+/* Reduced motion controlled via Website Settings only */
 
 
 /* Restore FallenAngel's original look on the cinematic page. */
@@ -516,14 +503,12 @@
     0 3px 8px rgba(0, 0, 0, 0.3) !important;
 }
 
-/* Restore the lavender accent on "chaos." */
 .fa-home.fa-cinematic-page .fa-cinematic-title-outline span {
-  -webkit-text-stroke-color: #a7aac7;
+  color: #a7aac7;
 }
 
 .fa-home.fa-cinematic-page .fa-cinematic-title-fill span {
   color: #a7aac7;
-  -webkit-text-fill-color: #a7aac7;
 }
 
 /* Keep the GIF fixed, visible, and free of zoom. */
@@ -581,26 +566,20 @@
 }
 
 .fa-home.fa-cinematic-page .fa-cinematic-title-outline {
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  -webkit-text-stroke: 1.25px rgba(242, 242, 248, 0.82);
+  color: #ffffff;
 }
 
 .fa-home.fa-cinematic-page .fa-cinematic-title-outline span {
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  -webkit-text-stroke-color: #a7aac7;
+  color: #a7aac7;
 }
 
 .fa-home.fa-cinematic-page .fa-cinematic-title-fill {
   color: #f2f2f5;
-  -webkit-text-fill-color: #f2f2f5;
   transition: clip-path 45ms linear;
 }
 
 .fa-home.fa-cinematic-page .fa-cinematic-title-fill span {
   color: #a7aac7;
-  -webkit-text-fill-color: #a7aac7;
 }
 
 /* Keep the bird image steady; only opacity and brightness change. */

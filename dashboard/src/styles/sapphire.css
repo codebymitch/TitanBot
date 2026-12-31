@@ -32,11 +32,11 @@
 @keyframes sapphirePopIn {
   0% {
     opacity: 0;
-    transform: scale(0.94) translateY(-4px);
+    transform: scale(0.95) translate3d(0, -4px, 0);
   }
   100% {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: scale(1) translate3d(0, 0, 0);
   }
 }
 
@@ -688,11 +688,11 @@
 }
 
 .sapphire-sidebar {
-  width: 240px;
+  width: 264px;
   flex-shrink: 0;
   background: #0d0e12;
   border-right: 1px solid rgba(255, 255, 255, 0.07);
-  padding: 14px 12px 20px;
+  padding: 16px 14px 20px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -706,79 +706,103 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .sapphire-home-pill {
-  flex: 1;
-  height: 36px;
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 0 12px;
+  gap: 8px;
+  padding: 0 13px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.07);
   background: #121317;
   color: #9ca3af;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+  flex-shrink: 0;
+  will-change: transform;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 120ms ease;
 }
 
-.sapphire-home-pill:hover {
-  background: #181a20;
-  color: #ffffff;
+.sapphire-home-pill:active {
+  transform: scale(0.97);
 }
 
 .sapphire-home-pill.active {
-  background: #2563eb;
-  border-color: #3b82f6;
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  border-color: #60a5fa;
   color: #ffffff;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 2px 0 #1e40af,
+    0 6px 16px rgba(37, 99, 235, 0.3);
 }
 
-.sapphire-sync-circle {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+.sapphire-fetch-pill {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: #121317;
-  color: #9ca3af;
-  display: grid;
-  place-items: center;
+  background: #14161d;
+  color: #d1d5db;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
-  flex-shrink: 0;
-  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+  will-change: transform;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 120ms ease;
 }
 
-.sapphire-sync-circle:hover {
-  background: #181a20;
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.16);
+.sapphire-fetch-pill:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-home-pill:not(.active):hover,
+  .sapphire-fetch-pill:hover {
+    background: #1b1e27;
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.16);
+  }
 }
 
 .sapphire-nav-link {
   width: 100%;
-  height: 35px;
+  min-height: 44px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 11px;
-  border-radius: 9px;
+  gap: 11px;
+  padding: 0 12px;
+  border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
   color: #9ca3af;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  will-change: transform;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 110ms ease;
 }
 
-.sapphire-nav-link:hover {
-  background: #181a20;
-  color: #ffffff;
+.sapphire-nav-link:active {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-nav-link:hover {
+    background: #181a20;
+    color: #ffffff;
+  }
 }
 
 .sapphire-nav-link.active {
@@ -793,8 +817,8 @@
 }
 
 .sapphire-nav-section-label {
-  padding: 14px 11px 6px;
-  font-size: 10.5px;
+  padding: 14px 12px 6px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -811,14 +835,14 @@
   color: #d1d5db;
 }
 
-/* Main Canvas (Spacious Sapphire Scale) */
+/* Main Canvas (Spacious Sapphire Scale: max-w-[1060px] px-10 py-9) */
 .sapphire-main {
   flex: 1;
   min-width: 0;
   background: #09090b;
   position: relative;
   overflow-x: hidden;
-  padding: 32px 40px 64px;
+  padding: 36px 40px 96px;
 }
 
 .sapphire-main-ambient {
@@ -836,7 +860,7 @@
 .sapphire-main-inner {
   position: relative;
   z-index: 1;
-  max-width: 1280px;
+  max-width: 1060px;
   margin: 0 auto;
 }
 
@@ -847,7 +871,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 22px;
+  margin-bottom: 24px;
   padding: 10px 14px;
   border-radius: 12px;
   background: #101218;
@@ -858,32 +882,35 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
-  padding: 0 13px;
+  height: 36px;
+  padding: 0 14px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: #161922;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
+  will-change: transform;
   transition: background 150ms ease, border-color 150ms ease, transform 110ms ease;
 }
 
-.sapphire-back-overview-btn:hover {
-  background: #1e2330;
-  border-color: rgba(245, 196, 24, 0.42);
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-back-overview-btn:hover {
+    background: #1e2330;
+    border-color: rgba(245, 196, 24, 0.42);
+  }
 }
 
 .sapphire-back-overview-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 .sapphire-breadcrumb-trail {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .sapphire-breadcrumb-server {
@@ -900,6 +927,499 @@
   font-weight: 600;
 }
 
+/* Strict 3-Size Sapphire Page Header (30px Title + 28px Icon + ? Help Icon) */
+.sapphire-page-header {
+  margin-bottom: 28px;
+}
+
+.sapphire-page-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sapphire-page-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sapphire-page-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #f5c418;
+  flex-shrink: 0;
+}
+
+.sapphire-page-header h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: #ffffff;
+}
+
+.sapphire-page-desc {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #9ca3af;
+  max-width: 720px;
+}
+
+.sapphire-page-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sapphire-help-wrap {
+  position: relative;
+}
+
+.sapphire-help-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #14161d;
+  color: #9ca3af;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease, transform 110ms ease;
+}
+
+.sapphire-help-btn:active {
+  transform: scale(0.95);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-help-btn:hover {
+    color: #ffffff;
+    background: #1d202a;
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+}
+
+.sapphire-help-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 280px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #14161e;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.72);
+  z-index: 45;
+  transform-origin: top right;
+  animation: sapphirePopIn 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sapphire-help-popover strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  margin-bottom: 6px;
+}
+
+.sapphire-help-popover p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #9ca3af;
+}
+
+/* Sapphire Unified Stacked Card & Spacious Rows */
+.sapphire-stacked-card {
+  background: #181a20;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  overflow: visible;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.sapphire-stacked-card-head {
+  padding: 20px 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.sapphire-stacked-card-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.sapphire-stacked-card-head p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: #9ca3af;
+  line-height: 1.5;
+}
+
+.sapphire-stacked-rows > .sapphire-setting-row + .sapphire-setting-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.sapphire-setting-row {
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+}
+
+.sapphire-setting-row.is-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.sapphire-setting-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.sapphire-setting-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1.35;
+}
+
+.sapphire-setting-desc {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: #9ca3af;
+  line-height: 1.55;
+}
+
+.sapphire-setting-control {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 220px;
+  max-width: 100%;
+}
+
+.sapphire-setting-row.is-stacked .sapphire-setting-control {
+  width: 100%;
+  min-width: 0;
+  display: block;
+}
+
+.sapphire-control-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.sapphire-compact-input {
+  width: 240px;
+  max-width: 100%;
+}
+
+.sapphire-number-input {
+  width: 100px;
+}
+
+.sapphire-inline-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sapphire-input-unit {
+  font-size: 13px;
+  font-weight: 500;
+  color: #9ca3af;
+}
+
+.sapphire-range-input {
+  width: 220px;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+/* Sapphire Inline Pill Picker (zero ugly nested Windows scrollbars!) */
+.sapphire-pill-picker {
+  position: relative;
+  width: 100%;
+}
+
+.sapphire-pill-tray {
+  background: #111318;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 10px 14px;
+  min-height: 46px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sapphire-selected-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #1b1e28;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sapphire-pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.sapphire-pill-remove {
+  background: transparent;
+  border: 0;
+  padding: 2px;
+  color: #9ca3af;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.sapphire-pill-remove:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.sapphire-pill-empty {
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.sapphire-pill-add-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  background: #161922;
+  color: #d1d5db;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 110ms ease;
+}
+
+.sapphire-pill-add-btn:active {
+  transform: scale(0.94);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-pill-add-btn:hover,
+  .sapphire-pill-add-btn.is-open {
+    background: #2563eb;
+    border-color: #60a5fa;
+    border-style: solid;
+    color: #ffffff;
+  }
+}
+
+.sapphire-pill-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(340px, 100%);
+  background: #14161e;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 8px;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.78);
+  z-index: 60;
+  transform-origin: top left;
+  animation: sapphirePopIn 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sapphire-pill-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #0e1015;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 6px;
+  color: #9ca3af;
+}
+
+.sapphire-pill-search input {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.sapphire-pill-options {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sapphire-thin-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.sapphire-thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sapphire-thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+
+.sapphire-pill-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #e5e7eb;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-pill-option:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.07);
+    color: #ffffff;
+  }
+}
+
+.sapphire-pill-option.is-selected {
+  background: rgba(37, 99, 235, 0.18);
+  color: #ffffff;
+}
+
+.sapphire-pill-option-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sapphire-pill-option-check {
+  color: #60a5fa;
+  flex-shrink: 0;
+}
+
+.sapphire-pill-no-results {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+/* Single Sticky Unsaved-Changes Bar */
+.sapphire-unsaved-bar {
+  position: sticky;
+  bottom: 20px;
+  z-index: 40;
+  margin-top: 24px;
+  padding: 14px 20px;
+  border-radius: 14px;
+  background: #141722;
+  border: 1px solid rgba(59, 130, 246, 0.42);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  animation: sapphirePopIn 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sapphire-unsaved-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.sapphire-unsaved-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f5c418;
+  box-shadow: 0 0 10px rgba(245, 196, 24, 0.7);
+}
+
+.sapphire-unsaved-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sapphire-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #1a1d26;
+  color: #e5e7eb;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  will-change: transform;
+  transition: background 140ms ease, border-color 140ms ease, transform 110ms ease;
+}
+
+.sapphire-ghost-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-ghost-btn:hover:not(:disabled) {
+    background: #232734;
+    border-color: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+  }
+}
+
 /* Welcome Header + 2-Column Bento Grid */
 .sapphire-welcome-header {
   margin-bottom: 28px;
@@ -907,7 +1427,7 @@
 
 .sapphire-welcome-header h1 {
   margin: 0;
-  font-size: clamp(26px, 2.8vw, 32px);
+  font-size: 30px;
   font-weight: 700;
   letter-spacing: -0.025em;
   color: #ffffff;
@@ -920,7 +1440,7 @@
 
 .sapphire-welcome-header p {
   margin: 6px 0 0;
-  font-size: 16px;
+  font-size: 14px;
   color: #9ca3af;
 }
 
@@ -928,11 +1448,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
-  max-width: 1280px;
+  max-width: 1060px;
 }
 
 .sapphire-bento-card {
-  background: #12141a;
+  background: linear-gradient(180deg, #181a21 0%, #13151b 100%);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
   padding: 26px;
@@ -940,10 +1460,15 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 20px;
+  will-change: transform;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 32px rgba(0, 0, 0, 0.35);
   transition:
     background 180ms ease,
     border-color 180ms ease,
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease;
   animation: sapphireCardIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -954,10 +1479,15 @@
 .sapphire-bento-card:nth-child(5) { animation-delay: 160ms; }
 .sapphire-bento-card:nth-child(6) { animation-delay: 195ms; }
 
-.sapphire-bento-card:hover {
-  background: #181b23;
-  border-color: rgba(255, 255, 255, 0.14);
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-bento-card:hover {
+    background: linear-gradient(180deg, #1c1f28 0%, #161820 100%);
+    border-color: rgba(255, 255, 255, 0.15);
+    transform: translate3d(0, -2px, 0);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 18px 40px rgba(0, 0, 0, 0.5);
+  }
 }
 
 .sapphire-bento-top {
@@ -986,7 +1516,7 @@
 
 .sapphire-bento-top h3 {
   margin: 0 0 6px;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   color: #ffffff;
   letter-spacing: -0.01em;
@@ -994,8 +1524,8 @@
 
 .sapphire-bento-top p {
   margin: 0;
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: 14px;
+  line-height: 1.55;
   color: #9ca3af;
 }
 
@@ -1012,8 +1542,9 @@
   color: #6b7280;
 }
 
-/* Primary Electric Royal Blue Button (kept BLUE per rules) */
-.sapphire-blue-btn {
+/* Primary Electric Royal Blue 3D Tactile Button (kept BLUE per rules) */
+.sapphire-blue-btn,
+.sapphire-3d-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1021,25 +1552,43 @@
   height: 38px;
   padding: 0 16px;
   border-radius: 10px;
-  border: 0;
-  background: #2563eb;
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 150ms ease, transform 110ms ease, box-shadow 150ms ease;
+  will-change: transform;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 3px 0 #1e40af,
+    0 8px 20px rgba(37, 99, 235, 0.28);
+  transition: background 150ms ease, transform 110ms ease, box-shadow 150ms ease, filter 150ms ease;
 }
 
-.sapphire-blue-btn:hover:not(:disabled) {
-  background: #1d4ed8;
-  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.28);
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-blue-btn:hover:not(:disabled),
+  .sapphire-3d-btn:hover:not(:disabled) {
+    filter: brightness(1.08);
+    transform: translate3d(0, -1px, 0);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.3),
+      0 4px 0 #1e40af,
+      0 12px 26px rgba(37, 99, 235, 0.38);
+  }
 }
 
-.sapphire-blue-btn:active:not(:disabled) {
-  transform: scale(0.96);
+.sapphire-blue-btn:active:not(:disabled),
+.sapphire-3d-btn:active:not(:disabled) {
+  transform: translate3d(0, 1px, 0) scale(0.97) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 0 #1e40af,
+    0 3px 8px rgba(0, 0, 0, 0.35);
 }
 
-.sapphire-blue-btn:disabled {
+.sapphire-blue-btn:disabled,
+.sapphire-3d-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -1058,16 +1607,19 @@
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
+  will-change: transform;
   transition: background 150ms ease, transform 110ms ease;
 }
 
-.sapphire-danger-btn:hover {
-  background: rgba(248, 113, 113, 0.2);
-  color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-danger-btn:hover {
+    background: rgba(248, 113, 113, 0.2);
+    color: #ffffff;
+  }
 }
 
 .sapphire-danger-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 /* ==========================================================================
@@ -1626,20 +2178,29 @@ html[data-motion="reduced"] *::after {
 }
 
 .sapphire-main .blue-button {
-  background: #2563eb;
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  border: 1px solid rgba(96, 165, 250, 0.45);
   border-radius: 10px;
   padding: 10px 16px;
   font-size: 13.5px;
   font-weight: 600;
+  will-change: transform;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 3px 0 #1e40af,
+    0 8px 20px rgba(37, 99, 235, 0.28);
+  transition: background 150ms ease, transform 110ms ease, box-shadow 150ms ease, filter 150ms ease;
 }
 
-.sapphire-main .blue-button:hover {
-  background: #1d4ed8;
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-main .blue-button:hover {
+    filter: brightness(1.08);
+    transform: translate3d(0, -1px, 0);
+  }
 }
 
 .sapphire-main .blue-button:active {
-  transform: scale(0.96);
+  transform: translate3d(0, 1px, 0) scale(0.97);
 }
 
 .sapphire-main .fa-subtabs button.active {
@@ -1683,7 +2244,7 @@ html[data-motion="reduced"] *::after {
   }
 
   .sapphire-main {
-    padding: 22px 16px 56px;
+    padding: 24px 16px 84px;
   }
 
   .sapphire-bento-grid {
@@ -1697,6 +2258,34 @@ html[data-motion="reduced"] *::after {
 
   .sapphire-legal-toc {
     position: static;
+  }
+}
+
+@media (max-width: 760px) {
+  .sapphire-setting-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 18px;
+  }
+
+  .sapphire-setting-control {
+    min-width: 0;
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .sapphire-compact-input {
+    width: 100%;
+  }
+
+  .sapphire-unsaved-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sapphire-unsaved-actions {
+    justify-content: flex-end;
   }
 }
 

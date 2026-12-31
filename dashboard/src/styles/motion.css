@@ -372,6 +372,20 @@
   flex-shrink: 0;
   display: grid;
   place-items: center;
+  animation: faToastCheckBlurSwap 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes faToastCheckBlurSwap {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
 }
 
 .fa-toast-check-svg {
@@ -561,13 +575,4 @@
   }
 }
 
-/* Reduced motion guard */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
+/* Reduced motion is explicitly scoped to html[data-motion="reduced"] in sapphire.css */

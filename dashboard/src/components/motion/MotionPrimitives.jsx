@@ -8,6 +8,48 @@ import React, {
   useState,
 } from "react";
 import { Check, Search, X } from "lucide-react";
+import { isAppReducedMotion } from "../../utils/webSettings";
+
+const MotionConfigContext = createContext({ reducedMotion: "never", isReduced: false });
+
+export function MotionConfig({ reducedMotion = "never", children }) {
+  const [explicitReduced, setExplicitReduced] = useState(() =>
+    reducedMotion === "always" ? true : isAppReducedMotion()
+  );
+
+  useEffect(() => {
+    if (reducedMotion === "always") {
+      setExplicitReduced(true);
+      return undefined;
+    }
+    const sync = () => setExplicitReduced(isAppReducedMotion());
+    sync();
+    window.addEventListener("fa-motion-change", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("fa-motion-change", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, [reducedMotion]);
+
+  const value = useMemo(
+    () => ({
+      reducedMotion: explicitReduced ? "always" : "never",
+      isReduced: explicitReduced,
+    }),
+    [explicitReduced]
+  );
+
+  return (
+    <MotionConfigContext.Provider value={value}>
+      {children}
+    </MotionConfigContext.Provider>
+  );
+}
+
+export function useMotionConfig() {
+  return useContext(MotionConfigContext);
+}
 
 /* ==========================================================================
    1. 3D CARD TILT & RADIAL CURSOR GLARE
@@ -24,10 +66,15 @@ export function TiltCard({
   const canHoverRef = useRef(false);
 
   useEffect(() => {
-    canHoverRef.current =
-      typeof window !== "undefined" &&
-      window.matchMedia("(hover: hover) and (pointer: fine)").matches &&
-      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const updateCanHover = () => {
+      canHoverRef.current =
+        typeof window !== "undefined" &&
+        window.matchMedia("(hover: hover) and (pointer: fine)").matches &&
+        !isAppReducedMotion();
+    };
+    updateCanHover();
+    window.addEventListener("fa-motion-change", updateCanHover);
+    return () => window.removeEventListener("fa-motion-change", updateCanHover);
   }, []);
 
   const handleMove = useCallback(
@@ -508,7 +555,7 @@ export function ConfettiBurst({ triggerKey }) {
 
   useEffect(() => {
     if (!triggerKey) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (isAppReducedMotion()) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");

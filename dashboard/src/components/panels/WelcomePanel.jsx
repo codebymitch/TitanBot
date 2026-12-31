@@ -1,48 +1,77 @@
-import React, { useState } from 'react';
-import { Send, Sparkles } from 'lucide-react';
-import { ChannelSelect, MultiEntityPicker, ToggleSwitch } from '../UiPrimitives';
+import React, { useMemo, useState } from 'react';
+import { Send, Sparkles, UserCheck } from 'lucide-react';
+import {
+  ChannelSelect,
+  InlinePillPicker,
+  ModuleHeader,
+  SettingRow,
+  SettingsCard,
+  SquashToggle,
+  UnsavedChangesBar,
+} from '../UiPrimitives';
 
 export default function WelcomePanel({ bundle, runAction }) {
   const meta = bundle?.metadata || {};
   const initial = bundle?.welcomeConfig || {};
-  const [form, setForm] = useState({
-    enabled: Boolean(initial.enabled),
-    channelId: initial.channelId || null,
-    welcomeMessage: initial.welcomeMessage || 'Welcome {user} to {server}!',
-    welcomePing: Boolean(initial.welcomePing),
-    welcomeImage: initial.welcomeImage || '',
-    welcomeEmbed: {
-      title: initial.welcomeEmbed?.title || '🎉 Welcome!',
-      color: initial.welcomeEmbed?.color || '#57F287',
-      footer: initial.welcomeEmbed?.footer || 'Welcome to {server}!',
-      thumbnail: initial.welcomeEmbed?.thumbnail !== false,
-    },
-    goodbyeEnabled: Boolean(initial.goodbyeEnabled),
-    goodbyeChannelId: initial.goodbyeChannelId || null,
-    leaveMessage: initial.leaveMessage || '{user.tag} has left the server.',
-    goodbyePing: Boolean(initial.goodbyePing),
-    leaveEmbed: {
-      title: initial.leaveEmbed?.title || '👋 Goodbye',
-      color: initial.leaveEmbed?.color || '#ED4245',
-      footer: initial.leaveEmbed?.footer || 'Goodbye from {server}!',
-      thumbnail: initial.leaveEmbed?.thumbnail !== false,
-    },
-    boostEnabled: Boolean(initial.boostEnabled),
-    boostChannelId: initial.boostChannelId || bundle?.guildConfig?.templates?.boostChannelId || null,
-    boostMessage:
-      initial.boostMessage ||
-      bundle?.guildConfig?.templates?.boostMessage ||
-      '💎 Thank you {user} for boosting **{server}**!',
-    roleIds: initial.roleIds || [],
-    botRoleIds: initial.botRoleIds || [],
-    autoRoleDelay: initial.autoRoleDelay || 0,
-  });
+
+  const initialState = useMemo(
+    () => ({
+      enabled: Boolean(initial.enabled),
+      channelId: initial.channelId || null,
+      welcomeMessage: initial.welcomeMessage || 'Welcome {user} to {server}!',
+      welcomePing: Boolean(initial.welcomePing),
+      welcomeImage: initial.welcomeImage || '',
+      welcomeEmbed: {
+        title: initial.welcomeEmbed?.title || '🎉 Welcome!',
+        color: initial.welcomeEmbed?.color || '#57F287',
+        footer: initial.welcomeEmbed?.footer || 'Welcome to {server}!',
+        thumbnail: initial.welcomeEmbed?.thumbnail !== false,
+      },
+      goodbyeEnabled: Boolean(initial.goodbyeEnabled),
+      goodbyeChannelId: initial.goodbyeChannelId || null,
+      leaveMessage: initial.leaveMessage || '{user.tag} has left the server.',
+      goodbyePing: Boolean(initial.goodbyePing),
+      leaveEmbed: {
+        title: initial.leaveEmbed?.title || '👋 Goodbye',
+        color: initial.leaveEmbed?.color || '#ED4245',
+        footer: initial.leaveEmbed?.footer || 'Goodbye from {server}!',
+        thumbnail: initial.leaveEmbed?.thumbnail !== false,
+      },
+      boostEnabled: Boolean(initial.boostEnabled),
+      boostChannelId: initial.boostChannelId || bundle?.guildConfig?.templates?.boostChannelId || null,
+      boostMessage:
+        initial.boostMessage ||
+        bundle?.guildConfig?.templates?.boostMessage ||
+        '💎 Thank you {user} for boosting **{server}**!',
+      roleIds: initial.roleIds || [],
+      botRoleIds: initial.botRoleIds || [],
+      autoRoleDelay: initial.autoRoleDelay || 0,
+    }),
+    [initial, bundle?.guildConfig?.templates?.boostChannelId, bundle?.guildConfig?.templates?.boostMessage]
+  );
+
+  const [form, setForm] = useState(initialState);
+  const [saving, setSaving] = useState(false);
+
+  const dirty = useMemo(
+    () => JSON.stringify(form) !== JSON.stringify(initialState),
+    [form, initialState]
+  );
 
   async function saveWelcome(nextState = form) {
-    await runAction('update-welcome', {
-      ...nextState,
-      welcomeImage: nextState.welcomeImage || null,
-    }, 'Welcome & Auto-Role settings saved');
+    setSaving(true);
+    try {
+      await runAction(
+        'update-welcome',
+        {
+          ...nextState,
+          welcomeImage: nextState.welcomeImage || null,
+        },
+        'Welcome & boost settings saved'
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   function updateField(patch) {
@@ -57,42 +86,67 @@ export default function WelcomePanel({ bundle, runAction }) {
 
   return (
     <div className="dash-content">
-      <div className="module-title">
-        <div className="eyebrow">WELCOME, LEAVE &amp; AUTO-ROLES</div>
-        <h2>Greet members <em>with intent.</em></h2>
-        <p>Design welcome/goodbye embeds, assign member &amp; bot auto-roles, and fire a live test into Discord.</p>
-      </div>
+      <ModuleHeader
+        icon={UserCheck}
+        title="Welcome & Boosts"
+        description="Customize welcome greetings, goodbye messages, server boost thank-yous, and auto-join roles."
+        helpText="Use {user}, {username}, {server}, and {memberCount} in templates. Click Save Changes at the bottom to update."
+      />
 
-      <div className="fa-split-grid">
-        <section className="fa-card">
-          <div className="fa-card-head">
-            <div>
-              <div className="eyebrow">JOIN EMBED BUILDER</div>
-              <h3>Welcome Message</h3>
-            </div>
-            <ToggleSwitch
-              label="Welcome Enabled"
-              checked={form.enabled}
-              onChange={(val) => {
-                const next = { ...form, enabled: val };
-                setForm(next);
-                saveWelcome(next);
-              }}
-            />
-          </div>
-
-          <div className="fa-form-grid">
-            <div className="fa-field">
-              <label>Welcome Channel</label>
-              <ChannelSelect
-                channels={meta.channels || []}
-                filter="text"
-                value={form.channelId}
-                onChange={(id) => updateField({ channelId: id })}
+      <div className="fa-stack">
+        <SettingsCard
+          title="Welcome Greeting"
+          description="Send a customized welcome embed when a new member joins."
+          action={
+            <div className="sapphire-inline-controls">
+              <button
+                type="button"
+                className="sapphire-ghost-btn"
+                onClick={async () => {
+                  await saveWelcome(form);
+                  await runAction('test-welcome', { channelId: form.channelId }, 'Test welcome message sent');
+                }}
+              >
+                <Send size={13} /> Send Test
+              </button>
+              <SquashToggle
+                label="Welcome Enabled"
+                checked={form.enabled}
+                onChange={(val) => {
+                  const next = { ...form, enabled: val };
+                  setForm(next);
+                  saveWelcome(next);
+                }}
               />
             </div>
-            <div className="fa-field">
-              <label>Embed Accent Color</label>
+          }
+        >
+          <SettingRow title="Welcome Channel" description="Text channel where welcome cards are posted.">
+            <ChannelSelect
+              channels={meta.channels || []}
+              filter="text"
+              value={form.channelId}
+              onChange={(id) => updateField({ channelId: id })}
+            />
+          </SettingRow>
+
+          <SettingRow title="Ping Member Above Embed" description="Mention the new member right above the embed card.">
+            <SquashToggle
+              label="Ping on welcome"
+              checked={form.welcomePing}
+              onChange={(val) => updateField({ welcomePing: val })}
+            />
+          </SettingRow>
+
+          <SettingRow title="Embed Title & Accent Color" description="Title text and left accent stripe color.">
+            <div className="sapphire-inline-controls">
+              <input
+                type="text"
+                className="fa-input sapphire-compact-input"
+                maxLength={256}
+                value={form.welcomeEmbed.title}
+                onChange={(e) => updateField({ welcomeEmbed: { ...form.welcomeEmbed, title: e.target.value } })}
+              />
               <input
                 type="color"
                 className="fa-color"
@@ -100,218 +154,166 @@ export default function WelcomePanel({ bundle, runAction }) {
                 onChange={(e) => updateField({ welcomeEmbed: { ...form.welcomeEmbed, color: e.target.value } })}
               />
             </div>
-            <div className="fa-field full">
-              <label>Embed Title</label>
-              <input
-                type="text"
-                className="fa-input"
-                maxLength={256}
-                value={form.welcomeEmbed.title}
-                onChange={(e) => updateField({ welcomeEmbed: { ...form.welcomeEmbed, title: e.target.value } })}
-              />
-            </div>
-            <div className="fa-field full">
-              <label>Message Body (Variables: {'{user}'}, {'{username}'}, {'{server}'}, {'{memberCount}'})</label>
-              <textarea
-                className="fa-textarea"
-                rows={3}
-                maxLength={2000}
-                value={form.welcomeMessage}
-                onChange={(e) => updateField({ welcomeMessage: e.target.value })}
-              />
-            </div>
-            <div className="fa-field full">
-              <label>Banner Image URL (optional)</label>
-              <input
-                type="url"
-                className="fa-input"
-                placeholder="https://..."
-                value={form.welcomeImage}
-                onChange={(e) => updateField({ welcomeImage: e.target.value })}
-              />
-            </div>
-            <div className="fa-field">
-              <label>Ping Member Above Embed</label>
-              <ToggleSwitch
-                label="Ping on welcome"
-                checked={form.welcomePing}
-                onChange={(val) => updateField({ welcomePing: val })}
-              />
-            </div>
-          </div>
+          </SettingRow>
 
-          <div className="fa-row-actions" style={{ marginTop: 18 }}>
-            <button type="button" className="blue-button" onClick={() => saveWelcome(form)}>
-              Save Welcome &amp; Leave
-            </button>
-            <button
-              type="button"
-              className="fa-pill-btn"
-              onClick={async () => {
-                await saveWelcome(form);
-                await runAction('test-welcome', { channelId: form.channelId }, 'Sent live Test Welcome embed to Discord!');
-              }}
-            >
-              <Send size={13} /> Send Test Welcome
-            </button>
-          </div>
-        </section>
+          <SettingRow title="Banner Image URL" description="Optional banner image displayed inside the welcome card.">
+            <input
+              type="url"
+              className="fa-input sapphire-compact-input"
+              placeholder="https://..."
+              value={form.welcomeImage}
+              onChange={(e) => updateField({ welcomeImage: e.target.value })}
+            />
+          </SettingRow>
 
-        <section className="fa-card">
-          <div className="fa-card-head">
-            <div>
-              <div className="eyebrow">LIVE DISCORD PREVIEW</div>
-              <h3>Embed Preview</h3>
-            </div>
-            <Sparkles size={16} />
-          </div>
-          <div className="fa-discord-preview" style={{ borderLeftColor: form.welcomeEmbed.color }}>
-            {form.welcomePing && <div className="fa-discord-ping">@Member</div>}
-            <div className="fa-discord-embed">
-              <strong>{form.welcomeEmbed.title}</strong>
-              <p>{previewText}</p>
-              <div className="fa-discord-fields">
-                <div><small>User</small><span>Member#0000</span></div>
-                <div><small>Member Count</small><span>{meta.guild?.memberCount || 128}</span></div>
+          <SettingRow
+            title="Welcome Message Body"
+            description="Variables: {user}, {username}, {server}, {memberCount}"
+            stack
+          >
+            <textarea
+              className="fa-textarea"
+              rows={3}
+              maxLength={2000}
+              value={form.welcomeMessage}
+              onChange={(e) => updateField({ welcomeMessage: e.target.value })}
+            />
+            <div className="fa-discord-preview" style={{ borderLeftColor: form.welcomeEmbed.color, marginTop: 14, width: '100%' }}>
+              {form.welcomePing && <div className="fa-discord-ping">@Member</div>}
+              <div className="fa-discord-embed">
+                <strong><Sparkles size={13} style={{ marginRight: 6, verticalAlign: 'middle' }} />{form.welcomeEmbed.title}</strong>
+                <p>{previewText}</p>
+                {form.welcomeImage && <img src={form.welcomeImage} alt="Welcome banner" className="fa-discord-img" />}
+                <footer>{form.welcomeEmbed.footer.replace(/\{server\}/g, meta.guild?.name || 'Your Server')}</footer>
               </div>
-              {form.welcomeImage && <img src={form.welcomeImage} alt="Welcome banner" className="fa-discord-img" />}
-              <footer>{form.welcomeEmbed.footer.replace(/\{server\}/g, meta.guild?.name || 'Your Server')}</footer>
             </div>
-          </div>
+          </SettingRow>
+        </SettingsCard>
 
-          <div style={{ marginTop: 22 }}>
-            <div className="fa-card-head">
-              <div>
-                <div className="eyebrow">LEAVE SYSTEM</div>
-                <h3>Goodbye Message</h3>
-              </div>
-              <ToggleSwitch
+        <SettingsCard
+          title="Goodbye Message"
+          description="Send a farewell note when a member leaves the server."
+          action={
+            <div className="sapphire-inline-controls">
+              <button
+                type="button"
+                className="sapphire-ghost-btn"
+                onClick={async () => {
+                  await saveWelcome(form);
+                  await runAction('test-goodbye', { channelId: form.goodbyeChannelId }, 'Test goodbye message sent');
+                }}
+              >
+                <Send size={13} /> Send Test
+              </button>
+              <SquashToggle
                 label="Goodbye Enabled"
                 checked={form.goodbyeEnabled}
                 onChange={(val) => updateField({ goodbyeEnabled: val })}
               />
             </div>
-            <div className="fa-form-grid">
-              <div className="fa-field">
-                <label>Goodbye Channel</label>
-                <ChannelSelect
-                  channels={meta.channels || []}
-                  filter="text"
-                  value={form.goodbyeChannelId}
-                  onChange={(id) => updateField({ goodbyeChannelId: id })}
-                />
-              </div>
-              <div className="fa-field full">
-                <label>Leave Message</label>
-                <input
-                  type="text"
-                  className="fa-input"
-                  value={form.leaveMessage}
-                  onChange={(e) => updateField({ leaveMessage: e.target.value })}
-                />
-              </div>
-              <div className="full">
-                <button
-                  type="button"
-                  className="fa-pill-btn"
-                  onClick={async () => {
-                    await saveWelcome(form);
-                    await runAction('test-goodbye', { channelId: form.goodbyeChannelId }, 'Sent Test Goodbye embed to Discord');
-                  }}
-                >
-                  <Send size={13} /> Send Test Goodbye
-                </button>
-              </div>
-            </div>
-          </div>
-          <div style={{ marginTop: 22 }}>
-            <div className="fa-card-head">
-              <div>
-                <div className="eyebrow">SERVER BOOSTS</div>
-                <h3>Boost Thank-You Template</h3>
-              </div>
-              <ToggleSwitch
-                label="Boost Announcements"
-                checked={form.boostEnabled}
-                onChange={(val) => updateField({ boostEnabled: val })}
-              />
-            </div>
-            <div className="fa-form-grid">
-              <div className="fa-field">
-                <label>Boost Channel</label>
-                <ChannelSelect
-                  channels={meta.channels || []}
-                  filter="text"
-                  value={form.boostChannelId}
-                  onChange={(id) => updateField({ boostChannelId: id })}
-                />
-              </div>
-              <div className="fa-field full">
-                <label>Boost Message ({'{user}'}, {'{server}'})</label>
-                <input
-                  type="text"
-                  className="fa-input"
-                  maxLength={2000}
-                  value={form.boostMessage}
-                  onChange={(e) => updateField({ boostMessage: e.target.value })}
-                />
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
+          }
+        >
+          <SettingRow title="Goodbye Channel" description="Channel for leave messages.">
+            <ChannelSelect
+              channels={meta.channels || []}
+              filter="text"
+              value={form.goodbyeChannelId}
+              onChange={(id) => updateField({ goodbyeChannelId: id })}
+            />
+          </SettingRow>
 
-      <section className="fa-card" style={{ marginTop: 22 }}>
-        <div className="fa-card-head">
-          <div>
-            <div className="eyebrow">JOIN ROLE ASSIGNMENT</div>
-            <h3>Member &amp; Bot Auto-Roles</h3>
-          </div>
-          <div className="fa-inline-group">
-            <label style={{ fontSize: 11, color: '#8b93a1' }}>Delay (sec)</label>
+          <SettingRow title="Leave Message" description="Supports {user.tag} and {server}." stack>
+            <input
+              type="text"
+              className="fa-input"
+              value={form.leaveMessage}
+              onChange={(e) => updateField({ leaveMessage: e.target.value })}
+            />
+          </SettingRow>
+        </SettingsCard>
+
+        <SettingsCard
+          title="Server Boost Thank-You"
+          description="Celebrate members when they boost your Discord server."
+          action={
+            <SquashToggle
+              label="Boost Announcements"
+              checked={form.boostEnabled}
+              onChange={(val) => updateField({ boostEnabled: val })}
+            />
+          }
+        >
+          <SettingRow title="Boost Channel" description="Channel where boost celebrations are posted.">
+            <ChannelSelect
+              channels={meta.channels || []}
+              filter="text"
+              value={form.boostChannelId}
+              onChange={(id) => updateField({ boostChannelId: id })}
+            />
+          </SettingRow>
+
+          <SettingRow title="Boost Message" description="Supports {user} and {server}." stack>
+            <input
+              type="text"
+              className="fa-input"
+              maxLength={2000}
+              value={form.boostMessage}
+              onChange={(e) => updateField({ boostMessage: e.target.value })}
+            />
+          </SettingRow>
+        </SettingsCard>
+
+        <SettingsCard
+          title="Auto-Join Roles"
+          description="Automatically assign safe roles to humans or bots right after they join."
+        >
+          <SettingRow title="Assignment Delay (seconds)" description="Optional delay before assigning join roles (0–300s).">
             <input
               type="number"
               min={0}
               max={300}
-              className="fa-input small"
-              style={{ width: 90 }}
+              className="fa-input sapphire-number-input"
               value={form.autoRoleDelay}
-              onChange={(e) => updateField({ autoRoleDelay: Math.max(0, Math.min(300, Number(e.target.value) || 0)) })}
+              onChange={(e) =>
+                updateField({ autoRoleDelay: Math.max(0, Math.min(300, Number(e.target.value) || 0)) })
+              }
             />
-          </div>
-        </div>
-        <div className="fa-form-grid">
-          <div className="fa-field">
-            <label>Human Member Auto-Roles (hierarchy-safe)</label>
-            <MultiEntityPicker
+          </SettingRow>
+
+          <SettingRow title="Human Member Auto-Roles" description="Assigned automatically to new human members." stack>
+            <InlinePillPicker
               items={meta.roles || []}
               selectedIds={form.roleIds}
               type="role"
               onlySafeRoles
               maxItems={10}
               placeholder="Search safe roles..."
+              emptyText="No member auto-roles"
               onChange={(ids) => updateField({ roleIds: ids })}
             />
-          </div>
-          <div className="fa-field">
-            <label>Bot Auto-Roles</label>
-            <MultiEntityPicker
+          </SettingRow>
+
+          <SettingRow title="Bot Auto-Roles" description="Assigned automatically to newly invited bots." stack>
+            <InlinePillPicker
               items={meta.roles || []}
               selectedIds={form.botRoleIds}
               type="role"
               onlySafeRoles
               maxItems={10}
               placeholder="Search bot roles..."
+              emptyText="No bot auto-roles"
               onChange={(ids) => updateField({ botRoleIds: ids })}
             />
-          </div>
-          <div className="full">
-            <button type="button" className="blue-button" onClick={() => saveWelcome(form)}>
-              Save Auto-Roles
-            </button>
-          </div>
-        </div>
-      </section>
+          </SettingRow>
+        </SettingsCard>
+      </div>
+
+      <UnsavedChangesBar
+        dirty={dirty}
+        saving={saving}
+        onReset={() => setForm(initialState)}
+        onSave={() => saveWelcome(form)}
+      />
     </div>
   );
 }

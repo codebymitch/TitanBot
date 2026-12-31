@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { isAppReducedMotion } from "../../utils/webSettings";
 
 /*
  * 12x9 pixel-art crow/raven wingbeat sprite frames.
@@ -123,9 +124,7 @@ export default function PixelBirdsCanvas({ className = "", density = 26 }) {
     const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
 
-    const prefersReduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
+    const reducedAtMount = isAppReducedMotion();
 
     let width = window.innerWidth;
     let height = window.innerHeight;
@@ -179,6 +178,7 @@ export default function PixelBirdsCanvas({ className = "", density = 26 }) {
       rafId = null;
       if (hidden || !inView) return;
 
+      const reducedNow = isAppReducedMotion();
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
       const t = now * 0.001;
@@ -191,7 +191,7 @@ export default function PixelBirdsCanvas({ className = "", density = 26 }) {
 
       for (let i = 0; i < birds.length; i++) {
         const b = birds[i];
-        if (!prefersReduced) {
+        if (!reducedNow) {
           b.x -= b.speed * dt;
           if (b.x < -b.pixelSize * 14) {
             const reset = createBird(width, height, true);
@@ -211,7 +211,7 @@ export default function PixelBirdsCanvas({ className = "", density = 26 }) {
         const snapX = Math.round(b.x);
         const snapY = Math.round(drawY);
 
-        const frameIndex = prefersReduced
+        const frameIndex = reducedNow
           ? 2
           : Math.floor((t * b.flapSpeed + b.phase) % FRAME_MAPS.length);
         const pixels = FRAME_MAPS[frameIndex];
@@ -228,10 +228,10 @@ export default function PixelBirdsCanvas({ className = "", density = 26 }) {
 
       ctx.globalAlpha = 1;
 
-      const reducedNow =
-        prefersReduced || document.documentElement.getAttribute("data-motion") === "reduced";
       if (!reducedNow && !hidden && inView) {
         rafId = requestAnimationFrame(drawFrame);
+      } else if (reducedAtMount) {
+        // Rendered initial static frame when reduced motion is explicitly enabled
       }
     };
 

@@ -37,18 +37,25 @@ export function normalizeText(value, maxLength = 2000) {
   return codepoints.slice(0, maxLength).join('');
 }
 
+export function escapeRegExp(str) {
+  return String(str ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function sanitizeInputObject(value, depth = 0) {
   if (depth > 16) return null;
   if (value === null || value === undefined) return value;
   if (typeof value === 'string') return normalizeText(value, 8000);
-  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value === 'boolean') return value;
   if (Array.isArray(value)) {
-    return value.map((item) => sanitizeInputObject(item, depth + 1));
+    return value.slice(0, 500).map((item) => sanitizeInputObject(item, depth + 1));
   }
   if (typeof value === 'object') {
     const clean = {};
+    let count = 0;
     for (const [k, v] of Object.entries(value)) {
-      if (FORBIDDEN_KEYS.has(k)) continue;
+      if (FORBIDDEN_KEYS.has(k) || !Object.prototype.hasOwnProperty.call(value, k)) continue;
+      if (++count > 500) break;
       clean[k] = sanitizeInputObject(v, depth + 1);
     }
     return clean;
@@ -169,13 +176,14 @@ export function clearCookie(res, name, httpOnly = true) {
 }
 
 export function getClientIp(req) {
-  // Trust only a single proxy hop (Vercel / Railway edge) to prevent X-Forwarded-For spoofing
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    const ips = forwarded.split(',').map((s) => s.trim()).filter(Boolean);
-    if (ips.length > 0) {
-      return ips[ips.length - 1];
-    }
+  // Prefer edge-verified platform headers rather than client-spoofable X-Forwarded-For chains
+  const vercelIp = req.headers['x-vercel-forwarded-for'];
+  if (typeof vercelIp === 'string' && vercelIp.trim()) {
+    return vercelIp.split(',')[0].trim();
+  }
+  const realIp = req.headers['x-real-ip'] || req.headers['cf-connecting-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) {
+    return realIp.split(',')[0].trim();
   }
   return req.socket?.remoteAddress || 'unknown';
 }
@@ -213,7 +221,7 @@ export function applySecurityHeaders(res) {
 export async function sendJson(req, res, status, data) {
   applySecurityHeaders(res);
   res.statusCode = status;
-  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
   const jsonStr = JSON.stringify(data);
@@ -247,7 +255,7 @@ export function sendRedirect(res, url) {
   applySecurityHeaders(res);
   res.statusCode = 302;
   res.setHeader('Location', url);
-  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cache-Control', 'private, no-store');
   res.end();
 }
 
@@ -293,21 +301,18 @@ export function verifyCsrfAndOrigin(req, frontendUrl) {
     return { ok: true };
   }
 
-  const hostHeader = req.headers['x-forwarded-host'] || req.headers.host;
-  const hostValue = typeof hostHeader === 'string' ? hostHeader.split(',')[0].trim() : '';
-
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
   const allowedOrigins = new Set(
     [
       frontendUrl.replace(/\/$/, ''),
       'https://fallen-angel-ruby.vercel.app',
       process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.replace(/\/$/, '')}` : '',
-      process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/\/$/, '')}` : '',
-      hostValue ? `https://${hostValue}` : '',
-      hostValue ? `http://${hostValue}` : '',
-      'http://localhost:5173',
-      'http://localhost:3001',
-      'http://127.0.0.1:5173',
-      'http://127.0.0.1:3001',
+      process.env.VERCEL_PROJECT_PRODUCTION_URL
+        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/\/$/, '')}`
+        : '',
+      ...(!isProd
+        ? ['http://localhost:5173', 'http://localhost:3001', 'http://127.0.0.1:5173', 'http://127.0.0.1:3001']
+        : []),
     ].filter(Boolean)
   );
 
