@@ -22,6 +22,13 @@ function parseRouteFromLocation() {
   if (dashMatch) {
     return { view: "dashboard", guildId: dashMatch[1] };
   }
+  const portalMatch = pathname.match(/^\/portal\/(\d{17,20})$/);
+  if (portalMatch) {
+    return { view: "member", guildId: portalMatch[1] };
+  }
+  if (pathname === "/portal") {
+    return { view: "member", guildId: null };
+  }
   if (pathname === "/servers") {
     return { view: "servers", guildId: null };
   }
@@ -79,6 +86,7 @@ export default function App() {
         if (match) {
           setSelectedServer(match);
           if (desiredView === "member" && match.installed) {
+            window.history.replaceState({}, "", `/portal/${match.id}`);
             setScreen("member");
             return;
           }
@@ -88,9 +96,20 @@ export default function App() {
             return;
           }
           if (match.installed) {
+            window.history.replaceState({}, "", `/portal/${match.id}`);
             setScreen("member");
             return;
           }
+        }
+      }
+
+      if (desiredView === "member") {
+        const firstInstalled = guilds.find((g) => g.installed);
+        if (firstInstalled) {
+          setSelectedServer(firstInstalled);
+          window.history.replaceState({}, "", `/portal/${firstInstalled.id}`);
+          setScreen("member");
+          return;
         }
       }
 
@@ -190,6 +209,7 @@ export default function App() {
 
   function selectMember(server) {
     setSelectedServer(server);
+    window.history.pushState({}, "", `/portal/${server.id}`);
     setScreen("member");
   }
 
@@ -295,9 +315,12 @@ export default function App() {
     return (
       <MemberPortal
         server={selectedServer}
+        guilds={session?.guilds || []}
         user={session?.user}
+        onSelectMember={selectMember}
         onBackToServers={navigateToServers}
         onSwitchToAdmin={() => selectAdmin(selectedServer)}
+        onLanding={navigateToLanding}
         onLogout={logout}
       />
     );
@@ -313,7 +336,7 @@ export default function App() {
         onInstallBot={installBot}
         onSwitchServer={navigateToServers}
         onLanding={navigateToLanding}
-        onSwitchToMember={() => setScreen("member")}
+        onSwitchToMember={() => selectMember(selectedServer)}
         onLogout={logout}
       />
     );

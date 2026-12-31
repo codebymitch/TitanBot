@@ -67,6 +67,12 @@ export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
     channelType: 'voice',
     categoryId: '',
   });
+  const [newChannelForm, setNewChannelForm] = useState({
+    name: '',
+    type: 'text',
+    parentId: '',
+  });
+  const [creatingChannel, setCreatingChannel] = useState(false);
 
   const locksDirty = useMemo(
     () => JSON.stringify(lockDraft) !== JSON.stringify(initialLocks),
@@ -128,16 +134,79 @@ export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
     reloadBundle?.();
   }
 
+  async function createNewChannel(e) {
+    e.preventDefault();
+    if (!newChannelForm.name.trim()) return;
+    setCreatingChannel(true);
+    try {
+      await runAction(
+        'create-channel',
+        {
+          name: newChannelForm.name.trim().slice(0, 100),
+          type: newChannelForm.type,
+          parentId: newChannelForm.type === 'category' ? null : newChannelForm.parentId || null,
+        },
+        `Created ${newChannelForm.type} channel "${newChannelForm.name.trim()}"`
+      );
+      setNewChannelForm({ name: '', type: 'text', parentId: '' });
+      reloadBundle?.();
+    } finally {
+      setCreatingChannel(false);
+    }
+  }
+
   return (
     <div className="dash-content">
       <ModuleHeader
         icon={LayoutGrid}
         title="Layout & 1-Click Setup"
-        description="Lock commands to dedicated channels, manage live stat counters, and configure Join-to-Create voice rooms. Run /setup in Discord anytime for automatic server setup."
-        helpText="Map each feature to its own channel so members keep chats organized. Edited fields appear in the bottom Save Changes bar."
+        description="Map any user-made or bot-made channel, create new channels or categories, and configure Join-to-Create voice rooms."
+        helpText="Map each feature to any existing server channel or create brand-new channels directly from here."
       />
 
       <div className="fa-stack">
+        <SettingsCard
+          title="Create Channel or Category"
+          description="Spin up a new text channel, voice lounge, or category directly in your Discord server."
+        >
+          <SettingRow
+            title="New Channel Details"
+            description="Choose a name, channel type, and optional parent category."
+            stack
+          >
+            <form onSubmit={createNewChannel} className="sapphire-inline-create-box">
+              <input
+                type="text"
+                className="fa-input sapphire-compact-input"
+                placeholder="channel-name"
+                maxLength={100}
+                value={newChannelForm.name}
+                onChange={(e) => setNewChannelForm((f) => ({ ...f, name: e.target.value }))}
+              />
+              <select
+                className="fa-select"
+                value={newChannelForm.type}
+                onChange={(e) => setNewChannelForm((f) => ({ ...f, type: e.target.value }))}
+              >
+                <option value="text"># Text Channel</option>
+                <option value="voice">🔊 Voice Channel</option>
+                <option value="category">📁 Category</option>
+              </select>
+              {newChannelForm.type !== 'category' && (
+                <ChannelSelect
+                  channels={meta.channels || []}
+                  filter="category"
+                  value={newChannelForm.parentId}
+                  placeholder="Top of server"
+                  onChange={(id) => setNewChannelForm((f) => ({ ...f, parentId: id || '' }))}
+                />
+              )}
+              <button type="submit" className="sapphire-blue-btn sapphire-3d-btn" disabled={creatingChannel}>
+                <Plus size={14} /> {creatingChannel ? 'Creating...' : 'Create'}
+              </button>
+            </form>
+          </SettingRow>
+        </SettingsCard>
         <SettingsCard
           title="Join-to-Create Voice Lounges"
           description="Automatically spin up private temporary voice channels when members join a trigger channel."

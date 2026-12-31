@@ -1162,13 +1162,16 @@ export async function getAutomodStrikes(guildId, limit = 50) {
 
 export async function getMemberPortalData(guildId, userId) {
   const p = requirePool();
-  const [lvlRes, ecoRes, xpBoard, ecoBoard, transcripts, guildConfig] = await Promise.all([
+  const [lvlRes, ecoRes, xpBoard, ecoBoard, transcripts, guildConfig, giveaways, birthdays, slashCmds] = await Promise.all([
     p.query(`SELECT xp, level, total_xp FROM user_levels WHERE guild_id = $1 AND user_id = $2 LIMIT 1`, [guildId, userId]).catch(() => ({ rows: [] })),
     p.query(`SELECT balance, bank, data FROM economy WHERE guild_id = $1 AND user_id = $2 LIMIT 1`, [guildId, userId]).catch(() => ({ rows: [] })),
     getXpLeaderboard(guildId, 25),
     getEconomyLeaderboard(guildId, 25),
     listTranscripts(guildId, { ownerUserId: userId, limit: 25 }),
     getGuildConfig(guildId),
+    getGiveaways(guildId).catch(() => []),
+    getBirthdays(guildId).catch(() => ({})),
+    listCustomCommands(guildId).catch(() => []),
   ]);
 
   const lvl = lvlRes.rows[0] || { xp: 0, level: 0, total_xp: 0 };
@@ -1181,6 +1184,28 @@ export async function getMemberPortalData(guildId, userId) {
   const bank = Number(ecoData.bank ?? ecoRow.bank ?? 0) || 0;
   const bankLevel = Number(ecoData.bankLevel || 0);
   const maxBank = 5000 + bankLevel * 5000;
+
+  const activeGiveaways = (Array.isArray(giveaways) ? giveaways : []).filter((g) => !g.ended).slice(0, 12);
+  const birthdayList = Object.entries(birthdays || {}).map(([uid, info]) => ({
+    userId: uid,
+    month: Number(info?.month || 1),
+    day: Number(info?.day || 1),
+  }));
+
+  const mergedCustomCommands = [
+    ...(Array.isArray(guildConfig.customCommands) ? guildConfig.customCommands : [])
+      .filter((c) => c.enabled !== false)
+      .map((c) => ({
+        trigger: `${guildConfig.prefix || '!'}${c.trigger}`,
+        description: c.embedTitle || c.response || c.embedDescription || 'Custom response',
+      })),
+    ...(Array.isArray(slashCmds) ? slashCmds : [])
+      .filter((sc) => !(guildConfig.customCommands || []).some((c) => c.trigger?.toLowerCase() === sc.name?.toLowerCase()))
+      .map((sc) => ({
+        trigger: `/customcmd ${sc.name}`,
+        description: sc.title || sc.response || 'Custom tag',
+      })),
+  ];
 
   return {
     rank: {
@@ -1201,5 +1226,8 @@ export async function getMemberPortalData(guildId, userId) {
     xpLeaderboard: xpBoard,
     economyLeaderboard: ecoBoard,
     transcripts,
+    giveaways: activeGiveaways,
+    birthdays: birthdayList,
+    customCommands: mergedCustomCommands,
   };
 }

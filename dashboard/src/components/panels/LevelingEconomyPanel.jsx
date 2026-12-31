@@ -7,6 +7,7 @@ import {
   RoleSelect,
   SettingRow,
   SettingsCard,
+  SlidingTabBar,
   SquashToggle,
   UnsavedChangesBar,
 } from '../UiPrimitives';
@@ -64,11 +65,11 @@ export default function LevelingEconomyPanel({ bundle, patchConfig }) {
   const dirty = lvlDirty || ecoDirty;
 
   function updateLeveling(partial, msg) {
-    patchConfig('leveling', { leveling: { ...leveling, ...partial } }, msg);
+    patchConfig('leveling', { leveling: partial }, msg);
   }
 
   function updateEconomy(partial, msg) {
-    patchConfig('economy', { economySettings: { ...economy, ...partial } }, msg);
+    patchConfig('economy', { economySettings: partial }, msg);
   }
 
   async function saveUnsaved() {
@@ -79,7 +80,6 @@ export default function LevelingEconomyPanel({ bundle, patchConfig }) {
         const minXp = Math.max(1, Number(lvlDraft.xpMin) || 1);
         const maxXp = Math.max(minXp, Number(lvlDraft.xpMax) || minXp);
         patch.leveling = {
-          ...leveling,
           xpMultiplier: Math.max(0.1, Math.min(10, Number(lvlDraft.xpMultiplier) || 1)),
           xpCooldown: Math.max(0, Number(lvlDraft.xpCooldown) || 0),
           xpPerMessage: { min: minXp, max: maxXp },
@@ -88,7 +88,6 @@ export default function LevelingEconomyPanel({ bundle, patchConfig }) {
       }
       if (ecoDirty) {
         patch.economySettings = {
-          ...economy,
           currencyName: ecoDraft.currencyName.trim() || 'coins',
           currencySymbol: ecoDraft.currencySymbol.trim() || '$',
           dailyAmount: Math.max(0, Number(ecoDraft.dailyAmount) || 0),
@@ -463,14 +462,14 @@ export default function LevelingEconomyPanel({ bundle, patchConfig }) {
           title="Server Leaderboards"
           description="Top active members ranked by XP and net worth."
           action={
-            <div className="fa-tabs">
-              <button type="button" className={boardTab === 'xp' ? 'active' : ''} onClick={() => setBoardTab('xp')}>
-                XP Levels
-              </button>
-              <button type="button" className={boardTab === 'economy' ? 'active' : ''} onClick={() => setBoardTab('economy')}>
-                Economy
-              </button>
-            </div>
+            <SlidingTabBar
+              activeTab={boardTab}
+              onChange={setBoardTab}
+              tabs={[
+                { key: 'xp', label: 'XP Levels' },
+                { key: 'economy', label: 'Economy' },
+              ]}
+            />
           }
         >
           <div style={{ padding: '18px 24px' }}>

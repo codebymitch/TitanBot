@@ -45,7 +45,7 @@ export default function LoggingPanel({ bundle, patchConfig }) {
               onChange={(val) =>
                 patchConfig(
                   'logging',
-                  { logging: { ...logging, enabled: val } },
+                  { logging: { enabled: val } },
                   `Logging ${val ? 'enabled' : 'disabled'}`
                 )
               }
@@ -64,7 +64,7 @@ export default function LoggingPanel({ bundle, patchConfig }) {
               onChange={(id) =>
                 patchConfig(
                   'logging',
-                  { logging: { ...logging, channels: { ...(logging.channels || {}), audit: id } } },
+                  { logging: { channels: { audit: id } } },
                   'Audit log channel updated'
                 )
               }
@@ -83,7 +83,7 @@ export default function LoggingPanel({ bundle, patchConfig }) {
               onChange={(id) =>
                 patchConfig(
                   'logging',
-                  { logging: { ...logging, channels: { ...(logging.channels || {}), applications: id } } },
+                  { logging: { channels: { applications: id } } },
                   'Applications log channel updated'
                 )
               }
@@ -102,7 +102,7 @@ export default function LoggingPanel({ bundle, patchConfig }) {
               onChange={(id) =>
                 patchConfig(
                   'logging',
-                  { logging: { ...logging, channels: { ...(logging.channels || {}), reports: id } } },
+                  { logging: { channels: { reports: id } } },
                   'Reports log channel updated'
                 )
               }
@@ -123,7 +123,7 @@ export default function LoggingPanel({ bundle, patchConfig }) {
               onChange={(ids) =>
                 patchConfig(
                   'logging',
-                  { logging: { ...logging, ignore: { ...(logging.ignore || {}), channels: ids } } },
+                  { logging: { ignore: { channels: ids } } },
                   'Ignored log channels updated'
                 )
               }
@@ -147,8 +147,7 @@ export default function LoggingPanel({ bundle, patchConfig }) {
                       'logging',
                       {
                         logging: {
-                          ...logging,
-                          enabledEvents: { ...(logging.enabledEvents || {}), [ev.key]: val },
+                          enabledEvents: { [ev.key]: val },
                         },
                       },
                       `${ev.label} logging ${val ? 'enabled' : 'disabled'}`

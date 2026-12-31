@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Sparkles, Users } from 'lucide-react';
+import { Plus, Sparkles, Users } from 'lucide-react';
 import {
   InlinePillPicker,
   ModuleHeader,
@@ -69,6 +69,8 @@ export default function RolesProgressionPanel({ bundle, runAction, reloadBundle 
   const [tierRoles, setTierRoles] = useState(initialTiers);
   const [achRoles, setAchRoles] = useState(initialAchs);
   const [saving, setSaving] = useState(false);
+  const [newRoleForm, setNewRoleForm] = useState({ name: '', color: '#F5C418', hoist: true });
+  const [creatingRole, setCreatingRole] = useState(false);
 
   const joinDirty = useMemo(
     () =>
@@ -104,6 +106,27 @@ export default function RolesProgressionPanel({ bundle, runAction, reloadBundle 
     reloadBundle?.();
   }
 
+  async function handleCreateRole(e) {
+    e.preventDefault();
+    if (!newRoleForm.name.trim()) return;
+    setCreatingRole(true);
+    try {
+      await runAction(
+        'create-role',
+        {
+          name: newRoleForm.name.trim().slice(0, 100),
+          color: newRoleForm.color,
+          hoist: newRoleForm.hoist,
+        },
+        `Created role @${newRoleForm.name.trim()}`
+      );
+      setNewRoleForm({ name: '', color: '#F5C418', hoist: true });
+      reloadBundle?.();
+    } finally {
+      setCreatingRole(false);
+    }
+  }
+
   async function handleSaveAll() {
     setSaving(true);
     try {
@@ -137,11 +160,50 @@ export default function RolesProgressionPanel({ bundle, runAction, reloadBundle 
       <ModuleHeader
         icon={Users}
         title="Join & Grind Roles"
-        description="Assign auto-join roles, 6 chat level tiers, and 5 economy habit badges."
-        helpText="Use Auto-Create Missing if you want Fallen Angel to automatically create any unassigned tier or badge roles in Discord."
+        description="Assign any server roles or create custom Discord roles for auto-join, 6 chat level tiers, and 5 economy habit badges."
+        helpText="Create brand-new Discord roles below or map any existing role on your server."
       />
 
       <div className="fa-stack">
+        <SettingsCard
+          title="Create Custom Discord Role"
+          description="Create a new role directly in your server with a custom name, color, and member-list separation."
+        >
+          <SettingRow
+            title="New Role Details"
+            description="Role appears immediately in every role picker across the dashboard."
+            stack
+          >
+            <form onSubmit={handleCreateRole} className="sapphire-inline-create-box">
+              <input
+                type="text"
+                className="fa-input sapphire-compact-input"
+                placeholder="Role name (e.g. VIP Member)"
+                maxLength={100}
+                value={newRoleForm.name}
+                onChange={(e) => setNewRoleForm((f) => ({ ...f, name: e.target.value }))}
+              />
+              <input
+                type="color"
+                className="fa-color"
+                value={newRoleForm.color}
+                onChange={(e) => setNewRoleForm((f) => ({ ...f, color: e.target.value }))}
+              />
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#D4D4D8' }}>
+                <input
+                  type="checkbox"
+                  checked={newRoleForm.hoist}
+                  onChange={(e) => setNewRoleForm((f) => ({ ...f, hoist: e.target.checked }))}
+                />
+                <span>Display separately</span>
+              </label>
+              <button type="submit" className="sapphire-blue-btn sapphire-3d-btn" disabled={creatingRole}>
+                <Plus size={14} /> {creatingRole ? 'Creating...' : 'Create Role'}
+              </button>
+            </form>
+          </SettingRow>
+        </SettingsCard>
+
         <SettingsCard
           title="Auto-Join Roles"
           description="Roles automatically granted right when humans or bots join."

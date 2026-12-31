@@ -7,6 +7,7 @@ import {
   RoleSelect,
   SettingRow,
   SettingsCard,
+  SlidingTabBar,
   SquashToggle,
   UnsavedChangesBar,
   useDebouncedValue,
@@ -81,30 +82,14 @@ export default function ModerationPanel({
   const effectiveBadWordsEnabled = isLegacyUnconfigured ? true : Boolean(automod.badWordsEnabled);
 
   function updateAutoMod(partial, message) {
-    const nextEnabled = partial.enabled !== undefined ? partial.enabled : effectiveAutoModEnabled;
-    const nextMode =
-      partial.mode !== undefined
-        ? partial.mode
-        : !nextEnabled
-          ? 'off'
-          : automod.mode === 'off'
-            ? 'medium'
-            : automod.mode || 'medium';
-    return patchConfig(
-      'automod',
-      {
-        automod: {
-          ...automod,
-          enabled: nextEnabled,
-          mode: nextMode,
-          configuredInDashboard: true,
-          spamEnabled: partial.spamEnabled !== undefined ? partial.spamEnabled : effectiveSpamEnabled,
-          badWordsEnabled: partial.badWordsEnabled !== undefined ? partial.badWordsEnabled : effectiveBadWordsEnabled,
-          ...partial,
-        },
-      },
-      message
-    );
+    const patch = {
+      configuredInDashboard: true,
+      ...partial,
+    };
+    if (partial.enabled !== undefined && partial.mode === undefined) {
+      patch.mode = partial.enabled ? (automod.mode === 'off' ? 'medium' : automod.mode || 'medium') : 'off';
+    }
+    return patchConfig('automod', { automod: patch }, message);
   }
 
   const dirty = useMemo(
@@ -190,30 +175,20 @@ export default function ModerationPanel({
         helpText="Filter toggles save immediately. Ignored channels and roles use inline pill menus with zero clutter."
       />
 
-      <div className="fa-subtabs">
-        <button type="button" className={subTab === 'automod' ? 'active' : ''} onClick={() => setSubTab('automod')}>
-          Auto-Mod &amp; Anti-Raid
-        </button>
-        <button type="button" className={subTab === 'actions' ? 'active' : ''} onClick={() => setSubTab('actions')}>
-          Mod Action
-        </button>
-        <button
-          type="button"
-          className={subTab === 'cases' ? 'active' : ''}
-          onClick={() => {
-            setSubTab('cases');
-            fetchCases(1);
-          }}
-        >
-          Mod Cases ({casesPage.total})
-        </button>
-        <button type="button" className={subTab === 'warnings' ? 'active' : ''} onClick={() => setSubTab('warnings')}>
-          Warnings ({warnings.length})
-        </button>
-        <button type="button" className={subTab === 'criminals' ? 'active' : ''} onClick={() => setSubTab('criminals')}>
-          Records &amp; Strikes ({criminals.length + strikes.length})
-        </button>
-      </div>
+      <SlidingTabBar
+        activeTab={subTab}
+        onChange={(next) => {
+          setSubTab(next);
+          if (next === 'cases') fetchCases(1);
+        }}
+        tabs={[
+          { key: 'automod', label: 'Auto-Mod & Anti-Raid' },
+          { key: 'actions', label: 'Mod Action' },
+          { key: 'cases', label: 'Mod Cases', badge: casesPage.total || 0 },
+          { key: 'warnings', label: 'Warnings', badge: warnings.length },
+          { key: 'criminals', label: 'Records & Strikes', badge: criminals.length + strikes.length },
+        ]}
+      />
 
       {subTab === 'automod' && (
         <div className="fa-stack">

@@ -51,7 +51,7 @@ export default function GeneralSettingsPanel({ bundle, patchConfig, runAction, r
         patch.prefix = trimmed;
       }
       if (Number(volumeDraft) !== Number(musicCfg.defaultVolume ?? 75)) {
-        patch.music = { ...musicCfg, defaultVolume: Number(volumeDraft) };
+        patch.music = { defaultVolume: Number(volumeDraft) };
       }
       await patchConfig('general', patch, 'General settings saved');
     } finally {
@@ -152,7 +152,7 @@ export default function GeneralSettingsPanel({ bundle, patchConfig, runAction, r
               onChange={(val) =>
                 patchConfig(
                   'verification',
-                  { verification: { ...verification, enabled: val } },
+                  { verification: { enabled: val } },
                   `Verification ${val ? 'enabled' : 'disabled'}`
                 )
               }
@@ -239,7 +239,7 @@ export default function GeneralSettingsPanel({ bundle, patchConfig, runAction, r
               roles={meta.roles || []}
               value={musicCfg.djRoleId}
               placeholder="Everyone in voice channel"
-              onChange={(id) => patchConfig('music', { music: { ...musicCfg, djRoleId: id } }, 'DJ role updated')}
+              onChange={(id) => patchConfig('music', { music: { djRoleId: id } }, 'DJ role updated')}
             />
           </SettingRow>
 
@@ -267,7 +267,7 @@ export default function GeneralSettingsPanel({ bundle, patchConfig, runAction, r
               onChange={(val) =>
                 patchConfig(
                   'music',
-                  { music: { ...musicCfg, twentyFourSeven: val } },
+                  { music: { twentyFourSeven: val } },
                   `24/7 mode ${val ? 'enabled' : 'disabled'}`
                 )
               }
@@ -288,7 +288,7 @@ export default function GeneralSettingsPanel({ bundle, patchConfig, runAction, r
               onChange={(ids) =>
                 patchConfig(
                   'music',
-                  { music: { ...musicCfg, restrictedChannelIds: ids } },
+                  { music: { restrictedChannelIds: ids } },
                   'Music channels updated'
                 )
               }

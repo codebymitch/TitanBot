@@ -186,9 +186,9 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
           const cardRx = Number(el.dataset.rx || 0);
           const cardRy = Number(el.dataset.ry || 0);
           if (p.hoveredCard === i) {
-            el.style.transform = `rotateY(${i * stepDeg}deg) translateZ(${radius + 22}px) rotateX(${cardRx}deg) rotateY(${cardRy}deg)`;
+            el.style.transform = `rotateY(${i * stepDeg}deg) translate3d(0, -10px, ${radius + 26}px) rotateX(${cardRx}deg) rotateY(${cardRy}deg) scale(1.03)`;
           } else {
-            el.style.transform = `rotateY(${i * stepDeg}deg) translateZ(${radius}px)`;
+            el.style.transform = `rotateY(${i * stepDeg}deg) translate3d(0, 0, ${radius}px)`;
           }
         });
       }

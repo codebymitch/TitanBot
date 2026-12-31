@@ -3,7 +3,6 @@ import Lenis from "lenis";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { isActivityRoute } from "../utils/activityDetect";
-
 import { isAppReducedMotion } from "../utils/webSettings";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -31,12 +30,33 @@ export default function SmoothScroll({ children }) {
     }
 
     const lenis = new Lenis({
-      lerp: 0.075,
+      lerp: 0.08,
       smoothWheel: true,
-      wheelMultiplier: 0.85,
+      wheelMultiplier: 0.9,
       touchMultiplier: 1.45,
       infinite: false,
       autoRaf: false,
+      prevent: (node) => {
+        if (typeof document === "undefined" || !node) return false;
+        // Never hijack native mouse-wheel scrolling inside Picker, Admin Dashboard, Member Portal, or Legal pages
+        if (
+          document.querySelector(
+            ".sapphire-picker-page, .sapphire-dash-shell, .sapphire-portal-page, .sapphire-legal-page"
+          )
+        ) {
+          return true;
+        }
+        let el = node;
+        while (el && el !== document.body && el !== document.documentElement) {
+          if (el.hasAttribute?.("data-lenis-prevent")) return true;
+          const oy = window.getComputedStyle(el).overflowY;
+          if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight) {
+            return true;
+          }
+          el = el.parentElement;
+        }
+        return false;
+      },
     });
 
     lenisRef.current = lenis;
@@ -67,7 +87,12 @@ export default function SmoothScroll({ children }) {
   }, []);
 
   const scrollTo = useCallback((target, options = {}) => {
-    if (lenisRef.current) {
+    if (
+      lenisRef.current &&
+      !document.querySelector(
+        ".sapphire-picker-page, .sapphire-dash-shell, .sapphire-portal-page, .sapphire-legal-page"
+      )
+    ) {
       lenisRef.current.scrollTo(target, {
         duration: 1.35,
         easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),

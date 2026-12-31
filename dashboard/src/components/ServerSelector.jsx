@@ -122,7 +122,7 @@ export default function ServerSelector({
             </div>
           </div>
 
-          <div className="sapphire-server-list sapphire-scroll">
+          <div className="sapphire-server-list sapphire-scroll" data-lenis-prevent>
             {manageableGuilds.length === 0 ? (
               <div className="sapphire-picker-empty">
                 No Discord servers found where you hold Administrator or Manage Server permission.

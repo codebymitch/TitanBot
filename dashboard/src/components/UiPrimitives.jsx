@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -14,6 +14,222 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
+import { isAppReducedMotion } from '../utils/webSettings';
+
+let lastTooltipClosedAt = 0;
+
+export function SwapContent({ swapKey, children, className = '' }) {
+  return (
+    <span key={swapKey} className={`fa-swap-content ${className}`}>
+      {children}
+    </span>
+  );
+}
+
+export function SmartTooltip({ text, children, side = 'top' }) {
+  const [visible, setVisible] = useState(false);
+  const [instant, setInstant] = useState(false);
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  if (!text) return children;
+
+  const show = () => {
+    if (typeof window !== 'undefined' && !window.matchMedia('(hover: hover)').matches) return;
+    const warm = Date.now() - lastTooltipClosedAt < 450;
+    if (warm || isAppReducedMotion()) {
+      setInstant(true);
+      setVisible(true);
+      return;
+    }
+    setInstant(false);
+    timerRef.current = setTimeout(() => {
+      setVisible(true);
+    }, 250);
+  };
+
+  const hide = () => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (visible) {
+      lastTooltipClosedAt = Date.now();
+    }
+    setVisible(false);
+  };
+
+  return (
+    <span
+      className="fa-tooltip-wrap"
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={show}
+      onBlur={hide}
+    >
+      {children}
+      {visible && (
+        <span
+          role="tooltip"
+          className={`fa-tooltip-bubble is-${side} ${instant ? 'is-instant' : ''}`}
+        >
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
+const ODO_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+export function OdometerNumber({ value, prefix = '', suffix = '', className = '' }) {
+  const num = Number(value);
+  const formatted = Number.isFinite(num) ? num.toLocaleString() : String(value ?? 0);
+  const chars = useMemo(() => `${prefix}${formatted}${suffix}`.split(''), [prefix, formatted, suffix]);
+
+  return (
+    <span className={`fa-odometer ${className}`} aria-label={`${prefix}${formatted}${suffix}`}>
+      {chars.map((ch, idx) => {
+        if (ch >= '0' && ch <= '9') {
+          const d = Number(ch);
+          return (
+            <span key={`d-${chars.length - idx}`} className="fa-odo-window" aria-hidden="true">
+              <span
+                className="fa-odo-strip"
+                style={{ transform: `translate3d(0, -${d * 10}%, 0)` }}
+              >
+                {ODO_DIGITS.map((digit) => (
+                  <span key={digit} className="fa-odo-digit">
+                    {digit}
+                  </span>
+                ))}
+              </span>
+            </span>
+          );
+        }
+        return (
+          <span key={`c-${idx}-${ch}`} className="fa-odo-static" aria-hidden="true">
+            {ch}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+export function SlidingTabBar({ tabs = [], activeTab, onChange, className = '' }) {
+  const listRef = useRef(null);
+  const pillRef = useRef(null);
+  const btnRefs = useRef(new Map());
+  const prevRectRef = useRef(null);
+  const animRef = useRef(null);
+  const [pillRect, setPillRect] = useState({ left: 0, width: 0, ready: false });
+
+  useLayoutEffect(() => {
+    const listEl = listRef.current;
+    const activeBtn = btnRefs.current.get(activeTab);
+    if (!listEl || !activeBtn) return;
+
+    const nextLeft = activeBtn.offsetLeft;
+    const nextWidth = activeBtn.offsetWidth;
+    const prev = prevRectRef.current;
+    prevRectRef.current = { left: nextLeft, width: nextWidth };
+    setPillRect({ left: nextLeft, width: nextWidth, ready: true });
+
+    if (prev && pillRef.current && !isAppReducedMotion() && prev.width > 0 && nextWidth > 0) {
+      const dx = prev.left - nextLeft;
+      const scaleXFrom = prev.width / nextWidth;
+      if (Math.abs(dx) > 1 || Math.abs(scaleXFrom - 1) > 0.01) {
+        if (animRef.current) animRef.current.cancel();
+        animRef.current = pillRef.current.animate(
+          [
+            {
+              transform: `translate3d(${dx}px, 0, 0) scaleX(${scaleXFrom.toFixed(3)}) scaleY(1)`,
+            },
+            {
+              transform: `translate3d(${(dx * 0.35).toFixed(1)}px, 0, 0) scaleX(1.14) scaleY(0.92)`,
+              offset: 0.44,
+            },
+            {
+              transform: 'translate3d(0, 0, 0) scaleX(1) scaleY(1)',
+            },
+          ],
+          {
+            duration: 250,
+            easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
+            fill: 'none',
+          }
+        );
+      }
+    }
+  }, [activeTab, tabs]);
+
+  useEffect(() => {
+    const listEl = listRef.current;
+    if (!listEl || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => {
+      const activeBtn = btnRefs.current.get(activeTab);
+      if (activeBtn) {
+        const nextLeft = activeBtn.offsetLeft;
+        const nextWidth = activeBtn.offsetWidth;
+        prevRectRef.current = { left: nextLeft, width: nextWidth };
+        setPillRect({ left: nextLeft, width: nextWidth, ready: true });
+      }
+    });
+    ro.observe(listEl);
+    return () => ro.disconnect();
+  }, [activeTab]);
+
+  return (
+    <div className={`sapphire-sliding-tabs-wrap ${className}`}>
+      <div className="sapphire-sliding-tabs" ref={listRef} role="tablist">
+        {pillRect.ready && (
+          <span
+            ref={pillRef}
+            className="sapphire-sliding-pill"
+            aria-hidden="true"
+            style={{
+              width: `${pillRect.width}px`,
+              transform: `translate3d(${pillRect.left}px, 0, 0)`,
+              left: 0,
+            }}
+          />
+        )}
+        {tabs.map((item) => {
+          const Icon = item.icon;
+          const isActive = item.key === activeTab;
+          return (
+            <button
+              key={item.key}
+              ref={(el) => {
+                if (el) btnRefs.current.set(item.key, el);
+                else btnRefs.current.delete(item.key);
+              }}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={`sapphire-sliding-tab ${isActive ? 'active' : ''}`}
+              onClick={() => onChange?.(item.key)}
+            >
+              {Icon && <Icon size={14} />}
+              <span>{item.label}</span>
+              {item.badge !== undefined && item.badge !== null && (
+                <span className="sapphire-tab-badge">
+                  <OdometerNumber value={item.badge} />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export function useDebouncedValue(value, delayMs = 300) {
   const [debounced, setDebounced] = useState(value);
@@ -278,7 +494,7 @@ export function ChannelSelect({
     });
   }, [channels, filter]);
 
-  const prefix = filter === 'voice' ? '🔊 ' : filter === 'category' ? '📁 ' : '#';
+  const getPrefix = (ch) => (ch?.isVoice ? '🔊 ' : ch?.isCategory ? '📁 ' : '#');
 
   return (
     <select
@@ -290,7 +506,7 @@ export function ChannelSelect({
       {allowClear && <option value="">{placeholder}</option>}
       {filtered.map((ch) => (
         <option key={ch.id} value={ch.id}>
-          {prefix}{ch.name}{ch.isText && ch.botCanSend === false ? ' (No Bot Send Perm)' : ''}
+          {getPrefix(ch)}{ch.name}{ch.isText && ch.botCanSend === false ? ' (No Bot Send Perm)' : ''}
         </option>
       ))}
     </select>

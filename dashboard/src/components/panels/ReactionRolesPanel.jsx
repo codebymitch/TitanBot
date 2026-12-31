@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Send, Sparkles, Trash2 } from 'lucide-react';
+import { Plus, Send, Sparkles, Trash2 } from 'lucide-react';
 import {
   ChannelSelect,
   InlinePillPicker,
@@ -18,8 +18,41 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
     description: 'Select the roles you want from the menu below.',
     color: '#2563EB',
     roleIds: [],
+    roleEmojis: {},
   });
+  const [showNewRole, setShowNewRole] = useState(false);
+  const [newRoleForm, setNewRoleForm] = useState({ name: '', color: '#3B82F6', hoist: false });
+  const [creatingRole, setCreatingRole] = useState(false);
   const [formErr, setFormErr] = useState('');
+
+  async function handleCreateRole(e) {
+    e.preventDefault();
+    if (!newRoleForm.name.trim()) return setFormErr('Enter a role name to create.');
+    setFormErr('');
+    setCreatingRole(true);
+    try {
+      const res = await runAction(
+        'create-role',
+        {
+          name: newRoleForm.name.trim().slice(0, 100),
+          color: newRoleForm.color,
+          hoist: newRoleForm.hoist,
+        },
+        `Created role @${newRoleForm.name.trim()}`
+      );
+      if (res?.result?.id) {
+        setRrForm((f) => ({
+          ...f,
+          roleIds: [...new Set([...f.roleIds, res.result.id])].slice(0, 25),
+        }));
+      }
+      setNewRoleForm({ name: '', color: '#3B82F6', hoist: false });
+      setShowNewRole(false);
+      await reloadBundle?.();
+    } finally {
+      setCreatingRole(false);
+    }
+  }
 
   async function submitReactionRole(e) {
     e.preventDefault();
@@ -28,12 +61,25 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
     if (!rrForm.roleIds.length) return setFormErr('Select at least 1 safe role.');
     setFormErr('');
     const ch = (meta.channels || []).find((c) => c.id === rrForm.channelId);
+    const cleanedEmojis = {};
+    for (const rid of rrForm.roleIds) {
+      if (rrForm.roleEmojis?.[rid]?.trim()) {
+        cleanedEmojis[rid] = rrForm.roleEmojis[rid].trim();
+      }
+    }
     await runAction(
       'deploy-reaction-role',
-      rrForm,
+      {
+        channelId: rrForm.channelId,
+        title: rrForm.title,
+        description: rrForm.description,
+        color: rrForm.color,
+        roleIds: rrForm.roleIds,
+        roleEmojis: cleanedEmojis,
+      },
       ch ? `Reaction role menu posted to #${ch.name}` : 'Reaction role menu published'
     );
-    setRrForm((f) => ({ ...f, roleIds: [] }));
+    setRrForm((f) => ({ ...f, roleIds: [], roleEmojis: {} }));
     reloadBundle?.();
   }
 
@@ -42,15 +88,52 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
       <ModuleHeader
         icon={Sparkles}
         title="Reaction Roles"
-        description="Publish self-assignable role menus so members can pick cosmetic or ping roles."
-        helpText="Only roles sitting safely below Fallen Angel's role can be offered in self-assignable menus."
+        description="Publish self-assignable role menus with custom emojis in any channel, or create new server roles."
+        helpText="Any role sitting below Fallen Angel's role can be offered in self-assignable menus with optional Unicode or custom server emojis."
       />
 
       <div className="fa-stack">
         <SettingsCard
           title="Create Reaction Role Menu"
-          description="Choose a channel, customize the embed, and pick safe roles to include."
+          description="Choose any channel, customize the embed, bind emojis to roles, and publish."
+          action={
+            <button
+              type="button"
+              className="sapphire-ghost-btn"
+              onClick={() => setShowNewRole((v) => !v)}
+            >
+              <Plus size={14} /> {showNewRole ? 'Close Role Builder' : 'New Discord Role'}
+            </button>
+          }
         >
+          {showNewRole && (
+            <SettingRow
+              title="Create Brand-New Discord Role"
+              description="Creates a new role directly in your Discord server and adds it to your selection."
+              stack
+            >
+              <form onSubmit={handleCreateRole} className="sapphire-inline-create-box">
+                <input
+                  type="text"
+                  className="fa-input sapphire-compact-input"
+                  placeholder="Role name (e.g. Announcements)"
+                  maxLength={100}
+                  value={newRoleForm.name}
+                  onChange={(e) => setNewRoleForm((f) => ({ ...f, name: e.target.value }))}
+                />
+                <input
+                  type="color"
+                  className="fa-color"
+                  value={newRoleForm.color}
+                  onChange={(e) => setNewRoleForm((f) => ({ ...f, color: e.target.value }))}
+                />
+                <button type="submit" className="sapphire-blue-btn sapphire-3d-btn" disabled={creatingRole}>
+                  {creatingRole ? 'Creating...' : 'Create Role'}
+                </button>
+              </form>
+            </SettingRow>
+          )}
+
           <form onSubmit={submitReactionRole}>
             <SettingRow title="Target Channel" description="Channel where the role selection menu will be posted.">
               <ChannelSelect
@@ -105,8 +188,71 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
                 placeholder="Search safe roles..."
                 emptyText="No roles selected"
               />
-              {formErr && <p className="fa-field-error fa-shake-error" style={{ marginTop: 10 }}>{formErr}</p>}
-              <div style={{ marginTop: 14 }}>
+            </SettingRow>
+
+            {rrForm.roleIds.length > 0 && (
+              <SettingRow
+                title="Role Emoji Bindings"
+                description="Optional Unicode (e.g. 🔥) or custom emoji for each role option."
+                stack
+              >
+                <div className="fa-stack" style={{ width: '100%', gap: 8 }}>
+                  {rrForm.roleIds.map((rid) => {
+                    const roleObj = (meta.roles || []).find((r) => r.id === rid);
+                    return (
+                      <div key={rid} className="sapphire-inline-controls" style={{ width: '100%' }}>
+                        <span className="sapphire-selected-pill" style={{ minWidth: 160 }}>
+                          <span
+                            className="sapphire-pill-dot"
+                            style={{ background: roleObj?.color && roleObj.color !== '#000000' ? roleObj.color : '#9CA3AF' }}
+                          />
+                          <span>@{roleObj?.name || rid}</span>
+                        </span>
+                        <input
+                          type="text"
+                          className="fa-input sapphire-compact-input"
+                          style={{ maxWidth: 180 }}
+                          placeholder="Emoji (e.g. 🎮 or <:name:id>)"
+                          maxLength={64}
+                          value={rrForm.roleEmojis?.[rid] || ''}
+                          onChange={(e) =>
+                            setRrForm((f) => ({
+                              ...f,
+                              roleEmojis: { ...(f.roleEmojis || {}), [rid]: e.target.value },
+                            }))
+                          }
+                        />
+                        {(meta.emojis || []).length > 0 && (
+                          <select
+                            className="fa-select"
+                            style={{ maxWidth: 180 }}
+                            value=""
+                            onChange={(e) => {
+                              if (!e.target.value) return;
+                              setRrForm((f) => ({
+                                ...f,
+                                roleEmojis: { ...(f.roleEmojis || {}), [rid]: e.target.value },
+                              }));
+                            }}
+                          >
+                            <option value="">Server emojis...</option>
+                            {(meta.emojis || []).slice(0, 40).map((em) => (
+                              <option key={em.id} value={`<${em.animated ? 'a' : ''}:${em.name}:${em.id}>`}>
+                                :{em.name}:
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </SettingRow>
+            )}
+
+            <SettingRow title="Deploy Panel" description="Post this interactive self-role menu to the selected channel.">
+              <div>
+                {formErr && <p className="fa-field-error fa-shake-error" style={{ marginBottom: 10 }}>{formErr}</p>}
                 <button type="submit" className="sapphire-blue-btn sapphire-3d-btn">
                   <Send size={14} /> Deploy Reaction Role Panel
                 </button>

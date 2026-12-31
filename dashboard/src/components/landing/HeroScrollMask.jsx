@@ -238,14 +238,29 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
           ctx.fillRect(0, 0, width, height);
         }
 
-        const solidWhiteBlend = Math.min(0.68, Math.max(0.26, easedMask * 0.68));
+        const solidWhiteBlend = Math.min(0.94, Math.max(0.45, easedMask * 0.94));
         const sheen = ctx.createLinearGradient(0, height * 0.12, 0, height * 0.66);
         sheen.addColorStop(0, `rgba(255, 255, 255, ${solidWhiteBlend.toFixed(2)})`);
-        sheen.addColorStop(0.55, "rgba(245, 196, 24, 0.22)");
-        sheen.addColorStop(1, "rgba(37, 99, 235, 0.24)");
+        sheen.addColorStop(0.55, `rgba(255, 236, 179, ${(solidWhiteBlend * 0.82).toFixed(2)})`);
+        sheen.addColorStop(1, `rgba(255, 255, 255, ${(solidWhiteBlend * 0.9).toFixed(2)})`);
         ctx.fillStyle = sheen;
         ctx.fillRect(0, 0, width, height);
         ctx.restore();
+
+        // Crisp high-contrast inner edge highlight once text settles
+        if (easedMask > 0.35) {
+          ctx.save();
+          ctx.translate(centerX, centerY);
+          ctx.scale(letterScale, letterScale);
+          ctx.font = `800 ${baseFontSize}px "Plus Jakarta Sans", "Inter", system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.globalAlpha = Math.min(0.32, (easedMask - 0.35) * 0.5);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText("FALLEN", 0, -lineGap * 0.52);
+          ctx.fillText("ANGEL", 0, lineGap * 0.52);
+          ctx.restore();
+        }
 
         // Outer ambient video smoothly shrinks away until text sits cleanly over dark stage
         const outerAlpha = 1 - easedMask;

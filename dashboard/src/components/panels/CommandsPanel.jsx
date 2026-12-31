@@ -33,33 +33,29 @@ export default function CommandsPanel({ bundle, patchConfig }) {
   }, [commandAccess.categories, debouncedSearch]);
 
   function toggleCategory(catKey, enable) {
-    const next = { ...disabledCategories };
-    if (enable) delete next[catKey];
-    else next[catKey] = true;
-    patchConfig('commands', { disabledCategories: next }, `${catKey} category ${enable ? 'enabled' : 'disabled'}`);
+    patchConfig(
+      'commands',
+      { disabledCategories: { [catKey]: !enable } },
+      `${catKey} category ${enable ? 'enabled' : 'disabled'}`
+    );
   }
 
   function toggleCommand(cmdName, enable) {
     const key = cmdName.toLowerCase();
-    const next = { ...disabledCommands };
-    if (enable) delete next[key];
-    else next[key] = true;
-    patchConfig('commands', { disabledCommands: next }, `/${cmdName} ${enable ? 'enabled' : 'disabled'}`);
+    patchConfig(
+      'commands',
+      { disabledCommands: { [key]: !enable } },
+      `/${cmdName} ${enable ? 'enabled' : 'disabled'}`
+    );
   }
 
   function updateRestrictions(cmdName, partial) {
     const key = cmdName.toLowerCase();
-    const current = commandRestrictions[key] || {
-      allowedRoles: [],
-      blockedRoles: [],
-      allowedChannels: [],
-      blockedChannels: [],
-    };
-    const next = {
-      ...commandRestrictions,
-      [key]: { ...current, ...partial },
-    };
-    patchConfig('commands', { commandRestrictions: next }, `Updated rules for /${cmdName}`);
+    patchConfig(
+      'commands',
+      { commandRestrictions: { [key]: partial } },
+      `Updated rules for /${cmdName}`
+    );
   }
 
   return (

@@ -300,12 +300,17 @@
 }
 
 .sapphire-server-list {
-  max-height: 380px;
+  max-height: 420px;
+  min-height: 0;
   overflow-y: auto;
-  padding: 8px;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  padding: 10px 8px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 10px, black calc(100% - 14px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, black 10px, black calc(100% - 14px), transparent);
 }
 
 .sapphire-server-row {
@@ -314,36 +319,36 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 11px 13px;
+  padding: 10px 13px;
+  min-height: 58px;
   border-radius: 12px;
   border: 1px solid transparent;
   background: transparent;
   color: #ffffff;
   text-align: left;
   cursor: pointer;
-  transition:
-    background 160ms ease,
-    border-color 160ms ease,
-    opacity 160ms ease,
-    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease;
 }
 
-.sapphire-server-row:hover {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.15);
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-server-row:hover {
+    background: rgba(255, 255, 255, 0.065);
+    border-color: rgba(255, 255, 255, 0.14);
+  }
 }
 
 .sapphire-server-row:active {
-  transform: translateY(0) scale(0.985);
+  transform: scale(0.985);
 }
 
 .sapphire-server-row.inactive {
   opacity: 0.45;
 }
 
-.sapphire-server-row.inactive:hover {
-  opacity: 0.88;
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-server-row.inactive:hover {
+    opacity: 0.88;
+  }
 }
 
 .sapphire-server-left {
@@ -367,12 +372,13 @@
   place-items: center;
   overflow: hidden;
   flex-shrink: 0;
-  transition: box-shadow 180ms ease, border-color 180ms ease;
+  transition: border-color 140ms ease;
 }
 
-.sapphire-server-row.active:hover .sapphire-guild-icon {
-  border-color: rgba(245, 196, 24, 0.55);
-  box-shadow: 0 0 0 2px rgba(245, 196, 24, 0.32), 0 0 16px rgba(245, 196, 24, 0.18);
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-server-row.active:hover .sapphire-guild-icon {
+    border-color: rgba(245, 196, 24, 0.65);
+  }
 }
 
 .sapphire-guild-icon img {
@@ -397,12 +403,15 @@
 .sapphire-row-chevron {
   color: #9ca3af;
   flex-shrink: 0;
-  transition: color 160ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+  transition: color 140ms cubic-bezier(0.16, 1, 0.3, 1), transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.sapphire-server-row:hover .sapphire-row-chevron {
-  color: #f5c418;
-  transform: translateX(4px);
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-server-row:hover .sapphire-row-chevron {
+    color: #f5c418;
+    transform: translate3d(4px, 0, 0);
+  }
 }
 
 .sapphire-picker-empty {
@@ -443,17 +452,18 @@
    ========================================================================== */
 
 .sapphire-dash-shell {
-  min-height: 100vh;
+  height: 100dvh;
+  min-height: 100dvh;
   background: #09090b;
   display: flex;
   flex-direction: column;
   position: relative;
+  overflow: hidden;
 }
 
 /* Full-width Topbar */
 .sapphire-topbar {
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   z-index: 40;
   height: 56px;
   background: #0d0e12;
@@ -679,27 +689,27 @@
   align-items: center;
 }
 
-/* Body Layout: Sidebar + Main */
+/* Body Layout: Sidebar + Main (Independent 100dvh Scroll Containers) */
 .sapphire-body {
   flex: 1;
+  min-height: 0;
   display: flex;
-  min-height: calc(100vh - 56px);
+  overflow: hidden;
   position: relative;
 }
 
 .sapphire-sidebar {
   width: 264px;
   flex-shrink: 0;
+  height: 100%;
   background: #0d0e12;
   border-right: 1px solid rgba(255, 255, 255, 0.07);
   padding: 16px 14px 20px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  position: sticky;
-  top: 56px;
-  height: calc(100vh - 56px);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .sapphire-sidebar-top {
@@ -710,6 +720,7 @@
 }
 
 .sapphire-home-pill {
+  height: 40px;
   min-height: 40px;
   display: inline-flex;
   align-items: center;
@@ -721,10 +732,12 @@
   color: #9ca3af;
   font-size: 13.5px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   flex-shrink: 0;
   will-change: transform;
-  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 120ms ease;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 110ms ease;
 }
 
 .sapphire-home-pill:active {
@@ -732,18 +745,19 @@
 }
 
 .sapphire-home-pill.active {
-  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
-  border-color: #60a5fa;
+  background: linear-gradient(180deg, oklch(0.62 0.19 255), oklch(0.53 0.19 255));
+  border-color: oklch(0.68 0.16 255 / 0.45);
   color: #ffffff;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 2px 0 #1e40af,
-    0 6px 16px rgba(37, 99, 235, 0.3);
+    inset 0 1px 0 oklch(0.85 0.08 255 / 0.35),
+    0 2px 0 oklch(0.41 0.18 255),
+    0 4px 12px oklch(0.55 0.18 255 / 0.22);
 }
 
 .sapphire-fetch-pill {
   flex: 1;
   min-width: 0;
+  height: 40px;
   min-height: 40px;
   display: inline-flex;
   align-items: center;
@@ -756,10 +770,11 @@
   color: #d1d5db;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   will-change: transform;
-  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 120ms ease;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 110ms ease;
 }
 
 .sapphire-fetch-pill:active {
@@ -806,14 +821,14 @@
 }
 
 .sapphire-nav-link.active {
-  background: rgba(37, 99, 235, 0.14);
-  border-color: rgba(59, 130, 246, 0.36);
+  background: oklch(0.55 0.18 255 / 0.14);
+  border-color: oklch(0.64 0.16 255 / 0.34);
   color: #ffffff;
   font-weight: 600;
 }
 
 .sapphire-nav-link.active svg {
-  color: #60a5fa;
+  color: oklch(0.74 0.14 255);
 }
 
 .sapphire-nav-section-label {
@@ -839,9 +854,12 @@
 .sapphire-main {
   flex: 1;
   min-width: 0;
+  height: 100%;
   background: #09090b;
   position: relative;
+  overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 36px 40px 96px;
 }
 
@@ -1394,15 +1412,18 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 38px;
-  padding: 0 14px;
+  gap: 7px;
+  height: 40px;
+  padding: 0 15px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: #1a1d26;
   color: #e5e7eb;
   font-size: 13.5px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
   cursor: pointer;
   will-change: transform;
   transition: background 140ms ease, border-color 140ms ease, transform 110ms ease;
@@ -1433,9 +1454,10 @@
   color: #ffffff;
 }
 
-.sapphire-gold-username {
+.sapphire-gold-username,
+.sapphire-username-gold {
   color: #f5c418;
-  text-shadow: 0 0 28px rgba(245, 196, 24, 0.25);
+  text-shadow: 0 0 24px rgba(245, 196, 24, 0.2);
 }
 
 .sapphire-welcome-header p {
@@ -1490,9 +1512,11 @@
   }
 }
 
-.sapphire-bento-top {
+.sapphire-bento-top,
+.sapphire-bento-card-top {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: space-between;
   gap: 16px;
 }
 
@@ -1500,21 +1524,23 @@
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: rgba(37, 99, 235, 0.12);
-  border: 1px solid rgba(59, 130, 246, 0.28);
-  color: #60a5fa;
+  background: oklch(0.55 0.18 255 / 0.12);
+  border: 1px solid oklch(0.64 0.16 255 / 0.28);
+  color: oklch(0.74 0.14 255);
   display: grid;
   place-items: center;
   flex-shrink: 0;
 }
 
-.sapphire-bento-icon.gold {
+.sapphire-bento-icon.gold,
+.sapphire-bento-icon.tone-gold {
   background: rgba(245, 196, 24, 0.1);
   border-color: rgba(245, 196, 24, 0.28);
   color: #f5c418;
 }
 
-.sapphire-bento-top h3 {
+.sapphire-bento-top h3,
+.sapphire-bento-card h3 {
   margin: 0 0 6px;
   font-size: 16px;
   font-weight: 600;
@@ -1522,7 +1548,8 @@
   letter-spacing: -0.01em;
 }
 
-.sapphire-bento-top p {
+.sapphire-bento-top p,
+.sapphire-bento-card p {
   margin: 0;
   font-size: 14px;
   line-height: 1.55;
@@ -1542,39 +1569,42 @@
   color: #6b7280;
 }
 
-/* Primary Electric Royal Blue 3D Tactile Button (kept BLUE per rules) */
+/* Primary Electric Royal Blue 3D Tactile Button (OKLCH, 65% calmer glow, 40px uniform height) */
 .sapphire-blue-btn,
 .sapphire-3d-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  height: 38px;
+  gap: 8px;
+  height: 40px;
   padding: 0 16px;
   border-radius: 10px;
-  border: 1px solid rgba(96, 165, 250, 0.45);
-  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  border: 1px solid oklch(0.68 0.16 255 / 0.45);
+  background: linear-gradient(180deg, oklch(0.62 0.19 255), oklch(0.53 0.19 255));
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
   cursor: pointer;
   will-change: transform;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 3px 0 #1e40af,
-    0 8px 20px rgba(37, 99, 235, 0.28);
+    inset 0 1px 0 oklch(0.85 0.08 255 / 0.35),
+    0 2px 0 oklch(0.41 0.18 255),
+    0 4px 12px oklch(0.55 0.18 255 / 0.22);
   transition: background 150ms ease, transform 110ms ease, box-shadow 150ms ease, filter 150ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .sapphire-blue-btn:hover:not(:disabled),
   .sapphire-3d-btn:hover:not(:disabled) {
-    filter: brightness(1.08);
+    filter: brightness(1.06);
     transform: translate3d(0, -1px, 0);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.3),
-      0 4px 0 #1e40af,
-      0 12px 26px rgba(37, 99, 235, 0.38);
+      inset 0 1px 0 oklch(0.88 0.08 255 / 0.4),
+      0 3px 0 oklch(0.41 0.18 255),
+      0 6px 16px oklch(0.55 0.18 255 / 0.26);
   }
 }
 
@@ -1582,9 +1612,9 @@
 .sapphire-3d-btn:active:not(:disabled) {
   transform: translate3d(0, 1px, 0) scale(0.97) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 1px 0 #1e40af,
-    0 3px 8px rgba(0, 0, 0, 0.35);
+    inset 0 1px 0 oklch(0.85 0.08 255 / 0.22),
+    0 1px 0 oklch(0.41 0.18 255),
+    0 2px 6px rgba(0, 0, 0, 0.32);
 }
 
 .sapphire-blue-btn:disabled,
@@ -1598,14 +1628,17 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 38px;
-  padding: 0 16px;
+  height: 40px;
+  padding: 0 15px;
   border-radius: 10px;
   border: 1px solid rgba(248, 113, 113, 0.35);
   background: rgba(248, 113, 113, 0.12);
   color: #fca5a5;
   font-size: 13.5px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
   cursor: pointer;
   will-change: transform;
   transition: background 150ms ease, transform 110ms ease;
@@ -1653,15 +1686,15 @@
 }
 
 .sapphire-squash-toggle.is-on {
-  background: #2563eb;
-  border-color: rgba(59, 130, 246, 0.65);
-  box-shadow: 0 0 14px rgba(37, 99, 235, 0.35);
+  background: oklch(0.57 0.19 255);
+  border-color: oklch(0.68 0.16 255 / 0.58);
+  box-shadow: 0 2px 8px oklch(0.55 0.18 255 / 0.22);
 }
 
 .sapphire-squash-toggle.is-gold.is-on {
   background: #f5c418;
   border-color: rgba(245, 196, 24, 0.75);
-  box-shadow: 0 0 14px rgba(245, 196, 24, 0.3);
+  box-shadow: 0 2px 8px rgba(245, 196, 24, 0.2);
 }
 
 .sapphire-squash-thumb {
@@ -2178,23 +2211,31 @@ html[data-motion="reduced"] *::after {
 }
 
 .sapphire-main .blue-button {
-  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
-  border: 1px solid rgba(96, 165, 250, 0.45);
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(180deg, oklch(0.62 0.19 255), oklch(0.53 0.19 255));
+  border: 1px solid oklch(0.68 0.16 255 / 0.45);
   border-radius: 10px;
-  padding: 10px 16px;
+  padding: 0 16px;
   font-size: 13.5px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
   will-change: transform;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 3px 0 #1e40af,
-    0 8px 20px rgba(37, 99, 235, 0.28);
+    inset 0 1px 0 oklch(0.85 0.08 255 / 0.35),
+    0 2px 0 oklch(0.41 0.18 255),
+    0 4px 12px oklch(0.55 0.18 255 / 0.22);
   transition: background 150ms ease, transform 110ms ease, box-shadow 150ms ease, filter 150ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .sapphire-main .blue-button:hover {
-    filter: brightness(1.08);
+    filter: brightness(1.06);
     transform: translate3d(0, -1px, 0);
   }
 }
@@ -2203,16 +2244,430 @@ html[data-motion="reduced"] *::after {
   transform: translate3d(0, 1px, 0) scale(0.97);
 }
 
+.sapphire-main .fa-subtabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sapphire-main .fa-subtabs button,
+.sapphire-main .fa-pill-btn {
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.03);
+  color: #9ca3af;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
 .sapphire-main .fa-subtabs button.active {
-  background: #2563eb;
-  border-color: #3b82f6;
+  background: linear-gradient(180deg, oklch(0.62 0.19 255), oklch(0.53 0.19 255));
+  border-color: oklch(0.68 0.16 255 / 0.45);
   color: #ffffff;
+}
+
+.sapphire-main .fa-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .sapphire-main .fa-badge.gold {
   background: rgba(245, 196, 24, 0.14);
   color: #f5c418;
   border: 1px solid rgba(245, 196, 24, 0.32);
+}
+
+/* ==========================================================================
+   6. SLIDING TAB BAR (SQUASH & STRETCH), SWAP CONTENT, TOOLTIPS & ODOMETER
+   ========================================================================== */
+
+.sapphire-sliding-tabs-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin-bottom: 20px;
+  -webkit-mask-image: linear-gradient(to right, black 0%, black calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(to right, black 0%, black calc(100% - 20px), transparent 100%);
+}
+
+.sapphire-sliding-tabs-wrap::-webkit-scrollbar {
+  display: none;
+}
+
+.sapphire-sliding-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px;
+  border-radius: 13px;
+  background: #111318;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.sapphire-sliding-pill {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, oklch(0.62 0.19 255), oklch(0.53 0.19 255));
+  border: 1px solid oklch(0.68 0.16 255 / 0.45);
+  box-shadow:
+    inset 0 1px 0 oklch(0.85 0.08 255 / 0.35),
+    0 3px 10px oklch(0.55 0.18 255 / 0.22);
+  pointer-events: none;
+  will-change: transform;
+  transform-origin: center center;
+  z-index: 0;
+}
+
+.sapphire-sliding-tab {
+  position: relative;
+  z-index: 1;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 15px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.03);
+  color: #9ca3af;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease, transform 110ms ease;
+}
+
+.sapphire-sliding-tab:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-sliding-tab:not(.active):hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+.sapphire-sliding-tab.active {
+  background: transparent;
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.sapphire-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #e5e7eb;
+}
+
+/* Blurred Icon / State Swap */
+.fa-swap-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  will-change: opacity, transform, filter;
+  animation: faSwapIn 170ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes faSwapIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+    filter: blur(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+}
+
+/* Smart Tooltips (250ms first, 0ms instant neighbor) */
+.fa-tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.fa-tooltip-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translate3d(-50%, 0, 0);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #141722;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 90;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+  animation: sapphirePopIn 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.fa-tooltip-bubble.is-bottom {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
+
+.fa-tooltip-bubble.is-instant {
+  animation: none !important;
+}
+
+/* Vertical Odometer Digits */
+.fa-odometer {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+
+.fa-odo-window {
+  display: inline-block;
+  height: 1.15em;
+  line-height: 1.15em;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.fa-odo-strip {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+  transition: transform 340ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fa-odo-digit {
+  height: 1.15em;
+  line-height: 1.15em;
+  text-align: center;
+}
+
+.fa-odo-static {
+  display: inline-block;
+  line-height: 1.15em;
+}
+
+/* Page Follow-Through & 35ms Stagger Across ALL Sidebar Module Pages */
+.sapphire-page-stage .sapphire-page-header,
+.sapphire-page-stage .sapphire-welcome-header {
+  animation: sapphireCardIn 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sapphire-page-stage .fa-stack > *:nth-child(1) { animation: sapphireCardIn 240ms 35ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.sapphire-page-stage .fa-stack > *:nth-child(2) { animation: sapphireCardIn 240ms 70ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.sapphire-page-stage .fa-stack > *:nth-child(3) { animation: sapphireCardIn 240ms 105ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.sapphire-page-stage .fa-stack > *:nth-child(4) { animation: sapphireCardIn 240ms 140ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.sapphire-page-stage .fa-stack > *:nth-child(n+5) { animation: sapphireCardIn 240ms 175ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+.sapphire-page-stage .sapphire-stacked-card-action,
+.sapphire-page-stage .sapphire-bento-meta {
+  animation: sapphireCardIn 200ms 80ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Inline Channel/Role Creation Row */
+.sapphire-inline-create-box {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #111318;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  animation: sapphirePopIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Feature Search 0ms Active Highlight */
+.sapphire-search-hit.is-kbd-active {
+  background: #232836;
+  outline: 1px solid oklch(0.64 0.16 255 / 0.5);
+}
+
+/* Switcher Avatars & Member Portal */
+.sapphire-switcher-menu {
+  left: 0;
+  right: auto;
+  width: 260px;
+  transform-origin: top left;
+}
+
+.sapphire-dropdown-label {
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.sapphire-guild-avatar-20,
+.sapphire-guild-avatar-22 {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #1f2430;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.sapphire-guild-avatar-20 {
+  width: 20px;
+  height: 20px;
+}
+
+.sapphire-guild-avatar-20 img,
+.sapphire-guild-avatar-22 img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sapphire-portal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: #16181f;
+  border: 1px solid rgba(245, 196, 24, 0.25);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f3f4f6;
+}
+
+.sapphire-portal-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  max-width: 1060px;
+}
+
+.sapphire-portal-stat-card {
+  background: linear-gradient(180deg, #181a21 0%, #13151b 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.sapphire-portal-stat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.sapphire-portal-rank-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(245, 196, 24, 0.12);
+  border: 1px solid rgba(245, 196, 24, 0.3);
+  color: #f5c418;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.sapphire-portal-rank-chip.tone-blue {
+  background: oklch(0.55 0.18 255 / 0.14);
+  border-color: oklch(0.64 0.16 255 / 0.34);
+  color: oklch(0.76 0.14 255);
+}
+
+.sapphire-portal-stat-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #9ca3af;
+}
+
+.sapphire-portal-stat-value {
+  margin-top: 4px;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+.sapphire-xp-bar-track {
+  margin-top: 12px;
+  height: 8px;
+  border-radius: 999px;
+  background: #232632;
+  overflow: hidden;
+}
+
+.sapphire-xp-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f5c418, oklch(0.62 0.19 255));
+  transition: width 360ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sapphire-portal-wallet-split {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 13.5px;
+  color: #9ca3af;
+}
+
+.sapphire-portal-wallet-split b {
+  color: #ffffff;
+}
+
+.sapphire-portal-stat-sub {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.sapphire-rank-gold {
+  color: #f5c418;
+}
+
+/* 100dvh Viewport Consistency */
+.sapphire-picker-page,
+.sapphire-legal-page {
+  min-height: 100dvh;
 }
 
 /* Mobile Responsive */
@@ -2226,6 +2681,7 @@ html[data-motion="reduced"] *::after {
     top: 56px;
     left: 0;
     bottom: 0;
+    height: auto;
     z-index: 50;
     transform: translateX(-100%);
     transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -2247,7 +2703,8 @@ html[data-motion="reduced"] *::after {
     padding: 24px 16px 84px;
   }
 
-  .sapphire-bento-grid {
+  .sapphire-bento-grid,
+  .sapphire-portal-stats-grid {
     grid-template-columns: 1fr;
   }
 

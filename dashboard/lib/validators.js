@@ -213,6 +213,12 @@ export const ConfigPatchBodySchema = z.object({
   }).strict(),
 });
 
+const SafeHttpUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => /^https?:\/\//i.test(v), 'URL must start with http:// or https://');
+
 export const ActionPayloadSchemas = {
   'deploy-ticket-panel': z.object({
     channelId: SnowflakeSchema,
@@ -227,9 +233,22 @@ export const ActionPayloadSchemas = {
     description: z.string().min(1).max(2000),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     roleIds: z.array(SnowflakeSchema).min(1).max(25),
+    roleEmojis: z.record(z.string().max(64)).optional(),
   }),
   'delete-reaction-role': z.object({
     messageId: SnowflakeSchema,
+  }),
+  'create-channel': z.object({
+    name: z.string().trim().min(1).max(100),
+    type: z.enum(['text', 'voice', 'category']).default('text'),
+    parentId: SnowflakeSchema.nullable().optional(),
+    topic: z.string().max(1024).optional(),
+  }),
+  'create-role': z.object({
+    name: z.string().trim().min(1).max(100),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    hoist: z.boolean().default(false),
+    mentionable: z.boolean().default(false),
   }),
   'launch-giveaway': z.object({
     channelId: SnowflakeSchema,
@@ -332,6 +351,17 @@ export const ActionPayloadSchemas = {
     footer: z.string().max(500).optional(),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     buttonLabel: z.string().max(80).optional(),
+    imageUrl: SafeHttpUrlSchema.nullable().optional(),
+    thumbnailUrl: SafeHttpUrlSchema.nullable().optional(),
+    linkButtons: z
+      .array(
+        z.object({
+          label: z.string().trim().min(1).max(80),
+          url: SafeHttpUrlSchema,
+        })
+      )
+      .max(5)
+      .optional(),
     publishNow: z.boolean().default(true),
   }),
   'update-channel-locks': z.object({

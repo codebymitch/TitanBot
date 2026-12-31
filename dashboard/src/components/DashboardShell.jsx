@@ -29,7 +29,8 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest, newIdempotencyKey } from '../api';
-import { DashboardSkeleton, ErrorBanner, ToastContainer } from './UiPrimitives';
+import { DashboardSkeleton, ErrorBanner, SwapContent, ToastContainer } from './UiPrimitives';
+import { ConfettiBurst } from './motion/MotionPrimitives';
 import { WebsiteSettingsModal } from './WebsiteSettingsModal';
 import OverviewPanel from './panels/OverviewPanel';
 import GeneralSettingsPanel from './panels/GeneralSettingsPanel';
@@ -110,12 +111,21 @@ export default function DashboardShell({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
+  const [searchActiveIdx, setSearchActiveIdx] = useState(0);
+  const [celebrateKey, setCelebrateKey] = useState(0);
 
   const switcherRef = useRef(null);
   const userMenuRef = useRef(null);
   const searchRef = useRef(null);
+  const searchInputRef = useRef(null);
+  const mainScrollRef = useRef(null);
   const bundleRef = useRef(null);
   bundleRef.current = bundle;
+
+  // Per-field in-flight mutation tracker so stale server responses NEVER snap toggles back
+  const pendingKeysRef = useRef(new Map());
+  const patchSeqRef = useRef(0);
+  const toastTimersRef = useRef(new Map());
 
   useEffect(() => {
     function handleOutside(e) {
@@ -123,7 +133,13 @@ export default function DashboardShell({
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) setUserMenuOpen(false);
       if (searchRef.current && !searchRef.current.contains(e.target)) setSearchFocused(false);
     }
-    function handleEsc(e) {
+    function handleKeyDown(e) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchFocused(true);
+        searchInputRef.current?.focus();
+        return;
+      }
       if (e.key === 'Escape') {
         setSwitcherOpen(false);
         setUserMenuOpen(false);
@@ -132,10 +148,10 @@ export default function DashboardShell({
       }
     }
     document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEsc);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEsc);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
@@ -146,129 +162,280 @@ export default function DashboardShell({
     }, 150);
   }, []);
 
-  const pushToast = useCallback((toast) => {
-    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev.slice(-3), { ...toast, id, exiting: false }]);
-    setTimeout(() => {
-      dismissToast(id);
-    }, 4200);
-  }, [dismissToast]);
+  const pushToast = useCallback(
+    (toast) => {
+      const dedupeKey = toast.dedupeKey || `${toast.type || 'info'}:${toast.title || ''}`;
+      const existingTimer = toastTimersRef.current.get(dedupeKey);
+      if (existingTimer) clearTimeout(existingTimer);
 
-  const loadBundle = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) setLoading(true);
-    setSyncing(true);
-    setError(null);
-    try {
-      const data = await apiRequest(`/api/guilds/${server.id}/bundle`, { timeoutMs: 12000 });
-      setBundle(data);
-      if (silent) {
-        setSyncDone(true);
-        setTimeout(() => setSyncDone(false), 1400);
+      const id = `toast_${dedupeKey}`;
+      setToasts((prev) => {
+        const filtered = prev.filter((t) => t.dedupeKey !== dedupeKey);
+        return [...filtered.slice(-3), { ...toast, id, dedupeKey, exiting: false }];
+      });
+
+      const timer = setTimeout(() => {
+        toastTimersRef.current.delete(dedupeKey);
+        dismissToast(id);
+      }, 3600);
+      toastTimersRef.current.set(dedupeKey, timer);
+    },
+    [dismissToast]
+  );
+
+  // Helpers to deep-merge configs and apply pending field overrides
+  const deepMergeCfg = (base, patch) => {
+    const out = { ...(base || {}) };
+    for (const [k, v] of Object.entries(patch || {})) {
+      if (v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) {
+        out[k] = deepMergeCfg(out[k], v);
+      } else {
+        out[k] = v;
       }
-    } catch (err) {
-      setError(err.message || 'Failed to load server dashboard.');
-    } finally {
-      setSyncing(false);
-      if (!silent) setLoading(false);
     }
-  }, [server.id]);
+    return out;
+  };
+
+  const collectLeafPaths = (obj, prefix = '', acc = []) => {
+    for (const [k, v] of Object.entries(obj || {})) {
+      const path = prefix ? `${prefix}.${k}` : k;
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        collectLeafPaths(v, path, acc);
+      } else {
+        acc.push([path, v]);
+      }
+    }
+    return acc;
+  };
+
+  const setByPath = (obj, path, value) => {
+    const parts = path.split('.');
+    const root = { ...(obj || {}) };
+    let cursor = root;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const p = parts[i];
+      cursor[p] = cursor[p] && typeof cursor[p] === 'object' && !Array.isArray(cursor[p]) ? { ...cursor[p] } : {};
+      cursor = cursor[p];
+    }
+    cursor[parts[parts.length - 1]] = value;
+    return root;
+  };
+
+  const getByPath = (obj, path) => {
+    return path.split('.').reduce((acc, part) => (acc && typeof acc === 'object' ? acc[part] : undefined), obj);
+  };
+
+  const preserveNewerPendingKeys = useCallback((incomingCfg, mySeq = 0) => {
+    let next = { ...(incomingCfg || {}) };
+    for (const [path, entry] of pendingKeysRef.current.entries()) {
+      if (entry.seq > mySeq) {
+        next = setByPath(next, path, entry.value);
+      }
+    }
+    return next;
+  }, []);
+
+  const loadBundle = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) setLoading(true);
+      setSyncing(true);
+      setError(null);
+      try {
+        const data = await apiRequest(`/api/guilds/${server.id}/bundle`, { timeoutMs: 12000 });
+        setBundle((curr) => ({
+          ...data,
+          guildConfig: preserveNewerPendingKeys(data?.guildConfig || curr?.guildConfig || {}, 0),
+        }));
+        if (silent) {
+          setSyncDone(true);
+          setTimeout(() => setSyncDone(false), 1400);
+        }
+      } catch (err) {
+        setError(err.message || 'Failed to load server dashboard.');
+      } finally {
+        setSyncing(false);
+        if (!silent) setLoading(false);
+      }
+    },
+    [server.id, preserveNewerPendingKeys]
+  );
 
   useEffect(() => {
+    pendingKeysRef.current.clear();
     setTab('home');
     loadBundle();
   }, [loadBundle]);
 
-  const patchConfig = useCallback(async (domain, patch, successMessage = 'Settings saved') => {
-    const prevBundle = bundleRef.current;
-    const prevCfg = prevBundle?.guildConfig || {};
+  const patchConfig = useCallback(
+    async (domain, patch, successMessage = 'Settings saved') => {
+      const mySeq = ++patchSeqRef.current;
+      const leaves = collectLeafPaths(patch);
+      const prevSnapshots = [];
+      const currentCfg = bundleRef.current?.guildConfig || {};
 
-    const rollbackPatch = {};
-    for (const key of Object.keys(patch)) {
-      rollbackPatch[key] = prevCfg[key] !== undefined ? prevCfg[key] : null;
-    }
+      for (const [path, val] of leaves) {
+        const prevVal = getByPath(currentCfg, path);
+        prevSnapshots.push([path, prevVal !== undefined ? prevVal : null]);
+        pendingKeysRef.current.set(path, { seq: mySeq, value: val });
+      }
 
-    // Immediate <16ms optimistic UI update + confirmation toast
-    if (prevBundle) {
+      // Immediate <16ms functional optimistic update (prevents stale closure snap-back)
       setBundle((curr) =>
         curr
           ? {
               ...curr,
-              guildConfig: { ...(curr.guildConfig || {}), ...patch },
+              guildConfig: deepMergeCfg(curr.guildConfig, patch),
             }
           : curr
       );
-    }
 
-    pushToast({
-      type: 'success',
-      title: successMessage,
-      onUndo: async () => {
-        if (prevBundle) {
-          setBundle((curr) => (curr ? { ...curr, guildConfig: prevCfg } : curr));
+      const dedupeId = `${domain}:${leaves.map(([p]) => p).sort().join(',') || successMessage}`;
+
+      pushToast({
+        type: 'success',
+        title: successMessage,
+        dedupeKey: dedupeId,
+        onUndo: async () => {
+          const rollbackPatch = {};
+          const undoSeq = ++patchSeqRef.current;
+          for (const [path, prevVal] of prevSnapshots) {
+            const parts = path.split('.');
+            let ptr = rollbackPatch;
+            for (let i = 0; i < parts.length - 1; i++) {
+              ptr[parts[i]] = ptr[parts[i]] || {};
+              ptr = ptr[parts[i]];
+            }
+            ptr[parts[parts.length - 1]] = prevVal;
+            pendingKeysRef.current.set(path, { seq: undoSeq, value: prevVal });
+          }
+
+          setBundle((curr) =>
+            curr ? { ...curr, guildConfig: deepMergeCfg(curr.guildConfig, rollbackPatch) } : curr
+          );
+
+          try {
+            const reverted = await apiRequest(`/api/guilds/${server.id}/config`, {
+              method: 'PATCH',
+              body: { domain, patch: rollbackPatch },
+              timeoutMs: 10000,
+            });
+            for (const [path] of prevSnapshots) {
+              if (pendingKeysRef.current.get(path)?.seq === undoSeq) {
+                pendingKeysRef.current.delete(path);
+              }
+            }
+            if (reverted?.guildConfig) {
+              setBundle((curr) =>
+                curr
+                  ? { ...curr, guildConfig: preserveNewerPendingKeys(reverted.guildConfig, undoSeq) }
+                  : curr
+              );
+            }
+            pushToast({ type: 'info', title: 'Change undone', dedupeKey: dedupeId });
+          } catch (undoErr) {
+            for (const [path] of prevSnapshots) {
+              if (pendingKeysRef.current.get(path)?.seq === undoSeq) {
+                pendingKeysRef.current.delete(path);
+              }
+            }
+            pushToast({ type: 'error', title: 'Could not undo change', message: undoErr.message });
+          }
+        },
+      });
+
+      try {
+        const res = await apiRequest(`/api/guilds/${server.id}/config`, {
+          method: 'PATCH',
+          body: { domain, patch },
+          timeoutMs: 10000,
+        });
+
+        for (const [path] of leaves) {
+          if (pendingKeysRef.current.get(path)?.seq === mySeq) {
+            pendingKeysRef.current.delete(path);
+          }
         }
-        try {
-          const reverted = await apiRequest(`/api/guilds/${server.id}/config`, {
-            method: 'PATCH',
-            body: { domain, patch: rollbackPatch },
-            timeoutMs: 10000,
-          });
+
+        if (res?.guildConfig) {
           setBundle((curr) =>
             curr
               ? {
                   ...curr,
-                  guildConfig: reverted?.guildConfig || { ...(curr.guildConfig || {}), ...rollbackPatch },
+                  guildConfig: preserveNewerPendingKeys(res.guildConfig, mySeq),
                 }
               : curr
           );
-          pushToast({ type: 'info', title: 'Change undone' });
-        } catch (undoErr) {
-          pushToast({ type: 'error', title: 'Could not undo change', message: undoErr.message });
         }
-      },
-    });
-
-    try {
-      const res = await apiRequest(`/api/guilds/${server.id}/config`, {
-        method: 'PATCH',
-        body: { domain, patch },
-        timeoutMs: 10000,
-      });
-
-      if (res?.guildConfig) {
-        setBundle((curr) => (curr ? { ...curr, guildConfig: res.guildConfig } : curr));
+        return res;
+      } catch (err) {
+        // Revert only fields where this request is still the latest mutation
+        setBundle((curr) => {
+          if (!curr) return curr;
+          let revertedCfg = curr.guildConfig;
+          for (const [path, prevVal] of prevSnapshots) {
+            if (pendingKeysRef.current.get(path)?.seq === mySeq) {
+              pendingKeysRef.current.delete(path);
+              revertedCfg = setByPath(revertedCfg, path, prevVal);
+            }
+          }
+          return { ...curr, guildConfig: revertedCfg };
+        });
+        pushToast({
+          type: 'error',
+          title: 'Could not save setting — reverted',
+          message: err.message || 'Please try again.',
+          dedupeKey: `err:${dedupeId}`,
+        });
+        throw err;
       }
-      return res;
-    } catch (err) {
-      if (prevBundle) {
-        setBundle((curr) => (curr ? { ...curr, guildConfig: prevCfg } : curr));
-      }
-      pushToast({
-        type: 'error',
-        title: 'Could not save settings — reverted',
-        message: err.message || 'Please try again.',
-      });
-      throw err;
-    }
-  }, [server.id, pushToast]);
+    },
+    [server.id, pushToast, preserveNewerPendingKeys]
+  );
 
-  const runAction = useCallback(async (action, payload, successMessage = 'Changes saved') => {
-    try {
-      const res = await apiRequest(`/api/guilds/${server.id}/actions/${action}`, {
-        method: 'POST',
-        body: payload,
-        idempotencyKey: newIdempotencyKey(),
-        timeoutMs: 12000,
-      });
-      pushToast({
-        type: 'success',
-        title: successMessage,
-      });
-      return res;
-    } catch (err) {
-      pushToast({ type: 'error', title: 'Action could not complete', message: err.message });
-      throw err;
-    }
-  }, [server.id, pushToast]);
+  const CELEBRATION_ACTIONS = useMemo(
+    () =>
+      new Set([
+        'deploy-ticket-panel',
+        'deploy-verification-panel',
+        'deploy-reaction-role',
+        'sync-progression-roles',
+        'create-channel',
+        'create-role',
+        'save-message-template',
+      ]),
+    []
+  );
+
+  const runAction = useCallback(
+    async (action, payload, successMessage = 'Changes saved') => {
+      try {
+        const res = await apiRequest(`/api/guilds/${server.id}/actions/${action}`, {
+          method: 'POST',
+          body: payload,
+          idempotencyKey: newIdempotencyKey(),
+          timeoutMs: 12000,
+        });
+        pushToast({
+          type: 'success',
+          title: successMessage,
+          dedupeKey: `action:${action}`,
+        });
+        if (CELEBRATION_ACTIONS.has(action)) {
+          setCelebrateKey((k) => k + 1);
+        }
+        return res;
+      } catch (err) {
+        pushToast({
+          type: 'error',
+          title: 'Action could not complete',
+          message: err.message,
+          dedupeKey: `err:${action}`,
+        });
+        throw err;
+      }
+    },
+    [server.id, pushToast, CELEBRATION_ACTIONS]
+  );
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -299,6 +466,9 @@ export default function DashboardShell({
     setTab(nextTab);
     setMobileNavOpen(false);
     setSearchFocused(false);
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTop = 0;
+    }
   }
 
   return (
@@ -406,13 +576,39 @@ export default function DashboardShell({
           <div className="sapphire-search-box">
             <Search size={14} style={{ color: '#9CA3AF', flexShrink: 0 }} />
             <input
+              ref={searchInputRef}
               type="text"
               value={searchQuery}
-              placeholder="Search modules & settings..."
+              placeholder="Search modules & settings... (⌘K)"
               onFocus={() => setSearchFocused(true)}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
+                setSearchActiveIdx(0);
                 setSearchFocused(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setSearchFocused(true);
+                  setSearchActiveIdx((i) => (searchResults.length ? (i + 1) % searchResults.length : 0));
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSearchFocused(true);
+                  setSearchActiveIdx((i) =>
+                    searchResults.length ? (i - 1 + searchResults.length) % searchResults.length : 0
+                  );
+                } else if (e.key === 'Enter' && searchResults.length > 0) {
+                  e.preventDefault();
+                  const hit = searchResults[Math.min(searchActiveIdx, searchResults.length - 1)];
+                  if (hit) {
+                    selectTab(hit.tab);
+                    setSearchQuery('');
+                    setSearchActiveIdx(0);
+                  }
+                } else if (e.key === 'Escape') {
+                  setSearchFocused(false);
+                  searchInputRef.current?.blur();
+                }
               }}
             />
             {searchQuery && (
@@ -422,6 +618,7 @@ export default function DashboardShell({
                 aria-label="Clear search"
                 onClick={() => {
                   setSearchQuery('');
+                  setSearchActiveIdx(0);
                   setSearchFocused(false);
                 }}
               >
@@ -431,20 +628,22 @@ export default function DashboardShell({
           </div>
 
           {searchFocused && searchQuery.trim() && (
-            <div className="sapphire-search-results sapphire-scroll">
+            <div className="sapphire-search-results sapphire-scroll fa-command-palette">
               {searchResults.length === 0 ? (
                 <div style={{ padding: '12px 10px', fontSize: 12.5, color: '#9CA3AF' }}>
                   No matching features found.
                 </div>
               ) : (
-                searchResults.map((hit) => (
+                searchResults.map((hit, idx) => (
                   <button
                     key={hit.tab}
                     type="button"
-                    className="sapphire-search-hit"
+                    className={`sapphire-search-hit ${idx === searchActiveIdx ? 'is-kbd-active' : ''}`}
+                    onMouseEnter={() => setSearchActiveIdx(idx)}
                     onClick={() => {
                       selectTab(hit.tab);
                       setSearchQuery('');
+                      setSearchActiveIdx(0);
                     }}
                   >
                     <div>
@@ -542,7 +741,7 @@ export default function DashboardShell({
         )}
 
         {/* 2. Clean Left Sidebar */}
-        <aside className={`sapphire-sidebar sapphire-scroll ${mobileNavOpen ? 'open' : ''}`}>
+        <aside className={`sapphire-sidebar sapphire-scroll ${mobileNavOpen ? 'open' : ''}`} data-lenis-prevent>
           <div className="sapphire-sidebar-top">
             <button
               type="button"
@@ -559,14 +758,20 @@ export default function DashboardShell({
               title="Fetch latest Discord roles & channels"
               onClick={async () => {
                 await loadBundle({ silent: true });
-                pushToast({ type: 'success', title: 'Roles and channels refreshed' });
+                pushToast({
+                  type: 'success',
+                  title: 'Roles and channels refreshed',
+                  dedupeKey: 'fetch-meta',
+                });
               }}
             >
-              {syncDone ? (
-                <Check size={14} style={{ color: '#34D399' }} />
-              ) : (
-                <RefreshCw size={14} className={syncing ? 'fa-spin' : ''} />
-              )}
+              <SwapContent swapKey={syncDone ? 'done' : syncing ? 'sync' : 'idle'}>
+                {syncDone ? (
+                  <Check size={14} style={{ color: '#34D399' }} />
+                ) : (
+                  <RefreshCw size={14} className={syncing ? 'fa-spin' : ''} />
+                )}
+              </SwapContent>
               <span>Fetch roles/channels</span>
             </button>
           </div>
@@ -619,7 +824,7 @@ export default function DashboardShell({
         </aside>
 
         {/* 3. Main Canvas */}
-        <main className="sapphire-main">
+        <main ref={mainScrollRef} className="sapphire-main sapphire-scroll" data-lenis-prevent>
           <div className="sapphire-main-ambient" aria-hidden="true" />
           <div className="sapphire-main-inner">
             {tab !== 'home' && (
@@ -647,7 +852,7 @@ export default function DashboardShell({
             {loading && !bundle ? (
               <DashboardSkeleton />
             ) : bundle ? (
-              <>
+              <div key={tab} className="sapphire-page-stage">
                 {tab === 'home' && <OverviewPanel user={user} bundle={bundle} setTab={selectTab} />}
 
                 {tab === 'general' && (
@@ -748,7 +953,7 @@ export default function DashboardShell({
                 )}
 
                 {tab === 'logging' && <LoggingPanel bundle={bundle} patchConfig={patchConfig} />}
-              </>
+              </div>
             ) : null}
           </div>
         </main>
@@ -760,11 +965,16 @@ export default function DashboardShell({
         syncing={syncing}
         onRefreshCache={async () => {
           await loadBundle({ silent: true });
-          pushToast({ type: 'success', title: 'Roles and channels refreshed' });
+          pushToast({
+            type: 'success',
+            title: 'Roles and channels refreshed',
+            dedupeKey: 'fetch-meta',
+          });
         }}
         onLogout={onLogout}
       />
 
+      <ConfettiBurst triggerKey={celebrateKey} />
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );

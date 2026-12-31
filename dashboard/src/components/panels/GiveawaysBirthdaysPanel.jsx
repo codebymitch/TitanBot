@@ -6,6 +6,7 @@ import {
   RoleSelect,
   SettingRow,
   SettingsCard,
+  SlidingTabBar,
 } from '../UiPrimitives';
 
 export default function GiveawaysBirthdaysPanel({ bundle, patchConfig, runAction, reloadBundle }) {
@@ -78,28 +79,17 @@ export default function GiveawaysBirthdaysPanel({ bundle, patchConfig, runAction
         helpText="Giveaways post directly to Discord with an interactive Join button. Birthdays celebrate members automatically each morning."
       />
 
-      <div className="fa-subtabs">
-        <button
-          type="button"
-          className={subTab === 'giveaways' ? 'active' : ''}
-          onClick={() => {
-            setFormErr('');
-            setSubTab('giveaways');
-          }}
-        >
-          <Gift size={13} /> Giveaways ({giveaways.length})
-        </button>
-        <button
-          type="button"
-          className={subTab === 'birthdays' ? 'active' : ''}
-          onClick={() => {
-            setFormErr('');
-            setSubTab('birthdays');
-          }}
-        >
-          <Cake size={13} /> Birthdays ({birthdayEntries.length})
-        </button>
-      </div>
+      <SlidingTabBar
+        activeTab={subTab}
+        onChange={(next) => {
+          setFormErr('');
+          setSubTab(next);
+        }}
+        tabs={[
+          { key: 'giveaways', label: 'Giveaways', icon: Gift, badge: giveaways.length },
+          { key: 'birthdays', label: 'Birthdays', icon: Cake, badge: birthdayEntries.length },
+        ]}
+      />
 
       {formErr && <p className="fa-field-error fa-shake-error" style={{ marginBottom: 14 }}>{formErr}</p>}
 

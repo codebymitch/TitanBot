@@ -462,6 +462,30 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
         throw err;
       }
 
+      const parseDiscordEmoji = (raw) => {
+        if (!raw || typeof raw !== 'string') return undefined;
+        const val = raw.trim();
+        if (!val) return undefined;
+        const customMatch = val.match(/^<(a?):([a-zA-Z0-9_]{1,64}):(\d{17,20})>$/);
+        if (customMatch) {
+          return {
+            id: customMatch[3],
+            name: customMatch[2],
+            ...(customMatch[1] ? { animated: true } : {}),
+          };
+        }
+        const idNameMatch = val.match(/^(\d{17,20}):([a-zA-Z0-9_]{1,64})$/);
+        if (idNameMatch) {
+          return { id: idNameMatch[1], name: idNameMatch[2] };
+        }
+        if (/^\d{17,20}$/.test(val)) {
+          return { id: val };
+        }
+        return { name: val.slice(0, 32) };
+      };
+
+      const roleEmojis = payload.roleEmojis || {};
+
       const embed = {
         title: payload.title.slice(0, 256),
         description: payload.description.slice(0, 2000),
@@ -469,7 +493,13 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
         fields: [
           {
             name: 'Available Roles',
-            value: resolvedRoles.map((r) => `• <@&${r.id}>`).join('\n').slice(0, 1024),
+            value: resolvedRoles
+              .map((r) => {
+                const rawEmoji = roleEmojis[String(r.id)];
+                return rawEmoji ? `${rawEmoji} <@&${r.id}>` : `• <@&${r.id}>`;
+              })
+              .join('\n')
+              .slice(0, 1024),
           },
         ],
       };
@@ -480,11 +510,15 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
         placeholder: 'Choose roles to toggle...',
         min_values: 0,
         max_values: resolvedRoles.length,
-        options: resolvedRoles.slice(0, 25).map((r) => ({
-          label: String(r.name).slice(0, 100),
-          value: String(r.id),
-          description: `Toggle the ${r.name} role`.slice(0, 100),
-        })),
+        options: resolvedRoles.slice(0, 25).map((r) => {
+          const emoji = parseDiscordEmoji(roleEmojis[String(r.id)]);
+          return {
+            label: String(r.name).slice(0, 100),
+            value: String(r.id),
+            description: `Toggle the ${r.name} role`.slice(0, 100),
+            ...(emoji ? { emoji } : {}),
+          };
+        }),
       };
 
       const msg = await sendOrEditMessage(payload.channelId, {
@@ -497,6 +531,7 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
         channelId: payload.channelId,
         messageId: msg.id,
         roles: resolvedRoles.map((r) => r.id),
+        roleEmojis,
         title: payload.title,
         createdAt: new Date().toISOString(),
       });
@@ -512,6 +547,38 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
       }
       await deleteReactionRole(guildId, payload.messageId);
       return { deleted: true, messageId: payload.messageId };
+    }
+
+    case 'create-channel': {
+      const discordType = payload.type === 'voice' ? 2 : payload.type === 'category' ? 4 : 0;
+      const body = {
+        name: payload.name.slice(0, 100),
+        type: discordType,
+        ...(payload.parentId && discordType !== 4 ? { parent_id: payload.parentId } : {}),
+        ...(payload.topic && discordType === 0 ? { topic: payload.topic.slice(0, 1024) } : {}),
+      };
+      const ch = await createDiscordChannel(guildId, body);
+      return {
+        id: String(ch.id),
+        name: ch.name,
+        type: ch.type,
+        parentId: ch.parent_id ? String(ch.parent_id) : null,
+      };
+    }
+
+    case 'create-role': {
+      const body = {
+        name: payload.name.slice(0, 100),
+        color: payload.color ? hexToInt(payload.color, 0) : 0,
+        hoist: Boolean(payload.hoist),
+        mentionable: Boolean(payload.mentionable),
+      };
+      const role = await createDiscordRole(guildId, body);
+      return {
+        id: String(role.id),
+        name: role.name,
+        color: role.color,
+      };
     }
 
     case 'launch-giveaway': {
@@ -860,23 +927,32 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
       let deployedMessage = null;
 
       if (payload.publishNow && payload.channelId) {
-        const components =
-          payload.templateKey === 'ticket'
-            ? [
-                {
-                  type: 1,
-                  components: [
-                    {
-                      type: 2,
-                      style: 1,
-                      custom_id: 'create_ticket',
-                      label: (payload.buttonLabel || 'Create Ticket').slice(0, 80),
-                      emoji: { name: '📩' },
-                    },
-                  ],
-                },
-              ]
-            : undefined;
+        const rows = [];
+        if (payload.templateKey === 'ticket') {
+          rows.push({
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 1,
+                custom_id: 'create_ticket',
+                label: (payload.buttonLabel || 'Create Ticket').slice(0, 80),
+                emoji: { name: '📩' },
+              },
+            ],
+          });
+        }
+        if (Array.isArray(payload.linkButtons) && payload.linkButtons.length > 0) {
+          rows.push({
+            type: 1,
+            components: payload.linkButtons.slice(0, 5).map((btn) => ({
+              type: 2,
+              style: 5,
+              label: btn.label.slice(0, 80),
+              url: btn.url,
+            })),
+          });
+        }
 
         deployedMessage = await sendOrEditMessage(
           payload.channelId,
@@ -887,9 +963,11 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
                 description: payload.description.slice(0, 4000),
                 color: hexToInt(payload.color, 0x2563eb),
                 ...(payload.footer ? { footer: { text: payload.footer.slice(0, 500) } } : {}),
+                ...(payload.imageUrl ? { image: { url: payload.imageUrl } } : {}),
+                ...(payload.thumbnailUrl ? { thumbnail: { url: payload.thumbnailUrl } } : {}),
               },
             ],
-            ...(components ? { components } : {}),
+            ...(rows.length ? { components: rows } : {}),
           },
           payload.messageId || null
         );
@@ -902,6 +980,9 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
             description: payload.description,
             footer: payload.footer || '',
             color: payload.color || '#2563EB',
+            imageUrl: payload.imageUrl || null,
+            thumbnailUrl: payload.thumbnailUrl || null,
+            linkButtons: payload.linkButtons || [],
             channelId: payload.channelId || null,
             messageId: deployedMessage?.id || payload.messageId || null,
           },
@@ -918,6 +999,8 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
           description: payload.description,
           footer: payload.footer || 'Fallen Angel Support',
           buttonLabel: payload.buttonLabel || 'Create Ticket',
+          imageUrl: payload.imageUrl || null,
+          thumbnailUrl: payload.thumbnailUrl || null,
         };
         await patchGuildConfig(guildId, {
           ticketPanelChannelId: payload.channelId || cfg.ticketPanelChannelId,
@@ -940,6 +1023,9 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
           description: payload.description,
           footer: payload.footer || '',
           color: payload.color || '#F5C418',
+          imageUrl: payload.imageUrl || null,
+          thumbnailUrl: payload.thumbnailUrl || null,
+          linkButtons: payload.linkButtons || [],
           channelId: payload.channelId || null,
           messageId: deployedMessage?.id || payload.messageId || null,
           updatedAt: new Date().toISOString(),
@@ -953,6 +1039,9 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
           description: payload.description,
           footer: payload.footer || '',
           color: payload.color || '#2563EB',
+          imageUrl: payload.imageUrl || null,
+          thumbnailUrl: payload.thumbnailUrl || null,
+          linkButtons: payload.linkButtons || [],
           channelId: payload.channelId || null,
           messageId: deployedMessage?.id || payload.messageId || null,
           updatedAt: new Date().toISOString(),
