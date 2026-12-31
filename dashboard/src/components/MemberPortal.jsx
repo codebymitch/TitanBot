@@ -25,8 +25,8 @@ import {
   ErrorBanner,
   ModuleHeader,
   OdometerNumber,
+  SegmentedTabs,
   SettingsCard,
-  SlidingTabBar,
   SwapContent,
   TranscriptModal,
 } from './UiPrimitives';
@@ -330,20 +330,20 @@ export default function MemberPortal({
               className={`sapphire-home-pill ${tab === 'overview' ? 'active' : ''}`}
               onClick={() => selectTab('overview')}
             >
-              <Home size={16} />
+              <Home size={16} strokeWidth={2} />
               <span>Overview</span>
             </button>
 
             <button
               type="button"
-              className="sapphire-fetch-pill"
+              className="sapphire-reload-icon-btn"
               title="Refresh member stats"
+              aria-label="Refresh member stats"
               onClick={() => loadPortal(true)}
             >
               <SwapContent swapKey={refreshing ? 'sync' : 'idle'}>
-                <RefreshCw size={14} className={refreshing ? 'fa-spin' : ''} />
+                <RefreshCw size={16} strokeWidth={2} className={refreshing ? 'fa-spin' : ''} />
               </SwapContent>
-              <span>Refresh stats</span>
             </button>
           </div>
 
@@ -358,7 +358,7 @@ export default function MemberPortal({
                 className={`sapphire-nav-link ${tab === item.key ? 'active' : ''}`}
                 onClick={() => selectTab(item.key)}
               >
-                <Icon size={15} />
+                <Icon size={16} strokeWidth={2} />
                 <span>{item.label}</span>
               </button>
             );
@@ -371,7 +371,7 @@ export default function MemberPortal({
                 className="sapphire-nav-link"
                 onClick={onSwitchToAdmin}
               >
-                <Shield size={15} style={{ color: '#60A5FA' }} />
+                <Shield size={16} strokeWidth={2} style={{ color: '#60A5FA' }} />
                 <span>Admin Dashboard</span>
               </button>
             )}
@@ -383,7 +383,7 @@ export default function MemberPortal({
                 setSettingsOpen(true);
               }}
             >
-              <SlidersHorizontal size={15} style={{ color: '#F5C418' }} />
+              <SlidersHorizontal size={16} strokeWidth={2} style={{ color: '#F5C418' }} />
               <span>Website Settings</span>
             </button>
           </div>
@@ -391,7 +391,6 @@ export default function MemberPortal({
 
         {/* 3. Main Canvas */}
         <main ref={mainScrollRef} className="sapphire-main sapphire-scroll" data-lenis-prevent>
-          <div className="sapphire-main-ambient" aria-hidden="true" />
           <div className="sapphire-main-inner">
             {tab !== 'overview' && (
               <div className="sapphire-breadcrumb-bar">
@@ -574,7 +573,7 @@ export default function MemberPortal({
                       description={`Top members in ${server.name} ranked by chat XP and total economy wealth.`}
                     />
 
-                    <SlidingTabBar
+                    <SegmentedTabs
                       activeTab={boardTab}
                       onChange={setBoardTab}
                       tabs={[

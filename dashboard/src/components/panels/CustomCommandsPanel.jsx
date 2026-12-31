@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import {
+  ColorPickerField,
   InlinePillPicker,
   ModuleHeader,
   SettingRow,
@@ -148,11 +149,10 @@ export default function CustomCommandsPanel({ bundle, patchConfig, runAction, re
                   value={cmdForm.embedTitle}
                   onChange={(e) => setCmdForm((f) => ({ ...f, embedTitle: e.target.value }))}
                 />
-                <input
-                  type="color"
-                  className="fa-color"
+                <ColorPickerField
+                  label="Custom embed color"
                   value={cmdForm.embedColor}
-                  onChange={(e) => setCmdForm((f) => ({ ...f, embedColor: e.target.value }))}
+                  onChange={(hex) => setCmdForm((f) => ({ ...f, embedColor: hex }))}
                 />
               </div>
             </SettingRow>

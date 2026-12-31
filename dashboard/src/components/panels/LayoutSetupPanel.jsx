@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { BarChart3, LayoutGrid, Mic, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import {
   ChannelSelect,
+  CustomSelect,
   InlinePillPicker,
   ModuleHeader,
   SettingRow,
@@ -183,15 +184,15 @@ export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
                 value={newChannelForm.name}
                 onChange={(e) => setNewChannelForm((f) => ({ ...f, name: e.target.value }))}
               />
-              <select
-                className="fa-select"
+              <CustomSelect
                 value={newChannelForm.type}
-                onChange={(e) => setNewChannelForm((f) => ({ ...f, type: e.target.value }))}
-              >
-                <option value="text"># Text Channel</option>
-                <option value="voice">🔊 Voice Channel</option>
-                <option value="category">📁 Category</option>
-              </select>
+                onChange={(val) => setNewChannelForm((f) => ({ ...f, type: val || 'text' }))}
+                options={[
+                  { value: 'text', label: 'Text Channel', prefix: '#' },
+                  { value: 'voice', label: 'Voice Channel', prefix: '🔊' },
+                  { value: 'category', label: 'Category', prefix: '📁' },
+                ]}
+              />
               {newChannelForm.type !== 'category' && (
                 <ChannelSelect
                   channels={meta.channels || []}
@@ -301,15 +302,15 @@ export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
             title="Metric to Display"
             description="Choose whether the channel displays total members, humans, or bots."
           >
-            <select
-              className="fa-select"
+            <CustomSelect
               value={counterForm.type}
-              onChange={(e) => setCounterForm((f) => ({ ...f, type: e.target.value }))}
-            >
-              <option value="members">Total Members</option>
-              <option value="members_only">Human Members</option>
-              <option value="bots">Bot Count</option>
-            </select>
+              onChange={(val) => setCounterForm((f) => ({ ...f, type: val || 'members' }))}
+              options={[
+                { value: 'members', label: 'Total Members' },
+                { value: 'members_only', label: 'Human Members' },
+                { value: 'bots', label: 'Bot Count' },
+              ]}
+            />
           </SettingRow>
 
           <SettingRow
@@ -317,14 +318,14 @@ export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
             description="Locked voice channels are recommended for clean read-only counters."
           >
             <div className="sapphire-inline-controls">
-              <select
-                className="fa-select"
+              <CustomSelect
                 value={counterForm.channelType}
-                onChange={(e) => setCounterForm((f) => ({ ...f, channelType: e.target.value }))}
-              >
-                <option value="voice">Voice Channel</option>
-                <option value="text">Text Channel</option>
-              </select>
+                onChange={(val) => setCounterForm((f) => ({ ...f, channelType: val || 'voice' }))}
+                options={[
+                  { value: 'voice', label: 'Voice Channel', prefix: '🔊' },
+                  { value: 'text', label: 'Text Channel', prefix: '#' },
+                ]}
+              />
               <ChannelSelect
                 channels={meta.channels || []}
                 filter="category"
@@ -337,7 +338,7 @@ export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
                 className="sapphire-blue-btn sapphire-3d-btn"
                 onClick={createCounter}
               >
-                <Plus size={14} /> Create
+                <Plus size={14} strokeWidth={2} /> Create
               </button>
             </div>
           </SettingRow>

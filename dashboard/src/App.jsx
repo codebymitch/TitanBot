@@ -5,6 +5,7 @@ import MemberPortal from "./components/MemberPortal";
 import DashboardShell from "./components/DashboardShell";
 import LandingPage from "./pages/LandingPage";
 import LegalPage from "./pages/LegalPage";
+import DocsPage from "./pages/DocsPage";
 import { ShimmerText } from "./components/motion/MotionPrimitives";
 import { isActivityRoute } from "./utils/activityDetect";
 import { applyWebSettings, loadWebSettings } from "./utils/webSettings";
@@ -25,6 +26,13 @@ function parseRouteFromLocation() {
   const portalMatch = pathname.match(/^\/portal\/(\d{17,20})$/);
   if (portalMatch) {
     return { view: "member", guildId: portalMatch[1] };
+  }
+  const docsMatch = pathname.match(/^\/docs\/([a-z0-9-]+)$/i);
+  if (docsMatch) {
+    return { view: "docs", guildId: null, docsSlug: docsMatch[1].toLowerCase() };
+  }
+  if (pathname === "/docs") {
+    return { view: "docs", guildId: null, docsSlug: "getting-started" };
   }
   if (pathname === "/portal") {
     return { view: "member", guildId: null };
@@ -55,10 +63,15 @@ export default function App() {
     if (initial.view === "activity") return "activity";
     if (initial.view === "terms") return "terms";
     if (initial.view === "privacy") return "privacy";
+    if (initial.view === "docs") return "docs";
     if (initial.view === "servers" || initial.view === "dashboard" || initial.view === "member") {
       return "loading";
     }
     return "landing";
+  });
+  const [docsSlug, setDocsSlug] = useState(() => {
+    const initial = parseRouteFromLocation();
+    return initial.docsSlug || "getting-started";
   });
   const [session, setSession] = useState(null);
   const [selectedServer, setSelectedServer] = useState(null);
@@ -91,6 +104,9 @@ export default function App() {
             return;
           }
           if (match.canManage && match.installed) {
+            try {
+              sessionStorage.setItem("fa_last_guild_id", match.id);
+            } catch {}
             window.history.replaceState({}, "", `/dashboard/${match.id}`);
             setScreen("dashboard");
             return;
@@ -140,6 +156,11 @@ export default function App() {
       setScreen("activity");
       return;
     }
+    if (initial.view === "docs") {
+      setDocsSlug(initial.docsSlug || "getting-started");
+      setScreen("docs");
+      return;
+    }
     if (initial.view === "terms" || initial.view === "privacy") {
       setScreen(initial.view);
       return;
@@ -156,6 +177,11 @@ export default function App() {
       const route = parseRouteFromLocation();
       if (route.view === "activity") {
         setScreen("activity");
+        return;
+      }
+      if (route.view === "docs") {
+        setDocsSlug(route.docsSlug || "getting-started");
+        setScreen("docs");
         return;
       }
       if (route.view === "terms" || route.view === "privacy") {
@@ -203,6 +229,9 @@ export default function App() {
 
   function selectAdmin(server) {
     setSelectedServer(server);
+    try {
+      sessionStorage.setItem("fa_last_guild_id", server.id);
+    } catch {}
     window.history.pushState({}, "", `/dashboard/${server.id}`);
     setScreen("dashboard");
   }
@@ -228,6 +257,14 @@ export default function App() {
     const target = type === "privacy" ? "privacy" : "terms";
     window.history.pushState({}, "", `/${target}`);
     setScreen(target);
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
+  function navigateToDocs(slug = "getting-started") {
+    const clean = slug || "getting-started";
+    setDocsSlug(clean);
+    window.history.pushState({}, "", `/docs/${clean}`);
+    setScreen("docs");
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
@@ -265,6 +302,27 @@ export default function App() {
         </div>
         <div className="loading-line" />
       </div>
+    );
+  }
+
+  if (screen === "docs") {
+    let rememberedGuild = selectedServer?.id || null;
+    if (!rememberedGuild) {
+      try {
+        rememberedGuild = sessionStorage.getItem("fa_last_guild_id");
+      } catch {}
+    }
+    return (
+      <DocsPage
+        activeSlug={docsSlug}
+        lastGuildId={rememberedGuild}
+        onSelectSlug={navigateToDocs}
+        onBackHome={navigateToLanding}
+        onBackDashboard={(guildId) => {
+          setScreen("loading");
+          fetchSessionAndRoute("dashboard", guildId);
+        }}
+      />
     );
   }
 

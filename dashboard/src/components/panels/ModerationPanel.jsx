@@ -2,12 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, Gavel, Shield } from 'lucide-react';
 import { apiRequest } from '../../api';
 import {
+  CustomSelect,
   InlinePillPicker,
   ModuleHeader,
   RoleSelect,
+  SegmentedTabs,
   SettingRow,
   SettingsCard,
-  SlidingTabBar,
   SquashToggle,
   UnsavedChangesBar,
   useDebouncedValue,
@@ -171,11 +172,12 @@ export default function ModerationPanel({
       <ModuleHeader
         icon={subTab === 'automod' ? Shield : Gavel}
         title={subTab === 'automod' ? 'Auto Moderation' : 'Moderation & Cases'}
+        docsSlug="shield-moderation"
         description="Configure automated spam/raid filters, run moderation actions, and review warnings or cases."
         helpText="Filter toggles save immediately. Ignored channels and roles use inline pill menus with zero clutter."
       />
 
-      <SlidingTabBar
+      <SegmentedTabs
         activeTab={subTab}
         onChange={(next) => {
           setSubTab(next);
@@ -289,16 +291,16 @@ export default function ModerationPanel({
               title="Violation Punishment"
               description="Default action taken when Auto-Mod catches a violation."
             >
-              <select
-                className="fa-select"
+              <CustomSelect
                 value={automod.punishment || 'escalate'}
-                onChange={(e) => updateAutoMod({ punishment: e.target.value }, 'Auto-Moderation settings saved')}
-              >
-                <option value="escalate">Auto Escalation (Warn → 5m → 30m → Kick)</option>
-                <option value="delete">Delete message only</option>
-                <option value="warn">Delete + Issue Warning</option>
-                <option value="timeout">Delete + Warn + Timeout</option>
-              </select>
+                onChange={(val) => updateAutoMod({ punishment: val || 'escalate' }, 'Auto-Moderation settings saved')}
+                options={[
+                  { value: 'escalate', label: 'Auto Escalation (Warn → 5m → 30m → Kick)' },
+                  { value: 'delete', label: 'Delete message only' },
+                  { value: 'warn', label: 'Delete + Issue Warning' },
+                  { value: 'timeout', label: 'Delete + Warn + Timeout' },
+                ]}
+              />
             </SettingRow>
 
             <SettingRow
@@ -353,15 +355,15 @@ export default function ModerationPanel({
               title="Anti-Raid Action"
               description="Action applied automatically during detected join raids."
             >
-              <select
-                className="fa-select"
+              <CustomSelect
                 value={automod.raidAction || 'timeout'}
-                onChange={(e) => updateAutoMod({ raidAction: e.target.value }, 'Raid action updated')}
-              >
-                <option value="timeout">Timeout new raiders (15m)</option>
-                <option value="kick">Kick new raiders</option>
-                <option value="alert">Log alert only</option>
-              </select>
+                onChange={(val) => updateAutoMod({ raidAction: val || 'timeout' }, 'Raid action updated')}
+                options={[
+                  { value: 'timeout', label: 'Timeout new raiders (15m)' },
+                  { value: 'kick', label: 'Kick new raiders' },
+                  { value: 'alert', label: 'Log alert only' },
+                ]}
+              />
             </SettingRow>
 
             <SettingRow
@@ -439,18 +441,18 @@ export default function ModerationPanel({
         >
           <form onSubmit={submitModAction}>
             <SettingRow title="Action Type" description="Choose the moderation action to apply.">
-              <select
-                className="fa-select"
+              <CustomSelect
                 value={modForm.action}
-                onChange={(e) => setModForm((f) => ({ ...f, action: e.target.value }))}
-              >
-                <option value="warn">Warn Member</option>
-                <option value="timeout">Timeout Member</option>
-                <option value="untimeout">Remove Timeout</option>
-                <option value="kick">Kick Member</option>
-                <option value="ban">Ban User</option>
-                <option value="unban">Unban User</option>
-              </select>
+                onChange={(val) => setModForm((f) => ({ ...f, action: val || 'warn' }))}
+                options={[
+                  { value: 'warn', label: 'Warn Member' },
+                  { value: 'timeout', label: 'Timeout Member' },
+                  { value: 'untimeout', label: 'Remove Timeout' },
+                  { value: 'kick', label: 'Kick Member' },
+                  { value: 'ban', label: 'Ban User' },
+                  { value: 'unban', label: 'Unban User' },
+                ]}
+              />
             </SettingRow>
 
             <SettingRow title="Target Discord User ID" description="17–20 digit Discord user ID.">
@@ -494,7 +496,7 @@ export default function ModerationPanel({
               {modError && <p className="fa-field-error fa-shake-error">{modError}</p>}
               <div style={{ marginTop: 14 }}>
                 <button type="submit" className="sapphire-blue-btn sapphire-3d-btn">
-                  <Gavel size={15} /> Execute Action
+                  <Gavel size={15} strokeWidth={2} /> Execute Action
                 </button>
               </div>
             </SettingRow>
@@ -508,17 +510,21 @@ export default function ModerationPanel({
           description="Browse and appeal moderation cases recorded in this server."
           action={
             <div className="sapphire-inline-controls">
-              <select
-                className="fa-select small"
-                value={caseFilter}
-                onChange={(e) => setCaseFilter(e.target.value)}
-              >
-                <option value="">All Actions</option>
-                <option value="User Warned">Warnings</option>
-                <option value="Member Timed Out">Timeouts</option>
-                <option value="Member Kicked">Kicks</option>
-                <option value="Member Banned">Bans</option>
-              </select>
+              <div style={{ minWidth: 165 }}>
+                <CustomSelect
+                  value={caseFilter}
+                  onChange={(val) => setCaseFilter(val || '')}
+                  placeholder="All Actions"
+                  allowClear
+                  clearLabel="All Actions"
+                  options={[
+                    { value: 'User Warned', label: 'Warnings' },
+                    { value: 'Member Timed Out', label: 'Timeouts' },
+                    { value: 'Member Kicked', label: 'Kicks' },
+                    { value: 'Member Banned', label: 'Bans' },
+                  ]}
+                />
+              </div>
               <input
                 type="text"
                 className="fa-input small"

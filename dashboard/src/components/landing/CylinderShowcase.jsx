@@ -101,9 +101,9 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
     dragging: false,
     startX: 0,
     lastX: 0,
-    tiltX: 7,
+    tiltX: 3.5,
     tiltY: 0,
-    targetTiltX: 7,
+    targetTiltX: 3.5,
     targetTiltY: 0,
     inView: false,
     hoveredCard: -1,
@@ -215,8 +215,8 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
       const ny = (e.clientY - rect.top) / Math.max(rect.height, 1) - 0.5;
 
       if (!isReduced()) {
-        p.targetTiltX = 7 - ny * 8;
-        p.targetTiltY = nx * 9;
+        p.targetTiltX = 3.5 - ny * 4;
+        p.targetTiltY = nx * 8;
       }
 
       if (p.dragging) {
@@ -236,7 +236,7 @@ export default function CylinderShowcase({ onDashboard, onAddToDiscord }) {
       const p = physicsRef.current;
       p.dragging = false;
       p.hoveredCard = -1;
-      p.targetTiltX = 7;
+      p.targetTiltX = 3.5;
       p.targetTiltY = 0;
     };
 

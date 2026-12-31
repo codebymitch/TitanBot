@@ -748,14 +748,15 @@ export default function DashboardShell({
               className={`sapphire-home-pill ${tab === 'home' ? 'active' : ''}`}
               onClick={() => selectTab('home')}
             >
-              <Home size={16} />
+              <Home size={16} strokeWidth={2} />
               <span>Home</span>
             </button>
 
             <button
               type="button"
-              className="sapphire-fetch-pill"
-              title="Fetch latest Discord roles & channels"
+              className="sapphire-reload-icon-btn"
+              title="Refresh roles & channels"
+              aria-label="Refresh roles & channels"
               onClick={async () => {
                 await loadBundle({ silent: true });
                 pushToast({
@@ -767,12 +768,11 @@ export default function DashboardShell({
             >
               <SwapContent swapKey={syncDone ? 'done' : syncing ? 'sync' : 'idle'}>
                 {syncDone ? (
-                  <Check size={14} style={{ color: '#34D399' }} />
+                  <Check size={16} strokeWidth={2.2} style={{ color: '#34D399' }} />
                 ) : (
-                  <RefreshCw size={14} className={syncing ? 'fa-spin' : ''} />
+                  <RefreshCw size={16} strokeWidth={2} className={syncing ? 'fa-spin' : ''} />
                 )}
               </SwapContent>
-              <span>Fetch roles/channels</span>
             </button>
           </div>
 
@@ -785,7 +785,7 @@ export default function DashboardShell({
                 className={`sapphire-nav-link ${tab === item.key ? 'active' : ''}`}
                 onClick={() => selectTab(item.key)}
               >
-                <Icon size={15} />
+                <Icon size={16} strokeWidth={2} />
                 <span>{item.label}</span>
               </button>
             );
@@ -802,7 +802,7 @@ export default function DashboardShell({
                 className={`sapphire-nav-link ${tab === item.key ? 'active' : ''}`}
                 onClick={() => selectTab(item.key)}
               >
-                <Icon size={15} />
+                <Icon size={16} strokeWidth={2} />
                 <span>{item.label}</span>
               </button>
             );
@@ -817,7 +817,7 @@ export default function DashboardShell({
                 setSettingsOpen(true);
               }}
             >
-              <SlidersHorizontal size={15} style={{ color: '#F5C418' }} />
+              <SlidersHorizontal size={16} strokeWidth={2} style={{ color: '#F5C418' }} />
               <span>Website Settings</span>
             </button>
           </div>
@@ -825,7 +825,6 @@ export default function DashboardShell({
 
         {/* 3. Main Canvas */}
         <main ref={mainScrollRef} className="sapphire-main sapphire-scroll" data-lenis-prevent>
-          <div className="sapphire-main-ambient" aria-hidden="true" />
           <div className="sapphire-main-inner">
             {tab !== 'home' && (
               <div className="sapphire-breadcrumb-bar">

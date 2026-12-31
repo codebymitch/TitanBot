@@ -1,12 +1,8 @@
 import React, { useEffect, useRef } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowRight, ArrowUpRight, Sparkles } from "lucide-react";
 import { useSmoothScroll } from "../SmoothScroll";
 import { isAppReducedMotion } from "../../utils/webSettings";
 import PixelBirdsCanvas from "./PixelBirdsCanvas";
-
-gsap.registerPlugin(ScrollTrigger);
 
 function drawCover(ctx, source, srcW, srcH, dstW, dstH) {
   if (!srcW || !srcH) return;
@@ -26,6 +22,9 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
   const videoRef = useRef(null);
   const posterRef = useRef(null);
   const progressRef = useRef(0);
+  const heroStageRef = useRef("video");
+  const isTransitioningRef = useRef(false);
+  const triggerTransitionRef = useRef(null);
 
   const eyebrowRef = useRef(null);
   const taglineRef = useRef(null);
@@ -37,7 +36,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
 
   const { scrollTo } = useSmoothScroll();
 
-  // Direct DOM class toggling on scroll — ZERO React re-renders
+  // Header / Top Bar stays completely pinned on Hero; only slides up once scrolled past Hero
   useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
@@ -47,8 +46,10 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
     const updateNav = () => {
       ticking = false;
       const y = window.scrollY;
+      const heroH = sectionRef.current?.offsetHeight || window.innerHeight || 720;
+      const onHero = y < heroH * 0.82;
       const atTop = y < 14;
-      const visible = atTop || y < prevY;
+      const visible = onHero || atTop || y < prevY;
       prevY = y;
 
       header.classList.toggle("fa-nav-top", atTop);
@@ -110,44 +111,39 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
 
     let lastUnlocked = false;
     const applyDomState = (p) => {
-      // Strict late opacity for pixel birds: hidden 0..0.78, fade in 0.80..0.95 -> 1.0
+      // Strict late opacity for pixel birds: ONLY fade in AFTER text mask completes (0.68..1.0)
       if (birdsWrapRef.current) {
-        if (p < 0.8) {
+        if (p < 0.68) {
           birdsWrapRef.current.style.opacity = "0";
           birdsWrapRef.current.style.visibility = "hidden";
           birdsWrapRef.current.style.pointerEvents = "none";
         } else {
-          const birdAlpha = Math.min(1, Math.max(0, (p - 0.8) / 0.15));
+          const birdAlpha = Math.min(1, Math.max(0, (p - 0.68) / 0.32));
           birdsWrapRef.current.style.visibility = "visible";
           birdsWrapRef.current.style.opacity = birdAlpha.toFixed(3);
           birdsWrapRef.current.style.pointerEvents = "none";
         }
       }
 
+      const contentP = Math.min(1, Math.max(0, (p - 0.34) / 0.42));
+      const easedContent = 1 - Math.pow(1 - contentP, 3);
+
       if (eyebrowRef.current) {
-        const eyP = Math.min(1, Math.max(0, (p - 0.36) / 0.22));
-        eyebrowRef.current.style.opacity = (0.4 + eyP * 0.6).toFixed(3);
+        eyebrowRef.current.style.opacity = easedContent.toFixed(3);
+        eyebrowRef.current.style.transform = `translate3d(0, ${((1 - easedContent) * 14).toFixed(2)}px, 0)`;
       }
 
-      const tagP = Math.min(1, Math.max(0, (p - 0.44) / 0.24));
-      const easedTag = 1 - Math.pow(1 - tagP, 3);
       if (taglineRef.current) {
-        taglineRef.current.style.opacity = easedTag.toFixed(3);
-        taglineRef.current.style.transform = `translate3d(0, ${(
-          (1 - easedTag) *
-          22
-        ).toFixed(2)}px, 0)`;
+        taglineRef.current.style.opacity = easedContent.toFixed(3);
+        taglineRef.current.style.transform = `translate3d(0, ${((1 - easedContent) * 20).toFixed(2)}px, 0)`;
       }
 
-      const ctaP = Math.min(1, Math.max(0, (p - 0.56) / 0.24));
+      const ctaP = Math.min(1, Math.max(0, (p - 0.46) / 0.38));
       const easedCta = 1 - Math.pow(1 - ctaP, 3);
       if (ctaRef.current) {
         ctaRef.current.style.opacity = easedCta.toFixed(3);
-        ctaRef.current.style.transform = `translate3d(0, ${(
-          (1 - easedCta) *
-          28
-        ).toFixed(2)}px, 0)`;
-        const unlocked = ctaP > 0.65;
+        ctaRef.current.style.transform = `translate3d(0, ${((1 - easedCta) * 24).toFixed(2)}px, 0)`;
+        const unlocked = ctaP > 0.6;
         if (unlocked !== lastUnlocked) {
           lastUnlocked = unlocked;
           ctaRef.current.style.pointerEvents = unlocked ? "auto" : "none";
@@ -161,29 +157,10 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
       }
 
       if (scrollCueRef.current) {
-        scrollCueRef.current.style.opacity = Math.max(0, 1 - p * 4.2).toFixed(3);
+        scrollCueRef.current.style.opacity = Math.max(0, 1 - p * 3.4).toFixed(3);
+        scrollCueRef.current.style.pointerEvents = p < 0.25 ? "auto" : "none";
       }
     };
-
-    if (prefersReduced) {
-      progressRef.current = 0.95;
-      applyDomState(0.95);
-    } else {
-      applyDomState(0);
-    }
-
-    const st = prefersReduced
-      ? null
-      : ScrollTrigger.create({
-          trigger: section,
-          start: "top top",
-          end: "bottom bottom",
-          scrub: 0.35,
-          onUpdate: (self) => {
-            progressRef.current = self.progress;
-            applyDomState(self.progress);
-          },
-        });
 
     let rafId = null;
     let hidden = document.hidden;
@@ -194,7 +171,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
       if (hidden || !inView) return;
 
       const p = progressRef.current;
-      const maskPhase = Math.min(1, Math.max(0, p / 0.56));
+      const maskPhase = Math.min(1, Math.max(0, p / 0.64));
       const easedMask = 1 - Math.pow(1 - maskPhase, 3);
 
       const mediaReady = video && video.readyState >= 2;
@@ -204,11 +181,12 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
 
       ctx.clearRect(0, 0, width, height);
 
-      const baseFontSize = Math.max(52, Math.min(width * 0.145, 196));
-      const lineGap = baseFontSize * 0.88;
-      const letterScale = 3.15 - easedMask * 2.15;
+      // Sized cleanly to clamp(2.75rem, 6.8vw, 5.5rem) -> 44px..88px so "LL" never overlaps lower copy
+      const baseFontSize = Math.max(44, Math.min(width * 0.068, 88));
+      const lineGap = baseFontSize * 1.04;
+      const letterScale = 3.2 - easedMask * 2.2;
       const centerX = width * 0.5;
-      const centerY = height * 0.38;
+      const centerY = Math.max(150, Math.min(height * 0.26, 235));
 
       if (maskPhase < 0.02 && src) {
         ctx.save();
@@ -216,7 +194,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
         drawCover(ctx, src, srcW, srcH, width, height);
         ctx.restore();
       } else {
-        // 100% solid bold geometric display text mask (zero hollow outline/stroke!)
+        // 100% solid bold geometric display text mask
         ctx.save();
         ctx.translate(centerX, centerY);
         ctx.scale(letterScale, letterScale);
@@ -238,16 +216,16 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
           ctx.fillRect(0, 0, width, height);
         }
 
-        const solidWhiteBlend = Math.min(0.94, Math.max(0.45, easedMask * 0.94));
-        const sheen = ctx.createLinearGradient(0, height * 0.12, 0, height * 0.66);
+        const solidWhiteBlend = Math.min(0.95, Math.max(0.45, easedMask * 0.95));
+        const sheen = ctx.createLinearGradient(0, centerY - baseFontSize, 0, centerY + baseFontSize);
         sheen.addColorStop(0, `rgba(255, 255, 255, ${solidWhiteBlend.toFixed(2)})`);
-        sheen.addColorStop(0.55, `rgba(255, 236, 179, ${(solidWhiteBlend * 0.82).toFixed(2)})`);
-        sheen.addColorStop(1, `rgba(255, 255, 255, ${(solidWhiteBlend * 0.9).toFixed(2)})`);
+        sheen.addColorStop(0.55, `rgba(255, 236, 179, ${(solidWhiteBlend * 0.84).toFixed(2)})`);
+        sheen.addColorStop(1, `rgba(255, 255, 255, ${(solidWhiteBlend * 0.92).toFixed(2)})`);
         ctx.fillStyle = sheen;
         ctx.fillRect(0, 0, width, height);
         ctx.restore();
 
-        // Crisp high-contrast inner edge highlight once text settles
+        // Crisp edge highlight once text settles
         if (easedMask > 0.35) {
           ctx.save();
           ctx.translate(centerX, centerY);
@@ -262,7 +240,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
           ctx.restore();
         }
 
-        // Outer ambient video smoothly shrinks away until text sits cleanly over dark stage
+        // Outer ambient video smoothly shrinks away until text sits cleanly over pure black
         const outerAlpha = 1 - easedMask;
         if (outerAlpha > 0.005 && src) {
           ctx.save();
@@ -283,6 +261,149 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
         rafId = requestAnimationFrame(renderFrame);
       }
     };
+
+    let tweenRaf = null;
+    const runHeroTransition = (targetStage, { instant = false } = {}) => {
+      const targetProgress = targetStage === "revealed" ? 1 : 0;
+      if (tweenRaf !== null) {
+        cancelAnimationFrame(tweenRaf);
+        tweenRaf = null;
+      }
+
+      if (instant || prefersReduced) {
+        heroStageRef.current = targetStage;
+        progressRef.current = targetProgress;
+        isTransitioningRef.current = false;
+        if (typeof window !== "undefined") window.__faHeroLocked = false;
+        applyDomState(targetProgress);
+        scheduleFrame();
+        return;
+      }
+
+      const fromP = progressRef.current;
+      if (Math.abs(targetProgress - fromP) < 0.005) {
+        heroStageRef.current = targetStage;
+        progressRef.current = targetProgress;
+        isTransitioningRef.current = false;
+        if (typeof window !== "undefined") window.__faHeroLocked = false;
+        applyDomState(targetProgress);
+        return;
+      }
+
+      isTransitioningRef.current = true;
+      if (typeof window !== "undefined") window.__faHeroLocked = true;
+      if (window.scrollY > 0) window.scrollTo(0, 0);
+
+      const duration = 750;
+      const startTime = performance.now();
+
+      const step = (now) => {
+        const t = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const nextP = fromP + (targetProgress - fromP) * eased;
+        progressRef.current = nextP;
+        applyDomState(nextP);
+        if (window.scrollY > 0) window.scrollTo(0, 0);
+
+        if (t < 1) {
+          tweenRaf = requestAnimationFrame(step);
+        } else {
+          tweenRaf = null;
+          progressRef.current = targetProgress;
+          heroStageRef.current = targetStage;
+          isTransitioningRef.current = false;
+          if (typeof window !== "undefined") window.__faHeroLocked = false;
+          applyDomState(targetProgress);
+        }
+      };
+
+      tweenRaf = requestAnimationFrame(step);
+    };
+
+    triggerTransitionRef.current = runHeroTransition;
+
+    // Initialize hero state based on initial scroll offset or reduced motion
+    if (prefersReduced || window.scrollY > 12) {
+      heroStageRef.current = "revealed";
+      progressRef.current = 1;
+      applyDomState(1);
+    } else {
+      heroStageRef.current = "video";
+      progressRef.current = 0;
+      applyDomState(0);
+    }
+
+    // One-scroll wheel, touch, and keyboard triggers
+    let touchStartY = 0;
+    const onWheel = (e) => {
+      if (isTransitioningRef.current) {
+        e.preventDefault();
+        return;
+      }
+      const dy = e.deltaY;
+      if (heroStageRef.current === "video" && window.scrollY <= 8 && dy > 0) {
+        e.preventDefault();
+        runHeroTransition("revealed");
+        return;
+      }
+      if (heroStageRef.current === "revealed" && window.scrollY <= 4 && dy < 0) {
+        e.preventDefault();
+        runHeroTransition("video");
+      }
+    };
+
+    const onTouchStart = (e) => {
+      if (e.touches?.[0]) {
+        touchStartY = e.touches[0].clientY;
+      }
+    };
+
+    const onTouchMove = (e) => {
+      if (isTransitioningRef.current) {
+        e.preventDefault();
+        return;
+      }
+      if (!e.touches?.[0]) return;
+      const dy = touchStartY - e.touches[0].clientY;
+      if (heroStageRef.current === "video" && window.scrollY <= 8 && dy > 6) {
+        e.preventDefault();
+        runHeroTransition("revealed");
+        return;
+      }
+      if (heroStageRef.current === "revealed" && window.scrollY <= 4 && dy < -6) {
+        e.preventDefault();
+        runHeroTransition("video");
+      }
+    };
+
+    const onKeyDown = (e) => {
+      if (isTransitioningRef.current) {
+        if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Space", " "].includes(e.key)) {
+          e.preventDefault();
+        }
+        return;
+      }
+      if (
+        heroStageRef.current === "video" &&
+        window.scrollY <= 8 &&
+        (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ")
+      ) {
+        e.preventDefault();
+        runHeroTransition("revealed");
+      } else if (
+        heroStageRef.current === "revealed" &&
+        window.scrollY <= 4 &&
+        (e.key === "ArrowUp" || e.key === "PageUp")
+      ) {
+        e.preventDefault();
+        runHeroTransition("video");
+      }
+    };
+
+    window.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
+    window.addEventListener("keydown", onKeyDown);
 
     const io = new IntersectionObserver(
       (entries) => {
@@ -316,12 +437,22 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
 
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
+      if (tweenRaf !== null) cancelAnimationFrame(tweenRaf);
+      if (typeof window !== "undefined") window.__faHeroLocked = false;
       io.disconnect();
-      st?.kill();
       window.removeEventListener("resize", resize);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
+
+  const jumpPastHero = (targetSelector) => {
+    triggerTransitionRef.current?.("revealed", { instant: true });
+    scrollTo(targetSelector);
+  };
 
   return (
     <>
@@ -349,14 +480,14 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
           <button
             type="button"
             className="fa-nav-link fa-btn"
-            onClick={() => scrollTo("#fa-about")}
+            onClick={() => jumpPastHero("#fa-about")}
           >
             Features
           </button>
           <button
             type="button"
             className="fa-nav-link fa-btn"
-            onClick={() => scrollTo("#fa-portal")}
+            onClick={() => jumpPastHero("#fa-portal")}
           >
             Dashboard
           </button>
@@ -366,7 +497,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
             onClick={onDashboard}
           >
             <span>Open Dashboard</span>
-            <ArrowUpRight size={15} aria-hidden="true" />
+            <ArrowUpRight size={15} strokeWidth={2} aria-hidden="true" />
           </button>
         </nav>
       </header>
@@ -413,12 +544,12 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
             Fallen Angel — Build, moderate, and run your Discord server in one click.
           </h1>
 
-          <div ref={eyebrowRef} className="fa-hero-eyebrow">
-            <Sparkles size={13} aria-hidden="true" />
-            <span>ALL-IN-ONE DISCORD BOT</span>
-          </div>
-
           <div className="fa-hero-lower">
+            <div ref={eyebrowRef} className="fa-hero-eyebrow">
+              <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
+              <span>The all-in-one Discord bot</span>
+            </div>
+
             <div ref={taglineRef} className="fa-hero-tagline">
               <h2 className="fa-hero-headline">
                 Build, moderate, and run your Discord server in one click.
@@ -442,7 +573,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
                 tabIndex={-1}
               >
                 <span>Open Dashboard</span>
-                <ArrowRight size={16} aria-hidden="true" />
+                <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
               </button>
               <button
                 ref={addBtnRef}
@@ -460,8 +591,8 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord }) {
             ref={scrollCueRef}
             type="button"
             className="fa-hero-scroll-cue fa-btn"
-            onClick={() => scrollTo("#fa-about")}
-            aria-label="Scroll to explore Fallen Angel"
+            onClick={() => triggerTransitionRef.current?.("revealed")}
+            aria-label="Scroll to reveal Fallen Angel"
           >
             <span>SCROLL TO EXPLORE</span>
             <span className="fa-scroll-cue-line" aria-hidden="true" />

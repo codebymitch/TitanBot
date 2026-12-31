@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Send, Sparkles, UserCheck } from 'lucide-react';
 import {
   ChannelSelect,
+  ColorPickerField,
   InlinePillPicker,
   ModuleHeader,
   SettingRow,
@@ -147,11 +148,10 @@ export default function WelcomePanel({ bundle, runAction }) {
                 value={form.welcomeEmbed.title}
                 onChange={(e) => updateField({ welcomeEmbed: { ...form.welcomeEmbed, title: e.target.value } })}
               />
-              <input
-                type="color"
-                className="fa-color"
+              <ColorPickerField
+                label="Welcome embed color"
                 value={form.welcomeEmbed.color}
-                onChange={(e) => updateField({ welcomeEmbed: { ...form.welcomeEmbed, color: e.target.value } })}
+                onChange={(hex) => updateField({ welcomeEmbed: { ...form.welcomeEmbed, color: hex } })}
               />
             </div>
           </SettingRow>

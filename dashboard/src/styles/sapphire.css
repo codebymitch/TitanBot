@@ -8,7 +8,7 @@
 .sapphire-dash-shell {
   font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
   color: #ffffff;
-  background-color: #09090b;
+  background-color: #070709;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -67,8 +67,8 @@
 .sapphire-picker-page {
   position: relative;
   min-height: 100vh;
-  min-height: 100svh;
-  background: #09090b;
+  min-height: 100dvh;
+  background: #070709;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -174,11 +174,11 @@
 
 .sapphire-picker-card {
   width: 100%;
-  background: #121317;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #111216;
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 16px;
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.65),
+    0 24px 64px rgba(0, 0, 0, 0.7),
     0 0 0 1px rgba(255, 255, 255, 0.02) inset;
   overflow: visible;
   animation: sapphireCardIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -277,7 +277,7 @@
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background-color 90ms linear, color 90ms linear;
 }
 
 .sapphire-dropdown-item:hover:not(:disabled) {
@@ -327,7 +327,7 @@
   color: #ffffff;
   text-align: left;
   cursor: pointer;
-  transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease;
+  transition: background-color 90ms linear, color 90ms linear;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -454,7 +454,7 @@
 .sapphire-dash-shell {
   height: 100dvh;
   min-height: 100dvh;
-  background: #09090b;
+  background: #070709;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -466,7 +466,7 @@
   flex-shrink: 0;
   z-index: 40;
   height: 56px;
-  background: #0d0e12;
+  background: #09090b;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   padding: 0 18px;
   display: flex;
@@ -663,7 +663,7 @@
   background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background 120ms ease;
+  transition: background-color 90ms linear, color 90ms linear;
 }
 
 .sapphire-search-hit:hover {
@@ -702,7 +702,7 @@
   width: 264px;
   flex-shrink: 0;
   height: 100%;
-  background: #0d0e12;
+  background: #09090b;
   border-right: 1px solid rgba(255, 255, 255, 0.07);
   padding: 16px 14px 20px;
   display: flex;
@@ -720,41 +720,6 @@
 }
 
 .sapphire-home-pill {
-  height: 40px;
-  min-height: 40px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 13px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: #121317;
-  color: #9ca3af;
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  flex-shrink: 0;
-  will-change: transform;
-  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 110ms ease;
-}
-
-.sapphire-home-pill:active {
-  transform: scale(0.97);
-}
-
-.sapphire-home-pill.active {
-  background: linear-gradient(180deg, oklch(0.62 0.19 255), oklch(0.53 0.19 255));
-  border-color: oklch(0.68 0.16 255 / 0.45);
-  color: #ffffff;
-  box-shadow:
-    inset 0 1px 0 oklch(0.85 0.08 255 / 0.35),
-    0 2px 0 oklch(0.41 0.18 255),
-    0 4px 12px oklch(0.55 0.18 255 / 0.22);
-}
-
-.sapphire-fetch-pill {
   flex: 1;
   min-width: 0;
   height: 40px;
@@ -762,29 +727,60 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 0 10px;
+  gap: 8px;
+  padding: 0 13px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: #14161d;
-  color: #d1d5db;
-  font-size: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: #111216;
+  color: #9ca3af;
+  font-size: 13.5px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   will-change: transform;
-  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 110ms ease;
+  transition: background-color 90ms linear, color 90ms linear, transform 110ms ease;
 }
 
-.sapphire-fetch-pill:active {
+.sapphire-home-pill:active {
   transform: scale(0.97);
+}
+
+.sapphire-home-pill.active {
+  background: linear-gradient(180deg, oklch(0.61 0.18 255), oklch(0.54 0.18 255));
+  border-color: oklch(0.68 0.16 255 / 0.45);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 oklch(0.85 0.08 255 / 0.32),
+    0 3px 0 oklch(0.42 0.17 255),
+    0 6px 14px rgba(0, 0, 0, 0.4);
+}
+
+.sapphire-reload-icon-btn {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #111216;
+  color: #d1d5db;
+  cursor: pointer;
+  will-change: transform;
+  transition: background-color 90ms linear, color 90ms linear, transform 110ms ease;
+}
+
+.sapphire-reload-icon-btn:active {
+  transform: scale(0.96);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .sapphire-home-pill:not(.active):hover,
-  .sapphire-fetch-pill:hover {
-    background: #1b1e27;
+  .sapphire-reload-icon-btn:hover {
+    background: #181a20;
     color: #ffffff;
     border-color: rgba(255, 255, 255, 0.16);
   }
@@ -805,17 +801,16 @@
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-  will-change: transform;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 110ms ease;
+  transition: background-color 90ms linear, color 90ms linear;
 }
 
 .sapphire-nav-link:active {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .sapphire-nav-link:hover {
-    background: #181a20;
+    background: #16181f;
     color: #ffffff;
   }
 }
@@ -850,29 +845,17 @@
   color: #d1d5db;
 }
 
-/* Main Canvas (Spacious Sapphire Scale: max-w-[1060px] px-10 py-9) */
+/* Main Canvas (Pure Black #070709, max-w-[1060px] px-10 py-9) */
 .sapphire-main {
   flex: 1;
   min-width: 0;
   height: 100%;
-  background: #09090b;
+  background: #070709;
   position: relative;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
   padding: 36px 40px 96px;
-}
-
-.sapphire-main-ambient {
-  position: fixed;
-  right: -120px;
-  top: 120px;
-  width: 420px;
-  height: 420px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(245, 196, 24, 0.065) 0%, rgba(37, 99, 235, 0.06) 45%, transparent 72%);
-  pointer-events: none;
-  z-index: 0;
 }
 
 .sapphire-main-inner {
@@ -1003,12 +986,14 @@
   height: 36px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  background: #14161d;
-  color: #9ca3af;
-  display: grid;
-  place-items: center;
+  background: #16181f;
+  color: #ffffff;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease, background 140ms ease, transform 110ms ease;
+  transition: color 90ms linear, border-color 120ms ease, background-color 90ms linear, transform 110ms ease;
 }
 
 .sapphire-help-btn:active {
@@ -1018,7 +1003,7 @@
 @media (hover: hover) and (pointer: fine) {
   .sapphire-help-btn:hover {
     color: #ffffff;
-    background: #1d202a;
+    background: #1e2029;
     border-color: rgba(255, 255, 255, 0.22);
   }
 }
@@ -1055,13 +1040,13 @@
 
 /* Sapphire Unified Stacked Card & Spacious Rows */
 .sapphire-stacked-card {
-  background: #181a20;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: #111216;
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 12px;
   overflow: visible;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 12px 32px rgba(0, 0, 0, 0.35);
+    0 12px 32px rgba(0, 0, 0, 0.4);
 }
 
 .sapphire-stacked-card-head {
@@ -1474,8 +1459,8 @@
 }
 
 .sapphire-bento-card {
-  background: linear-gradient(180deg, #181a21 0%, #13151b 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #111216;
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 16px;
   padding: 26px;
   display: flex;
@@ -1484,11 +1469,11 @@
   gap: 20px;
   will-change: transform;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 12px 32px rgba(0, 0, 0, 0.35);
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 32px rgba(0, 0, 0, 0.45);
   transition:
-    background 180ms ease,
-    border-color 180ms ease,
+    background-color 90ms linear,
+    border-color 140ms ease,
     transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 180ms ease;
   animation: sapphireCardIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -1503,12 +1488,12 @@
 
 @media (hover: hover) and (pointer: fine) {
   .sapphire-bento-card:hover {
-    background: linear-gradient(180deg, #1c1f28 0%, #161820 100%);
-    border-color: rgba(255, 255, 255, 0.15);
+    background: #16181f;
+    border-color: rgba(255, 255, 255, 0.14);
     transform: translate3d(0, -2px, 0);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      0 18px 40px rgba(0, 0, 0, 0.5);
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 18px 40px rgba(0, 0, 0, 0.6);
   }
 }
 
@@ -1569,7 +1554,7 @@
   color: #6b7280;
 }
 
-/* Primary Electric Royal Blue 3D Tactile Button (OKLCH, 65% calmer glow, 40px uniform height) */
+/* Primary Electric Royal Blue 3D Tactile Button (OKLCH, crisp 0 4px 0 physical lip) */
 .sapphire-blue-btn,
 .sapphire-3d-btn {
   display: inline-flex;
@@ -1580,7 +1565,7 @@
   padding: 0 16px;
   border-radius: 10px;
   border: 1px solid oklch(0.68 0.16 255 / 0.45);
-  background: linear-gradient(180deg, oklch(0.62 0.19 255), oklch(0.53 0.19 255));
+  background: linear-gradient(180deg, oklch(0.61 0.18 255), oklch(0.54 0.18 255));
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 600;
@@ -1590,31 +1575,33 @@
   cursor: pointer;
   will-change: transform;
   box-shadow:
-    inset 0 1px 0 oklch(0.85 0.08 255 / 0.35),
-    0 2px 0 oklch(0.41 0.18 255),
-    0 4px 12px oklch(0.55 0.18 255 / 0.22);
-  transition: background 150ms ease, transform 110ms ease, box-shadow 150ms ease, filter 150ms ease;
+    inset 0 1px 0 oklch(0.85 0.08 255 / 0.32),
+    0 4px 0 oklch(0.42 0.17 255),
+    0 8px 16px rgba(0, 0, 0, 0.42);
+  transition: filter 140ms ease, transform 110ms ease, box-shadow 140ms ease;
+}
+
+.sapphire-portal-cta {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 13.5px;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .sapphire-blue-btn:hover:not(:disabled),
   .sapphire-3d-btn:hover:not(:disabled) {
     filter: brightness(1.06);
-    transform: translate3d(0, -1px, 0);
-    box-shadow:
-      inset 0 1px 0 oklch(0.88 0.08 255 / 0.4),
-      0 3px 0 oklch(0.41 0.18 255),
-      0 6px 16px oklch(0.55 0.18 255 / 0.26);
   }
 }
 
 .sapphire-blue-btn:active:not(:disabled),
 .sapphire-3d-btn:active:not(:disabled) {
-  transform: translate3d(0, 1px, 0) scale(0.97) !important;
+  transform: translate3d(0, 3px, 0) !important;
   box-shadow:
     inset 0 1px 0 oklch(0.85 0.08 255 / 0.22),
-    0 1px 0 oklch(0.41 0.18 255),
-    0 2px 6px rgba(0, 0, 0, 0.32);
+    0 1px 0 oklch(0.42 0.17 255),
+    0 3px 8px rgba(0, 0, 0, 0.36);
 }
 
 .sapphire-blue-btn:disabled,
@@ -2290,7 +2277,7 @@ html[data-motion="reduced"] *::after {
 }
 
 /* ==========================================================================
-   6. SLIDING TAB BAR (SQUASH & STRETCH), SWAP CONTENT, TOOLTIPS & ODOMETER
+   6. DETERMINISTIC MEASURED SEGMENTED TABS, SWAP CONTENT, TOOLTIPS & ODOMETER
    ========================================================================== */
 
 .sapphire-sliding-tabs-wrap {
@@ -2310,41 +2297,41 @@ html[data-motion="reduced"] *::after {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 5px;
+  gap: 8px;
+  padding: 4px;
   border-radius: 13px;
-  background: #111318;
+  background: #0d0e12;
   border: 1px solid rgba(255, 255, 255, 0.07);
 }
 
-.sapphire-sliding-pill {
+.sapphire-segmented-pill {
   position: absolute;
-  top: 5px;
-  bottom: 5px;
-  border-radius: 9px;
-  background: linear-gradient(180deg, oklch(0.62 0.19 255), oklch(0.53 0.19 255));
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, oklch(0.61 0.18 255), oklch(0.54 0.18 255));
   border: 1px solid oklch(0.68 0.16 255 / 0.45);
   box-shadow:
-    inset 0 1px 0 oklch(0.85 0.08 255 / 0.35),
-    0 3px 10px oklch(0.55 0.18 255 / 0.22);
+    inset 0 1px 0 oklch(0.85 0.08 255 / 0.32),
+    0 2px 6px rgba(0, 0, 0, 0.35);
   pointer-events: none;
-  will-change: transform;
-  transform-origin: center center;
+  will-change: transform, width;
   z-index: 0;
 }
 
-.sapphire-sliding-tab {
+.sapphire-segmented-tab {
   position: relative;
-  z-index: 1;
+  z-index: 10;
   height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   padding: 0 15px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
   color: #9ca3af;
   font-size: 13.5px;
   font-weight: 600;
@@ -2352,21 +2339,21 @@ html[data-motion="reduced"] *::after {
   white-space: nowrap;
   box-sizing: border-box;
   cursor: pointer;
-  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease, transform 110ms ease;
+  transition: color 90ms linear, background-color 90ms linear, transform 110ms ease;
 }
 
-.sapphire-sliding-tab:active {
+.sapphire-segmented-tab:active {
   transform: scale(0.97);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sapphire-sliding-tab:not(.active):hover {
+  .sapphire-segmented-tab:not(.active):hover {
     color: #ffffff;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.05);
   }
 }
 
-.sapphire-sliding-tab.active {
+.sapphire-segmented-tab.active {
   background: transparent;
   border-color: transparent;
   color: #ffffff;
@@ -2664,10 +2651,528 @@ html[data-motion="reduced"] *::after {
   color: #f5c418;
 }
 
-/* 100dvh Viewport Consistency */
+/* 100dvh Viewport Consistency & Global 2px Icon Balance */
 .sapphire-picker-page,
 .sapphire-legal-page {
   min-height: 100dvh;
+}
+
+.sapphire-root svg.lucide,
+.sapphire-picker-page svg.lucide,
+.sapphire-dash-shell svg.lucide,
+.sapphire-docs-page svg.lucide,
+.fa-landing-root svg.lucide {
+  stroke-width: 2;
+}
+
+/* ==========================================================================
+   7. CUSTOM SELECT DROPDOWN (ZERO NATIVE <select>)
+   ========================================================================== */
+.sapphire-select-wrap {
+  position: relative;
+  width: 100%;
+  min-width: 180px;
+}
+
+.sapphire-compact-input.sapphire-select-wrap,
+.sapphire-setting-control .sapphire-select-wrap {
+  min-width: 220px;
+}
+
+.sapphire-select-trigger {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px 0 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #111216;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 90ms linear;
+}
+
+.sapphire-select-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-select-trigger:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, 0.2);
+    background: #15171d;
+  }
+}
+
+.sapphire-select-trigger.is-open {
+  border-color: oklch(0.62 0.18 255);
+  box-shadow: 0 0 0 3px oklch(0.58 0.18 255 / 0.16);
+}
+
+.sapphire-select-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sapphire-select-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sapphire-select-label.is-muted {
+  color: #9ca3af;
+}
+
+.sapphire-select-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.sapphire-select-prefix {
+  color: #9ca3af;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.sapphire-select-chevron {
+  color: #9ca3af;
+  flex-shrink: 0;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sapphire-select-chevron.is-rotated {
+  transform: rotate(180deg);
+}
+
+.sapphire-select-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  min-width: 220px;
+  background: #14161c;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.8);
+  z-index: 80;
+  transform-origin: top left;
+  animation: sapphirePopIn 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sapphire-select-popover.is-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform-origin: bottom left;
+}
+
+.sapphire-select-options {
+  max-height: 256px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sapphire-select-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #e5e7eb;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 90ms linear, color 90ms linear;
+}
+
+.sapphire-select-option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sapphire-select-option.is-highlighted:not(:disabled) {
+  background: #1f222b;
+  color: #ffffff;
+}
+
+.sapphire-select-option.is-selected {
+  background: oklch(0.56 0.18 255 / 0.16);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.sapphire-select-option-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   8. CUSTOM COLOR PICKER + SWATCH DISPLAY (ZERO <input type="color">)
+   ========================================================================== */
+.sapphire-color-picker-wrap {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+}
+
+.sapphire-color-trigger {
+  width: 100%;
+  min-width: 170px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #111216;
+  color: #ffffff;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 90ms linear;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-color-trigger:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, 0.22);
+    background: #15171d;
+  }
+}
+
+.sapphire-color-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sapphire-color-swatch-box {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.sapphire-color-hex {
+  flex: 1;
+  text-align: left;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #f3f4f6;
+}
+
+.sapphire-color-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 248px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #14161c;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.85);
+  z-index: 85;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  transform-origin: top left;
+  animation: sapphirePopIn 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sapphire-color-sb {
+  position: relative;
+  width: 100%;
+  height: 136px;
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.sapphire-color-sb-white {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, #ffffff, transparent);
+}
+
+.sapphire-color-sb-black {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, #000000, transparent);
+}
+
+.sapphire-color-reticle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.6);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.sapphire-color-hue {
+  position: relative;
+  width: 100%;
+  height: 14px;
+  border-radius: 999px;
+  background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+  cursor: pointer;
+  touch-action: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.sapphire-color-hue-thumb {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #09090b;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.sapphire-color-presets {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.sapphire-color-preset-btn {
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  transition: transform 90ms ease, border-color 90ms ease;
+}
+
+.sapphire-color-preset-btn.is-active {
+  border: 2px solid #ffffff;
+  transform: scale(1.06);
+}
+
+.sapphire-color-hex-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sapphire-color-hex-input {
+  flex: 1;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #0b0c10;
+  color: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  outline: none;
+}
+
+.sapphire-color-hex-input:focus {
+  border-color: oklch(0.62 0.18 255);
+}
+
+/* ==========================================================================
+   9. FALLEN ANGEL DOCUMENTATION CENTER (/docs)
+   ========================================================================== */
+.sapphire-docs-page {
+  height: 100dvh;
+  min-height: 100dvh;
+  background: #070709;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+}
+
+.sapphire-docs-brand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: #111216;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.sapphire-docs-toc-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.sapphire-docs-toc-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #111216;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #d1d5db;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 90ms linear, color 90ms linear, border-color 90ms linear;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-docs-toc-chip:hover {
+    background: #1a1c24;
+    border-color: rgba(245, 196, 24, 0.35);
+    color: #ffffff;
+  }
+}
+
+.sapphire-docs-card {
+  padding: 24px;
+}
+
+.sapphire-docs-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.sapphire-docs-card-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.015em;
+}
+
+.sapphire-docs-cmd-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sapphire-docs-cmd-pill {
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: rgba(245, 196, 24, 0.1);
+  border: 1px solid rgba(245, 196, 24, 0.25);
+  color: #f5c418;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sapphire-docs-card-body p {
+  margin: 0 0 12px;
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: #d1d5db;
+}
+
+.sapphire-docs-card-body ul {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sapphire-docs-card-body li {
+  font-size: 14px;
+  line-height: 1.65;
+  color: #9ca3af;
+}
+
+.sapphire-docs-pager {
+  margin-top: 28px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sapphire-docs-pager-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #111216;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 90ms linear, border-color 90ms linear;
+}
+
+.sapphire-docs-pager-card.is-next {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.sapphire-docs-pager-card small {
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.sapphire-docs-pager-card strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sapphire-docs-pager-card:hover {
+    background: #161820;
+    border-color: rgba(255, 255, 255, 0.16);
+  }
 }
 
 /* Mobile Responsive */
@@ -2704,7 +3209,8 @@ html[data-motion="reduced"] *::after {
   }
 
   .sapphire-bento-grid,
-  .sapphire-portal-stats-grid {
+  .sapphire-portal-stats-grid,
+  .sapphire-docs-pager {
     grid-template-columns: 1fr;
   }
 

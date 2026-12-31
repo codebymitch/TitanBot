@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   Download,
   FileText,
   HelpCircle,
@@ -18,6 +19,35 @@ import { isAppReducedMotion } from '../utils/webSettings';
 
 let lastTooltipClosedAt = 0;
 
+/* ==========================================================================
+   DOCS SLUG RESOLVER FOR MODULE ? HELP BUTTONS
+   ========================================================================== */
+const TITLE_DOCS_MAP = {
+  'general settings': 'getting-started',
+  commands: 'getting-started',
+  'layout & 1-click setup': 'server-architect',
+  'auto moderation': 'shield-moderation',
+  moderation: 'shield-moderation',
+  logging: 'shield-moderation',
+  messages: 'messages-tags',
+  'custom commands': 'messages-tags',
+  'join & grind roles': 'roles-progression',
+  'reaction roles': 'roles-progression',
+  'welcome & boosts': 'roles-progression',
+  'economy & casino': 'underworld-economy',
+  'giveaways & birthdays': 'events-community',
+  'tickets & transcripts': 'support-desk',
+};
+
+export function resolveDocsSlug(title = '', explicitSlug = '') {
+  if (explicitSlug) return explicitSlug;
+  const key = String(title || '').trim().toLowerCase();
+  return TITLE_DOCS_MAP[key] || 'getting-started';
+}
+
+/* ==========================================================================
+   BLURRED ICON / STATE SWAP & TOOLTIPS & ODOMETER
+   ========================================================================== */
 export function SwapContent({ swapKey, children, className = '' }) {
   return (
     <span key={swapKey} className={`fa-swap-content ${className}`}>
@@ -122,63 +152,45 @@ export function OdometerNumber({ value, prefix = '', suffix = '', className = ''
   );
 }
 
-export function SlidingTabBar({ tabs = [], activeTab, onChange, className = '' }) {
+/* ==========================================================================
+   DETERMINISTIC MEASURED SLIDING PILL TABS (ZERO layoutId / FLYING BUGS)
+   ========================================================================== */
+export function SegmentedTabs({ tabs = [], activeTab, onChange, className = '' }) {
   const listRef = useRef(null);
-  const pillRef = useRef(null);
-  const btnRefs = useRef(new Map());
-  const prevRectRef = useRef(null);
-  const animRef = useRef(null);
-  const [pillRect, setPillRect] = useState({ left: 0, width: 0, ready: false });
+  const tabsRef = useRef(new Map());
+  const hasMountedRef = useRef(false);
+  const [pillStyle, setPillStyle] = useState({ left: 0, width: 0, ready: false, animate: false });
 
   useLayoutEffect(() => {
-    const listEl = listRef.current;
-    const activeBtn = btnRefs.current.get(activeTab);
-    if (!listEl || !activeBtn) return;
+    const activeBtn = tabsRef.current.get(activeTab);
+    if (!activeBtn) return;
 
     const nextLeft = activeBtn.offsetLeft;
     const nextWidth = activeBtn.offsetWidth;
-    const prev = prevRectRef.current;
-    prevRectRef.current = { left: nextLeft, width: nextWidth };
-    setPillRect({ left: nextLeft, width: nextWidth, ready: true });
+    const shouldAnimate = hasMountedRef.current && !isAppReducedMotion();
+    hasMountedRef.current = true;
 
-    if (prev && pillRef.current && !isAppReducedMotion() && prev.width > 0 && nextWidth > 0) {
-      const dx = prev.left - nextLeft;
-      const scaleXFrom = prev.width / nextWidth;
-      if (Math.abs(dx) > 1 || Math.abs(scaleXFrom - 1) > 0.01) {
-        if (animRef.current) animRef.current.cancel();
-        animRef.current = pillRef.current.animate(
-          [
-            {
-              transform: `translate3d(${dx}px, 0, 0) scaleX(${scaleXFrom.toFixed(3)}) scaleY(1)`,
-            },
-            {
-              transform: `translate3d(${(dx * 0.35).toFixed(1)}px, 0, 0) scaleX(1.14) scaleY(0.92)`,
-              offset: 0.44,
-            },
-            {
-              transform: 'translate3d(0, 0, 0) scaleX(1) scaleY(1)',
-            },
-          ],
-          {
-            duration: 250,
-            easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
-            fill: 'none',
-          }
-        );
-      }
-    }
+    setPillStyle({
+      left: nextLeft,
+      width: nextWidth,
+      ready: true,
+      animate: shouldAnimate,
+    });
   }, [activeTab, tabs]);
 
   useEffect(() => {
     const listEl = listRef.current;
     if (!listEl || typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(() => {
-      const activeBtn = btnRefs.current.get(activeTab);
+      const activeBtn = tabsRef.current.get(activeTab);
       if (activeBtn) {
-        const nextLeft = activeBtn.offsetLeft;
-        const nextWidth = activeBtn.offsetWidth;
-        prevRectRef.current = { left: nextLeft, width: nextWidth };
-        setPillRect({ left: nextLeft, width: nextWidth, ready: true });
+        setPillStyle((prev) => ({
+          ...prev,
+          left: activeBtn.offsetLeft,
+          width: activeBtn.offsetWidth,
+          ready: true,
+          animate: false,
+        }));
       }
     });
     ro.observe(listEl);
@@ -188,15 +200,16 @@ export function SlidingTabBar({ tabs = [], activeTab, onChange, className = '' }
   return (
     <div className={`sapphire-sliding-tabs-wrap ${className}`}>
       <div className="sapphire-sliding-tabs" ref={listRef} role="tablist">
-        {pillRect.ready && (
+        {pillStyle.ready && (
           <span
-            ref={pillRef}
-            className="sapphire-sliding-pill"
+            className="sapphire-segmented-pill"
             aria-hidden="true"
             style={{
-              width: `${pillRect.width}px`,
-              transform: `translate3d(${pillRect.left}px, 0, 0)`,
-              left: 0,
+              width: `${pillStyle.width}px`,
+              transform: `translate3d(${pillStyle.left}px, 0, 0)`,
+              transition: pillStyle.animate
+                ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1)'
+                : 'none',
             }}
           />
         )}
@@ -207,16 +220,16 @@ export function SlidingTabBar({ tabs = [], activeTab, onChange, className = '' }
             <button
               key={item.key}
               ref={(el) => {
-                if (el) btnRefs.current.set(item.key, el);
-                else btnRefs.current.delete(item.key);
+                if (el) tabsRef.current.set(item.key, el);
+                else tabsRef.current.delete(item.key);
               }}
               type="button"
               role="tab"
               aria-selected={isActive}
-              className={`sapphire-sliding-tab ${isActive ? 'active' : ''}`}
+              className={`sapphire-segmented-tab ${isActive ? 'active' : ''}`}
               onClick={() => onChange?.(item.key)}
             >
-              {Icon && <Icon size={14} />}
+              {Icon && <Icon size={15} strokeWidth={2} />}
               <span>{item.label}</span>
               {item.badge !== undefined && item.badge !== null && (
                 <span className="sapphire-tab-badge">
@@ -231,6 +244,449 @@ export function SlidingTabBar({ tabs = [], activeTab, onChange, className = '' }
   );
 }
 
+export const SlidingTabBar = SegmentedTabs;
+
+/* ==========================================================================
+   CUSTOM SELECT DROPDOWN (REPLACES ALL NATIVE <select>)
+   ========================================================================== */
+export function CustomSelect({
+  options = [],
+  value,
+  onChange,
+  placeholder = 'Select...',
+  searchable,
+  disabled = false,
+  className = '',
+  allowClear = false,
+  clearLabel = '',
+  ariaLabel,
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [dropUp, setDropUp] = useState(false);
+
+  const wrapRef = useRef(null);
+  const searchInputRef = useRef(null);
+
+  const allOptions = useMemo(() => {
+    const base = Array.isArray(options) ? options : [];
+    if (!allowClear) return base;
+    return [{ value: '', label: clearLabel || placeholder, isClear: true }, ...base];
+  }, [options, allowClear, clearLabel, placeholder]);
+
+  const showSearch = searchable ?? allOptions.length > 6;
+
+  const selected = useMemo(
+    () => allOptions.find((o) => String(o.value ?? '') === String(value ?? '')) || null,
+    [allOptions, value]
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return allOptions;
+    return allOptions.filter((o) => (o.label || '').toLowerCase().includes(q));
+  }, [allOptions, query]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    if (wrapRef.current) {
+      const rect = wrapRef.current.getBoundingClientRect();
+      setDropUp(window.innerHeight - rect.bottom < 280 && rect.top > 280);
+    }
+    const selIndex = filtered.findIndex((o) => String(o.value ?? '') === String(value ?? ''));
+    setActiveIdx(selIndex >= 0 ? selIndex : 0);
+
+    const onDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    if (showSearch) {
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+    }
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open, showSearch]);
+
+  const pickOption = (opt) => {
+    if (!opt || opt.disabled) return;
+    onChange?.(opt.value === '' ? null : opt.value);
+    setOpen(false);
+    setQuery('');
+  };
+
+  const handleKeyDown = (e) => {
+    if (!open) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!disabled) setOpen(true);
+      }
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIdx((i) => (filtered.length ? (i + 1) % filtered.length : 0));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIdx((i) => (filtered.length ? (i - 1 + filtered.length) % filtered.length : 0));
+    } else if (e.key === 'Enter' && filtered[activeIdx]) {
+      e.preventDefault();
+      pickOption(filtered[activeIdx]);
+    }
+  };
+
+  return (
+    <div
+      className={`sapphire-select-wrap ${className}`}
+      ref={wrapRef}
+      onKeyDown={handleKeyDown}
+    >
+      <button
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel || placeholder}
+        className={`sapphire-select-trigger ${open ? 'is-open' : ''}`}
+        onClick={() => {
+          if (disabled) return;
+          setOpen((o) => !o);
+        }}
+      >
+        <span className="sapphire-select-value">
+          {selected?.color && (
+            <span
+              className="sapphire-select-dot"
+              style={{ background: selected.color }}
+              aria-hidden="true"
+            />
+          )}
+          {selected?.prefix && <span className="sapphire-select-prefix">{selected.prefix}</span>}
+          <span className={`sapphire-select-label ${!selected || selected.isClear ? 'is-muted' : ''}`}>
+            {selected ? selected.label : placeholder}
+          </span>
+        </span>
+        <ChevronDown
+          size={15}
+          strokeWidth={2}
+          className={`sapphire-select-chevron ${open ? 'is-rotated' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          className={`sapphire-select-popover ${dropUp ? 'is-up' : ''}`}
+          role="listbox"
+          data-lenis-prevent
+        >
+          {showSearch && (
+            <div className="sapphire-pill-search">
+              <Search size={14} strokeWidth={2} />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setActiveIdx(0);
+                }}
+                placeholder="Search..."
+              />
+              {query && (
+                <button
+                  type="button"
+                  className="sapphire-search-clear"
+                  onClick={() => setQuery('')}
+                  aria-label="Clear search"
+                >
+                  <X size={12} strokeWidth={2} />
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="sapphire-select-options sapphire-thin-scroll" data-lenis-prevent>
+            {filtered.length === 0 ? (
+              <div className="sapphire-pill-no-results">No options found</div>
+            ) : (
+              filtered.map((opt, idx) => {
+                const isSelected = String(opt.value ?? '') === String(value ?? '');
+                const isHighlighted = idx === activeIdx;
+                return (
+                  <button
+                    key={`${opt.value ?? 'empty'}-${idx}`}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    disabled={opt.disabled}
+                    className={`sapphire-select-option ${isSelected ? 'is-selected' : ''} ${
+                      isHighlighted ? 'is-highlighted' : ''
+                    }`}
+                    onMouseEnter={() => setActiveIdx(idx)}
+                    onClick={() => pickOption(opt)}
+                  >
+                    <span className="sapphire-select-option-left">
+                      {opt.color && (
+                        <span
+                          className="sapphire-select-dot"
+                          style={{ background: opt.color }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      {opt.prefix && <span className="sapphire-select-prefix">{opt.prefix}</span>}
+                      <span>{opt.label}</span>
+                      {opt.badge && <em className="fa-warn-tag">{opt.badge}</em>}
+                    </span>
+                    {isSelected && <Check size={14} strokeWidth={2.2} className="sapphire-pill-option-check" />}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ==========================================================================
+   CUSTOM COLOR PICKER + SWATCH DISPLAY (REPLACES ALL <input type="color">)
+   ========================================================================== */
+const COLOR_PRESETS = [
+  '#F5C418',
+  '#2563EB',
+  '#3B82F6',
+  '#EF4444',
+  '#10B981',
+  '#8B5CF6',
+  '#F59E0B',
+  '#EC4899',
+  '#FFFFFF',
+  '#111216',
+];
+
+function normalizeHex(hex, fallback = '#2563EB') {
+  if (!hex || typeof hex !== 'string') return fallback;
+  const cleaned = hex.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) return `#${cleaned.toUpperCase()}`;
+  return fallback;
+}
+
+function hexToHsv(hex) {
+  const clean = normalizeHex(hex).slice(1);
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+    else if (max === g) h = ((b - r) / d + 2) * 60;
+    else h = ((r - g) / d + 4) * 60;
+  }
+  const s = max === 0 ? 0 : d / max;
+  return { h, s, v: max };
+}
+
+function hsvToHex(h, s, v) {
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let rp = 0;
+  let gp = 0;
+  let bp = 0;
+  if (h < 60) [rp, gp, bp] = [c, x, 0];
+  else if (h < 120) [rp, gp, bp] = [x, c, 0];
+  else if (h < 180) [rp, gp, bp] = [0, c, x];
+  else if (h < 240) [rp, gp, bp] = [0, x, c];
+  else if (h < 300) [rp, gp, bp] = [x, 0, c];
+  else [rp, gp, bp] = [c, 0, x];
+  const toHex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, '0').toUpperCase();
+  return `#${toHex(rp)}${toHex(gp)}${toHex(bp)}`;
+}
+
+export function ColorPickerField({ value = '#2563EB', onChange, label = 'Pick color', disabled = false }) {
+  const normalized = normalizeHex(value, '#2563EB');
+  const [open, setOpen] = useState(false);
+  const [hsv, setHsv] = useState(() => hexToHsv(normalized));
+  const [hexDraft, setHexDraft] = useState(normalized);
+  const wrapRef = useRef(null);
+  const sbRef = useRef(null);
+  const hueRef = useRef(null);
+
+  useEffect(() => {
+    setHexDraft(normalized);
+    setHsv(hexToHsv(normalized));
+  }, [normalized]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const commitHsv = (nextHsv) => {
+    setHsv(nextHsv);
+    const nextHex = hsvToHex(nextHsv.h, nextHsv.s, nextHsv.v);
+    setHexDraft(nextHex);
+    onChange?.(nextHex);
+  };
+
+  const handleSbPointer = (e) => {
+    const el = sbRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const s = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const v = Math.min(1, Math.max(0, 1 - (e.clientY - rect.top) / rect.height));
+    commitHsv({ ...hsv, s, v });
+  };
+
+  const handleHuePointer = (e) => {
+    const el = hueRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const h = Math.min(359.9, Math.max(0, ((e.clientX - rect.left) / rect.width) * 360));
+    commitHsv({ ...hsv, h });
+  };
+
+  const pureHueColor = hsvToHex(hsv.h, 1, 1);
+
+  return (
+    <div className="sapphire-color-picker-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={label}
+        aria-expanded={open}
+        className="sapphire-color-trigger"
+        onClick={() => !disabled && setOpen((o) => !o)}
+      >
+        <span
+          className="sapphire-color-swatch-box"
+          style={{ backgroundColor: normalized }}
+          aria-hidden="true"
+        />
+        <span className="sapphire-color-hex">{normalized}</span>
+        <ChevronDown
+          size={14}
+          strokeWidth={2}
+          className={`sapphire-select-chevron ${open ? 'is-rotated' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div className="sapphire-color-popover" data-lenis-prevent>
+          <div
+            ref={sbRef}
+            className="sapphire-color-sb"
+            style={{ backgroundColor: pureHueColor }}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              handleSbPointer(e);
+            }}
+            onPointerMove={(e) => {
+              if (e.buttons === 1) handleSbPointer(e);
+            }}
+          >
+            <div className="sapphire-color-sb-white" />
+            <div className="sapphire-color-sb-black" />
+            <span
+              className="sapphire-color-reticle"
+              style={{
+                left: `${(hsv.s * 100).toFixed(1)}%`,
+                top: `${((1 - hsv.v) * 100).toFixed(1)}%`,
+                backgroundColor: normalized,
+              }}
+            />
+          </div>
+
+          <div
+            ref={hueRef}
+            className="sapphire-color-hue"
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              handleHuePointer(e);
+            }}
+            onPointerMove={(e) => {
+              if (e.buttons === 1) handleHuePointer(e);
+            }}
+          >
+            <span
+              className="sapphire-color-hue-thumb"
+              style={{ left: `${((hsv.h / 360) * 100).toFixed(1)}%` }}
+            />
+          </div>
+
+          <div className="sapphire-color-presets">
+            {COLOR_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                aria-label={`Select ${preset}`}
+                className={`sapphire-color-preset-btn ${
+                  normalized === preset ? 'is-active' : ''
+                }`}
+                style={{ backgroundColor: preset }}
+                onClick={() => {
+                  setHexDraft(preset);
+                  setHsv(hexToHsv(preset));
+                  onChange?.(preset);
+                }}
+              />
+            ))}
+          </div>
+
+          <div className="sapphire-color-hex-row">
+            <span
+              className="sapphire-color-swatch-box"
+              style={{ backgroundColor: normalized }}
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              className="sapphire-color-hex-input"
+              maxLength={7}
+              value={hexDraft}
+              onChange={(e) => {
+                const raw = e.target.value.toUpperCase();
+                setHexDraft(raw);
+                if (/^#[0-9A-F]{6}$/.test(raw)) {
+                  setHsv(hexToHsv(raw));
+                  onChange?.(raw);
+                }
+              }}
+              placeholder="#2563EB"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ==========================================================================
+   CORE PRIMITIVES
+   ========================================================================== */
 export function useDebouncedValue(value, delayMs = 300) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -271,11 +727,11 @@ export function ToastContainer({ toasts, onDismiss }) {
                   onDismiss(toast.id);
                 }}
               >
-                <Undo2 size={13} /> Undo
+                <Undo2 size={14} strokeWidth={2} /> Undo
               </button>
             )}
             <button type="button" className="fa-toast-close" onClick={() => onDismiss(toast.id)} aria-label="Dismiss">
-              <X size={14} />
+              <X size={15} strokeWidth={2} />
             </button>
           </div>
         </div>
@@ -289,12 +745,12 @@ export function ErrorBanner({ error, onRetry }) {
   return (
     <div className="fa-error-banner fa-shake-error" role="alert">
       <div className="fa-error-banner-left">
-        <AlertTriangle size={16} />
+        <AlertTriangle size={16} strokeWidth={2} />
         <span>{error}</span>
       </div>
       {onRetry && (
         <button type="button" className="fa-retry-btn" onClick={onRetry}>
-          <RefreshCw size={13} /> Retry
+          <RefreshCw size={14} strokeWidth={2} /> Retry
         </button>
       )}
     </div>
@@ -316,28 +772,9 @@ export function DashboardSkeleton() {
   );
 }
 
-/* Sapphire Strict 3-Size Header: 30px title + 28px left icon + ? help popover */
-export function ModuleHeader({ icon: Icon, title, description, helpText, rightSlot }) {
-  const [helpOpen, setHelpOpen] = useState(false);
-  const helpRef = useRef(null);
-
-  useEffect(() => {
-    if (!helpOpen) return undefined;
-    const onDown = (e) => {
-      if (helpRef.current && !helpRef.current.contains(e.target)) {
-        setHelpOpen(false);
-      }
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape') setHelpOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [helpOpen]);
+/* Sapphire Header: 30px title + 28px left icon + circular ? button linked directly to /docs/[slug] */
+export function ModuleHeader({ icon: Icon, title, description, helpText, docsSlug, rightSlot }) {
+  const slug = resolveDocsSlug(title, docsSlug);
 
   return (
     <header className="sapphire-page-header">
@@ -353,25 +790,16 @@ export function ModuleHeader({ icon: Icon, title, description, helpText, rightSl
 
         <div className="sapphire-page-header-actions">
           {rightSlot}
-          {(helpText || description) && (
-            <div className="sapphire-help-wrap" ref={helpRef}>
-              <button
-                type="button"
-                className="sapphire-help-btn"
-                aria-label="About this page"
-                aria-expanded={helpOpen}
-                onClick={() => setHelpOpen((o) => !o)}
-              >
-                <HelpCircle size={18} />
-              </button>
-              {helpOpen && (
-                <div className="sapphire-help-popover">
-                  <strong>{title}</strong>
-                  <p>{helpText || description}</p>
-                </div>
-              )}
-            </div>
-          )}
+          <a
+            href={`/docs/${slug}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="sapphire-help-btn"
+            aria-label={`Read ${title} documentation`}
+            title={helpText ? `${helpText} (Open Docs)` : `Open ${title} documentation`}
+          >
+            <HelpCircle size={18} strokeWidth={2} />
+          </a>
         </div>
       </div>
 
@@ -398,7 +826,7 @@ export function SettingsCard({ title, description, action, children, className =
   );
 }
 
-/* Sapphire Spacious Horizontal Setting Row (16px title + 14px description on left, compact control on right) */
+/* Sapphire Spacious Horizontal Setting Row */
 export function SettingRow({ title, description, children, stack = false, className = '' }) {
   return (
     <div className={`sapphire-setting-row ${stack ? 'is-stacked' : ''} ${className}`}>
@@ -423,7 +851,7 @@ export function UnsavedChangesBar({ dirty, saving = false, onReset, onSave, save
       <div className="sapphire-unsaved-actions">
         {onReset && (
           <button type="button" className="sapphire-ghost-btn" onClick={onReset} disabled={saving}>
-            <RotateCcw size={14} />
+            <RotateCcw size={15} strokeWidth={2} />
             <span>Reset</span>
           </button>
         )}
@@ -433,7 +861,7 @@ export function UnsavedChangesBar({ dirty, saving = false, onReset, onSave, save
           onClick={onSave}
           disabled={saving}
         >
-          <Save size={14} />
+          <Save size={15} strokeWidth={2} />
           <span>{saving ? 'Saving...' : saveLabel}</span>
         </button>
       </div>
@@ -485,31 +913,33 @@ export function ChannelSelect({
   allowClear = true,
   disabled = false,
 }) {
-  const filtered = useMemo(() => {
-    return channels.filter((c) => {
-      if (filter === 'text') return c.isText;
-      if (filter === 'voice') return c.isVoice;
-      if (filter === 'category') return c.isCategory;
-      return true;
-    });
+  const options = useMemo(() => {
+    return channels
+      .filter((c) => {
+        if (filter === 'text') return c.isText;
+        if (filter === 'voice') return c.isVoice;
+        if (filter === 'category') return c.isCategory;
+        return true;
+      })
+      .map((ch) => ({
+        value: ch.id,
+        label: ch.name,
+        prefix: ch.isVoice ? '🔊' : ch.isCategory ? '📁' : '#',
+        badge: ch.isText && ch.botCanSend === false ? 'No Bot Send' : undefined,
+      }));
   }, [channels, filter]);
 
-  const getPrefix = (ch) => (ch?.isVoice ? '🔊 ' : ch?.isCategory ? '📁 ' : '#');
-
   return (
-    <select
-      className="fa-select"
+    <CustomSelect
+      options={options}
       value={value || ''}
+      onChange={onChange}
+      placeholder={placeholder}
+      allowClear={allowClear}
+      clearLabel={placeholder}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value || null)}
-    >
-      {allowClear && <option value="">{placeholder}</option>}
-      {filtered.map((ch) => (
-        <option key={ch.id} value={ch.id}>
-          {getPrefix(ch)}{ch.name}{ch.isText && ch.botCanSend === false ? ' (No Bot Send Perm)' : ''}
-        </option>
-      ))}
-    </select>
+      ariaLabel={placeholder}
+    />
   );
 }
 
@@ -522,41 +952,47 @@ export function RoleSelect({
   allowClear = true,
   disabled = false,
 }) {
-  const filtered = useMemo(() => {
-    return roles.filter((r) => {
-      if (r.managed) return false;
-      if (onlySafe && (r.isDangerous || !r.botAssignable || !r.actorAssignable)) return false;
-      return true;
-    });
+  const options = useMemo(() => {
+    return roles
+      .filter((r) => {
+        if (r.managed) return false;
+        if (onlySafe && (r.isDangerous || !r.botAssignable || !r.actorAssignable)) return false;
+        return true;
+      })
+      .map((r) => {
+        const warn = !r.botAssignable
+          ? 'Above Bot'
+          : !r.actorAssignable
+            ? 'Above You'
+            : r.isDangerous
+              ? 'Admin/Mod'
+              : undefined;
+        return {
+          value: r.id,
+          label: r.name,
+          prefix: '@',
+          color: r.color && r.color !== '#000000' ? r.color : '#9CA3AF',
+          badge: warn,
+          disabled: onlySafe && Boolean(warn),
+        };
+      });
   }, [roles, onlySafe]);
 
   return (
-    <select
-      className="fa-select"
+    <CustomSelect
+      options={options}
       value={value || ''}
+      onChange={onChange}
+      placeholder={placeholder}
+      allowClear={allowClear}
+      clearLabel={placeholder}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value || null)}
-    >
-      {allowClear && <option value="">{placeholder}</option>}
-      {filtered.map((r) => {
-        const warn = !r.botAssignable
-          ? ' (Above Bot Role)'
-          : !r.actorAssignable
-            ? ' (Above Your Role)'
-            : r.isDangerous
-              ? ' (Admin/Mod Perms)'
-              : '';
-        return (
-          <option key={r.id} value={r.id} disabled={onlySafe && Boolean(warn)}>
-            @{r.name}{warn}
-          </option>
-        );
-      })}
-    </select>
+      ariaLabel={placeholder}
+    />
   );
 }
 
-/* Sapphire Inline Pill Picker: #111318 pill tray + origin-aware '+' popover dropdown (zero nested grey scrollbars!) */
+/* Sapphire Inline Pill Picker */
 export function InlinePillPicker({
   items = [],
   selectedIds = [],
@@ -637,7 +1073,7 @@ export function InlinePillPicker({
                 onClick={() => toggle(id)}
                 aria-label={`Remove ${item?.name || id}`}
               >
-                <X size={12} />
+                <X size={13} strokeWidth={2} />
               </button>
             </span>
           );
@@ -654,14 +1090,14 @@ export function InlinePillPicker({
           aria-label={`Add ${type === 'role' ? 'role' : 'channel'}`}
           onClick={() => setOpen((o) => !o)}
         >
-          <Plus size={14} />
+          <Plus size={15} strokeWidth={2} />
         </button>
       </div>
 
       {open && (
-        <div className="sapphire-pill-popover" role="listbox" aria-multiselectable="true">
+        <div className="sapphire-pill-popover" role="listbox" aria-multiselectable="true" data-lenis-prevent>
           <div className="sapphire-pill-search">
-            <Search size={13} />
+            <Search size={14} strokeWidth={2} />
             <input
               ref={inputRef}
               type="text"
@@ -671,12 +1107,12 @@ export function InlinePillPicker({
             />
             {query && (
               <button type="button" className="sapphire-search-clear" onClick={() => setQuery('')} aria-label="Clear">
-                <X size={11} />
+                <X size={12} strokeWidth={2} />
               </button>
             )}
           </div>
 
-          <div className="sapphire-pill-options sapphire-thin-scroll">
+          <div className="sapphire-pill-options sapphire-thin-scroll" data-lenis-prevent>
             {filtered.slice(0, 60).map((item) => {
               const checked = selectedSet.has(item.id);
               const hierarchyBlocked = type === 'role' && (!item.botAssignable || !item.actorAssignable);
@@ -702,11 +1138,11 @@ export function InlinePillPicker({
                     </span>
                     {hierarchyBlocked && (
                       <em className="fa-warn-tag">
-                        <ShieldAlert size={11} /> Higher role
+                        <ShieldAlert size={12} strokeWidth={2} /> Higher role
                       </em>
                     )}
                   </span>
-                  {checked && <Check size={14} className="sapphire-pill-option-check" />}
+                  {checked && <Check size={14} strokeWidth={2.2} className="sapphire-pill-option-check" />}
                 </button>
               );
             })}
@@ -718,7 +1154,6 @@ export function InlinePillPicker({
   );
 }
 
-/* Keep MultiEntityPicker exported as an alias so every panel renders Sapphire InlinePillPicker seamlessly */
 export function MultiEntityPicker(props) {
   return <InlinePillPicker {...props} />;
 }
@@ -751,13 +1186,13 @@ export function TranscriptModal({ transcript, onClose }) {
               HTML View
             </button>
             <button type="button" className={`fa-pill-btn ${mode === 'text' ? 'active' : ''}`} onClick={() => setMode('text')}>
-              <FileText size={13} /> Text
+              <FileText size={14} strokeWidth={2} /> Text
             </button>
             <button type="button" className="fa-pill-btn" onClick={() => downloadFile(mode)}>
-              <Download size={13} /> Download
+              <Download size={14} strokeWidth={2} /> Download
             </button>
             <button type="button" className="fa-icon-btn" onClick={onClose} aria-label="Close">
-              <X size={16} />
+              <X size={16} strokeWidth={2} />
             </button>
           </div>
         </div>

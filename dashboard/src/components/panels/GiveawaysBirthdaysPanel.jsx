@@ -4,9 +4,9 @@ import {
   ChannelSelect,
   ModuleHeader,
   RoleSelect,
+  SegmentedTabs,
   SettingRow,
   SettingsCard,
-  SlidingTabBar,
 } from '../UiPrimitives';
 
 export default function GiveawaysBirthdaysPanel({ bundle, patchConfig, runAction, reloadBundle }) {
@@ -75,11 +75,12 @@ export default function GiveawaysBirthdaysPanel({ bundle, patchConfig, runAction
       <ModuleHeader
         icon={Gift}
         title="Giveaways & Birthdays"
+        docsSlug="events-community"
         description="Launch interactive giveaways, reroll winners, and automate birthday announcements."
         helpText="Giveaways post directly to Discord with an interactive Join button. Birthdays celebrate members automatically each morning."
       />
 
-      <SlidingTabBar
+      <SegmentedTabs
         activeTab={subTab}
         onChange={(next) => {
           setFormErr('');

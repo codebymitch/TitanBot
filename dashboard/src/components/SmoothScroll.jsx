@@ -37,11 +37,14 @@ export default function SmoothScroll({ children }) {
       infinite: false,
       autoRaf: false,
       prevent: (node) => {
+        if (typeof window !== "undefined" && window.__faHeroLocked) {
+          return true;
+        }
         if (typeof document === "undefined" || !node) return false;
-        // Never hijack native mouse-wheel scrolling inside Picker, Admin Dashboard, Member Portal, or Legal pages
+        // Never hijack native mouse-wheel scrolling inside Picker, Admin Dashboard, Member Portal, Docs, or Legal pages
         if (
           document.querySelector(
-            ".sapphire-picker-page, .sapphire-dash-shell, .sapphire-portal-page, .sapphire-legal-page"
+            ".sapphire-picker-page, .sapphire-dash-shell, .sapphire-portal-page, .sapphire-legal-page, .sapphire-docs-page"
           )
         ) {
           return true;

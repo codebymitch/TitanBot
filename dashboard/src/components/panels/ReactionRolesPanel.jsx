@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Plus, Send, Sparkles, Trash2 } from 'lucide-react';
 import {
   ChannelSelect,
+  ColorPickerField,
+  CustomSelect,
   InlinePillPicker,
   ModuleHeader,
   SettingRow,
@@ -88,6 +90,7 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
       <ModuleHeader
         icon={Sparkles}
         title="Reaction Roles"
+        docsSlug="roles-progression"
         description="Publish self-assignable role menus with custom emojis in any channel, or create new server roles."
         helpText="Any role sitting below Fallen Angel's role can be offered in self-assignable menus with optional Unicode or custom server emojis."
       />
@@ -102,7 +105,7 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
               className="sapphire-ghost-btn"
               onClick={() => setShowNewRole((v) => !v)}
             >
-              <Plus size={14} /> {showNewRole ? 'Close Role Builder' : 'New Discord Role'}
+              <Plus size={14} strokeWidth={2} /> {showNewRole ? 'Close Role Builder' : 'New Discord Role'}
             </button>
           }
         >
@@ -121,11 +124,10 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
                   value={newRoleForm.name}
                   onChange={(e) => setNewRoleForm((f) => ({ ...f, name: e.target.value }))}
                 />
-                <input
-                  type="color"
-                  className="fa-color"
+                <ColorPickerField
+                  label="New role color"
                   value={newRoleForm.color}
-                  onChange={(e) => setNewRoleForm((f) => ({ ...f, color: e.target.value }))}
+                  onChange={(hex) => setNewRoleForm((f) => ({ ...f, color: hex }))}
                 />
                 <button type="submit" className="sapphire-blue-btn sapphire-3d-btn" disabled={creatingRole}>
                   {creatingRole ? 'Creating...' : 'Create Role'}
@@ -156,11 +158,10 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
                   value={rrForm.title}
                   onChange={(e) => setRrForm((f) => ({ ...f, title: e.target.value }))}
                 />
-                <input
-                  type="color"
-                  className="fa-color"
+                <ColorPickerField
+                  label="Embed accent color"
                   value={rrForm.color}
-                  onChange={(e) => setRrForm((f) => ({ ...f, color: e.target.value }))}
+                  onChange={(hex) => setRrForm((f) => ({ ...f, color: hex }))}
                 />
               </div>
             </SettingRow>
@@ -223,25 +224,23 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
                           }
                         />
                         {(meta.emojis || []).length > 0 && (
-                          <select
-                            className="fa-select"
-                            style={{ maxWidth: 180 }}
-                            value=""
-                            onChange={(e) => {
-                              if (!e.target.value) return;
-                              setRrForm((f) => ({
-                                ...f,
-                                roleEmojis: { ...(f.roleEmojis || {}), [rid]: e.target.value },
-                              }));
-                            }}
-                          >
-                            <option value="">Server emojis...</option>
-                            {(meta.emojis || []).slice(0, 40).map((em) => (
-                              <option key={em.id} value={`<${em.animated ? 'a' : ''}:${em.name}:${em.id}>`}>
-                                :{em.name}:
-                              </option>
-                            ))}
-                          </select>
+                          <div style={{ minWidth: 180 }}>
+                            <CustomSelect
+                              placeholder="Server emojis..."
+                              value=""
+                              options={(meta.emojis || []).slice(0, 40).map((em) => ({
+                                value: `<${em.animated ? 'a' : ''}:${em.name}:${em.id}>`,
+                                label: `:${em.name}:`,
+                              }))}
+                              onChange={(val) => {
+                                if (!val) return;
+                                setRrForm((f) => ({
+                                  ...f,
+                                  roleEmojis: { ...(f.roleEmojis || {}), [rid]: val },
+                                }));
+                              }}
+                            />
+                          </div>
                         )}
                       </div>
                     );

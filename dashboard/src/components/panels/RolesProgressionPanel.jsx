@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Sparkles, Users } from 'lucide-react';
 import {
+  ColorPickerField,
   InlinePillPicker,
   ModuleHeader,
   RoleSelect,
@@ -183,11 +184,10 @@ export default function RolesProgressionPanel({ bundle, runAction, reloadBundle 
                 value={newRoleForm.name}
                 onChange={(e) => setNewRoleForm((f) => ({ ...f, name: e.target.value }))}
               />
-              <input
-                type="color"
-                className="fa-color"
+              <ColorPickerField
+                label="New role color"
                 value={newRoleForm.color}
-                onChange={(e) => setNewRoleForm((f) => ({ ...f, color: e.target.value }))}
+                onChange={(hex) => setNewRoleForm((f) => ({ ...f, color: hex }))}
               />
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#D4D4D8' }}>
                 <input

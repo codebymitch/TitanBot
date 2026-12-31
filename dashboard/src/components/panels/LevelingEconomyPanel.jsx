@@ -5,9 +5,9 @@ import {
   InlinePillPicker,
   ModuleHeader,
   RoleSelect,
+  SegmentedTabs,
   SettingRow,
   SettingsCard,
-  SlidingTabBar,
   SquashToggle,
   UnsavedChangesBar,
 } from '../UiPrimitives';
@@ -462,7 +462,7 @@ export default function LevelingEconomyPanel({ bundle, patchConfig }) {
           title="Server Leaderboards"
           description="Top active members ranked by XP and net worth."
           action={
-            <SlidingTabBar
+            <SegmentedTabs
               activeTab={boardTab}
               onChange={setBoardTab}
               tabs={[

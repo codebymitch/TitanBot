@@ -12,7 +12,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { ChannelSelect, MultiEntityPicker, RoleSelect, ToggleSwitch } from '../UiPrimitives';
+import { ChannelSelect, ColorPickerField, CustomSelect, MultiEntityPicker, RoleSelect, ToggleSwitch } from '../UiPrimitives';
 
 const LOG_EVENT_LABELS = [
   { key: 'messageDelete', label: 'Message Delete' },
@@ -294,11 +294,10 @@ export default function EngagementPanel({ bundle, patchConfig, runAction, reload
               </div>
               <div className="fa-field">
                 <label>Embed Accent Color</label>
-                <input
-                  type="color"
-                  className="fa-input"
+                <ColorPickerField
+                  label="Embed accent color"
                   value={rrForm.color}
-                  onChange={(e) => setRrForm((f) => ({ ...f, color: e.target.value }))}
+                  onChange={(hex) => setRrForm((f) => ({ ...f, color: hex }))}
                 />
               </div>
               <div className="fa-field full">
@@ -635,26 +634,26 @@ export default function EngagementPanel({ bundle, patchConfig, runAction, reload
             <form onSubmit={createCounter} className="fa-form-grid" style={{ marginBottom: 16 }}>
               <div className="fa-field">
                 <label>Stat Metric</label>
-                <select
-                  className="fa-select"
+                <CustomSelect
                   value={counterForm.type}
-                  onChange={(e) => setCounterForm((f) => ({ ...f, type: e.target.value }))}
-                >
-                  <option value="members">Total Members</option>
-                  <option value="members_only">Human Members Only</option>
-                  <option value="bots">Bot Count</option>
-                </select>
+                  onChange={(val) => setCounterForm((f) => ({ ...f, type: val || 'members' }))}
+                  options={[
+                    { value: 'members', label: 'Total Members' },
+                    { value: 'members_only', label: 'Human Members Only' },
+                    { value: 'bots', label: 'Bot Count' },
+                  ]}
+                />
               </div>
               <div className="fa-field">
                 <label>Channel Type</label>
-                <select
-                  className="fa-select"
+                <CustomSelect
                   value={counterForm.channelType}
-                  onChange={(e) => setCounterForm((f) => ({ ...f, channelType: e.target.value }))}
-                >
-                  <option value="voice">Voice Channel (Locked)</option>
-                  <option value="text">Text Channel</option>
-                </select>
+                  onChange={(val) => setCounterForm((f) => ({ ...f, channelType: val || 'voice' }))}
+                  options={[
+                    { value: 'voice', label: 'Voice Channel (Locked)', prefix: '🔊' },
+                    { value: 'text', label: 'Text Channel', prefix: '#' },
+                  ]}
+                />
               </div>
               <div className="fa-field full">
                 <label>Optional Parent Category</label>
@@ -822,11 +821,10 @@ export default function EngagementPanel({ bundle, patchConfig, runAction, reload
               </div>
               <div className="fa-field">
                 <label>Embed Color</label>
-                <input
-                  type="color"
-                  className="fa-input"
+                <ColorPickerField
+                  label="Custom embed color"
                   value={cmdForm.embedColor}
-                  onChange={(e) => setCmdForm((f) => ({ ...f, embedColor: e.target.value }))}
+                  onChange={(hex) => setCmdForm((f) => ({ ...f, embedColor: hex }))}
                 />
               </div>
               <div className="fa-field full">

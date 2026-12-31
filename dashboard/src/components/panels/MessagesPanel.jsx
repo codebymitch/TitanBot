@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { BookOpen, Check, Link2, MessageSquare, Plus, Send, Shield, Ticket, Trash2 } from 'lucide-react';
 import {
   ChannelSelect,
+  ColorPickerField,
   ModuleHeader,
+  SegmentedTabs,
   SettingRow,
   SettingsCard,
-  SlidingTabBar,
   SwapContent,
 } from '../UiPrimitives';
 
@@ -188,7 +189,7 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
         helpText="Pick any existing server channel or create a brand-new channel, add images/thumbnails or link buttons, and publish live."
       />
 
-      <SlidingTabBar
+      <SegmentedTabs
         activeTab={templateKey}
         onChange={(next) => {
           setErr('');
@@ -222,7 +223,7 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
                 className="sapphire-ghost-btn"
                 onClick={() => setShowNewChannel((v) => !v)}
               >
-                <Plus size={14} /> {showNewChannel ? 'Cancel' : 'New Channel'}
+                <Plus size={14} strokeWidth={2} /> {showNewChannel ? 'Cancel' : 'New Channel'}
               </button>
             </div>
             {showNewChannel && (
@@ -258,11 +259,10 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
                 value={current.title}
                 onChange={(e) => updateCurrent({ title: e.target.value })}
               />
-              <input
-                type="color"
-                className="fa-color"
+              <ColorPickerField
+                label="Embed accent color"
                 value={current.color}
-                onChange={(e) => updateCurrent({ color: e.target.value })}
+                onChange={(hex) => updateCurrent({ color: hex })}
               />
             </div>
           </SettingRow>

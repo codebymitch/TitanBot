@@ -33,6 +33,7 @@ export default function LandingPage({ onDashboard, onAddToDiscord, onNavigateLeg
       <footer className="fa-home-footer">
         <span>© 2026 FALLEN ANGEL · ALL-IN-ONE DISCORD BOT</span>
         <div className="fa-footer-links">
+          <a href="/docs">Docs</a>
           <a
             href="/commands.json"
             target="_blank"
