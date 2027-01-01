@@ -34,6 +34,8 @@ import { apiRequest, newIdempotencyKey } from '../api';
 import {
   DashboardSkeleton,
   GoldCrownIcon,
+  SyncStatusContext,
+  SyncStatusPill,
   ProBadge,
   ProUnlockModal,
   SwapContent,
@@ -42,7 +44,7 @@ import {
 import { ConfettiBurst } from './motion/MotionPrimitives';
 import { WebsiteSettingsModal } from './WebsiteSettingsModal';
 import WeatherCanvas from './WeatherCanvas';
-import { WEATHER_MODES, loadWebSettings, saveWebSettings } from '../utils/webSettings';
+import { WEATHER_MODES, loadWebSettings, resolveEffectiveWeather, saveWebSettings } from '../utils/webSettings';
 import OverviewPanel from './panels/OverviewPanel';
 import GeneralSettingsPanel from './panels/GeneralSettingsPanel';
 import CommandsPanel from './panels/CommandsPanel';
@@ -129,11 +131,14 @@ export default function DashboardShell({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [unlockModalFeature, setUnlockModalFeature] = useState(null);
-  const [weatherMode, setWeatherMode] = useState(() => loadWebSettings().weather || 'off');
+  const [weatherMode, setWeatherMode] = useState(() => loadWebSettings().weather || 'auto');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchActiveIdx, setSearchActiveIdx] = useState(0);
   const [celebrateKey, setCelebrateKey] = useState(0);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [liveSyncState, setLiveSyncState] = useState('synced');
+  const [liveSyncError, setLiveSyncError] = useState(null);
 
   const switcherRef = useRef(null);
   const userMenuRef = useRef(null);
@@ -157,8 +162,12 @@ export default function DashboardShell({
     function handleKeyDown(e) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setSearchFocused(true);
-        searchInputRef.current?.focus();
+        if (window.innerWidth < 768) {
+          setMobileSearchOpen(true);
+        } else {
+          setSearchFocused(true);
+          searchInputRef.current?.focus();
+        }
         return;
       }
       if (e.key === 'Escape') {
@@ -166,6 +175,7 @@ export default function DashboardShell({
         setUserMenuOpen(false);
         setSearchFocused(false);
         setMobileNavOpen(false);
+        setMobileSearchOpen(false);
       }
     }
     document.addEventListener('mousedown', handleOutside);
@@ -381,6 +391,9 @@ export default function DashboardShell({
         },
       });
 
+      setLiveSyncState('saving');
+      setLiveSyncError(null);
+
       try {
         const res = await apiRequest(`/api/guilds/${server.id}/config`, {
           method: 'PATCH',
@@ -394,18 +407,25 @@ export default function DashboardShell({
           }
         }
 
-        if (res?.guildConfig) {
-          setBundle((curr) =>
-            curr
-              ? {
-                  ...curr,
-                  guildConfig: preserveNewerPendingKeys(res.guildConfig, mySeq),
-                }
-              : curr
-          );
-        }
+        setLiveSyncState(res?.syncStatus?.lastSyncStatus || 'synced');
+        setLiveSyncError(res?.syncStatus?.lastSyncError || null);
+
+        setBundle((curr) => {
+          if (!curr) return curr;
+          const nextLogs = res?.auditEntry
+            ? [res.auditEntry, ...(curr.dashboardAuditLogs || []).filter((x) => x.id !== res.auditEntry.id)].slice(0, 60)
+            : curr.dashboardAuditLogs;
+          return {
+            ...curr,
+            ...(res?.guildConfig ? { guildConfig: preserveNewerPendingKeys(res.guildConfig, mySeq) } : {}),
+            ...(res?.syncStatus ? { syncStatus: res.syncStatus } : {}),
+            ...(nextLogs ? { dashboardAuditLogs: nextLogs } : {}),
+          };
+        });
         return res;
       } catch (err) {
+        setLiveSyncState(err?.status === 403 || /permission/i.test(err?.message || '') ? 'permission_error' : 'error');
+        setLiveSyncError(err?.message || 'Could not sync to Discord.');
         // Revert only fields where this request is still the latest mutation
         setBundle((curr) => {
           if (!curr) return curr;
@@ -446,6 +466,8 @@ export default function DashboardShell({
 
   const runAction = useCallback(
     async (action, payload, successMessage = 'Changes saved') => {
+      setLiveSyncState('saving');
+      setLiveSyncError(null);
       try {
         const res = await apiRequest(`/api/guilds/${server.id}/actions/${action}`, {
           method: 'POST',
@@ -453,6 +475,21 @@ export default function DashboardShell({
           idempotencyKey: newIdempotencyKey(),
           timeoutMs: 12000,
         });
+        setLiveSyncState(res?.syncStatus?.lastSyncStatus || 'synced');
+        setLiveSyncError(res?.syncStatus?.lastSyncError || null);
+        if (res?.syncStatus || res?.auditEntry) {
+          setBundle((curr) => {
+            if (!curr) return curr;
+            const nextLogs = res?.auditEntry
+              ? [res.auditEntry, ...(curr.dashboardAuditLogs || []).filter((x) => x.id !== res.auditEntry.id)].slice(0, 60)
+              : curr.dashboardAuditLogs;
+            return {
+              ...curr,
+              ...(res?.syncStatus ? { syncStatus: res.syncStatus } : {}),
+              ...(nextLogs ? { dashboardAuditLogs: nextLogs } : {}),
+            };
+          });
+        }
         pushToast({
           type: 'success',
           title: successMessage,
@@ -463,9 +500,11 @@ export default function DashboardShell({
         }
         return res;
       } catch (err) {
+        setLiveSyncState(err?.status === 403 || /permission/i.test(err?.message || '') ? 'permission_error' : 'error');
+        setLiveSyncError(err?.message || 'Discord sync error.');
         pushToast({
           type: 'error',
-          title: 'Action could not complete',
+          title: err?.status === 403 || /permission/i.test(err?.message || '') ? 'Check Bot Permissions' : 'Action could not complete',
           message: err.message,
           dedupeKey: `err:${action}`,
         });
@@ -502,7 +541,7 @@ export default function DashboardShell({
 
   useEffect(() => {
     const syncWeather = (ev) => {
-      const next = ev?.detail?.weather || loadWebSettings().weather || 'off';
+      const next = ev?.detail?.weather || loadWebSettings().weather || 'auto';
       setWeatherMode(next);
     };
     window.addEventListener('fa-web-settings-change', syncWeather);
@@ -542,9 +581,24 @@ export default function DashboardShell({
     }
   }
 
+  const syncContextValue = useMemo(
+    () => ({
+      state:
+        liveSyncState === 'saving'
+          ? 'saving'
+          : bundle?.syncStatus?.lastSyncStatus === 'permission_error'
+            ? 'permission_error'
+            : liveSyncState,
+      lastSyncedAt: bundle?.syncStatus?.lastSyncedAt || null,
+      lastError: liveSyncError || bundle?.syncStatus?.lastSyncError || null,
+    }),
+    [liveSyncState, liveSyncError, bundle?.syncStatus]
+  );
+
   return (
+    <SyncStatusContext.Provider value={syncContextValue}>
     <div className="sapphire-dash-shell">
-      <WeatherCanvas mode={weatherMode} />
+      <WeatherCanvas mode={resolveEffectiveWeather(weatherMode)} />
 
       {/* 1. Full-Width Top Bar */}
       <header className="sapphire-topbar">
@@ -732,6 +786,21 @@ export default function DashboardShell({
 
         {/* Right Weather Quick-Toggle + Crown Upgrade Pill + User Dropdown */}
         <div className="sapphire-topbar-right" ref={userMenuRef}>
+          <div className="fa-topbar-sync-wrap">
+            <SyncStatusPill />
+          </div>
+          <button
+            type="button"
+            className="sapphire-mobile-search-btn"
+            aria-label="Search dashboard modules"
+            title="Search modules (⌘K)"
+            onClick={() => {
+              setSearchQuery('');
+              setMobileSearchOpen(true);
+            }}
+          >
+            <Search size={16} />
+          </button>
           <button
             type="button"
             className="sapphire-reload-icon-btn"
@@ -832,6 +901,58 @@ export default function DashboardShell({
           )}
         </div>
       </header>
+
+      {mobileSearchOpen && (
+        <div
+          className="fa-mobile-search-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Search dashboard modules"
+          onClick={() => setMobileSearchOpen(false)}
+        >
+          <div className="fa-mobile-search-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="sapphire-search-box" style={{ marginBottom: 10 }}>
+              <Search size={14} style={{ color: '#9CA3AF', flexShrink: 0 }} />
+              <input
+                type="text"
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Jump to Welcome, Auto-Mod, Reaction Roles, Pro..."
+                aria-label="Search features"
+              />
+              <button
+                type="button"
+                className="sapphire-search-clear"
+                aria-label="Close search"
+                onClick={() => setMobileSearchOpen(false)}
+              >
+                <X size={13} />
+              </button>
+            </div>
+            <div style={{ maxHeight: 300, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {(searchResults.length > 0 ? searchResults : FEATURE_SEARCH_INDEX.slice(0, 8)).map((hit) => (
+                <button
+                  key={`${hit.module}:${hit.title}`}
+                  type="button"
+                  className="sapphire-search-hit"
+                  onClick={() => {
+                    navigateModule(hit.module);
+                    setSearchQuery('');
+                    setMobileSearchOpen(false);
+                  }}
+                >
+                  <div>
+                    <strong>{hit.title}</strong>
+                    <span>{hit.hint}</span>
+                  </div>
+                  <ChevronRight size={14} style={{ color: '#6b7280', flexShrink: 0 }} />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="sapphire-body">
         {mobileNavOpen && (
@@ -1074,6 +1195,7 @@ export default function DashboardShell({
                   <LevelingEconomyPanel
                     bundle={bundle}
                     patchConfig={patchConfig}
+                    runAction={runAction}
                     onRequestUnlock={setUnlockModalFeature}
                   />
                 )}
@@ -1172,5 +1294,6 @@ export default function DashboardShell({
       <ConfettiBurst triggerKey={celebrateKey} />
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
+    </SyncStatusContext.Provider>
   );
 }

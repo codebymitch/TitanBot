@@ -325,12 +325,30 @@ export async function ensureBillingSchema() {
           updated_at TIMESTAMPTZ DEFAULT NOW(),
           PRIMARY KEY (guild_id, name)
         );
+        CREATE TABLE IF NOT EXISTS guild_sync_status (
+          guild_id VARCHAR(20) PRIMARY KEY,
+          last_synced_at TIMESTAMPTZ DEFAULT NOW(),
+          last_sync_status VARCHAR(32) NOT NULL DEFAULT 'synced',
+          last_sync_error TEXT
+        );
+        CREATE TABLE IF NOT EXISTS dashboard_audit_logs (
+          id SERIAL PRIMARY KEY,
+          guild_id VARCHAR(20) NOT NULL,
+          user_id VARCHAR(20) NOT NULL,
+          user_tag TEXT NOT NULL,
+          module VARCHAR(64) NOT NULL,
+          summary TEXT NOT NULL,
+          status VARCHAR(32) NOT NULL DEFAULT 'synced',
+          detail TEXT,
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        );
         CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_guild_id ON guild_subscriptions (guild_id);
         CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_status ON guild_subscriptions (status);
         CREATE INDEX IF NOT EXISTS idx_guild_subscriptions_insta ON guild_subscriptions (LOWER(instagram_username));
         CREATE INDEX IF NOT EXISTS idx_promo_redemptions_guild ON promo_redemptions (guild_id);
         CREATE INDEX IF NOT EXISTS idx_billing_events_guild_id ON billing_events (guild_id);
         CREATE INDEX IF NOT EXISTS idx_custom_commands_guild_id ON custom_commands (guild_id);
+        CREATE INDEX IF NOT EXISTS idx_dashboard_audit_logs_guild ON dashboard_audit_logs (guild_id, created_at DESC);
       `);
 
       const indexQueries = [
@@ -1634,4 +1652,140 @@ export async function getMemberPortalData(guildId, userId) {
     customCommands: mergedCustomCommands,
   };
 }
+
+export async function getGuildSyncStatus(guildId) {
+  const p = getPool();
+  if (!p) {
+    return { lastSyncedAt: null, lastSyncStatus: 'synced', lastSyncError: null };
+  }
+  await ensureBillingSchema().catch(() => {});
+  const res = await p
+    .query(
+      `SELECT guild_id, last_synced_at, last_sync_status, last_sync_error
+       FROM guild_sync_status WHERE guild_id = $1 LIMIT 1`,
+      [guildId]
+    )
+    .catch(() => ({ rows: [] }));
+  const row = res.rows[0];
+  if (!row) {
+    return { lastSyncedAt: null, lastSyncStatus: 'synced', lastSyncError: null };
+  }
+  return {
+    lastSyncedAt: row.last_synced_at ? new Date(row.last_synced_at).toISOString() : null,
+    lastSyncStatus: row.last_sync_status || 'synced',
+    lastSyncError: row.last_sync_error || null,
+  };
+}
+
+export async function upsertGuildSyncStatus(guildId, { status = 'synced', error = null } = {}) {
+  const p = getPool();
+  if (!p) {
+    return { lastSyncedAt: new Date().toISOString(), lastSyncStatus: status, lastSyncError: error };
+  }
+  await ensureBillingSchema().catch(() => {});
+  const safeStatus = String(status || 'synced').slice(0, 32);
+  const safeError = error ? String(error).slice(0, 800) : null;
+  const res = await p
+    .query(
+      `INSERT INTO guild_sync_status (guild_id, last_synced_at, last_sync_status, last_sync_error)
+       VALUES ($1, NOW(), $2, $3)
+       ON CONFLICT (guild_id) DO UPDATE SET
+         last_synced_at = NOW(),
+         last_sync_status = EXCLUDED.last_sync_status,
+         last_sync_error = EXCLUDED.last_sync_error
+       RETURNING last_synced_at, last_sync_status, last_sync_error`,
+      [guildId, safeStatus, safeError]
+    )
+    .catch(() => ({ rows: [] }));
+  const row = res.rows[0];
+  return {
+    lastSyncedAt: row?.last_synced_at ? new Date(row.last_synced_at).toISOString() : new Date().toISOString(),
+    lastSyncStatus: row?.last_sync_status || safeStatus,
+    lastSyncError: row?.last_sync_error || safeError,
+  };
+}
+
+export async function addDashboardAuditLog({
+  guildId,
+  userId,
+  userTag,
+  module,
+  summary,
+  status = 'synced',
+  detail = null,
+}) {
+  const p = getPool();
+  const syncStatus = await upsertGuildSyncStatus(guildId, {
+    status,
+    error: status === 'synced' ? null : detail || summary,
+  }).catch(() => ({ lastSyncedAt: new Date().toISOString(), lastSyncStatus: status, lastSyncError: detail }));
+
+  if (!p) {
+    return { entry: null, syncStatus };
+  }
+  await ensureBillingSchema().catch(() => {});
+  const res = await p
+    .query(
+      `INSERT INTO dashboard_audit_logs (guild_id, user_id, user_tag, module, summary, status, detail)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, guild_id, user_id, user_tag, module, summary, status, detail, created_at`,
+      [
+        guildId,
+        String(userId || '0').slice(0, 20),
+        String(userTag || 'Admin').slice(0, 120),
+        String(module || 'general').slice(0, 64),
+        String(summary || 'Updated settings').slice(0, 500),
+        String(status || 'synced').slice(0, 32),
+        detail ? String(detail).slice(0, 800) : null,
+      ]
+    )
+    .catch(() => ({ rows: [] }));
+
+  const r = res.rows[0];
+  return {
+    entry: r
+      ? {
+          id: r.id,
+          guildId: r.guild_id,
+          userId: r.user_id,
+          userTag: r.user_tag,
+          module: r.module,
+          summary: r.summary,
+          status: r.status,
+          detail: r.detail || null,
+          createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+        }
+      : null,
+    syncStatus,
+  };
+}
+
+export async function getDashboardAuditLogs(guildId, limit = 60) {
+  const p = getPool();
+  if (!p) return [];
+  await ensureBillingSchema().catch(() => {});
+  const safeLimit = Math.min(Math.max(Number(limit) || 60, 1), 200);
+  const res = await p
+    .query(
+      `SELECT id, guild_id, user_id, user_tag, module, summary, status, detail, created_at
+       FROM dashboard_audit_logs
+       WHERE guild_id = $1
+       ORDER BY created_at DESC, id DESC
+       LIMIT $2`,
+      [guildId, safeLimit]
+    )
+    .catch(() => ({ rows: [] }));
+  return res.rows.map((r) => ({
+    id: r.id,
+    guildId: r.guild_id,
+    userId: r.user_id,
+    userTag: r.user_tag,
+    module: r.module,
+    summary: r.summary,
+    status: r.status,
+    detail: r.detail || null,
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : null,
+  }));
+}
+
 

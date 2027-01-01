@@ -6,7 +6,7 @@
 
 html,
 body {
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
   background: var(--fa-bg-void);
   overflow-x: hidden;
   overflow-x: clip;

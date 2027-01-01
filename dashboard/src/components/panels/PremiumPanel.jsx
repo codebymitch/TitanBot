@@ -428,7 +428,7 @@ export default function PremiumPanel({
   return (
     <div className="sapphire-panel-stack fa-stack">
       <ModuleHeader
-        icon={Crown}
+        icon={GoldCrownIcon}
         title="FallenAngel Pro"
         description="Unlock Fallen Angel Pro free with Instagram, Top.gg & Member Milestones—or subscribe per-server with UPI, GPay, Apple Pay, PayPal, or Cards."
         docsSlug="pro-billing"

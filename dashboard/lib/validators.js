@@ -312,6 +312,23 @@ export const ActionPayloadSchemas = {
   'test-goodbye': z.object({
     channelId: SnowflakeSchema.nullable().optional(),
   }),
+  'test-rules': z.object({
+    channelId: SnowflakeSchema.nullable().optional(),
+    title: z.string().max(256).optional(),
+    description: z.string().max(4000).optional(),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    footer: z.string().max(500).optional(),
+  }),
+  'test-ticket': z.object({
+    channelId: SnowflakeSchema.nullable().optional(),
+    panelTitle: z.string().max(256).optional(),
+    panelMessage: z.string().max(2000).optional(),
+    buttonLabel: z.string().max(80).optional(),
+  }),
+  'test-levelup': z.object({
+    channelId: SnowflakeSchema.nullable().optional(),
+    template: z.string().max(500).optional(),
+  }),
   'update-welcome': z.object({
     enabled: z.boolean().optional(),
     channelId: SnowflakeSchema.nullable().optional(),

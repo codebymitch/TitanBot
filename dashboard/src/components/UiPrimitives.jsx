@@ -927,6 +927,48 @@ export function DashboardSkeleton() {
   );
 }
 
+export const SyncStatusContext = React.createContext({
+  state: 'synced',
+  lastSyncedAt: null,
+  lastError: null,
+});
+
+export function SyncStatusPill({ state: propState, lastSyncedAt: propAt, lastError: propErr } = {}) {
+  const ctx = React.useContext(SyncStatusContext);
+  const state = propState || ctx?.state || 'synced';
+  const lastSyncedAt = propAt ?? ctx?.lastSyncedAt ?? null;
+  const lastError = propErr ?? ctx?.lastError ?? null;
+
+  if (state === 'saving') {
+    return (
+      <span className="fa-sync-pill is-saving" title="Applying settings live to Discord...">
+        <RefreshCw size={12} className="fa-spin" />
+        <span>Applying to Discord...</span>
+      </span>
+    );
+  }
+  if (state === 'permission_error' || state === 'error') {
+    return (
+      <span
+        className="fa-sync-pill is-warning"
+        title={lastError || 'Check that FallenAngel has Manage Roles, Manage Channels, and Send Messages.'}
+      >
+        <AlertTriangle size={12} />
+        <span>Check Bot Permissions</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className="fa-sync-pill"
+      title={lastSyncedAt ? `Last synced to Discord at ${new Date(lastSyncedAt).toLocaleTimeString()}` : 'Synced live with Discord'}
+    >
+      <span className="fa-sync-dot" aria-hidden="true" />
+      <span>Live in Discord</span>
+    </span>
+  );
+}
+
 /* Sapphire Header: 30px title + 28px left icon + circular ? button linked directly to /docs/[slug] */
 export function ModuleHeader({ icon: Icon, title, description, helpText, docsSlug, rightSlot }) {
   const slug = resolveDocsSlug(title, docsSlug);
@@ -944,7 +986,7 @@ export function ModuleHeader({ icon: Icon, title, description, helpText, docsSlu
         </div>
 
         <div className="sapphire-page-header-actions">
-          {rightSlot}
+          {rightSlot ?? <SyncStatusPill />}
           <a
             href={`/docs/${slug}`}
             target="_blank"

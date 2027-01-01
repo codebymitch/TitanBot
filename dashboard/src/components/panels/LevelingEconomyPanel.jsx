@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Coins, Plus, Trash2, Trophy } from 'lucide-react';
+import { Coins, Plus, Send, Trash2, Trophy } from 'lucide-react';
 import {
   ChannelSelect,
   InlinePillPicker,
@@ -14,7 +14,7 @@ import {
   UnsavedChangesBar,
 } from '../UiPrimitives';
 
-export default function LevelingEconomyPanel({ bundle, patchConfig, onRequestUnlock }) {
+export default function LevelingEconomyPanel({ bundle, patchConfig, runAction, onRequestUnlock }) {
   const meta = bundle?.metadata || {};
   const guildConfig = bundle?.guildConfig || {};
   const isPro = Boolean(bundle?.entitlement?.isPro);
@@ -240,13 +240,34 @@ export default function LevelingEconomyPanel({ bundle, patchConfig, onRequestUnl
             description="Supports {user}, {level}, and {xp} placeholders."
             stack
           >
-            <input
-              type="text"
-              className="fa-input"
-              maxLength={500}
-              value={lvlDraft.levelUpMessage}
-              onChange={(e) => setLvlDraft((d) => ({ ...d, levelUpMessage: e.target.value }))}
-            />
+            <div className="sapphire-inline-controls" style={{ width: '100%' }}>
+              <input
+                type="text"
+                className="fa-input"
+                style={{ flex: 1, minWidth: 200 }}
+                maxLength={500}
+                value={lvlDraft.levelUpMessage}
+                onChange={(e) => setLvlDraft((d) => ({ ...d, levelUpMessage: e.target.value }))}
+              />
+              {runAction && (
+                <button
+                  type="button"
+                  className="sapphire-ghost-btn"
+                  onClick={async () => {
+                    await runAction(
+                      'test-levelup',
+                      {
+                        channelId: leveling.levelUpChannel || null,
+                        template: lvlDraft.levelUpMessage,
+                      },
+                      'Level-up test preview posted to Discord'
+                    );
+                  }}
+                >
+                  <Send size={13} /> Send Test Preview
+                </button>
+              )}
+            </div>
           </SettingRow>
 
           <SettingRow

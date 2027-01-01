@@ -58,6 +58,7 @@ import {
   verifyInstagramFollowQuest,
 } from './quests.js';
 import {
+  addDashboardAuditLog,
   addModCase,
   addWarning,
   deleteBirthday,
@@ -70,6 +71,7 @@ import {
   getAutomodStrikes,
   getBirthdays,
   getCounters,
+  getDashboardAuditLogs,
   getDbUrl,
   getEconomyLeaderboard,
   getGiveaways,
@@ -78,6 +80,7 @@ import {
   getGuildCriminals,
   getGuildEntitlementSnapshot,
   getGuildSubscription,
+  getGuildSyncStatus,
   getGuildWarnings,
   getJoinToCreateConfig,
   getMemberPortalData,
@@ -100,6 +103,7 @@ import {
   upsertCustomCommand,
   upsertGiveaway,
   upsertGuildChannelLocks,
+  upsertGuildSyncStatus,
   upsertJoinToCreateConfig,
   upsertWelcomeConfig,
 } from './db.js';
@@ -442,6 +446,76 @@ const ACHIEVEMENT_ROLES = [
   { key: 'puzzle_master', name: '🧩・Puzzle Master', color: 0x38bdf8 },
   { key: 'dedicated', name: '🔥・Dedicated', color: 0xfb7185 },
 ];
+
+function formatDiscordSyncError(err) {
+  const code = Number(err?.discordCode || 0);
+  const status = Number(err?.statusCode || 0);
+  if (status === 403 || code === 50013 || code === 50001) {
+    return {
+      isPermissionError: true,
+      statusCode: 403,
+      message:
+        'Missing Discord Permissions: grant FallenAngel Manage Roles, Manage Channels, and Send Messages in the target channel.',
+    };
+  }
+  if (status === 404 || code === 10003 || code === 10008) {
+    return {
+      isPermissionError: false,
+      statusCode: 404,
+      message: 'Selected Discord channel or message no longer exists.',
+    };
+  }
+  return {
+    isPermissionError: false,
+    statusCode: status || 500,
+    message: err?.message || 'Could not sync change to Discord.',
+  };
+}
+
+async function recordSyncAndAudit({
+  guildId,
+  actorUser,
+  module,
+  summary,
+  status = 'synced',
+  detail = null,
+  sendLogEmbed = true,
+}) {
+  const userId = actorUser?.id || '0';
+  const userTag = actorUser?.global_name || actorUser?.username || 'Admin';
+  const saved = await addDashboardAuditLog({
+    guildId,
+    userId,
+    userTag,
+    module,
+    summary,
+    status,
+    detail,
+  });
+
+  if (sendLogEmbed) {
+    getGuildConfig(guildId)
+      .then((cfg) => {
+        const auditChannel = cfg?.logging?.channels?.audit;
+        if (!cfg?.logging?.enabled || !auditChannel) return null;
+        const isWarn = status !== 'synced';
+        return sendOrEditMessage(auditChannel, {
+          embeds: [
+            {
+              title: isWarn ? '⚠️ Dashboard Sync Warning' : '🛠️ Dashboard Update Applied',
+              description: `**By:** <@${userId}> (${userTag})\n**Module:** \`${module}\`\n**Change:** ${summary}${detail ? `\n**Detail:** ${detail}` : ''}`,
+              color: isWarn ? 0xf5c418 : 0x22c55e,
+              footer: { text: 'FallenAngel Dashboard Audit' },
+              timestamp: new Date().toISOString(),
+            },
+          ],
+        }).catch(() => {});
+      })
+      .catch(() => {});
+  }
+
+  return saved;
+}
 
 async function executeDashboardAction(guildId, action, actorUser, payload) {
   const actorUserId = actorUser.id;
@@ -846,6 +920,113 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
             description: text,
             color: hexToInt(welcome.leaveEmbed?.color, 0xed4245),
             footer: { text: (welcome.leaveEmbed?.footer || 'Goodbye from {server}!').replace(/\{server\}/g, guild.name || 'Server') },
+          },
+        ],
+      });
+      return { sent: true, messageId: msg.id, channelId };
+    }
+
+    case 'test-rules': {
+      const [cfg, locks] = await Promise.all([getGuildConfig(guildId), getGuildChannelLocks(guildId)]);
+      const savedRule = Array.isArray(cfg.templates?.rulesEmbeds) ? cfg.templates.rulesEmbeds[0] : null;
+      const channelId = payload.channelId || savedRule?.channelId || locks.rulesChannelId;
+      if (!channelId) {
+        const err = new Error('Select a target Rules channel first.');
+        err.statusCode = 400;
+        throw err;
+      }
+      const title = payload.title || savedRule?.title || '📜 Server Rules & Guidelines';
+      const description =
+        payload.description ||
+        savedRule?.description ||
+        '1. Treat every member with respect.\n2. No spam or self-promotion.\n3. Follow Discord Terms of Service.';
+      const footer = payload.footer || savedRule?.footer || 'Rules Test Preview';
+      const color = hexToInt(payload.color || savedRule?.color, 0x2563eb);
+
+      const msg = await sendOrEditMessage(channelId, {
+        content: `*(Test Preview by <@${actorUserId}> — safe to delete)*`,
+        embeds: [
+          {
+            title: `[PREVIEW] ${title}`.slice(0, 256),
+            description: description.slice(0, 4000),
+            color,
+            footer: { text: `${footer} • Live Dashboard Test`.slice(0, 500) },
+          },
+        ],
+      });
+      return { sent: true, messageId: msg.id, channelId };
+    }
+
+    case 'test-ticket': {
+      const [cfg, locks] = await Promise.all([getGuildConfig(guildId), getGuildChannelLocks(guildId)]);
+      const channelId = payload.channelId || cfg.ticketPanelChannelId || locks.ticketChannelId;
+      if (!channelId) {
+        const err = new Error('Select a Ticket Panel channel first.');
+        err.statusCode = 400;
+        throw err;
+      }
+      const title = payload.panelTitle || cfg.templates?.ticketPanel?.title || '🎫 Support Tickets';
+      const description =
+        payload.panelMessage ||
+        cfg.ticketPanelMessage ||
+        cfg.templates?.ticketPanel?.description ||
+        'Click the button below to create a support ticket.';
+      const buttonLabel = payload.buttonLabel || cfg.ticketButtonLabel || 'Create Ticket';
+
+      const msg = await sendOrEditMessage(channelId, {
+        content: `*(Ticket Panel Preview by <@${actorUserId}> — button disabled in preview)*`,
+        embeds: [
+          {
+            title: `[PREVIEW] ${title}`.slice(0, 256),
+            description: description.slice(0, 4000),
+            color: 0x2563eb,
+            footer: { text: 'Fallen Angel Support • Test Preview' },
+          },
+        ],
+        components: [
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 1,
+                custom_id: 'preview_ticket_btn',
+                label: buttonLabel.slice(0, 80),
+                emoji: { name: '📩' },
+                disabled: true,
+              },
+            ],
+          },
+        ],
+      });
+      return { sent: true, messageId: msg.id, channelId };
+    }
+
+    case 'test-levelup': {
+      const [cfg, locks] = await Promise.all([getGuildConfig(guildId), getGuildChannelLocks(guildId)]);
+      const channelId = payload.channelId || cfg.leveling?.levelUpChannel || locks.levelChannelId;
+      if (!channelId) {
+        const err = new Error('Select a Level-Up Channel first before sending a preview.');
+        err.statusCode = 400;
+        throw err;
+      }
+      const template =
+        payload.template || cfg.leveling?.levelUpMessage || '{user} has leveled up to level {level}!';
+      const rendered = template
+        .replace(/\{user\}/g, `<@${actorUserId}>`)
+        .replace(/\{level\}/g, '5')
+        .replace(/\{xp\}/g, '420');
+
+      const accent = cfg.premiumCards?.levelUpAccent || '#F5C418';
+      const msg = await sendOrEditMessage(channelId, {
+        content: `*(Level-Up Test Preview by <@${actorUserId}>)*`,
+        embeds: [
+          {
+            title: '⬆️ Level Up! (Test Preview)',
+            description: rendered.slice(0, 2000),
+            color: hexToInt(accent, 0xf5c418),
+            ...(cfg.premiumCards?.levelUpBanner ? { image: { url: cfg.premiumCards.levelUpBanner } } : {}),
+            footer: { text: 'Fallen Angel Leveling Preview' },
           },
         ],
       });
@@ -1594,7 +1775,22 @@ async function routeApiRequest(req, res, pathname, url) {
     if (parsed.data.avatarDataUri !== undefined) discordPayload.avatar = parsed.data.avatarDataUri;
 
     if (Object.keys(discordPayload).length > 0) {
-      await patchGuildBotProfile(guildId, discordPayload);
+      try {
+        await patchGuildBotProfile(guildId, discordPayload);
+      } catch (err) {
+        const formatted = formatDiscordSyncError(err);
+        await recordSyncAndAudit({
+          guildId,
+          actorUser: auth.data.user,
+          module: 'pro-studio',
+          summary: 'Failed to update Bot White-Label Identity in Discord',
+          status: formatted.isPermissionError ? 'permission_error' : 'error',
+          detail: formatted.message,
+        }).catch(() => {});
+        const outErr = new Error(formatted.message);
+        outErr.statusCode = formatted.statusCode;
+        throw outErr;
+      }
     }
     const existingCfg = await getGuildConfig(guildId);
     const nextBotProfile = {
@@ -1606,8 +1802,15 @@ async function routeApiRequest(req, res, pathname, url) {
       updatedAt: new Date().toISOString(),
     };
     const updatedCfg = await patchGuildConfig(guildId, { botProfile: nextBotProfile });
+    const auditRes = await recordSyncAndAudit({
+      guildId,
+      actorUser: auth.data.user,
+      module: 'pro-studio',
+      summary: `Updated Bot Identity${parsed.data.nick ? ` (Nick: ${parsed.data.nick})` : ''}`,
+      status: 'synced',
+    }).catch(() => ({ syncStatus: null }));
     notifyBotGateway(guildId, 'pro_features', 'bot_profile').catch(() => {});
-    return sendJson(req, res, 200, { ok: true, botProfile: updatedCfg.botProfile });
+    return sendJson(req, res, 200, { ok: true, botProfile: updatedCfg.botProfile, syncStatus: auditRes?.syncStatus });
   }
 
   // Admin (Pro): Custom Welcome, Goodbye & Level-Up Card Art Studio
@@ -1639,8 +1842,15 @@ async function routeApiRequest(req, res, pathname, url) {
       updatedAt: new Date().toISOString(),
     };
     const updatedCfg = await patchGuildConfig(guildId, { premiumCards: nextCards });
+    const auditRes = await recordSyncAndAudit({
+      guildId,
+      actorUser: auth.data.user,
+      module: 'pro-studio',
+      summary: 'Updated Custom Card Studio styling',
+      status: 'synced',
+    }).catch(() => ({ syncStatus: null }));
     notifyBotGateway(guildId, 'pro_features', 'premium_cards').catch(() => {});
-    return sendJson(req, res, 200, { ok: true, premiumCards: updatedCfg.premiumCards });
+    return sendJson(req, res, 200, { ok: true, premiumCards: updatedCfg.premiumCards, syncStatus: auditRes?.syncStatus });
   }
 
   // Authenticated: Browse Fallen Angel Application Emoji Vault (135+ built-in emojis / 2,000 slots)
@@ -2231,6 +2441,8 @@ async function routeApiRequest(req, res, pathname, url) {
       economyLeaderboard,
       slashCustomCommands,
       subscription,
+      syncStatus,
+      dashboardAuditLogs,
     ] = await Promise.all([
       fetchGuildLiveMetadata(guildId, auth.data.user.id, guildConfig).catch(() => ({
         guild: { id: guildId, name: sessionGuild.name, icon: sessionGuild.icon, memberCount: 0 },
@@ -2257,6 +2469,8 @@ async function routeApiRequest(req, res, pathname, url) {
       getEconomyLeaderboard(guildId, 25),
       listCustomCommands(guildId, { limit: 25 }),
       getGuildSubscription(guildId),
+      getGuildSyncStatus(guildId),
+      getDashboardAuditLogs(guildId, 50),
     ]);
 
     const memberCount = Number(metadata?.guild?.memberCount || 0);
@@ -2301,9 +2515,22 @@ async function routeApiRequest(req, res, pathname, url) {
       commandAccess,
       entitlement,
       subscription,
+      syncStatus,
+      dashboardAuditLogs,
       featureFlags: FEATURE_FLAGS,
       freeLimits: FREE_PLAN_LIMITS,
     });
+  }
+
+  // Admin: Fetch Dashboard Changes Audit Logs
+  const auditLogsMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/audit-logs$/);
+  if (auditLogsMatch && req.method === 'GET') {
+    const { guildId } = await requireGuildAdmin(req, auditLogsMatch[1]);
+    const [logs, syncStatus] = await Promise.all([
+      getDashboardAuditLogs(guildId, Number(url.searchParams.get('limit') || 60)),
+      getGuildSyncStatus(guildId),
+    ]);
+    return sendJson(req, res, 200, { ok: true, logs, syncStatus });
   }
 
   // Admin: Patch Guild Config
@@ -2335,9 +2562,23 @@ async function routeApiRequest(req, res, pathname, url) {
     }
 
     const updated = await patchGuildConfig(guildId, parsed.data.patch);
+    const changedKeys = Object.keys(parsed.data.patch || {}).join(', ') || 'settings';
+    const auditRes = await recordSyncAndAudit({
+      guildId,
+      actorUser: auth.data.user,
+      module: parsed.data.domain || 'general',
+      summary: `Updated ${parsed.data.domain || 'server'} config (${changedKeys})`,
+      status: 'synced',
+    }).catch(() => ({ syncStatus: null, entry: null }));
     notifyBotGateway(guildId, parsed.data.domain, 'config_patch').catch(() => {});
 
-    return sendJson(req, res, 200, { ok: true, config: updated, guildConfig: updated });
+    return sendJson(req, res, 200, {
+      ok: true,
+      config: updated,
+      guildConfig: updated,
+      syncStatus: auditRes?.syncStatus || null,
+      auditEntry: auditRes?.entry || null,
+    });
   }
 
   // Admin: Paginated Mod Cases
@@ -2443,9 +2684,38 @@ async function routeApiRequest(req, res, pathname, url) {
       });
     }
 
-    const result = await executeDashboardAction(guildId, action, auth.data.user, parsed.data);
+    let result;
+    try {
+      result = await executeDashboardAction(guildId, action, auth.data.user, parsed.data);
+    } catch (err) {
+      const formatted = formatDiscordSyncError(err);
+      await recordSyncAndAudit({
+        guildId,
+        actorUser: auth.data.user,
+        module: action,
+        summary: `Failed action: ${action}`,
+        status: formatted.isPermissionError ? 'permission_error' : 'error',
+        detail: formatted.message,
+      }).catch(() => {});
+      const outErr = new Error(formatted.message);
+      outErr.statusCode = formatted.statusCode;
+      throw outErr;
+    }
+    const auditRes = await recordSyncAndAudit({
+      guildId,
+      actorUser: auth.data.user,
+      module: action,
+      summary: `Executed ${action}${parsed.data?.title ? ` ("${String(parsed.data.title).slice(0, 60)}")` : ''}`,
+      status: 'synced',
+    }).catch(() => ({ syncStatus: null, entry: null }));
     notifyBotGateway(guildId, 'all', action).catch(() => {});
-    return sendJson(req, res, 200, { ok: true, action, result });
+    return sendJson(req, res, 200, {
+      ok: true,
+      action,
+      result,
+      syncStatus: auditRes?.syncStatus || null,
+      auditEntry: auditRes?.entry || null,
+    });
   }
 
   // Member Portal (direct Neon PostgreSQL + session guild)

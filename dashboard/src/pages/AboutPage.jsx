@@ -1,5 +1,6 @@
 import React from 'react';
-import { Crown, Gamepad2, Rocket, Shield, Sparkles, Users } from 'lucide-react';
+import { Gamepad2, Rocket, Shield, Sparkles, Users } from 'lucide-react';
+import { GoldCrownIcon } from '../components/UiPrimitives';
 import PublicNavbar from '../components/PublicNavbar';
 import PublicFooter from '../components/PublicFooter';
 
@@ -10,7 +11,7 @@ const PILLARS = [
     desc: 'Every server gets 100% Free /setup, balanced Auto-Mod, Moderation cases, Economy/Crime/Casino, 12+ Chat Mini-Games, Leveling, Birthdays, 25 Custom Commands, 5 Reaction Panels & 30-Day Transcripts.',
   },
   {
-    icon: Crown,
+    icon: GoldCrownIcon,
     title: 'Per-Server Pro & Community Quests',
     desc: 'Unlock Pro per guild via UPI, Apple Pay, PayPal, Cards—or earn free Pro days through Instagram Follow (with pause & exact remaining-days resume), Top.gg 4–5★ Reviews, 50+ Member Milestones, and Story Drop Codes.',
   },

@@ -318,12 +318,28 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
         return;
       }
 
+      if (window.scrollY > 10) {
+        heroStageRef.current = targetStage;
+        isTransitioningRef.current = false;
+        if (typeof window !== "undefined") window.__faHeroLocked = false;
+        getLenis?.()?.start?.();
+        return;
+      }
       isTransitioningRef.current = true;
       if (typeof window !== "undefined") window.__faHeroLocked = true;
       getLenis?.()?.stop?.();
-      if (window.scrollY > 0) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      if (window.scrollY > 0 && window.scrollY <= 10) {
+        window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      }
+      setTimeout(() => {
+        if (isTransitioningRef.current) {
+          isTransitioningRef.current = false;
+          if (typeof window !== "undefined") window.__faHeroLocked = false;
+          getLenis?.()?.start?.();
+        }
+      }, 400);
 
-      const duration = 650;
+      const duration = 400;
       const startTime = performance.now();
 
       const step = (now) => {
@@ -332,7 +348,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
         const nextP = fromP + (targetProgress - fromP) * eased;
         progressRef.current = nextP;
         applyDomState(nextP);
-        if (window.scrollY > 0) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+        if (window.scrollY > 0 && window.scrollY <= 6) window.scrollTo({ top: 0, left: 0, behavior: "auto" });
 
         if (t < 1) {
           tweenRaf = requestAnimationFrame(step);
@@ -342,7 +358,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
           heroStageRef.current = targetStage;
           cooldownUntilRef.current = performance.now() + 280;
           applyDomState(targetProgress);
-          if (window.scrollY > 0) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+          if (window.scrollY > 0 && window.scrollY <= 6) window.scrollTo({ top: 0, left: 0, behavior: "auto" });
           unlockScroll();
         }
       };
@@ -353,7 +369,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
     triggerTransitionRef.current = runHeroTransition;
 
     // Initialize hero state based on initial scroll offset or reduced motion
-    if (prefersReduced || window.scrollY > 40) {
+    if (prefersReduced || window.scrollY > 10) {
       heroStageRef.current = "masked";
       progressRef.current = 1;
       applyDomState(1);
@@ -373,15 +389,18 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
       }
       const dy = e.deltaY;
       // Swallow trailing inertia right after finishing transition while user stays on Hero
-      if (performance.now() < cooldownUntilRef.current && window.scrollY < 40) {
+      if (performance.now() < cooldownUntilRef.current && window.scrollY <= 10) {
         e.preventDefault();
         e.stopPropagation();
         return;
       }
-      if (heroStageRef.current === "video" && window.scrollY < 40 && dy > 0) {
+      if (heroStageRef.current === "video" && window.scrollY <= 10 && dy > 0) {
         e.preventDefault();
         e.stopPropagation();
         runHeroTransition("masked");
+        return;
+      }
+      if (window.scrollY > 6) {
         return;
       }
       if (heroStageRef.current === "masked" && window.scrollY <= 6 && dy < 0) {
@@ -405,15 +424,18 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
       }
       if (!e.touches?.[0]) return;
       const dy = touchStartY - e.touches[0].clientY;
-      if (performance.now() < cooldownUntilRef.current && window.scrollY < 40) {
+      if (performance.now() < cooldownUntilRef.current && window.scrollY <= 10) {
         e.preventDefault();
         e.stopPropagation();
         return;
       }
-      if (heroStageRef.current === "video" && window.scrollY < 40 && dy > 6) {
+      if (heroStageRef.current === "video" && window.scrollY <= 10 && dy > 6) {
         e.preventDefault();
         e.stopPropagation();
         runHeroTransition("masked");
+        return;
+      }
+      if (window.scrollY > 6) {
         return;
       }
       if (heroStageRef.current === "masked" && window.scrollY <= 6 && dy < -6) {
@@ -432,7 +454,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
       }
       if (
         heroStageRef.current === "video" &&
-        window.scrollY < 40 &&
+        window.scrollY <= 10 &&
         (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ")
       ) {
         e.preventDefault();

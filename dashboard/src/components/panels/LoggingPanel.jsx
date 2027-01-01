@@ -1,11 +1,12 @@
-import React from 'react';
-import { ClipboardList, Download } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertTriangle, CheckCircle2, ClipboardList, Download, History } from 'lucide-react';
 import {
   ChannelSelect,
   InlinePillPicker,
   ModuleHeader,
   ProBadge,
   ProFeatureLock,
+  SegmentedTabs,
   SettingRow,
   SettingsCard,
   SquashToggle,
@@ -27,6 +28,8 @@ export default function LoggingPanel({ bundle, patchConfig, onRequestUnlock }) {
   const guildConfig = bundle?.guildConfig || {};
   const logging = guildConfig.logging || {};
   const isPro = Boolean(bundle?.entitlement?.isPro);
+  const dashboardAuditLogs = Array.isArray(bundle?.dashboardAuditLogs) ? bundle.dashboardAuditLogs : [];
+  const [subTab, setSubTab] = useState('channels');
 
   function exportAuditLogs(format = 'html') {
     const cases = bundle?.modCases?.items || [];
@@ -63,10 +66,68 @@ export default function LoggingPanel({ bundle, patchConfig, onRequestUnlock }) {
       <ModuleHeader
         icon={ClipboardList}
         title="Logging"
-        description="Route audit, application, and report events into dedicated Discord log channels."
-        helpText="Choose where moderation and server activity logs appear, and ignore noisy channels like bot-spam."
+        description="Route audit, application, and report events into dedicated Discord log channels, and track live dashboard changes."
+        helpText="Choose where moderation and server activity logs appear, ignore noisy channels, or review every dashboard change applied to Discord."
       />
 
+      <SegmentedTabs
+        activeTab={subTab}
+        onChange={setSubTab}
+        tabs={[
+          { key: 'channels', label: 'Discord Log Channels' },
+          { key: 'dashboard-changes', label: `Dashboard Changes (${dashboardAuditLogs.length})` },
+        ]}
+      />
+
+      {subTab === 'dashboard-changes' ? (
+        <div className="fa-stack">
+          <SettingsCard
+            title="Dashboard Changes Audit History"
+            description="Every setting save and Discord action applied from the dashboard is recorded in PostgreSQL and synced to your Audit Log channel if enabled."
+          >
+            <div style={{ padding: '16px 22px' }}>
+              {dashboardAuditLogs.length === 0 ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#9ca3af', fontSize: 13.5, padding: '12px 0' }}>
+                  <History size={16} />
+                  <span>No dashboard changes recorded yet for this server. Adjust any setting or deploy a panel to see live sync proof here.</span>
+                </div>
+              ) : (
+                <div className="fa-list">
+                  {dashboardAuditLogs.map((entry) => {
+                    const isWarn = entry.status && entry.status !== 'synced';
+                    return (
+                      <div key={entry.id} className="fa-list-row" style={{ alignItems: 'flex-start', gap: 12 }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                            {isWarn ? (
+                              <span className="fa-sync-pill is-warning" style={{ height: 22, padding: '0 8px', fontSize: 11 }}>
+                                <AlertTriangle size={11} /> Permission Warning
+                              </span>
+                            ) : (
+                              <span className="fa-sync-pill" style={{ height: 22, padding: '0 8px', fontSize: 11 }}>
+                                <CheckCircle2 size={11} /> Applied in Discord
+                              </span>
+                            )}
+                            <span className="fa-badge gold">{entry.module}</span>
+                            <strong style={{ fontSize: 13.5 }}>{entry.summary}</strong>
+                          </div>
+                          {entry.detail && (
+                            <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#f5c418' }}>{entry.detail}</p>
+                          )}
+                          <div className="fa-muted" style={{ fontSize: 12, marginTop: 4 }}>
+                            By <strong>{entry.userTag}</strong> ·{' '}
+                            {entry.createdAt ? new Date(entry.createdAt).toLocaleString() : 'Just now'}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </SettingsCard>
+        </div>
+      ) : (
       <div className="fa-stack">
         <ProFeatureLock
           isPro={isPro}
@@ -214,6 +275,7 @@ export default function LoggingPanel({ bundle, patchConfig, onRequestUnlock }) {
           })}
         </SettingsCard>
       </div>
+      )}
     </div>
   );
 }

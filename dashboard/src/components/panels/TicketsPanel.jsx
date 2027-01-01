@@ -151,6 +151,29 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
                   Update Existing Panel
                 </button>
               )}
+              <button
+                type="button"
+                className="sapphire-ghost-btn"
+                onClick={async () => {
+                  if (!panelForm.channelId) {
+                    setFormErr('Select a target channel before sending a test preview.');
+                    return;
+                  }
+                  setFormErr('');
+                  await runAction(
+                    'test-ticket',
+                    {
+                      channelId: panelForm.channelId,
+                      panelTitle: panelForm.panelTitle,
+                      panelMessage: panelForm.panelMessage,
+                      buttonLabel: panelForm.buttonLabel,
+                    },
+                    'Ticket panel test preview posted to Discord'
+                  );
+                }}
+              >
+                <Send size={13} /> Send Test Preview
+              </button>
             </div>
           </SettingRow>
         </SettingsCard>

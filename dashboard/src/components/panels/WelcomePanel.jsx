@@ -108,7 +108,7 @@ export default function WelcomePanel({ bundle, runAction }) {
                   await runAction('test-welcome', { channelId: form.channelId }, 'Test welcome message sent');
                 }}
               >
-                <Send size={13} /> Send Test
+                <Send size={13} /> Send Test Preview
               </button>
               <SquashToggle
                 label="Welcome Enabled"
@@ -203,7 +203,7 @@ export default function WelcomePanel({ bundle, runAction }) {
                   await runAction('test-goodbye', { channelId: form.goodbyeChannelId }, 'Test goodbye message sent');
                 }}
               >
-                <Send size={13} /> Send Test
+                <Send size={13} /> Send Test Preview
               </button>
               <SquashToggle
                 label="Goodbye Enabled"

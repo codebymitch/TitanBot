@@ -4,7 +4,6 @@ import {
   ArrowRight,
   BookOpen,
   Coins,
-  Crown,
   Gift,
   Home,
   LayoutGrid,
@@ -17,6 +16,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { GoldCrownIcon } from '../components/UiPrimitives';
 import PublicFooter from '../components/PublicFooter';
 
 export const DOCS_SECTIONS = [
@@ -307,7 +307,7 @@ export const DOCS_SECTIONS = [
   {
     slug: 'pro-billing',
     title: 'Pro & Quest Unlocks',
-    icon: Crown,
+    icon: GoldCrownIcon,
     tagline: 'Unlock Fallen Angel Pro per server using free community quests, pause-and-resume Instagram rewards, Top.gg reviews, Drop Codes, or paid plans.',
     topics: [
       {

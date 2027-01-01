@@ -476,6 +476,45 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
               <button type="button" className="sapphire-ghost-btn" onClick={() => saveTemplate(false)}>
                 Save Draft Only
               </button>
+              {(templateKey === 'rules' || templateKey === 'ticket') && (
+                <button
+                  type="button"
+                  className="sapphire-ghost-btn"
+                  onClick={async () => {
+                    if (!current.channelId) {
+                      setErr('Select a target text channel to send a test preview.');
+                      return;
+                    }
+                    setErr('');
+                    if (templateKey === 'ticket') {
+                      await runAction(
+                        'test-ticket',
+                        {
+                          channelId: current.channelId,
+                          panelTitle: current.title,
+                          panelMessage: current.description,
+                          buttonLabel: current.buttonLabel || 'Create Ticket',
+                        },
+                        'Ticket preview sent to Discord'
+                      );
+                    } else {
+                      await runAction(
+                        'test-rules',
+                        {
+                          channelId: current.channelId,
+                          title: current.title,
+                          description: current.description,
+                          color: current.color,
+                          footer: current.footer,
+                        },
+                        'Rules test preview sent to Discord'
+                      );
+                    }
+                  }}
+                >
+                  <Send size={13} /> Send Test Preview
+                </button>
+              )}
             </div>
           </SettingRow>
         </SettingsCard>

@@ -63,11 +63,13 @@ function createParticle(mode, w, h, randomPos = false) {
   };
 }
 
-export default function WeatherCanvas({ mode = 'off' }) {
+export default function WeatherCanvas({ mode = 'auto' }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
-    if (!mode || mode === 'off') return undefined;
+    const resolvedMode =
+      mode === 'winter' ? 'snow' : mode === 'sunny' ? 'sun' : mode;
+    if (!resolvedMode || resolvedMode === 'off') return undefined;
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const ctx = canvas.getContext('2d');
@@ -91,9 +93,9 @@ export default function WeatherCanvas({ mode = 'off' }) {
     window.addEventListener('resize', resize);
 
     const count =
-      mode === 'rain' ? 115 : mode === 'sun' ? 42 : mode === 'spring' ? 54 : 58;
+      resolvedMode === 'rain' ? 115 : resolvedMode === 'sun' ? 42 : resolvedMode === 'spring' ? 54 : 58;
     const particles = Array.from({ length: count }, () =>
-      createParticle(mode, width, height, true)
+      createParticle(resolvedMode, width, height, true)
     );
 
     let tick = 0;
@@ -101,7 +103,7 @@ export default function WeatherCanvas({ mode = 'off' }) {
       tick += 0.016;
       ctx.clearRect(0, 0, width, height);
 
-      if (mode === 'sun') {
+      if (resolvedMode === 'sun') {
         const g = ctx.createRadialGradient(width * 0.92, 0, 20, width * 0.78, height * 0.14, Math.max(width, height) * 0.75);
         g.addColorStop(0, 'rgba(245, 196, 24, 0.16)');
         g.addColorStop(0.42, 'rgba(245, 196, 24, 0.05)');
@@ -126,7 +128,7 @@ export default function WeatherCanvas({ mode = 'off' }) {
           ctx.fill();
         }
         ctx.restore();
-      } else if (mode === 'rain') {
+      } else if (resolvedMode === 'rain') {
         const mist = ctx.createLinearGradient(0, height * 0.72, 0, height);
         mist.addColorStop(0, 'rgba(59, 130, 246, 0)');
         mist.addColorStop(1, 'rgba(59, 130, 246, 0.07)');
@@ -137,7 +139,7 @@ export default function WeatherCanvas({ mode = 'off' }) {
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
 
-        if (mode === 'spring') {
+        if (resolvedMode === 'spring') {
           const gust = Math.sin(tick * 1.4 + p.phase) * 0.9;
           p.x += p.vx + gust;
           p.y += p.vy + Math.sin(tick * 2 + p.phase) * 0.55;
@@ -164,7 +166,7 @@ export default function WeatherCanvas({ mode = 'off' }) {
             ctx.fill();
           }
           ctx.restore();
-        } else if (mode === 'rain') {
+        } else if (resolvedMode === 'rain') {
           p.x += p.vx;
           p.y += p.vy;
           if (p.y > height + 30) {
@@ -177,7 +179,7 @@ export default function WeatherCanvas({ mode = 'off' }) {
           ctx.moveTo(p.x, p.y);
           ctx.lineTo(p.x + p.vx * 1.6, p.y + p.len);
           ctx.stroke();
-        } else if (mode === 'sun') {
+        } else if (resolvedMode === 'sun') {
           p.x += p.vx + Math.sin(tick + p.phase) * 0.12;
           p.y += p.vy;
           if (p.y < -12) p.y = height + 10;
@@ -187,7 +189,7 @@ export default function WeatherCanvas({ mode = 'off' }) {
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
           ctx.fill();
-        } else if (mode === 'snow') {
+        } else if (resolvedMode === 'snow') {
           p.y += p.vy;
           p.x += Math.sin(tick * 1.1 + p.drift) * 0.55;
           if (p.y > height + 15) {
@@ -198,7 +200,7 @@ export default function WeatherCanvas({ mode = 'off' }) {
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
           ctx.fill();
-        } else if (mode === 'autumn') {
+        } else if (resolvedMode === 'autumn') {
           p.y += p.vy;
           p.x += p.vx + Math.sin(tick * 1.5 + p.phase) * 0.7;
           p.rot += p.rotSpeed;

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CloudSun, LogOut, Monitor, Palette, RefreshCw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import { WEATHER_MODES, applyWebSettings, loadWebSettings, saveWebSettings } from '../utils/webSettings';
+import { getWeatherModes, applyWebSettings, loadWebSettings, saveWebSettings } from '../utils/webSettings';
 
 export function WebsiteSettingsModal({
   open,
@@ -10,6 +10,7 @@ export function WebsiteSettingsModal({
   syncing = false,
 }) {
   const [settings, setSettings] = useState(() => loadWebSettings());
+  const weatherModes = getWeatherModes();
 
   useEffect(() => {
     if (open) {
@@ -74,7 +75,7 @@ export function WebsiteSettingsModal({
               Pick a 60fps seasonal ambient layer behind your dashboard cards—zero clicks blocked.
             </p>
             <div className="fa-weather-grid">
-              {WEATHER_MODES.map((w) => (
+              {weatherModes.map((w) => (
                 <button
                   key={w.id}
                   type="button"
