@@ -433,8 +433,8 @@ body.no-scrollbar::-webkit-scrollbar,
    ========================================================================== */
 .fa-ribbon-section {
   position: relative;
-  z-index: 4;
-  background: linear-gradient(180deg, #050508 0%, #08090f 45%, #050508 100%);
+  z-index: 3;
+  background: transparent;
   padding: clamp(72px, 10vw, 130px) clamp(20px, 5vw, 72px) 96px;
 }
 
@@ -559,8 +559,10 @@ body.no-scrollbar::-webkit-scrollbar,
 .fa-cap-card {
   padding: 24px;
   border-radius: var(--fa-radius-md);
-  border: 1px solid var(--fa-border-hairline);
-  background: var(--fa-bg-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(16, 18, 24, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
   min-height: 295px;
@@ -568,7 +570,7 @@ body.no-scrollbar::-webkit-scrollbar,
 
 .fa-cap-card.is-selected {
   border-color: var(--fa-border-accent);
-  background: #0e1019;
+  background: rgba(16, 18, 24, 0.94);
 }
 
 .fa-cap-top {

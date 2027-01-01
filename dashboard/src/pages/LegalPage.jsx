@@ -100,9 +100,35 @@ const PRIVACY_SECTIONS = [
   },
 ];
 
+const COOKIES_SECTIONS = [
+  {
+    id: 'essential-cookies',
+    title: '1. Essential Authentication Cookies',
+    body: [
+      'Fallen Angel uses strictly necessary HttpOnly, SameSite=Lax cookies (such as fa_session and fa_csrf) to keep you signed in securely via Discord OAuth2 and protect dashboard mutations against CSRF.',
+      'These essential security cookies do not track you across unrelated websites and contain zero advertising identifiers.',
+    ],
+  },
+  {
+    id: 'local-preferences',
+    title: '2. Local Interface Preferences',
+    body: [
+      'Your browser stores lightweight local preferences (fa_weather_mode, fa_web_settings, and fa_reduced_motion) solely on your device so seasonal atmosphere, layout density, and motion accessibility persist between visits.',
+    ],
+  },
+  {
+    id: 'managing-cookies',
+    title: '3. Managing or Clearing Cookies',
+    body: [
+      'Signing out of the dashboard immediately clears your active session cookie across /dashboard/* and /servers routes. You may also clear site storage anytime in your browser settings.',
+    ],
+  },
+];
+
 export default function LegalPage({ type = 'terms', onBackHome, onSwitchType }) {
   const isTerms = type === 'terms';
-  const sections = isTerms ? TERMS_SECTIONS : PRIVACY_SECTIONS;
+  const isCookies = type === 'cookies';
+  const sections = isCookies ? COOKIES_SECTIONS : isTerms ? TERMS_SECTIONS : PRIVACY_SECTIONS;
 
   return (
     <div className="sapphire-legal-page">
@@ -123,10 +149,17 @@ export default function LegalPage({ type = 'terms', onBackHome, onSwitchType }) 
             </button>
             <button
               type="button"
-              className={!isTerms ? 'active' : ''}
+              className={!isTerms && !isCookies ? 'active' : ''}
               onClick={() => onSwitchType('privacy')}
             >
               <ShieldCheck size={14} /> Privacy Policy
+            </button>
+            <button
+              type="button"
+              className={isCookies ? 'active' : ''}
+              onClick={() => onSwitchType('cookies')}
+            >
+              <FileText size={14} /> Cookie Notice
             </button>
           </div>
         </div>
@@ -146,9 +179,9 @@ export default function LegalPage({ type = 'terms', onBackHome, onSwitchType }) 
 
         <article className="sapphire-legal-article">
           <div className="sapphire-legal-eyebrow">FALLEN ANGEL · LEGAL</div>
-          <h1>{isTerms ? 'Terms of Service' : 'Privacy Policy'}</h1>
+          <h1>{isCookies ? 'Cookie Notice' : isTerms ? 'Terms of Service' : 'Privacy Policy'}</h1>
           <p className="sapphire-legal-meta">
-            Effective Date: December 31, 2026 · Applies to Fallen Angel Discord Bot &amp; Web Dashboard
+            Effective Date: January 1, 2027 · Applies to Fallen Angel Discord Bot &amp; Web Dashboard
           </p>
 
           <div className="sapphire-legal-sections">
@@ -171,7 +204,7 @@ export default function LegalPage({ type = 'terms', onBackHome, onSwitchType }) 
 
         </article>
       </main>
-      <PublicFooter onNavigate={(path) => (path === '/terms' || path === '/privacy' ? onSwitchType(path.slice(1)) : onBackHome?.(path))} />
+      <PublicFooter onNavigate={(path) => (path === '/terms' || path === '/privacy' || path === '/cookies' ? onSwitchType(path.slice(1)) : onBackHome?.(path))} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowUpRight, Menu, X } from 'lucide-react';
+import WeatherQuickSwitch from './WeatherQuickSwitch';
 
 const NAV_ITEMS = [
   { key: 'home', label: 'Home', path: '/' },
@@ -60,6 +61,7 @@ export default function PublicNavbar({
           </nav>
 
           <div className="fa-nav-actions">
+            <WeatherQuickSwitch variant="icon" className="fa-nav-weather-desktop" />
             <button
               type="button"
               className="fa-nav-cta btn-3d"
@@ -99,6 +101,9 @@ export default function PublicNavbar({
                 <ArrowUpRight size={14} />
               </a>
             ))}
+            <div className="fa-mobile-drawer-weather">
+              <WeatherQuickSwitch variant="pill" />
+            </div>
           </nav>
         </>
       )}

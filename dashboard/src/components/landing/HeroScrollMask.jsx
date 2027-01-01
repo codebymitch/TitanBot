@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUpRight, Menu, Sparkles, X } from "lucide-react";
 import { useSmoothScroll } from "../SmoothScroll";
 import { isAppReducedMotion } from "../../utils/webSettings";
 import PixelBirdsCanvas from "./PixelBirdsCanvas";
+import WeatherQuickSwitch from "../WeatherQuickSwitch";
 
 function drawCover(ctx, source, srcW, srcH, dstW, dstH) {
   if (!srcW || !srcH) return;
@@ -612,6 +613,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
           </nav>
 
           <div className="fa-nav-actions">
+            <WeatherQuickSwitch variant="icon" className="fa-nav-weather-desktop" />
             <button
               type="button"
               className="fa-nav-cta btn-3d"
@@ -709,6 +711,9 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
               <span>Docs</span>
               <ArrowUpRight size={14} />
             </a>
+            <div className="fa-mobile-drawer-weather">
+              <WeatherQuickSwitch variant="pill" />
+            </div>
           </nav>
         </>
       )}

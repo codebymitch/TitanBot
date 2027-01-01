@@ -598,7 +598,6 @@ export default function DashboardShell({
   return (
     <SyncStatusContext.Provider value={syncContextValue}>
     <div className="sapphire-dash-shell">
-      <WeatherCanvas mode={resolveEffectiveWeather(weatherMode)} />
 
       {/* 1. Full-Width Top Bar */}
       <header className="sapphire-topbar">

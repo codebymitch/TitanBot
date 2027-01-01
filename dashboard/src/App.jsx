@@ -12,9 +12,10 @@ import StatusPage from "./pages/StatusPage";
 import { ShimmerText, useToast } from "./components/motion/MotionPrimitives";
 import { useSmoothScroll } from "./components/SmoothScroll";
 import SplashLoader from "./components/SplashLoader";
+import WeatherCanvas from "./components/WeatherCanvas";
 import { NotFoundPage } from "./components/ErrorPages";
 import { isActivityRoute } from "./utils/activityDetect";
-import { applyWebSettings, loadWebSettings } from "./utils/webSettings";
+import { applyWebSettings, loadWebSettings, resolveEffectiveWeather } from "./utils/webSettings";
 
 const ActivityArcade = lazy(() => import("./pages/ActivityArcade"));
 
@@ -98,6 +99,9 @@ function parseRouteFromLocation() {
   if (pathname === "/privacy") {
     return { view: "privacy", guildId: null };
   }
+  if (pathname === "/cookies") {
+    return { view: "cookies", guildId: null };
+  }
 
   const qView = params.get("view");
   const qGuild = params.get("guild");
@@ -116,11 +120,13 @@ function parseRouteFromLocation() {
 export default function App() {
   const toast = useToast();
   const [notFoundPath, setNotFoundPath] = useState("");
+  const [weatherMode, setWeatherMode] = useState(() => loadWebSettings().weather || "auto");
   const [screen, setScreen] = useState(() => {
     const initial = parseRouteFromLocation();
     if (initial.view === "activity") return "activity";
     if (initial.view === "terms") return "terms";
     if (initial.view === "privacy") return "privacy";
+    if (initial.view === "cookies") return "cookies";
     if (initial.view === "docs") return "docs";
     if (initial.view === "pricing") return "pricing";
     if (initial.view === "about") return "about";
@@ -222,6 +228,15 @@ export default function App() {
 
   useEffect(() => {
     applyWebSettings(loadWebSettings());
+    const syncWeather = (ev) => {
+      setWeatherMode(ev?.detail?.weather || loadWebSettings().weather || "auto");
+    };
+    window.addEventListener("fa-web-settings-change", syncWeather);
+    window.addEventListener("storage", syncWeather);
+    return () => {
+      window.removeEventListener("fa-web-settings-change", syncWeather);
+      window.removeEventListener("storage", syncWeather);
+    };
   }, []);
 
   useEffect(() => {
@@ -398,7 +413,7 @@ export default function App() {
   }
 
   function navigateToLegal(type) {
-    const target = type === "privacy" ? "privacy" : "terms";
+    const target = type === "privacy" ? "privacy" : type === "cookies" ? "cookies" : "terms";
     window.history.pushState({}, "", `/${target}`);
     setScreen(target);
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -417,6 +432,7 @@ export default function App() {
     if (clean === "/pricing") return navigateToPricing();
     if (clean === "/terms") return navigateToLegal("terms");
     if (clean === "/privacy") return navigateToLegal("privacy");
+    if (clean === "/cookies") return navigateToLegal("cookies");
     if (clean === "/about") {
       window.history.pushState({}, "", "/about");
       setScreen("about");
@@ -524,7 +540,7 @@ export default function App() {
       );
     }
 
-    if (screen === "terms" || screen === "privacy") {
+    if (screen === "terms" || screen === "privacy" || screen === "cookies") {
       return (
         <LegalPage
           type={screen}
@@ -604,6 +620,7 @@ export default function App() {
   return (
     <>
       <ScrollToTop routeKey={routeKey} />
+      {screen !== "activity" && <WeatherCanvas mode={resolveEffectiveWeather(weatherMode)} />}
       {renderScreen()}
     </>
   );
