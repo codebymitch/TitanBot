@@ -7,6 +7,11 @@ import {
   compareTiers,
   detectTierForMemberCount,
 } from './premiumConfig.js';
+import {
+  DEFAULT_RULES_EMBEDS,
+  DEFAULT_TICKET_PANEL,
+  DEFAULT_WELCOME_TEMPLATE,
+} from './botDefaults.js';
 
 const { Pool } = pg;
 
@@ -19,7 +24,7 @@ export const GUILD_CONFIG_DEFAULTS = {
   modRole: null,
   adminRole: null,
   welcomeChannel: null,
-  welcomeMessage: 'Welcome {user} to {server}!',
+  welcomeMessage: DEFAULT_WELCOME_TEMPLATE.welcomeMessage,
   autoRole: null,
   dmOnClose: true,
   maxTicketsPerUser: 3,
@@ -30,8 +35,8 @@ export const GUILD_CONFIG_DEFAULTS = {
   ticketPanelMessageId: null,
   ticketLogsChannelId: null,
   ticketTranscriptChannelId: null,
-  ticketPanelMessage: 'Click the button below to create a support ticket.',
-  ticketButtonLabel: 'Create Ticket',
+  ticketPanelMessage: DEFAULT_TICKET_PANEL.description,
+  ticketButtonLabel: DEFAULT_TICKET_PANEL.buttonLabel,
   tickets: {
     enablePriority: false,
     autoHelperEnabled: false,
@@ -135,18 +140,13 @@ export const GUILD_CONFIG_DEFAULTS = {
     },
   },
   templates: {
-    welcomeMessage: 'Welcome {user} to {server}!',
-    boostMessage: '💎 Thank you {user} for boosting **{server}**!',
+    welcomeMessage: DEFAULT_WELCOME_TEMPLATE.welcomeMessage,
+    boostMessage: DEFAULT_WELCOME_TEMPLATE.boostMessage,
     boostChannelId: null,
-    rulesEmbeds: [],
+    rulesEmbeds: DEFAULT_RULES_EMBEDS.map((e) => ({ ...e })),
     infoGuides: [],
     customEmbeds: [],
-    ticketPanel: {
-      title: 'Support Tickets',
-      description: 'Click the button below to create a support ticket.',
-      footer: 'Fallen Angel Support',
-      buttonLabel: 'Create Ticket',
-    },
+    ticketPanel: { ...DEFAULT_TICKET_PANEL },
   },
   botProfile: {
     nick: null,

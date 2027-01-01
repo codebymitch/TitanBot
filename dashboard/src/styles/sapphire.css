@@ -174,9 +174,7 @@
 
 .sapphire-picker-card {
   width: 100%;
-  background: rgba(16, 18, 24, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #111318;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
   box-shadow:
@@ -1044,9 +1042,7 @@
 .sapphire-stacked-card {
   position: relative;
   z-index: 3;
-  background: rgba(16, 18, 24, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #111318;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
   overflow: visible;
@@ -1489,9 +1485,7 @@
 .sapphire-bento-card {
   position: relative;
   z-index: 3;
-  background: rgba(16, 18, 24, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #111318;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
   padding: 26px;
@@ -2054,9 +2048,7 @@ html[data-motion="reduced"] *::after {
 .sapphire-legal-toc {
   position: sticky;
   top: 88px;
-  background: rgba(16, 18, 24, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #111318;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
   padding: 18px;
@@ -3231,9 +3223,7 @@ body {
   position: relative;
   z-index: 3;
   padding: 24px;
-  background: rgba(16, 18, 24, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #111318;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
 }
@@ -3577,9 +3567,7 @@ body {
 .fa-pricing-right {
   position: relative;
   z-index: 3;
-  background: rgba(16, 18, 24, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #111318;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
   padding: 24px;
@@ -3589,7 +3577,7 @@ body {
 }
 
 .fa-pricing-right {
-  background: rgba(16, 18, 24, 0.9);
+  background: #111318;
   border-color: rgba(255, 255, 255, 0.12);
 }
 
@@ -4031,7 +4019,7 @@ body {
 .fa-nav {
   width: 100%;
   height: 64px;
-  background: rgba(9, 9, 11, 0.88);
+  background: #0b0d12;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   align-items: center;
@@ -4041,7 +4029,6 @@ body {
   position: sticky;
   top: 0;
   z-index: 40;
-  backdrop-filter: blur(12px);
 }
 
 .fa-nav-inner {
@@ -4120,6 +4107,7 @@ body {
   justify-self: end;
   display: flex;
   align-items: center;
+  gap: 12px;
   flex-shrink: 0;
 }
 
@@ -4529,9 +4517,7 @@ body {
   gap: 24px;
   padding: 28px 30px;
   border-radius: 20px;
-  background: rgba(16, 18, 24, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #111318;
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 20px 52px rgba(0, 0, 0, 0.48);
   margin-bottom: 34px;
@@ -4655,9 +4641,7 @@ body {
 
 .fa-faq-item {
   border-radius: 16px;
-  background: rgba(16, 18, 24, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #111318;
   border: 1px solid rgba(255, 255, 255, 0.08);
   overflow: hidden;
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
@@ -4761,9 +4745,7 @@ body {
   gap: 16px;
   padding: 20px 24px;
   border-radius: 16px;
-  background: rgba(16, 18, 24, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #111318;
   border: 1px solid rgba(255, 255, 255, 0.08);
   margin-bottom: 18px;
 }
@@ -4800,9 +4782,7 @@ body {
   gap: 18px;
   padding: 22px 24px;
   border-radius: 18px;
-  background: rgba(16, 18, 24, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #111318;
   border: 1px solid rgba(255, 255, 255, 0.08);
   margin-bottom: 22px;
 }
@@ -4930,9 +4910,7 @@ body {
 .fa-uptime-card {
   border-radius: 18px;
   padding: 22px 24px;
-  background: rgba(16, 18, 24, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #111318;
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -5251,12 +5229,84 @@ body {
   position: fixed;
   inset: 0;
   z-index: 90;
-  background: rgba(5, 6, 9, 0.78);
-  backdrop-filter: blur(8px);
+  background: rgba(5, 6, 9, 0.86);
   display: flex;
   align-items: flex-start;
   justify-content: center;
   padding: 68px 14px 20px;
+}
+
+.sapphire-kbd-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: #1f232e;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #9ca3af;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fa-setup-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #121622 0%, #151821 100%);
+  border: 1px solid rgba(37, 99, 235, 0.32);
+  margin-bottom: 20px;
+}
+
+.fa-setup-banner-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.fa-setup-banner-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: rgba(245, 196, 24, 0.14);
+  border: 1px solid rgba(245, 196, 24, 0.36);
+  color: #f5c418;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.fa-setup-banner-copy h3 {
+  margin: 0 0 4px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.fa-setup-banner-copy p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #a1a1aa;
+  line-height: 1.5;
+}
+
+.fa-setup-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .fa-mobile-search-modal {
@@ -5338,7 +5388,7 @@ body {
   height: 36px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(24, 25, 32, 0.9);
+  background: #151821;
   color: #ffffff;
   align-items: center;
   justify-content: center;
@@ -5351,8 +5401,7 @@ body {
   inset: 0;
   top: 64px;
   z-index: 59;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(6px);
+  background: rgba(0, 0, 0, 0.72);
 }
 
 .fa-mobile-drawer {
@@ -5361,7 +5410,7 @@ body {
   left: 0;
   right: 0;
   z-index: 60;
-  background: rgba(11, 12, 16, 0.98);
+  background: #0d0f15;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   padding: 16px;
   display: flex;
@@ -5402,16 +5451,29 @@ body {
   z-index: 2;
 }
 
+.fa-sun-ambient {
+  position: fixed;
+  top: -12%;
+  right: -8%;
+  width: min(680px, 90vw);
+  height: min(680px, 90vw);
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(circle at 78% 18%, rgba(245, 196, 24, 0.14) 0%, rgba(245, 196, 24, 0.05) 34%, transparent 68%),
+    linear-gradient(225deg, rgba(255, 224, 120, 0.07) 0%, rgba(255, 224, 120, 0) 56%);
+}
+
 .fa-nav-weather-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 36px;
   height: 36px;
+  margin-right: 2px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(16, 18, 24, 0.85);
-  backdrop-filter: blur(8px);
+  background: #111318;
   color: #e5e7eb;
   cursor: pointer;
   flex-shrink: 0;
@@ -5420,7 +5482,7 @@ body {
 
 .fa-nav-weather-btn:hover {
   border-color: rgba(245, 196, 24, 0.45);
-  background: rgba(24, 27, 36, 0.95);
+  background: #181c26;
   transform: translateY(-1px);
 }
 
@@ -5435,7 +5497,7 @@ body {
   padding: 7px 12px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(16, 18, 24, 0.88);
+  background: #111318;
   color: #d4d4d8;
   font-size: 12.5px;
   font-weight: 600;
@@ -5658,8 +5720,7 @@ body {
   justify-content: center;
   padding: 18px;
   border-radius: 16px;
-  background: rgba(7, 7, 10, 0.36);
-  backdrop-filter: blur(2px);
+  background: rgba(7, 7, 10, 0.56);
   border: 1px solid rgba(245, 196, 24, 0.28);
   cursor: pointer;
 }

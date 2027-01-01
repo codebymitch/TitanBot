@@ -550,74 +550,8 @@ export function StarBurstButton({ starred, onToggle, label = "Favorite" }) {
 /* ==========================================================================
    11. CONFETTI PEAK-END CELEBRATION CANVAS
    ========================================================================== */
-export function ConfettiBurst({ triggerKey }) {
-  const canvasRef = useRef(null);
-
-  useEffect(() => {
-    if (!triggerKey) return;
-    if (isAppReducedMotion()) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-
-    const palette = ["#7888ff", "#5865f2", "#cfd5eb", "#34d399", "#ffffff"];
-    const pieces = Array.from({ length: 54 }, () => ({
-      x: canvas.width * (0.35 + Math.random() * 0.3),
-      y: canvas.height * 0.36,
-      vx: (Math.random() - 0.5) * 11,
-      vy: -Math.random() * 11 - 3,
-      size: 4 + Math.random() * 4,
-      color: palette[Math.floor(Math.random() * palette.length)],
-      rot: Math.random() * Math.PI,
-      vr: (Math.random() - 0.5) * 0.25,
-      life: 1,
-    }));
-
-    let raf;
-    const tick = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      let alive = false;
-      for (const p of pieces) {
-        p.vy += 0.32;
-        p.x += p.vx;
-        p.y += p.vy;
-        p.rot += p.vr;
-        p.life -= 0.016;
-        if (p.life > 0) {
-          alive = true;
-          ctx.save();
-          ctx.globalAlpha = Math.max(0, p.life);
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.rot);
-          ctx.fillStyle = p.color;
-          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
-          ctx.restore();
-        }
-      }
-      if (alive) {
-        raf = requestAnimationFrame(tick);
-      } else {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-      }
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [triggerKey]);
-
-  return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      style={{
-        position: "fixed",
-        inset: 0,
-        pointerEvents: "none",
-        zIndex: 150,
-      }}
-    />
-  );
+export function ConfettiBurst() {
+  return null;
 }
 
 /* ==========================================================================
@@ -636,7 +570,7 @@ export function ShakeInput({ error, className = "", ...props }) {
   return (
     <div className={`fa-input-field ${shaking ? "fa-shake-error" : ""} ${error ? "has-error" : ""}`}>
       <input className={`fa-input ${className}`} {...props} />
-      {error ? <span className="fa-input-error">{error}</span> : null}
+      {error ? <span className="fa-input-error">{String(error)}</span> : null}
     </div>
   );
 }
@@ -645,6 +579,17 @@ export function ShakeInput({ error, className = "", ...props }) {
    13. TOAST NOTIFICATIONS (Curved arc entry, fast 150ms exit)
    ========================================================================== */
 const ToastCtx = createContext({ push: () => {} });
+
+function toSafeToastText(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (typeof value === "object") {
+    return String(value.title || value.message || value.label || "");
+  }
+  return "";
+}
 
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
@@ -659,9 +604,20 @@ export function ToastProvider({ children }) {
   }, []);
 
   const push = useCallback(
-    (title, detail = "") => {
+    (titleOrPayload, detailArg = "") => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setToasts((prev) => [...prev.slice(-2), { id, title, detail, exiting: false }]);
+      let safeTitle = "";
+      let safeDetail = "";
+      if (titleOrPayload && typeof titleOrPayload === "object") {
+        safeTitle = toSafeToastText(titleOrPayload.title || titleOrPayload.message || "Notice");
+        safeDetail = toSafeToastText(titleOrPayload.detail || titleOrPayload.message || detailArg);
+        if (safeDetail === safeTitle) safeDetail = "";
+      } else {
+        safeTitle = toSafeToastText(titleOrPayload);
+        safeDetail = toSafeToastText(detailArg);
+      }
+      if (!safeTitle && !safeDetail) return;
+      setToasts((prev) => [...prev.slice(-2), { id, title: safeTitle, detail: safeDetail, exiting: false }]);
       setTimeout(() => dismiss(id), 3200);
     },
     [dismiss]
@@ -678,10 +634,10 @@ export function ToastProvider({ children }) {
             data-exiting={t.exiting ? "true" : "false"}
           >
             <div>
-              <strong style={{ display: "block", fontSize: 12 }}>{t.title}</strong>
+              <strong style={{ display: "block", fontSize: 12 }}>{String(t.title || "")}</strong>
               {t.detail ? (
                 <small style={{ color: "var(--fa-text-muted)", fontSize: 11 }}>
-                  {t.detail}
+                  {String(t.detail)}
                 </small>
               ) : null}
             </div>

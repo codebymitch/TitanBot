@@ -1,75 +1,100 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 function createParticle(mode, w, h, randomPos = false) {
   if (mode === 'spring') {
     const isPetal = Math.random() > 0.35;
     return {
-      x: randomPos ? Math.random() * w : -24 - Math.random() * 80,
+      x: randomPos ? Math.random() * w : -24 - Math.random() * 60,
       y: Math.random() * h,
-      vx: 1.8 + Math.random() * 2.1,
-      vy: (Math.random() - 0.35) * 0.65,
+      vx: 1.4 + Math.random() * 1.4,
+      vy: (Math.random() - 0.35) * 0.45,
       phase: Math.random() * Math.PI * 2,
-      size: isPetal ? 4 + Math.random() * 5 : 1.5 + Math.random() * 2,
+      size: isPetal ? 3.5 + Math.random() * 3.5 : 1.5 + Math.random() * 1.5,
       rot: Math.random() * Math.PI * 2,
-      rotSpeed: (Math.random() - 0.5) * 0.04,
+      rotSpeed: (Math.random() - 0.5) * 0.03,
       isPetal,
-      alpha: isPetal ? 0.55 + Math.random() * 0.35 : 0.45 + Math.random() * 0.3,
+      alpha: isPetal ? 0.5 + Math.random() * 0.3 : 0.4 + Math.random() * 0.25,
     };
   }
   if (mode === 'rain') {
     return {
-      x: Math.random() * (w + 180) - 90,
-      y: randomPos ? Math.random() * h : -30 - Math.random() * 140,
-      len: 14 + Math.random() * 18,
-      vy: 9.5 + Math.random() * 6,
-      vx: 1.4 + Math.random() * 0.8,
-      alpha: 0.16 + Math.random() * 0.24,
+      x: Math.random() * (w + 140) - 70,
+      y: randomPos ? Math.random() * h : -28 - Math.random() * 100,
+      len: 12 + Math.random() * 14,
+      vy: 8.5 + Math.random() * 4.5,
+      vx: 1.1 + Math.random() * 0.6,
+      alpha: 0.18 + Math.random() * 0.22,
     };
   }
   if (mode === 'sun') {
     return {
-      x: Math.random() * w,
-      y: Math.random() * h,
-      r: 1.2 + Math.random() * 2.6,
-      vx: (Math.random() - 0.4) * 0.24,
-      vy: -0.15 - Math.random() * 0.25,
+      x: w * 0.45 + Math.random() * (w * 0.55),
+      y: Math.random() * (h * 0.72),
+      r: 1.1 + Math.random() * 1.6,
+      vx: -0.08 - Math.random() * 0.14,
+      vy: 0.06 + Math.random() * 0.12,
       phase: Math.random() * Math.PI * 2,
-      alpha: 0.2 + Math.random() * 0.42,
+      alpha: 0.28 + Math.random() * 0.34,
     };
   }
   if (mode === 'snow') {
     return {
       x: Math.random() * w,
-      y: randomPos ? Math.random() * h : -15 - Math.random() * 80,
-      r: 1.4 + Math.random() * 2.8,
-      vy: 0.6 + Math.random() * 1.15,
+      y: randomPos ? Math.random() * h : -15 - Math.random() * 60,
+      r: 1.6 + Math.random() * 2.2,
+      vy: 0.55 + Math.random() * 0.9,
       drift: Math.random() * Math.PI * 2,
-      alpha: 0.35 + Math.random() * 0.45,
+      alpha: 0.38 + Math.random() * 0.38,
     };
   }
   // autumn
   const hues = ['#f59e0b', '#ea580c', '#dc2626', '#f5c418'];
   return {
     x: Math.random() * w,
-    y: randomPos ? Math.random() * h : -25 - Math.random() * 100,
-    vy: 0.9 + Math.random() * 1.2,
-    vx: (Math.random() - 0.3) * 0.65,
+    y: randomPos ? Math.random() * h : -24 - Math.random() * 80,
+    vy: 0.8 + Math.random() * 1.0,
+    vx: (Math.random() - 0.3) * 0.5,
     phase: Math.random() * Math.PI * 2,
     rot: Math.random() * Math.PI * 2,
-    rotSpeed: (Math.random() - 0.5) * 0.045,
-    size: 5 + Math.random() * 5,
+    rotSpeed: (Math.random() - 0.5) * 0.035,
+    size: 4.5 + Math.random() * 4,
     color: hues[Math.floor(Math.random() * hues.length)],
-    alpha: 0.55 + Math.random() * 0.35,
+    alpha: 0.5 + Math.random() * 0.32,
   };
 }
 
-export default function WeatherCanvas({ mode = 'auto' }) {
+export default function WeatherCanvas({ mode = 'auto', hideOnHero = false }) {
   const canvasRef = useRef(null);
+  const [heroHidden, setHeroHidden] = useState(hideOnHero);
+  const resolvedMode = mode === 'winter' ? 'snow' : mode === 'sunny' ? 'sun' : mode;
 
   useEffect(() => {
-    const resolvedMode =
-      mode === 'winter' ? 'snow' : mode === 'sunny' ? 'sun' : mode;
-    if (!resolvedMode || resolvedMode === 'off') return undefined;
+    if (!hideOnHero) {
+      setHeroHidden(false);
+      return undefined;
+    }
+    let rafCheck = 0;
+    const checkScroll = () => {
+      rafCheck = 0;
+      const heroEl = document.querySelector('.fa-hero-scroll-stage');
+      const heroH = heroEl ? heroEl.offsetHeight : window.innerHeight * 0.85;
+      setHeroHidden(window.scrollY < Math.max(240, heroH - 120));
+    };
+    checkScroll();
+    const onScroll = () => {
+      if (!rafCheck) rafCheck = requestAnimationFrame(checkScroll);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      if (rafCheck) cancelAnimationFrame(rafCheck);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [hideOnHero]);
+
+  useEffect(() => {
+    if (!resolvedMode || resolvedMode === 'off' || heroHidden) return undefined;
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const ctx = canvas.getContext('2d');
@@ -78,11 +103,17 @@ export default function WeatherCanvas({ mode = 'auto' }) {
     let rafId = 0;
     let width = window.innerWidth;
     let height = window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let isHidden = typeof document !== 'undefined' && document.hidden;
+
+    const getParticleCount = () => {
+      if (resolvedMode === 'sun') return 6;
+      return window.innerWidth < 768 ? 6 : 14;
+    };
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -90,62 +121,31 @@ export default function WeatherCanvas({ mode = 'auto' }) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', resize, { passive: true });
 
-    const count =
-      resolvedMode === 'rain' ? 115 : resolvedMode === 'sun' ? 42 : resolvedMode === 'spring' ? 54 : 58;
+    const count = getParticleCount();
     const particles = Array.from({ length: count }, () =>
       createParticle(resolvedMode, width, height, true)
     );
 
     let tick = 0;
     const draw = () => {
+      if (isHidden) {
+        rafId = 0;
+        return;
+      }
       tick += 0.016;
       ctx.clearRect(0, 0, width, height);
-
-      if (resolvedMode === 'sun') {
-        const g = ctx.createRadialGradient(width * 0.92, 0, 20, width * 0.78, height * 0.14, Math.max(width, height) * 0.75);
-        g.addColorStop(0, 'rgba(245, 196, 24, 0.16)');
-        g.addColorStop(0.42, 'rgba(245, 196, 24, 0.05)');
-        g.addColorStop(1, 'rgba(245, 196, 24, 0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, width, height);
-
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        for (let r = 0; r < 3; r++) {
-          const offset = Math.sin(tick * 0.4 + r) * 28;
-          const beam = ctx.createLinearGradient(width, 0, width * 0.25 + offset, height * 0.85);
-          beam.addColorStop(0, 'rgba(255, 224, 120, 0.075)');
-          beam.addColorStop(1, 'rgba(255, 224, 120, 0)');
-          ctx.fillStyle = beam;
-          ctx.beginPath();
-          ctx.moveTo(width - r * 110, 0);
-          ctx.lineTo(width - r * 110 + 90, 0);
-          ctx.lineTo(width * (0.28 + r * 0.16) + offset, height);
-          ctx.lineTo(width * (0.18 + r * 0.16) + offset, height);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
-      } else if (resolvedMode === 'rain') {
-        const mist = ctx.createLinearGradient(0, height * 0.72, 0, height);
-        mist.addColorStop(0, 'rgba(59, 130, 246, 0)');
-        mist.addColorStop(1, 'rgba(59, 130, 246, 0.07)');
-        ctx.fillStyle = mist;
-        ctx.fillRect(0, height * 0.72, width, height * 0.28);
-      }
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
 
         if (resolvedMode === 'spring') {
-          const gust = Math.sin(tick * 1.4 + p.phase) * 0.9;
-          p.x += p.vx + gust;
-          p.y += p.vy + Math.sin(tick * 2 + p.phase) * 0.55;
+          p.x += p.vx + Math.sin(tick * 1.2 + p.phase) * 0.55;
+          p.y += p.vy + Math.sin(tick * 1.8 + p.phase) * 0.4;
           p.rot += p.rotSpeed;
 
-          if (p.x > width + 32 || p.y < -30 || p.y > height + 30) {
+          if (p.x > width + 24 || p.y < -24 || p.y > height + 24) {
             particles[i] = createParticle('spring', width, height, false);
             continue;
           }
@@ -154,44 +154,42 @@ export default function WeatherCanvas({ mode = 'auto' }) {
           ctx.translate(p.x, p.y);
           ctx.rotate(p.rot);
           ctx.globalAlpha = p.alpha;
+          ctx.fillStyle = p.isPetal ? '#fbcfe8' : '#f5c418';
+          ctx.beginPath();
           if (p.isPetal) {
-            ctx.fillStyle = '#fbcfe8';
-            ctx.beginPath();
-            ctx.ellipse(0, 0, p.size, p.size * 0.56, 0, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.ellipse(0, 0, p.size, p.size * 0.52, 0, 0, Math.PI * 2);
           } else {
-            ctx.fillStyle = '#f5c418';
-            ctx.beginPath();
             ctx.arc(0, 0, p.size, 0, Math.PI * 2);
-            ctx.fill();
           }
+          ctx.fill();
           ctx.restore();
         } else if (resolvedMode === 'rain') {
           p.x += p.vx;
           p.y += p.vy;
-          if (p.y > height + 30) {
+          if (p.y > height + 24) {
             particles[i] = createParticle('rain', width, height, false);
             continue;
           }
           ctx.strokeStyle = `rgba(147, 197, 253, ${p.alpha})`;
-          ctx.lineWidth = 1.15;
+          ctx.lineWidth = 1.1;
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p.x + p.vx * 1.6, p.y + p.len);
+          ctx.lineTo(p.x + p.vx * 1.5, p.y + p.len);
           ctx.stroke();
         } else if (resolvedMode === 'sun') {
-          p.x += p.vx + Math.sin(tick + p.phase) * 0.12;
+          p.x += p.vx + Math.sin(tick * 0.8 + p.phase) * 0.08;
           p.y += p.vy;
-          if (p.y < -12) p.y = height + 10;
-          if (p.x < -12) p.x = width + 10;
-          if (p.x > width + 12) p.x = -10;
-          ctx.fillStyle = `rgba(245, 196, 24, ${p.alpha * (0.65 + 0.35 * Math.sin(tick * 2 + p.phase))})`;
+          if (p.y > height * 0.82 || p.x < width * 0.25) {
+            particles[i] = createParticle('sun', width, height, true);
+            continue;
+          }
+          ctx.fillStyle = `rgba(245, 196, 24, ${(p.alpha * (0.65 + 0.35 * Math.sin(tick * 1.6 + p.phase))).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
           ctx.fill();
         } else if (resolvedMode === 'snow') {
           p.y += p.vy;
-          p.x += Math.sin(tick * 1.1 + p.drift) * 0.55;
+          p.x += Math.sin(tick * 1.0 + p.drift) * 0.45;
           if (p.y > height + 15) {
             particles[i] = createParticle('snow', width, height, false);
             continue;
@@ -202,9 +200,9 @@ export default function WeatherCanvas({ mode = 'auto' }) {
           ctx.fill();
         } else if (resolvedMode === 'autumn') {
           p.y += p.vy;
-          p.x += p.vx + Math.sin(tick * 1.5 + p.phase) * 0.7;
+          p.x += p.vx + Math.sin(tick * 1.3 + p.phase) * 0.55;
           p.rot += p.rotSpeed;
-          if (p.y > height + 25) {
+          if (p.y > height + 20) {
             particles[i] = createParticle('autumn', width, height, false);
             continue;
           }
@@ -215,8 +213,8 @@ export default function WeatherCanvas({ mode = 'auto' }) {
           ctx.fillStyle = p.color;
           ctx.beginPath();
           ctx.moveTo(0, -p.size);
-          ctx.quadraticCurveTo(p.size * 0.9, -p.size * 0.2, 0, p.size);
-          ctx.quadraticCurveTo(-p.size * 0.9, -p.size * 0.2, 0, -p.size);
+          ctx.quadraticCurveTo(p.size * 0.85, -p.size * 0.2, 0, p.size);
+          ctx.quadraticCurveTo(-p.size * 0.85, -p.size * 0.2, 0, -p.size);
           ctx.fill();
           ctx.restore();
         }
@@ -225,20 +223,38 @@ export default function WeatherCanvas({ mode = 'auto' }) {
       rafId = requestAnimationFrame(draw);
     };
 
-    rafId = requestAnimationFrame(draw);
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
+    const onVisibility = () => {
+      isHidden = document.hidden;
+      if (!isHidden && !rafId) {
+        rafId = requestAnimationFrame(draw);
+      } else if (isHidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
     };
-  }, [mode]);
+    document.addEventListener('visibilitychange', onVisibility);
 
-  if (!mode || mode === 'off') return null;
+    if (!isHidden) {
+      rafId = requestAnimationFrame(draw);
+    }
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [resolvedMode, heroHidden]);
+
+  if (!resolvedMode || resolvedMode === 'off' || heroHidden) return null;
 
   return (
-    <canvas
-      ref={canvasRef}
-      className="sapphire-weather-canvas"
-      aria-hidden="true"
-    />
+    <>
+      {resolvedMode === 'sun' && <div className="fa-sun-ambient" aria-hidden="true" />}
+      <canvas
+        ref={canvasRef}
+        className="sapphire-weather-canvas"
+        aria-hidden="true"
+      />
+    </>
   );
 }

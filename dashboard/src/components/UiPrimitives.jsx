@@ -986,7 +986,7 @@ export function ModuleHeader({ icon: Icon, title, description, helpText, docsSlu
         </div>
 
         <div className="sapphire-page-header-actions">
-          {rightSlot ?? <SyncStatusPill />}
+          {rightSlot}
           <a
             href={`/docs/${slug}`}
             target="_blank"

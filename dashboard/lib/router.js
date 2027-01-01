@@ -42,6 +42,14 @@ import { buildCommandAccessSnapshot } from './commandCatalog.js';
 import { FEATURE_FLAGS } from './featureFlags.js';
 import { FREE_PLAN_LIMITS } from './premiumConfig.js';
 import {
+  DEFAULT_AUTOMOD_PRESET,
+  DEFAULT_LEVELING_PRESET,
+  DEFAULT_REACTION_ROLE,
+  DEFAULT_RULES_EMBEDS,
+  DEFAULT_TICKET_PANEL,
+  DEFAULT_WELCOME_TEMPLATE,
+} from './botDefaults.js';
+import {
   createBillingCheckout,
   createProratedUpgradeOrder,
   getBillingPlansSnapshot,
@@ -128,6 +136,7 @@ import {
   fetchMemberPermissions,
   getBotToken,
   hexToInt,
+  invalidateGuildLiveCache,
   patchDiscordChannel,
   patchGuildBotProfile,
   renameGuildEmojiRest,
@@ -525,13 +534,15 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
     case 'deploy-ticket-panel': {
       const cfg = await getGuildConfig(guildId);
       const channelId = payload.channelId || cfg.ticketPanelChannelId;
-      const title = payload.panelTitle || cfg.templates?.ticketPanel?.title || 'Support Tickets';
+      const title = payload.panelTitle || cfg.templates?.ticketPanel?.title || DEFAULT_TICKET_PANEL.title;
       const description =
         payload.panelMessage ||
         cfg.ticketPanelMessage ||
         cfg.templates?.ticketPanel?.description ||
-        'Click the button below to create a support ticket.';
-      const buttonLabel = payload.buttonLabel || cfg.ticketButtonLabel || 'Create Ticket';
+        DEFAULT_TICKET_PANEL.description;
+      const buttonLabel = payload.buttonLabel || cfg.ticketButtonLabel || DEFAULT_TICKET_PANEL.buttonLabel;
+      const colorHex = payload.color || cfg.templates?.ticketPanel?.color || DEFAULT_TICKET_PANEL.color;
+      const footerText = payload.footer || cfg.templates?.ticketPanel?.footer || DEFAULT_TICKET_PANEL.footer;
       const existingMsgId =
         payload.updateExisting && cfg.ticketPanelChannelId === channelId ? cfg.ticketPanelMessageId : null;
 
@@ -542,8 +553,8 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
             {
               title: title.slice(0, 256),
               description: description.slice(0, 4000),
-              color: 0x2563eb,
-              footer: { text: 'Fallen Angel Support' },
+              color: hexToInt(colorHex, 0x2ecc71),
+              footer: { text: footerText.slice(0, 500) },
             },
           ],
           components: [
@@ -552,10 +563,10 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
               components: [
                 {
                   type: 2,
-                  style: 1,
+                  style: 3,
                   custom_id: 'create_ticket',
                   label: buttonLabel.slice(0, 80),
-                  emoji: { name: '📩' },
+                  emoji: { name: '🎟️' },
                 },
               ],
             },
@@ -574,7 +585,9 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
           ticketPanel: {
             ...(cfg.templates?.ticketPanel || {}),
             title,
+            color: colorHex,
             description,
+            footer: footerText,
             buttonLabel,
           },
         },
@@ -928,31 +941,42 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
 
     case 'test-rules': {
       const [cfg, locks] = await Promise.all([getGuildConfig(guildId), getGuildChannelLocks(guildId)]);
-      const savedRule = Array.isArray(cfg.templates?.rulesEmbeds) ? cfg.templates.rulesEmbeds[0] : null;
-      const channelId = payload.channelId || savedRule?.channelId || locks.rulesChannelId;
+      const savedRules = Array.isArray(cfg.templates?.rulesEmbeds) && cfg.templates.rulesEmbeds.length
+        ? cfg.templates.rulesEmbeds
+        : DEFAULT_RULES_EMBEDS;
+      const savedFirst = savedRules[0] || DEFAULT_RULES_EMBEDS[0];
+      const channelId = payload.channelId || savedFirst?.channelId || locks.rulesChannelId;
       if (!channelId) {
         const err = new Error('Select a target Rules channel first.');
         err.statusCode = 400;
         throw err;
       }
-      const title = payload.title || savedRule?.title || '📜 Server Rules & Guidelines';
-      const description =
-        payload.description ||
-        savedRule?.description ||
-        '1. Treat every member with respect.\n2. No spam or self-promotion.\n3. Follow Discord Terms of Service.';
-      const footer = payload.footer || savedRule?.footer || 'Rules Test Preview';
-      const color = hexToInt(payload.color || savedRule?.color, 0x2563eb);
+
+      const embedsList = Array.isArray(payload.rulesEmbeds) && payload.rulesEmbeds.length
+        ? payload.rulesEmbeds.slice(0, 4)
+        : !payload.title && !payload.description
+          ? savedRules.slice(0, 4)
+          : [
+              {
+                title: payload.title || savedFirst?.title || DEFAULT_RULES_EMBEDS[0].title,
+                description: payload.description || savedFirst?.description || DEFAULT_RULES_EMBEDS[0].description,
+                color: payload.color || savedFirst?.color || DEFAULT_RULES_EMBEDS[0].color,
+                footer: payload.footer ?? savedFirst?.footer ?? 'Rules Test Preview',
+              },
+            ];
+
+      const discordEmbeds = embedsList.map((item, idx) => ({
+        title: (idx === 0 ? `[PREVIEW] ${item.title}` : item.title).slice(0, 256),
+        description: String(item.description || '').slice(0, 4000),
+        color: hexToInt(item.color, 0x2563eb),
+        ...(item.footer || idx === embedsList.length - 1
+          ? { footer: { text: (item.footer || 'Fallen Angel • Rules Preview').slice(0, 500) } }
+          : {}),
+      }));
 
       const msg = await sendOrEditMessage(channelId, {
         content: `*(Test Preview by <@${actorUserId}> — safe to delete)*`,
-        embeds: [
-          {
-            title: `[PREVIEW] ${title}`.slice(0, 256),
-            description: description.slice(0, 4000),
-            color,
-            footer: { text: `${footer} • Live Dashboard Test`.slice(0, 500) },
-          },
-        ],
+        embeds: discordEmbeds,
       });
       return { sent: true, messageId: msg.id, channelId };
     }
@@ -965,13 +989,15 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
         err.statusCode = 400;
         throw err;
       }
-      const title = payload.panelTitle || cfg.templates?.ticketPanel?.title || '🎫 Support Tickets';
+      const title = payload.panelTitle || cfg.templates?.ticketPanel?.title || DEFAULT_TICKET_PANEL.title;
       const description =
         payload.panelMessage ||
         cfg.ticketPanelMessage ||
         cfg.templates?.ticketPanel?.description ||
-        'Click the button below to create a support ticket.';
-      const buttonLabel = payload.buttonLabel || cfg.ticketButtonLabel || 'Create Ticket';
+        DEFAULT_TICKET_PANEL.description;
+      const buttonLabel = payload.buttonLabel || cfg.ticketButtonLabel || DEFAULT_TICKET_PANEL.buttonLabel;
+      const colorHex = payload.color || cfg.templates?.ticketPanel?.color || DEFAULT_TICKET_PANEL.color;
+      const footerText = payload.footer || cfg.templates?.ticketPanel?.footer || DEFAULT_TICKET_PANEL.footer;
 
       const msg = await sendOrEditMessage(channelId, {
         content: `*(Ticket Panel Preview by <@${actorUserId}> — button disabled in preview)*`,
@@ -979,8 +1005,8 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
           {
             title: `[PREVIEW] ${title}`.slice(0, 256),
             description: description.slice(0, 4000),
-            color: 0x2563eb,
-            footer: { text: 'Fallen Angel Support • Test Preview' },
+            color: hexToInt(colorHex, 0x2ecc71),
+            footer: { text: `${footerText} • Test Preview`.slice(0, 500) },
           },
         ],
         components: [
@@ -989,10 +1015,10 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
             components: [
               {
                 type: 2,
-                style: 1,
+                style: 3,
                 custom_id: 'preview_ticket_btn',
                 label: buttonLabel.slice(0, 80),
-                emoji: { name: '📩' },
+                emoji: { name: '🎟️' },
                 disabled: true,
               },
             ],
@@ -1216,10 +1242,10 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
             components: [
               {
                 type: 2,
-                style: 1,
+                style: 3,
                 custom_id: 'create_ticket',
-                label: (payload.buttonLabel || 'Create Ticket').slice(0, 80),
-                emoji: { name: '📩' },
+                label: (payload.buttonLabel || DEFAULT_TICKET_PANEL.buttonLabel).slice(0, 80),
+                emoji: { name: '🎟️' },
               },
             ],
           });
@@ -1236,19 +1262,38 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
           });
         }
 
-        deployedMessage = await sendOrEditMessage(
-          payload.channelId,
-          {
-            embeds: [
+        const multiRules =
+          payload.templateKey === 'rules' && Array.isArray(payload.rulesEmbeds) && payload.rulesEmbeds.length > 0
+            ? payload.rulesEmbeds.slice(0, 4)
+            : null;
+
+        const discordEmbeds = multiRules
+          ? multiRules.map((item, idx) => ({
+              title: String(item.title || '').slice(0, 256),
+              description: String(item.description || '').slice(0, 4000),
+              color: hexToInt(item.color, 0x2563eb),
+              ...(item.footer ? { footer: { text: String(item.footer).slice(0, 500) } } : {}),
+              ...(idx === 0 && payload.thumbnailUrl ? { thumbnail: { url: payload.thumbnailUrl } } : {}),
+              ...(idx === multiRules.length - 1 && payload.imageUrl ? { image: { url: payload.imageUrl } } : {}),
+            }))
+          : [
               {
                 title: payload.title.slice(0, 256),
                 description: payload.description.slice(0, 4000),
-                color: hexToInt(payload.color, 0x2563eb),
+                color: hexToInt(
+                  payload.color || (payload.templateKey === 'ticket' ? DEFAULT_TICKET_PANEL.color : '#2563EB'),
+                  payload.templateKey === 'ticket' ? 0x2ecc71 : 0x2563eb
+                ),
                 ...(payload.footer ? { footer: { text: payload.footer.slice(0, 500) } } : {}),
                 ...(payload.imageUrl ? { image: { url: payload.imageUrl } } : {}),
                 ...(payload.thumbnailUrl ? { thumbnail: { url: payload.thumbnailUrl } } : {}),
               },
-            ],
+            ];
+
+        deployedMessage = await sendOrEditMessage(
+          payload.channelId,
+          {
+            embeds: discordEmbeds,
             ...(rows.length ? { components: rows } : {}),
           },
           payload.messageId || null
@@ -1256,19 +1301,28 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
       }
 
       if (payload.templateKey === 'rules') {
-        templates.rulesEmbeds = [
-          {
-            title: payload.title,
-            description: payload.description,
-            footer: payload.footer || '',
-            color: payload.color || '#2563EB',
-            imageUrl: payload.imageUrl || null,
-            thumbnailUrl: payload.thumbnailUrl || null,
-            linkButtons: payload.linkButtons || [],
-            channelId: payload.channelId || null,
-            messageId: deployedMessage?.id || payload.messageId || null,
-          },
-        ];
+        const list =
+          Array.isArray(payload.rulesEmbeds) && payload.rulesEmbeds.length > 0
+            ? payload.rulesEmbeds.slice(0, 4)
+            : [
+                {
+                  title: payload.title,
+                  description: payload.description,
+                  footer: payload.footer || '',
+                  color: payload.color || '#2563EB',
+                },
+              ];
+        templates.rulesEmbeds = list.map((item, idx) => ({
+          title: item.title,
+          description: item.description,
+          footer: item.footer || '',
+          color: item.color || '#2563EB',
+          imageUrl: idx === list.length - 1 ? payload.imageUrl || null : null,
+          thumbnailUrl: idx === 0 ? payload.thumbnailUrl || null : null,
+          linkButtons: idx === 0 ? payload.linkButtons || [] : [],
+          channelId: payload.channelId || null,
+          messageId: deployedMessage?.id || payload.messageId || null,
+        }));
         if (payload.channelId || deployedMessage?.id) {
           await upsertGuildChannelLocks(guildId, {
             rulesChannelId: payload.channelId || locks.rulesChannelId,
@@ -1278,9 +1332,10 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
       } else if (payload.templateKey === 'ticket') {
         templates.ticketPanel = {
           title: payload.title,
+          color: payload.color || DEFAULT_TICKET_PANEL.color,
           description: payload.description,
-          footer: payload.footer || 'Fallen Angel Support',
-          buttonLabel: payload.buttonLabel || 'Create Ticket',
+          footer: payload.footer || DEFAULT_TICKET_PANEL.footer,
+          buttonLabel: payload.buttonLabel || DEFAULT_TICKET_PANEL.buttonLabel,
           imageUrl: payload.imageUrl || null,
           thumbnailUrl: payload.thumbnailUrl || null,
         };
@@ -1288,7 +1343,7 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
           ticketPanelChannelId: payload.channelId || cfg.ticketPanelChannelId,
           ticketPanelMessageId: deployedMessage?.id || cfg.ticketPanelMessageId,
           ticketPanelMessage: payload.description,
-          ticketButtonLabel: payload.buttonLabel || 'Create Ticket',
+          ticketButtonLabel: payload.buttonLabel || DEFAULT_TICKET_PANEL.buttonLabel,
           templates,
         });
         return {
@@ -1446,6 +1501,391 @@ async function executeDashboardAction(guildId, action, actorUser, payload) {
     case 'delete-custom-command': {
       await deleteCustomCommand(guildId, payload.name);
       return { deleted: true, name: payload.name };
+    }
+
+    case 'run-one-click-setup': {
+      const [cfg, locks, welcome, counters, rawChannels, rawRoles, guildMeta] = await Promise.all([
+        getGuildConfig(guildId),
+        getGuildChannelLocks(guildId),
+        getWelcomeConfig(guildId),
+        getCounters(guildId),
+        botRest(`/guilds/${encodeURIComponent(guildId)}/channels`, {}, 8000),
+        botRest(`/guilds/${encodeURIComponent(guildId)}/roles`, {}, 8000),
+        botRest(`/guilds/${encodeURIComponent(guildId)}?with_counts=true`, {}, 8000),
+      ]);
+
+      const channels = Array.isArray(rawChannels) ? [...rawChannels] : [];
+      const roles = Array.isArray(rawRoles) ? [...rawRoles] : [];
+      const cleanName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+      const findChannelByNames = (candidates, type) => {
+        const wanted = candidates.map(cleanName);
+        return channels.find((c) => c.type === type && wanted.some((w) => cleanName(c.name) === w || cleanName(c.name).includes(w)));
+      };
+
+      const ensureChannel = async ({ name, candidates, type = 0, parentId = null, topic = null, permissionOverwrites = null }) => {
+        const existing = findChannelByNames(candidates, type);
+        if (existing) return { channel: existing, created: false };
+        if (payload.mode === 'panels_only') return { channel: null, created: false };
+        const created = await createDiscordChannel(guildId, {
+          name,
+          type,
+          ...(parentId ? { parent_id: parentId } : {}),
+          ...(topic ? { topic } : {}),
+          ...(permissionOverwrites ? { permission_overwrites: permissionOverwrites } : {}),
+        }).catch(() => null);
+        if (created?.id) channels.push(created);
+        return { channel: created, created: Boolean(created?.id) };
+      };
+
+      let staffRole = roles.find((r) => cleanName(r.name) === 'supportstaff' || cleanName(r.name) === 'staff');
+      let createdCount = 0;
+
+      if (!staffRole && payload.mode === 'full') {
+        staffRole = await createDiscordRole(guildId, {
+          name: 'Support Staff',
+          color: 0x2ecc71,
+          hoist: false,
+          mentionable: true,
+        }).catch(() => null);
+        if (staffRole?.id) createdCount += 1;
+      }
+
+      const infoCat = await ensureChannel({ name: '📌 INFORMATION', candidates: ['information', 'info'], type: 4 });
+      const communityCat = await ensureChannel({ name: '💬 COMMUNITY', candidates: ['community', 'general'], type: 4 });
+      const supportCat = await ensureChannel({ name: '🎟️ SUPPORT', candidates: ['support', 'tickets'], type: 4 });
+      const logsCat = await ensureChannel({ name: '📋 LOGS', candidates: ['logs', 'serverlogs'], type: 4 });
+
+      const rulesChRes = await ensureChannel({
+        name: '📜・rules',
+        candidates: ['rules'],
+        parentId: infoCat.channel?.id || null,
+        topic: 'Official server rules and community guidelines.',
+      });
+      const welcomeChRes = await ensureChannel({
+        name: '👋・welcome',
+        candidates: ['welcome', 'arrivals'],
+        parentId: infoCat.channel?.id || null,
+        topic: 'Welcome new members and server boosts.',
+      });
+      const selfRolesChRes = await ensureChannel({
+        name: '🎭・self-roles',
+        candidates: ['selfroles', 'reactionroles', 'roles'],
+        parentId: infoCat.channel?.id || null,
+        topic: 'Pick notification ping roles and community tags.',
+      });
+      const levelChRes = await ensureChannel({
+        name: '📈・level-ups',
+        candidates: ['levelups', 'levels', 'rank'],
+        parentId: communityCat.channel?.id || null,
+        topic: 'Rank cards and level-up announcements.',
+      });
+      const ticketChRes = await ensureChannel({
+        name: '🎟️・support-tickets',
+        candidates: ['supporttickets', 'tickets', 'support'],
+        parentId: supportCat.channel?.id || null,
+        topic: 'Open a private support ticket with staff.',
+      });
+      const logsChRes = await ensureChannel({
+        name: '📬・server-logs',
+        candidates: ['serverlogs', 'modlogs', 'logs'],
+        parentId: logsCat.channel?.id || null,
+        topic: 'Moderation and dashboard audit logs.',
+        permissionOverwrites: [
+          { id: guildId, type: 0, deny: String(0x400n) },
+          ...(staffRole?.id ? [{ id: staffRole.id, type: 0, allow: String(0x400n) }] : []),
+        ],
+      });
+
+      for (const r of [infoCat, communityCat, supportCat, logsCat, rulesChRes, welcomeChRes, selfRolesChRes, levelChRes, ticketChRes, logsChRes]) {
+        if (r.created) createdCount += 1;
+      }
+
+      const rulesChannelId = rulesChRes.channel?.id || locks.rulesChannelId || null;
+      const ticketChannelId = ticketChRes.channel?.id || cfg.ticketPanelChannelId || locks.ticketChannelId || null;
+      const welcomeChannelId = welcomeChRes.channel?.id || cfg.welcomeChannel || locks.welcomeChannelId || null;
+      const logsChannelId = logsChRes.channel?.id || locks.modLogsChannelId || cfg.ticketLogsChannelId || null;
+      const levelChannelId = levelChRes.channel?.id || cfg.leveling?.levelUpChannel || locks.levelChannelId || null;
+      const selfRolesChannelId = selfRolesChRes.channel?.id || locks.selfrolesChannelId || null;
+
+      let rulesMsg = null;
+      if (rulesChannelId) {
+        const existingRulesMsgId =
+          Array.isArray(cfg.templates?.rulesEmbeds) && cfg.templates.rulesEmbeds[0]?.channelId === rulesChannelId
+            ? cfg.templates.rulesEmbeds[0].messageId
+            : locks.rulesChannelId === rulesChannelId
+              ? locks.rulesMessageId
+              : null;
+        rulesMsg = await sendOrEditMessage(
+          rulesChannelId,
+          {
+            embeds: DEFAULT_RULES_EMBEDS.map((e) => ({
+              title: e.title.slice(0, 256),
+              description: e.description.slice(0, 4000),
+              color: hexToInt(e.color, 0x2563eb),
+              ...(e.footer ? { footer: { text: e.footer } } : {}),
+            })),
+          },
+          existingRulesMsgId
+        ).catch(() => null);
+      }
+
+      let ticketMsg = null;
+      if (ticketChannelId) {
+        const existingTicketMsgId =
+          cfg.ticketPanelChannelId === ticketChannelId ? cfg.ticketPanelMessageId : null;
+        ticketMsg = await sendOrEditMessage(
+          ticketChannelId,
+          {
+            embeds: [
+              {
+                title: DEFAULT_TICKET_PANEL.title,
+                description: DEFAULT_TICKET_PANEL.description,
+                color: hexToInt(DEFAULT_TICKET_PANEL.color, 0x2ecc71),
+                footer: { text: DEFAULT_TICKET_PANEL.footer },
+              },
+            ],
+            components: [
+              {
+                type: 1,
+                components: [
+                  {
+                    type: 2,
+                    style: 3,
+                    custom_id: 'create_ticket',
+                    label: DEFAULT_TICKET_PANEL.buttonLabel,
+                    emoji: { name: '🎟️' },
+                  },
+                ],
+              },
+            ],
+          },
+          existingTicketMsgId
+        ).catch(() => null);
+      }
+
+      // Ensure live member counter in voice if missing during full setup
+      const nextCounters = Array.isArray(counters) ? [...counters] : [];
+      if (payload.mode === 'full' && !nextCounters.some((c) => c.type === 'members')) {
+        const totalMembers = Number(guildMeta?.approximate_member_count || guildMeta?.member_count || 0);
+        const cntCh = await createDiscordChannel(guildId, {
+          name: `🗺️・Members: ${totalMembers}`,
+          type: 2,
+          ...(infoCat.channel?.id ? { parent_id: infoCat.channel.id } : {}),
+          permission_overwrites: [{ id: guildId, type: 0, deny: String(0x100000n) }],
+        }).catch(() => null);
+        if (cntCh?.id) {
+          createdCount += 1;
+          nextCounters.push({
+            id: `cnt_${Date.now()}`,
+            type: 'members',
+            channelType: 'voice',
+            channelId: cntCh.id,
+            categoryId: infoCat.channel?.id || null,
+            createdAt: new Date().toISOString(),
+          });
+          await saveCounters(guildId, nextCounters).catch(() => {});
+        }
+      }
+
+      const nextTemplates = {
+        ...(cfg.templates || {}),
+        welcomeMessage: DEFAULT_WELCOME_TEMPLATE.welcomeMessage,
+        boostMessage: DEFAULT_WELCOME_TEMPLATE.boostMessage,
+        boostChannelId: welcomeChannelId || cfg.templates?.boostChannelId || null,
+        rulesEmbeds: DEFAULT_RULES_EMBEDS.map((item) => ({
+          ...item,
+          channelId: rulesChannelId,
+          messageId: rulesMsg?.id || locks.rulesMessageId || null,
+        })),
+        ticketPanel: { ...DEFAULT_TICKET_PANEL },
+      };
+
+      await Promise.all([
+        patchGuildConfig(guildId, {
+          welcomeChannel: welcomeChannelId,
+          welcomeMessage: DEFAULT_WELCOME_TEMPLATE.welcomeMessage,
+          ticketCategoryId: supportCat.channel?.id || cfg.ticketCategoryId || null,
+          ticketStaffRoleId: staffRole?.id || cfg.ticketStaffRoleId || null,
+          ticketPanelChannelId: ticketChannelId,
+          ticketPanelMessageId: ticketMsg?.id || cfg.ticketPanelMessageId || null,
+          ticketLogsChannelId: logsChannelId || cfg.ticketLogsChannelId || null,
+          ticketPanelMessage: DEFAULT_TICKET_PANEL.description,
+          ticketButtonLabel: DEFAULT_TICKET_PANEL.buttonLabel,
+          automod: { ...(cfg.automod || {}), ...DEFAULT_AUTOMOD_PRESET, configuredInDashboard: true },
+          leveling: { ...(cfg.leveling || {}), ...DEFAULT_LEVELING_PRESET, levelUpChannel: levelChannelId },
+          templates: nextTemplates,
+        }),
+        upsertWelcomeConfig(guildId, {
+          enabled: Boolean(welcomeChannelId),
+          channelId: welcomeChannelId,
+          welcomeMessage: DEFAULT_WELCOME_TEMPLATE.welcomeMessage,
+          welcomeEmbed: { ...DEFAULT_WELCOME_TEMPLATE.welcomeEmbed },
+          leaveMessage: DEFAULT_WELCOME_TEMPLATE.leaveMessage,
+          leaveEmbed: { ...DEFAULT_WELCOME_TEMPLATE.leaveEmbed },
+          boostEnabled: Boolean(welcomeChannelId),
+          boostChannelId: welcomeChannelId,
+          boostMessage: DEFAULT_WELCOME_TEMPLATE.boostMessage,
+        }),
+        upsertGuildChannelLocks(guildId, {
+          rulesChannelId,
+          rulesMessageId: rulesMsg?.id || locks.rulesMessageId || null,
+          welcomeChannelId,
+          selfrolesChannelId,
+          levelChannelId,
+          ticketChannelId,
+          ticketPanelMessageId: ticketMsg?.id || locks.ticketPanelMessageId || null,
+          modLogsChannelId: logsChannelId || locks.modLogsChannelId || null,
+          memberLogsChannelId: logsChannelId || locks.memberLogsChannelId || null,
+        }),
+      ]);
+
+      invalidateGuildLiveCache(guildId);
+      notifyBotGateway({ type: 'guild_setup_sync', guildId }).catch(() => {});
+
+      return {
+        setupComplete: true,
+        createdCount,
+        rulesDeployed: Boolean(rulesMsg?.id),
+        ticketDeployed: Boolean(ticketMsg?.id),
+        channels: {
+          rulesChannelId,
+          ticketChannelId,
+          welcomeChannelId,
+          logsChannelId,
+          levelChannelId,
+        },
+      };
+    }
+
+    case 'apply-fallen-angel-defaults': {
+      const [cfg, locks, welcome] = await Promise.all([
+        getGuildConfig(guildId),
+        getGuildChannelLocks(guildId),
+        getWelcomeConfig(guildId),
+      ]);
+      const scope = payload.scope || 'all';
+      const applyAll = scope === 'all';
+      const patch = {};
+      const nextTemplates = { ...(cfg.templates || {}) };
+      const deployed = {};
+
+      if (applyAll || scope === 'tickets') {
+        nextTemplates.ticketPanel = { ...DEFAULT_TICKET_PANEL };
+        patch.ticketPanelMessage = DEFAULT_TICKET_PANEL.description;
+        patch.ticketButtonLabel = DEFAULT_TICKET_PANEL.buttonLabel;
+        const targetCh = cfg.ticketPanelChannelId || locks.ticketChannelId;
+        if (payload.deployPanels && targetCh) {
+          const existingMsgId = cfg.ticketPanelChannelId === targetCh ? cfg.ticketPanelMessageId : null;
+          const msg = await sendOrEditMessage(
+            targetCh,
+            {
+              embeds: [
+                {
+                  title: DEFAULT_TICKET_PANEL.title,
+                  description: DEFAULT_TICKET_PANEL.description,
+                  color: hexToInt(DEFAULT_TICKET_PANEL.color, 0x2ecc71),
+                  footer: { text: DEFAULT_TICKET_PANEL.footer },
+                },
+              ],
+              components: [
+                {
+                  type: 1,
+                  components: [
+                    {
+                      type: 2,
+                      style: 3,
+                      custom_id: 'create_ticket',
+                      label: DEFAULT_TICKET_PANEL.buttonLabel,
+                      emoji: { name: '🎟️' },
+                    },
+                  ],
+                },
+              ],
+            },
+            existingMsgId
+          ).catch(() => null);
+          if (msg?.id) {
+            patch.ticketPanelChannelId = targetCh;
+            patch.ticketPanelMessageId = msg.id;
+            deployed.ticketMessageId = msg.id;
+          }
+        }
+      }
+
+      if (applyAll || scope === 'rules') {
+        const targetCh =
+          (Array.isArray(cfg.templates?.rulesEmbeds) && cfg.templates.rulesEmbeds[0]?.channelId) ||
+          locks.rulesChannelId ||
+          null;
+        let rulesMsg = null;
+        if (payload.deployPanels && targetCh) {
+          const existingMsgId =
+            (Array.isArray(cfg.templates?.rulesEmbeds) && cfg.templates.rulesEmbeds[0]?.messageId) ||
+            (locks.rulesChannelId === targetCh ? locks.rulesMessageId : null);
+          rulesMsg = await sendOrEditMessage(
+            targetCh,
+            {
+              embeds: DEFAULT_RULES_EMBEDS.map((e) => ({
+                title: e.title.slice(0, 256),
+                description: e.description.slice(0, 4000),
+                color: hexToInt(e.color, 0x2563eb),
+                ...(e.footer ? { footer: { text: e.footer } } : {}),
+              })),
+            },
+            existingMsgId
+          ).catch(() => null);
+          if (rulesMsg?.id) {
+            deployed.rulesMessageId = rulesMsg.id;
+            await upsertGuildChannelLocks(guildId, {
+              rulesChannelId: targetCh,
+              rulesMessageId: rulesMsg.id,
+            }).catch(() => {});
+          }
+        }
+        nextTemplates.rulesEmbeds = DEFAULT_RULES_EMBEDS.map((item) => ({
+          ...item,
+          channelId: targetCh,
+          messageId: rulesMsg?.id || locks.rulesMessageId || null,
+        }));
+      }
+
+      if (applyAll || scope === 'welcome') {
+        nextTemplates.welcomeMessage = DEFAULT_WELCOME_TEMPLATE.welcomeMessage;
+        nextTemplates.boostMessage = DEFAULT_WELCOME_TEMPLATE.boostMessage;
+        patch.welcomeMessage = DEFAULT_WELCOME_TEMPLATE.welcomeMessage;
+        await upsertWelcomeConfig(guildId, {
+          ...welcome,
+          welcomeMessage: DEFAULT_WELCOME_TEMPLATE.welcomeMessage,
+          welcomeEmbed: { ...DEFAULT_WELCOME_TEMPLATE.welcomeEmbed },
+          leaveMessage: DEFAULT_WELCOME_TEMPLATE.leaveMessage,
+          leaveEmbed: { ...DEFAULT_WELCOME_TEMPLATE.leaveEmbed },
+          boostMessage: DEFAULT_WELCOME_TEMPLATE.boostMessage,
+        });
+      }
+
+      if (applyAll || scope === 'automod') {
+        patch.automod = { ...(cfg.automod || {}), ...DEFAULT_AUTOMOD_PRESET, configuredInDashboard: true };
+      }
+
+      if (applyAll || scope === 'leveling') {
+        patch.leveling = { ...(cfg.leveling || {}), ...DEFAULT_LEVELING_PRESET };
+      }
+
+      if (applyAll || scope === 'reaction-roles') {
+        nextTemplates.reactionRolePreset = { ...DEFAULT_REACTION_ROLE };
+      }
+
+      patch.templates = nextTemplates;
+      await patchGuildConfig(guildId, patch);
+      notifyBotGateway({ type: 'guild_config_updated', guildId, scope }).catch(() => {});
+
+      return {
+        applied: true,
+        scope,
+        deployed,
+        templates: nextTemplates,
+      };
     }
 
     default: {

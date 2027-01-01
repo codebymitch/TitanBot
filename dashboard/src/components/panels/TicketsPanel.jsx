@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { ExternalLink, FileText, Lock, Send, Ticket, Trash2 } from 'lucide-react';
 import { apiRequest } from '../../api';
+import OneClickSetupBanner from '../OneClickSetupBanner';
+import { DEFAULT_TICKET_PANEL } from '../../utils/botDefaults';
 import {
   ChannelSelect,
+  ColorPickerField,
   ModuleHeader,
   ProBadge,
   ProFeatureLock,
@@ -20,12 +23,15 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
   const tickets = bundle?.tickets || [];
   const transcripts = bundle?.transcripts || [];
   const panelInfo = meta.panels?.ticket || {};
+  const savedTicketTpl = guildConfig.templates?.ticketPanel || {};
 
   const [panelForm, setPanelForm] = useState({
     channelId: guildConfig.ticketPanelChannelId || '',
-    panelTitle: 'Support Tickets',
-    panelMessage: guildConfig.ticketPanelMessage || 'Click the button below to create a support ticket.',
-    buttonLabel: guildConfig.ticketButtonLabel || 'Create Ticket',
+    panelTitle: savedTicketTpl.title || DEFAULT_TICKET_PANEL.title,
+    panelMessage: guildConfig.ticketPanelMessage || savedTicketTpl.description || DEFAULT_TICKET_PANEL.description,
+    buttonLabel: guildConfig.ticketButtonLabel || savedTicketTpl.buttonLabel || DEFAULT_TICKET_PANEL.buttonLabel,
+    color: savedTicketTpl.color || DEFAULT_TICKET_PANEL.color,
+    footer: savedTicketTpl.footer || DEFAULT_TICKET_PANEL.footer,
   });
   const [maxTicketsDraft, setMaxTicketsDraft] = useState(guildConfig.maxTicketsPerUser ?? 3);
   const [savingMax, setSavingMax] = useState(false);
@@ -89,15 +95,39 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
         }
       />
 
+      <OneClickSetupBanner
+        scope="tickets"
+        runAction={runAction}
+        reloadBundle={reloadBundle}
+        onApplied={() =>
+          setPanelForm((f) => ({
+            ...f,
+            panelTitle: DEFAULT_TICKET_PANEL.title,
+            panelMessage: DEFAULT_TICKET_PANEL.description,
+            buttonLabel: DEFAULT_TICKET_PANEL.buttonLabel,
+            color: DEFAULT_TICKET_PANEL.color,
+            footer: DEFAULT_TICKET_PANEL.footer,
+          }))
+        }
+      />
+
       <div className="fa-stack">
         <SettingsCard
           title="Ticket Panel Deployment"
-          description="Post or update the interactive Open Ticket button inside a Discord channel."
+          description="Post or update the interactive Submit a ticket button inside a Discord channel."
           action={
-            panelInfo.exists && panelInfo.messageUrl ? (
-              <a href={panelInfo.messageUrl} target="_blank" rel="noreferrer" className="fa-pill-btn">
-                Active in Discord <ExternalLink size={12} />
-              </a>
+            panelInfo.exists ? (
+              <div className="sapphire-inline-controls">
+                <span className="fa-sync-pill is-synced">
+                  <span className="fa-sync-dot" aria-hidden="true" />
+                  <span>Active in Discord</span>
+                </span>
+                {panelInfo.messageUrl && (
+                  <a href={panelInfo.messageUrl} target="_blank" rel="noreferrer" className="fa-pill-btn">
+                    View Message <ExternalLink size={12} />
+                  </a>
+                )}
+              </div>
             ) : null
           }
         >
@@ -113,7 +143,7 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
             />
           </SettingRow>
 
-          <SettingRow title="Panel Title & Button" description="Title shown on the embed and text on the button.">
+          <SettingRow title="Panel Title, Accent & Button" description="Embed headline, border color, and Submit a ticket button label.">
             <div className="sapphire-inline-controls">
               <input
                 type="text"
@@ -121,6 +151,11 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
                 maxLength={256}
                 value={panelForm.panelTitle}
                 onChange={(e) => setPanelForm((f) => ({ ...f, panelTitle: e.target.value }))}
+              />
+              <ColorPickerField
+                label="Ticket embed color"
+                value={panelForm.color}
+                onChange={(hex) => setPanelForm((f) => ({ ...f, color: hex }))}
               />
               <input
                 type="text"
@@ -133,11 +168,11 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
             </div>
           </SettingRow>
 
-          <SettingRow title="Panel Description" description="Instructions displayed above the Create Ticket button." stack>
+          <SettingRow title="Panel Description" description="Instructions displayed above the Submit a ticket button." stack>
             <textarea
               className="fa-textarea"
               maxLength={2000}
-              rows={3}
+              rows={4}
               value={panelForm.panelMessage}
               onChange={(e) => setPanelForm((f) => ({ ...f, panelMessage: e.target.value }))}
             />
@@ -167,6 +202,8 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
                       panelTitle: panelForm.panelTitle,
                       panelMessage: panelForm.panelMessage,
                       buttonLabel: panelForm.buttonLabel,
+                      color: panelForm.color,
+                      footer: panelForm.footer,
                     },
                     'Ticket panel test preview posted to Discord'
                   );

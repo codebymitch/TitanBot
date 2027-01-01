@@ -35,16 +35,13 @@ import {
   DashboardSkeleton,
   GoldCrownIcon,
   SyncStatusContext,
-  SyncStatusPill,
   ProBadge,
   ProUnlockModal,
   SwapContent,
   ToastContainer,
 } from './UiPrimitives';
-import { ConfettiBurst } from './motion/MotionPrimitives';
 import { WebsiteSettingsModal } from './WebsiteSettingsModal';
-import WeatherCanvas from './WeatherCanvas';
-import { WEATHER_MODES, loadWebSettings, resolveEffectiveWeather, saveWebSettings } from '../utils/webSettings';
+import { WEATHER_MODES, loadWebSettings, saveWebSettings } from '../utils/webSettings';
 import OverviewPanel from './panels/OverviewPanel';
 import GeneralSettingsPanel from './panels/GeneralSettingsPanel';
 import CommandsPanel from './panels/CommandsPanel';
@@ -135,10 +132,13 @@ export default function DashboardShell({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchActiveIdx, setSearchActiveIdx] = useState(0);
-  const [celebrateKey, setCelebrateKey] = useState(0);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [liveSyncState, setLiveSyncState] = useState('synced');
   const [liveSyncError, setLiveSyncError] = useState(null);
+  const isMacOs =
+    typeof navigator !== 'undefined' &&
+    /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+  const searchShortcutLabel = isMacOs ? '⌘ K' : 'Ctrl K';
 
   const switcherRef = useRef(null);
   const userMenuRef = useRef(null);
@@ -450,20 +450,6 @@ export default function DashboardShell({
     [server.id, pushToast, preserveNewerPendingKeys]
   );
 
-  const CELEBRATION_ACTIONS = useMemo(
-    () =>
-      new Set([
-        'deploy-ticket-panel',
-        'deploy-verification-panel',
-        'deploy-reaction-role',
-        'sync-progression-roles',
-        'create-channel',
-        'create-role',
-        'save-message-template',
-      ]),
-    []
-  );
-
   const runAction = useCallback(
     async (action, payload, successMessage = 'Changes saved') => {
       setLiveSyncState('saving');
@@ -495,9 +481,6 @@ export default function DashboardShell({
           title: successMessage,
           dedupeKey: `action:${action}`,
         });
-        if (CELEBRATION_ACTIONS.has(action)) {
-          setCelebrateKey((k) => k + 1);
-        }
         return res;
       } catch (err) {
         setLiveSyncState(err?.status === 403 || /permission/i.test(err?.message || '') ? 'permission_error' : 'error');
@@ -511,7 +494,7 @@ export default function DashboardShell({
         throw err;
       }
     },
-    [server.id, pushToast, CELEBRATION_ACTIONS]
+    [server.id, pushToast]
   );
 
   const searchResults = useMemo(() => {
@@ -705,7 +688,7 @@ export default function DashboardShell({
               ref={searchInputRef}
               type="text"
               value={searchQuery}
-              placeholder="Search modules & settings... (⌘K)"
+              placeholder="Search modules & settings..."
               onFocus={() => setSearchFocused(true)}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -737,7 +720,7 @@ export default function DashboardShell({
                 }
               }}
             />
-            {searchQuery && (
+            {searchQuery ? (
               <button
                 type="button"
                 className="sapphire-search-clear"
@@ -750,6 +733,8 @@ export default function DashboardShell({
               >
                 <X size={12} />
               </button>
+            ) : (
+              <kbd className="sapphire-kbd-badge">{searchShortcutLabel}</kbd>
             )}
           </div>
 
@@ -785,14 +770,11 @@ export default function DashboardShell({
 
         {/* Right Weather Quick-Toggle + Crown Upgrade Pill + User Dropdown */}
         <div className="sapphire-topbar-right" ref={userMenuRef}>
-          <div className="fa-topbar-sync-wrap">
-            <SyncStatusPill />
-          </div>
           <button
             type="button"
             className="sapphire-mobile-search-btn"
             aria-label="Search dashboard modules"
-            title="Search modules (⌘K)"
+            title={`Search modules (${searchShortcutLabel})`}
             onClick={() => {
               setSearchQuery('');
               setMobileSearchOpen(true);
@@ -1188,7 +1170,13 @@ export default function DashboardShell({
                   />
                 )}
 
-                {tab === 'welcome' && <WelcomePanel bundle={bundle} runAction={runAction} />}
+                {tab === 'welcome' && (
+                  <WelcomePanel
+                    bundle={bundle}
+                    runAction={runAction}
+                    reloadBundle={() => loadBundle({ silent: true })}
+                  />
+                )}
 
                 {tab === 'economy' && (
                   <LevelingEconomyPanel
@@ -1290,7 +1278,6 @@ export default function DashboardShell({
         onLogout={onLogout}
       />
 
-      <ConfettiBurst triggerKey={celebrateKey} />
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
     </SyncStatusContext.Provider>

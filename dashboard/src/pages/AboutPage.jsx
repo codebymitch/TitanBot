@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import {
-  ChevronDown,
-  Clock,
-  Cpu,
-  Gem,
-  Hexagon,
-  Rocket,
-  ShieldCheck,
-  Sparkles,
-  Users,
-} from 'lucide-react';
+  SolidClockIcon,
+  SolidCpuIcon,
+  SolidGemIcon,
+  SolidHexagonIcon,
+  SolidRocketIcon,
+  SolidShieldCheckIcon,
+  SolidSparklesIcon,
+  SolidUsersIcon,
+} from '../components/SolidPublicIcons';
 import PublicNavbar from '../components/PublicNavbar';
 import PublicFooter from '../components/PublicFooter';
 
@@ -18,7 +18,7 @@ const SUPPORT_SERVER_URL = 'https://discord.gg/QnWNz2dKCE';
 const FAQ_ITEMS = [
   {
     id: 'who',
-    icon: Hexagon,
+    icon: SolidHexagonIcon,
     accent: 'gold',
     question: 'Who is working on Fallen Angel?',
     answer:
@@ -26,7 +26,7 @@ const FAQ_ITEMS = [
   },
   {
     id: 'when',
-    icon: Clock,
+    icon: SolidClockIcon,
     accent: 'blue',
     question: 'When was Fallen Angel created?',
     answer:
@@ -34,7 +34,7 @@ const FAQ_ITEMS = [
   },
   {
     id: 'how-long',
-    icon: Cpu,
+    icon: SolidCpuIcon,
     accent: 'gold',
     question: 'How long did it take to make Fallen Angel?',
     answer:
@@ -42,7 +42,7 @@ const FAQ_ITEMS = [
   },
   {
     id: 'updates',
-    icon: Rocket,
+    icon: SolidRocketIcon,
     accent: 'blue',
     question: 'Are there any upcoming updates in the near future?',
     answer:
@@ -50,7 +50,7 @@ const FAQ_ITEMS = [
   },
   {
     id: 'free-forever',
-    icon: ShieldCheck,
+    icon: SolidShieldCheckIcon,
     accent: 'gold',
     question: "Will Fallen Angel's core features stay free forever?",
     answer:
@@ -82,13 +82,13 @@ export default function AboutPage({ onNavigate, onDashboard }) {
               <img src="/assets/fallenangel-wings.webp" alt="Fallen Angel Creator Crest" width={54} height={54} />
             </div>
             <span className="fa-creator-badge">
-              <Gem size={11} strokeWidth={2.2} /> Creator &amp; Solo Dev
+              <SolidGemIcon size={11} /> Creator &amp; Solo Dev
             </span>
           </div>
 
           <div className="fa-creator-copy">
             <div className="fa-creator-eyebrow">
-              <Sparkles size={13} strokeWidth={2.2} /> About Fallen Angel
+              <SolidSparklesIcon size={13} /> About Fallen Angel
             </div>
             <h1>Crafted independently for modern Discord servers</h1>
             <p>
@@ -131,7 +131,7 @@ export default function AboutPage({ onNavigate, onDashboard }) {
                   >
                     <span className="fa-faq-trigger-left">
                       <span className={`fa-faq-hex-icon is-${item.accent}`} aria-hidden="true">
-                        <Icon size={17} strokeWidth={2.2} />
+                        <Icon size={17} />
                       </span>
                       <span className="fa-faq-question">{item.question}</span>
                     </span>
@@ -161,7 +161,7 @@ export default function AboutPage({ onNavigate, onDashboard }) {
         <section className="fa-about-cta-card">
           <div>
             <h3>
-              <Users size={18} style={{ color: '#F5C418' }} /> Ready to upgrade or configure your server?
+              <SolidUsersIcon size={18} style={{ color: '#F5C418' }} /> Ready to upgrade or configure your server?
             </h3>
             <p>Jump into the visual server dashboard or explore free Pro Quest unlocks.</p>
           </div>

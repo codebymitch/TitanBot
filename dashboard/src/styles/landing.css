@@ -108,7 +108,6 @@ body.no-scrollbar::-webkit-scrollbar,
   transition:
     transform var(--fa-dur-slow) var(--fa-ease-out),
     background-color var(--fa-dur-base) var(--fa-ease-out),
-    backdrop-filter var(--fa-dur-base) var(--fa-ease-out),
     border-color var(--fa-dur-base) var(--fa-ease-out);
 }
 
@@ -122,13 +121,11 @@ body.no-scrollbar::-webkit-scrollbar,
 }
 
 .fa-landing-root .fa-nav-top {
-  background: rgba(9, 9, 11, 0.78);
-  backdrop-filter: blur(12px);
+  background: rgba(11, 13, 18, 0.94);
 }
 
 .fa-landing-root .fa-nav-scrolled {
-  background: rgba(12, 13, 18, 0.96);
-  backdrop-filter: blur(14px);
+  background: #0d0f15;
   border-bottom-color: rgba(255, 255, 255, 0.12);
 }
 
@@ -560,9 +557,7 @@ body.no-scrollbar::-webkit-scrollbar,
   padding: 24px;
   border-radius: var(--fa-radius-md);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(16, 18, 24, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #111318;
   display: flex;
   flex-direction: column;
   min-height: 295px;
@@ -570,7 +565,7 @@ body.no-scrollbar::-webkit-scrollbar,
 
 .fa-cap-card.is-selected {
   border-color: var(--fa-border-accent);
-  background: rgba(16, 18, 24, 0.94);
+  background: #151821;
 }
 
 .fa-cap-top {

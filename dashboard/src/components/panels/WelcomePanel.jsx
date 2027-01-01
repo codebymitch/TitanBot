@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Send, Sparkles, UserCheck } from 'lucide-react';
+import OneClickSetupBanner from '../OneClickSetupBanner';
+import { DEFAULT_WELCOME_TEMPLATE } from '../../utils/botDefaults';
 import {
   ChannelSelect,
   ColorPickerField,
@@ -11,7 +13,7 @@ import {
   UnsavedChangesBar,
 } from '../UiPrimitives';
 
-export default function WelcomePanel({ bundle, runAction }) {
+export default function WelcomePanel({ bundle, runAction, reloadBundle }) {
   const meta = bundle?.metadata || {};
   const initial = bundle?.welcomeConfig || {};
 
@@ -19,23 +21,23 @@ export default function WelcomePanel({ bundle, runAction }) {
     () => ({
       enabled: Boolean(initial.enabled),
       channelId: initial.channelId || null,
-      welcomeMessage: initial.welcomeMessage || 'Welcome {user} to {server}!',
+      welcomeMessage: initial.welcomeMessage || DEFAULT_WELCOME_TEMPLATE.welcomeMessage,
       welcomePing: Boolean(initial.welcomePing),
       welcomeImage: initial.welcomeImage || '',
       welcomeEmbed: {
-        title: initial.welcomeEmbed?.title || '🎉 Welcome!',
-        color: initial.welcomeEmbed?.color || '#57F287',
-        footer: initial.welcomeEmbed?.footer || 'Welcome to {server}!',
+        title: initial.welcomeEmbed?.title || DEFAULT_WELCOME_TEMPLATE.welcomeEmbed.title,
+        color: initial.welcomeEmbed?.color || DEFAULT_WELCOME_TEMPLATE.welcomeEmbed.color,
+        footer: initial.welcomeEmbed?.footer || DEFAULT_WELCOME_TEMPLATE.welcomeEmbed.footer,
         thumbnail: initial.welcomeEmbed?.thumbnail !== false,
       },
       goodbyeEnabled: Boolean(initial.goodbyeEnabled),
       goodbyeChannelId: initial.goodbyeChannelId || null,
-      leaveMessage: initial.leaveMessage || '{user.tag} has left the server.',
+      leaveMessage: initial.leaveMessage || DEFAULT_WELCOME_TEMPLATE.leaveMessage,
       goodbyePing: Boolean(initial.goodbyePing),
       leaveEmbed: {
-        title: initial.leaveEmbed?.title || '👋 Goodbye',
-        color: initial.leaveEmbed?.color || '#ED4245',
-        footer: initial.leaveEmbed?.footer || 'Goodbye from {server}!',
+        title: initial.leaveEmbed?.title || DEFAULT_WELCOME_TEMPLATE.leaveEmbed.title,
+        color: initial.leaveEmbed?.color || DEFAULT_WELCOME_TEMPLATE.leaveEmbed.color,
+        footer: initial.leaveEmbed?.footer || DEFAULT_WELCOME_TEMPLATE.leaveEmbed.footer,
         thumbnail: initial.leaveEmbed?.thumbnail !== false,
       },
       boostEnabled: Boolean(initial.boostEnabled),
@@ -43,7 +45,7 @@ export default function WelcomePanel({ bundle, runAction }) {
       boostMessage:
         initial.boostMessage ||
         bundle?.guildConfig?.templates?.boostMessage ||
-        '💎 Thank you {user} for boosting **{server}**!',
+        DEFAULT_WELCOME_TEMPLATE.boostMessage,
       roleIds: initial.roleIds || [],
       botRoleIds: initial.botRoleIds || [],
       autoRoleDelay: initial.autoRoleDelay || 0,
@@ -92,6 +94,22 @@ export default function WelcomePanel({ bundle, runAction }) {
         title="Welcome & Boosts"
         description="Customize welcome greetings, goodbye messages, server boost thank-yous, and auto-join roles."
         helpText="Use {user}, {username}, {server}, and {memberCount} in templates. Click Save Changes at the bottom to update."
+      />
+
+      <OneClickSetupBanner
+        scope="welcome"
+        runAction={runAction}
+        reloadBundle={reloadBundle}
+        onApplied={() =>
+          setForm((prev) => ({
+            ...prev,
+            welcomeMessage: DEFAULT_WELCOME_TEMPLATE.welcomeMessage,
+            welcomeEmbed: { ...DEFAULT_WELCOME_TEMPLATE.welcomeEmbed },
+            leaveMessage: DEFAULT_WELCOME_TEMPLATE.leaveMessage,
+            leaveEmbed: { ...DEFAULT_WELCOME_TEMPLATE.leaveEmbed },
+            boostMessage: DEFAULT_WELCOME_TEMPLATE.boostMessage,
+          }))
+        }
       />
 
       <div className="fa-stack">

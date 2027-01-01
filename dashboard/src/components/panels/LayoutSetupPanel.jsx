@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart3, LayoutGrid, Mic, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import OneClickSetupBanner from '../OneClickSetupBanner';
 import {
   ChannelSelect,
   CustomSelect,
@@ -164,6 +165,8 @@ export default function LayoutSetupPanel({ bundle, runAction, reloadBundle }) {
         description="Map any user-made or bot-made channel, create new channels or categories, and configure Join-to-Create voice rooms."
         helpText="Map each feature to any existing server channel or create brand-new channels directly from here."
       />
+
+      <OneClickSetupBanner scope="all" runAction={runAction} reloadBundle={reloadBundle} />
 
       <div className="fa-stack">
         <SettingsCard

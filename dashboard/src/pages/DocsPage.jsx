@@ -1,21 +1,22 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  Coins,
-  Gift,
   Home,
-  LayoutGrid,
   Menu,
-  MessageSquare,
-  Rocket,
   Search,
-  Shield,
-  Ticket,
-  Users,
   X,
 } from 'lucide-react';
+import {
+  SolidBookOpenIcon as BookOpen,
+  SolidCoinsIcon as Coins,
+  SolidGiftIcon as Gift,
+  SolidLayoutGridIcon as LayoutGrid,
+  SolidMessageSquareIcon as MessageSquare,
+  SolidRocketIcon as Rocket,
+  SolidShieldIcon as Shield,
+  SolidTicketIcon as Ticket,
+  SolidUsersIcon as Users,
+} from '../components/SolidPublicIcons';
 import { GoldCrownIcon } from '../components/UiPrimitives';
 import PublicFooter from '../components/PublicFooter';
 

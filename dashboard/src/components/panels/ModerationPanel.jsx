@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, Gavel, Shield } from 'lucide-react';
 import { apiRequest } from '../../api';
+import OneClickSetupBanner from '../OneClickSetupBanner';
 import {
   CustomSelect,
   InlinePillPicker,
@@ -180,6 +181,8 @@ export default function ModerationPanel({
         description="Configure automated spam/raid filters, run moderation actions, and review warnings or cases."
         helpText="Filter toggles save immediately. Ignored channels and roles use inline pill menus with zero clutter."
       />
+
+      <OneClickSetupBanner scope="automod" runAction={runAction} reloadBundle={reloadBundle} />
 
       <SegmentedTabs
         activeTab={subTab}

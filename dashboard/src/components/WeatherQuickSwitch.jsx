@@ -5,11 +5,12 @@ import { useToast } from './motion/MotionPrimitives';
 
 export default function WeatherQuickSwitch({ variant = 'icon', className = '' }) {
   const toast = useToast();
-  const [weatherMode, setWeatherMode] = useState(() => loadWebSettings().weather || 'auto');
+  const [weatherMode, setWeatherMode] = useState(() => String(loadWebSettings()?.weather || 'auto'));
 
   useEffect(() => {
     const sync = (ev) => {
-      setWeatherMode(ev?.detail?.weather || loadWebSettings().weather || 'auto');
+      const next = ev?.detail?.weather || loadWebSettings()?.weather || 'auto';
+      setWeatherMode(String(next));
     };
     window.addEventListener('fa-web-settings-change', sync);
     window.addEventListener('storage', sync);
@@ -21,21 +22,18 @@ export default function WeatherQuickSwitch({ variant = 'icon', className = '' })
 
   const modes = getWeatherModes();
   const currentMeta = modes.find((m) => m.id === weatherMode) || modes[0];
+  const labelText = String(currentMeta?.label || 'Auto');
+  const descText = String(currentMeta?.desc || 'Seasonal atmosphere');
   const effective = resolveEffectiveWeather(weatherMode);
   const isActive = effective !== 'off';
 
   const handleCycle = () => {
     const idx = modes.findIndex((m) => m.id === weatherMode);
-    const next = modes[(idx + 1) % modes.length];
+    const next = modes[(idx + 1) % modes.length] || modes[0];
     const current = loadWebSettings();
     saveWebSettings({ ...current, weather: next.id });
-    setWeatherMode(next.id);
-    toast?.push?.({
-      type: 'success',
-      title: `Atmosphere: ${next.label}`,
-      message: next.desc,
-      dedupeKey: 'fa-public-weather-toggle',
-    });
+    setWeatherMode(String(next.id));
+    toast?.push?.(`Atmosphere: ${String(next.label || next.id)}`, String(next.desc || ''));
   };
 
   if (variant === 'pill') {
@@ -44,10 +42,10 @@ export default function WeatherQuickSwitch({ variant = 'icon', className = '' })
         type="button"
         onClick={handleCycle}
         className={`fa-weather-pill-btn ${isActive ? 'is-active' : ''} ${className}`}
-        title={`Atmosphere: ${currentMeta.label} — click to cycle`}
+        title={`Atmosphere: ${labelText} — click to cycle`}
       >
         <CloudSun size={14} style={{ color: isActive ? '#F5C418' : '#A1A1AA', flexShrink: 0 }} />
-        <span>{currentMeta.label}</span>
+        <span>{labelText}</span>
       </button>
     );
   }
@@ -57,8 +55,8 @@ export default function WeatherQuickSwitch({ variant = 'icon', className = '' })
       type="button"
       onClick={handleCycle}
       className={`fa-nav-weather-btn ${isActive ? 'is-active' : ''} ${className}`}
-      title={`Atmosphere: ${currentMeta.label} (click to cycle)`}
-      aria-label={`Switch seasonal weather (${currentMeta.label})`}
+      title={`Atmosphere: ${labelText} (${descText})`}
+      aria-label={`Switch seasonal weather (${labelText})`}
     >
       <CloudSun size={15} style={{ color: isActive ? '#F5C418' : '#A1A1AA' }} />
     </button>

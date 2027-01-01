@@ -1098,7 +1098,6 @@
   transition:
     transform 280ms ease,
     background 280ms ease,
-    backdrop-filter 280ms ease,
     border-color 280ms ease;
 }
 
@@ -1116,16 +1115,12 @@
 /* Fully black at the top */
 .fa-home .fa-nav-top {
   background: #000;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 
-/* Black glass effect after scrolling */
+/* Solid obsidian after scrolling */
 .fa-home .fa-nav-scrolled {
-  background: rgba(0, 0, 0, 0.76);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: #0c0d12;
   border-bottom-color: rgba(255, 255, 255, 0.12);
 }
 

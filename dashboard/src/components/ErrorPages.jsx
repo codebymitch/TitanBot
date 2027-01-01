@@ -45,9 +45,9 @@ export function BrandedErrorPage({
         <div className="fa-error-icon">
           <BrokenShieldGlitchIcon />
         </div>
-        <h1>{title}</h1>
-        <p>{description}</p>
-        {trace ? <div className="fa-error-trace">{trace}</div> : null}
+        <h1>{String(title || 'Something went wrong')}</h1>
+        <p>{String(description || '')}</p>
+        {trace ? <div className="fa-error-trace">{String(trace)}</div> : null}
         <div className="fa-error-actions">
           <button type="button" className="sapphire-blue-btn btn-3d" onClick={handleRetry}>
             <RotateCcw size={15} />

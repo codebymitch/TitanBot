@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import {
-  Activity,
-  Bot,
-  Database,
-  Gamepad2,
-  Globe,
-  RefreshCw,
-  Zap,
-} from 'lucide-react';
+  SolidActivityIcon,
+  SolidBotIcon,
+  SolidDatabaseIcon,
+  SolidGamepadIcon,
+  SolidGlobeIcon,
+  SolidZapIcon,
+} from '../components/SolidPublicIcons';
 import { apiRequest } from '../api';
 import PublicNavbar from '../components/PublicNavbar';
 import PublicFooter from '../components/PublicFooter';
@@ -110,7 +110,7 @@ export default function StatusPage({ onNavigate, onDashboard }) {
         id: 'bot-gateway',
         name: 'Fallen Angel Bot (Discord Gateway — Wispbyte)',
         uptimeLabel: '99.98% Uptime',
-        icon: Bot,
+        icon: SolidBotIcon,
         ok: gatewayOk,
         detail: gatewayOk
           ? 'Shard cluster connected to Discord v10 Gateway with low-latency event dispatch.'
@@ -121,7 +121,7 @@ export default function StatusPage({ onNavigate, onDashboard }) {
         id: 'vercel-edge',
         name: 'Web Dashboard & API (Vercel Edge)',
         uptimeLabel: '100% Uptime',
-        icon: Globe,
+        icon: SolidGlobeIcon,
         ok: edgeOk,
         detail: edgeOk
           ? `Edge router & OAuth2 session pipeline serving cleanly (~${latencyMs}ms round-trip).`
@@ -132,7 +132,7 @@ export default function StatusPage({ onNavigate, onDashboard }) {
         id: 'neon-postgres',
         name: 'Database & Sync Engine (Neon PostgreSQL)',
         uptimeLabel: '99.99% Uptime',
-        icon: Database,
+        icon: SolidDatabaseIcon,
         ok: dbOk,
         detail: dbOk
           ? 'Connection pool warm & synced across guild configs, audit logs, and billing.'
@@ -145,7 +145,7 @@ export default function StatusPage({ onNavigate, onDashboard }) {
         id: 'voice-arcade',
         name: 'Voice Arcade & Activities (/activity)',
         uptimeLabel: '100% Uptime',
-        icon: Gamepad2,
+        icon: SolidGamepadIcon,
         ok: activityOk,
         detail: activityOk
           ? 'Discord Embedded App SDK /api/token handshake & 3D WebGL Arcade bundle operational.'
@@ -165,7 +165,7 @@ export default function StatusPage({ onNavigate, onDashboard }) {
       <main className="fa-public-pricing-main fa-public-page-content fa-status-page-main">
         <div className="fa-public-pricing-hero">
           <span className="fa-pro-crown-badge">
-            <Activity size={13} strokeWidth={2.2} /> Live System Telemetry
+            <SolidActivityIcon size={13} /> Live System Telemetry
           </span>
           <h1>Fallen Angel System Status</h1>
           <p>
@@ -191,7 +191,7 @@ export default function StatusPage({ onNavigate, onDashboard }) {
 
             <div className="fa-status-metrics-row">
               <span className="fa-status-metric-chip">
-                <Zap size={13} strokeWidth={2.2} style={{ color: '#F5C418' }} />
+                <SolidZapIcon size={13} style={{ color: '#F5C418' }} />
                 <span>Response Latency: <strong>~{latencyMs}ms</strong></span>
               </span>
               <span className="fa-status-metric-chip">
@@ -243,7 +243,7 @@ export default function StatusPage({ onNavigate, onDashboard }) {
                 <div className="fa-uptime-card-head">
                   <div className="fa-uptime-card-title">
                     <span className="fa-uptime-icon-box" aria-hidden="true">
-                      <Icon size={18} strokeWidth={2.1} />
+                      <Icon size={18} />
                     </span>
                     <div>
                       <h2>{svc.name}</h2>

@@ -271,6 +271,8 @@ export const ActionPayloadSchemas = {
     panelTitle: z.string().min(1).max(256).optional(),
     panelMessage: z.string().min(1).max(2000).optional(),
     buttonLabel: z.string().min(1).max(80).optional(),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    footer: z.string().max(500).optional(),
     updateExisting: z.boolean().optional(),
   }),
   'deploy-reaction-role': z.object({
@@ -318,12 +320,25 @@ export const ActionPayloadSchemas = {
     description: z.string().max(4000).optional(),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     footer: z.string().max(500).optional(),
+    rulesEmbeds: z
+      .array(
+        z.object({
+          title: z.string().min(1).max(256),
+          description: z.string().min(1).max(4000),
+          color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+          footer: z.string().max(500).optional(),
+        })
+      )
+      .max(4)
+      .optional(),
   }),
   'test-ticket': z.object({
     channelId: SnowflakeSchema.nullable().optional(),
     panelTitle: z.string().max(256).optional(),
     panelMessage: z.string().max(2000).optional(),
     buttonLabel: z.string().max(80).optional(),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    footer: z.string().max(500).optional(),
   }),
   'test-levelup': z.object({
     channelId: SnowflakeSchema.nullable().optional(),
@@ -414,6 +429,17 @@ export const ActionPayloadSchemas = {
     footer: z.string().max(500).optional(),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     buttonLabel: z.string().max(80).optional(),
+    rulesEmbeds: z
+      .array(
+        z.object({
+          title: z.string().min(1).max(256),
+          description: z.string().min(1).max(4000),
+          color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+          footer: z.string().max(500).optional(),
+        })
+      )
+      .max(4)
+      .optional(),
     imageUrl: SafeHttpUrlSchema.nullable().optional(),
     thumbnailUrl: SafeHttpUrlSchema.nullable().optional(),
     linkButtons: z
@@ -426,6 +452,14 @@ export const ActionPayloadSchemas = {
       .max(5)
       .optional(),
     publishNow: z.boolean().default(true),
+  }),
+  'run-one-click-setup': z.object({
+    mode: z.enum(['full', 'panels_only']).default('full'),
+    notifyChannel: z.boolean().default(false),
+  }),
+  'apply-fallen-angel-defaults': z.object({
+    scope: z.enum(['all', 'tickets', 'rules', 'welcome', 'reaction-roles', 'automod', 'leveling']).default('all'),
+    deployPanels: z.boolean().default(true),
   }),
   'update-channel-locks': z.object({
     enforceChannels: z.boolean().optional(),

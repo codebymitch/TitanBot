@@ -338,14 +338,30 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
           if (typeof window !== "undefined") window.__faHeroLocked = false;
           getLenis?.()?.start?.();
         }
-      }, 400);
+      }, 720);
 
-      const duration = 400;
+      const duration = 700;
       const startTime = performance.now();
+
+      // Exact cubic-bezier(0.65, 0, 0.35, 1) ease-in-out curve
+      const evalBezierY = (t) => {
+        const cx = 3 * 0.65;
+        const bx = 3 * (0.35 - 0.65) - cx;
+        const ax = 1 - cx - bx;
+        let u = t;
+        for (let i = 0; i < 5; i++) {
+          const x = ((ax * u + bx) * u + cx) * u - t;
+          const dx = (3 * ax * u + 2 * bx) * u + cx;
+          if (Math.abs(dx) < 1e-5) break;
+          u = Math.max(0, Math.min(1, u - x / dx));
+        }
+        // P0y=0, P1y=0, P2y=1, P3y=1 => 3*(1-u)*u^2 + u^3 = u^2 * (3 - 2*u)
+        return u * u * (3 - 2 * u);
+      };
 
       const step = (now) => {
         const t = Math.min(1, (now - startTime) / duration);
-        const eased = 1 - Math.pow(1 - t, 3);
+        const eased = evalBezierY(t);
         const nextP = fromP + (targetProgress - fromP) * eased;
         progressRef.current = nextP;
         applyDomState(nextP);

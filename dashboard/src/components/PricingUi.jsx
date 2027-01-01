@@ -1,14 +1,14 @@
 import React, { useMemo } from 'react';
+import { Check } from 'lucide-react';
 import {
-  Check,
-  Sparkles,
-  ShieldCheck,
-  CreditCard,
-  Smartphone,
-  Users,
-  Zap,
-  Award,
-} from 'lucide-react';
+  SolidAwardIcon as Award,
+  SolidCreditCardIcon as CreditCard,
+  SolidShieldCheckIcon as ShieldCheck,
+  SolidSmartphoneIcon as Smartphone,
+  SolidSparklesIcon as Sparkles,
+  SolidUsersIcon as Users,
+  SolidZapIcon as Zap,
+} from './SolidPublicIcons';
 import { CustomSelect, GoldCrownIcon, SegmentedTabs } from './UiPrimitives';
 
 const CURRENCY_OPTIONS = [

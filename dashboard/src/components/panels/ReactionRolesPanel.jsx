@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Send, Sparkles, Trash2 } from 'lucide-react';
+import OneClickSetupBanner from '../OneClickSetupBanner';
+import { DEFAULT_REACTION_ROLE } from '../../utils/botDefaults';
 import {
   ChannelSelect,
   ColorPickerField,
@@ -12,13 +14,15 @@ import {
 
 export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) {
   const meta = bundle?.metadata || {};
+  const guildConfig = bundle?.guildConfig || {};
   const reactionRoles = bundle?.reactionRoles || [];
+  const savedPreset = guildConfig.templates?.reactionRolePreset || {};
 
   const [rrForm, setRrForm] = useState({
     channelId: '',
-    title: 'Choose Your Roles',
-    description: 'Select the roles you want from the menu below.',
-    color: '#2563EB',
+    title: savedPreset.title || DEFAULT_REACTION_ROLE.title,
+    description: savedPreset.description || DEFAULT_REACTION_ROLE.description,
+    color: savedPreset.color || DEFAULT_REACTION_ROLE.color,
     roleIds: [],
     roleEmojis: {},
   });
@@ -99,6 +103,20 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
           <span className={`fa-plan-cap-pill ${isPro ? 'is-pro' : ''}`}>
             {isPro ? 'Pro • Unlimited Panels (25 roles/panel)' : `Free Plan: ${reactionRoles.length} / 5 panels (max 20 roles each)`}
           </span>
+        }
+      />
+
+      <OneClickSetupBanner
+        scope="reaction-roles"
+        runAction={runAction}
+        reloadBundle={reloadBundle}
+        onApplied={() =>
+          setRrForm((f) => ({
+            ...f,
+            title: DEFAULT_REACTION_ROLE.title,
+            description: DEFAULT_REACTION_ROLE.description,
+            color: DEFAULT_REACTION_ROLE.color,
+          }))
         }
       />
 
@@ -267,7 +285,18 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
           </form>
         </SettingsCard>
 
-        <SettingsCard title={`Published Panels (${reactionRoles.length})`} description="Active role menus in this server.">
+        <SettingsCard
+          title={`Published Panels (${reactionRoles.length})`}
+          description="Active role menus in this server."
+          action={
+            reactionRoles.length > 0 ? (
+              <span className="fa-sync-pill is-synced">
+                <span className="fa-sync-dot" aria-hidden="true" />
+                <span>Active in Discord</span>
+              </span>
+            ) : null
+          }
+        >
           <div style={{ padding: '20px 24px' }}>
             {reactionRoles.length === 0 ? (
               <p className="fa-muted" style={{ fontSize: 14 }}>No active reaction role panels found for this server.</p>

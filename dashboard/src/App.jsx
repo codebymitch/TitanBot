@@ -240,6 +240,23 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const publicScreens = new Set([
+      "landing",
+      "about",
+      "status",
+      "pricing",
+      "docs",
+      "terms",
+      "privacy",
+      "cookies",
+      "not_found",
+    ]);
+    const isPublic = publicScreens.has(screen);
+    document.documentElement.classList.toggle("no-scrollbar", isPublic);
+    document.body.classList.toggle("no-scrollbar", isPublic);
+  }, [screen]);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const authStatus = params.get("auth");
@@ -620,7 +637,12 @@ export default function App() {
   return (
     <>
       <ScrollToTop routeKey={routeKey} />
-      {screen !== "activity" && <WeatherCanvas mode={resolveEffectiveWeather(weatherMode)} />}
+      {screen !== "activity" && (
+        <WeatherCanvas
+          mode={resolveEffectiveWeather(weatherMode)}
+          hideOnHero={screen === "landing"}
+        />
+      )}
       {renderScreen()}
     </>
   );
