@@ -244,7 +244,7 @@ body.no-scrollbar::-webkit-scrollbar,
     linear-gradient(180deg, #090a0f 0%, #070709 100%);
 }
 
-/* Layer 1: Native 1:1 Video Layer — continuously playing at 100% brightness underneath */
+/* Layer 1: Native 1:1 Video Layer — zero CSS filter overhead, paused & hidden once settled */
 .fa-hero-video-source {
   position: absolute;
   inset: 0;
@@ -254,8 +254,13 @@ body.no-scrollbar::-webkit-scrollbar,
   object-position: center;
   transform: none;
   opacity: 1;
-  filter: contrast(1.06) brightness(0.96);
   z-index: 0;
+  pointer-events: none;
+}
+
+.fa-hero-sticky.is-settled .fa-hero-video-source,
+.fa-hero-sticky.is-settled .fa-multiply-knockout {
+  visibility: hidden;
   pointer-events: none;
 }
 
@@ -268,7 +273,7 @@ body.no-scrollbar::-webkit-scrollbar,
     radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.03), transparent 62%),
     linear-gradient(180deg, rgba(9, 9, 11, 0.38) 0%, rgba(9, 9, 11, 0.06) 36%, rgba(9, 9, 11, 0.72) 100%);
   opacity: 1;
-  transition: opacity 650ms cubic-bezier(0.65, 0, 0.35, 1);
+  transition: opacity 550ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: opacity;
 }
 
@@ -276,7 +281,7 @@ body.no-scrollbar::-webkit-scrollbar,
   opacity: 0;
 }
 
-/* Layer 2: Center-Origin Multiply Knockout Mask (#09090B bg * video = black; #FFFFFF text * video = 100% video) */
+/* Layer 2: Lightweight Center-Origin Multiply Knockout Mask (scale3d 7 -> 1 over 700ms) */
 .fa-multiply-knockout {
   position: absolute;
   inset: 0;
@@ -290,8 +295,8 @@ body.no-scrollbar::-webkit-scrollbar,
   padding-bottom: clamp(160px, 25vh, 240px);
   pointer-events: none;
   transform-origin: 50% 50%;
-  transform: scale3d(20, 20, 1);
-  transition: transform 800ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: scale3d(7, 7, 1);
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 
@@ -299,17 +304,17 @@ body.no-scrollbar::-webkit-scrollbar,
   transform: scale3d(1, 1, 1);
 }
 
-/* Pure white portal stem at exact 50% 50% center: 20 * 0.06 = 1.2x viewport at t=0, wrapping inward smoothly to 0 */
+/* Pure white portal core at 50% 50% center: 7 * 0.16 = 1.12x viewport at t=0, collapsing smoothly to 0 */
 .fa-multiply-portal-core {
   position: absolute;
   inset: 0;
   background: #ffffff;
   transform-origin: 50% 50%;
-  transform: scale3d(0.06, 0.06, 1);
+  transform: scale3d(0.16, 0.16, 1);
   opacity: 1;
   transition:
-    transform 600ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 480ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 440ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, opacity;
 }
 
@@ -348,11 +353,11 @@ body.no-scrollbar::-webkit-scrollbar,
   padding-bottom: clamp(160px, 25vh, 240px);
   pointer-events: none;
   transform-origin: 50% 50%;
-  transform: scale3d(20, 20, 1);
+  transform: scale3d(7, 7, 1);
   opacity: 0;
   transition:
-    transform 800ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 380ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 280ms ease-out 0ms;
   will-change: transform, opacity;
 }
 
@@ -360,8 +365,13 @@ body.no-scrollbar::-webkit-scrollbar,
   transform: scale3d(1, 1, 1);
   opacity: 1;
   transition:
-    transform 800ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 500ms cubic-bezier(0.22, 1, 0.36, 1) 240ms;
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 360ms ease-out 200ms;
+}
+
+.fa-hero-sticky.is-settled .fa-multiply-outline {
+  opacity: 0;
+  transition: opacity 220ms ease-out 0ms;
 }
 
 .fa-multiply-outline-text {
@@ -381,7 +391,7 @@ body.no-scrollbar::-webkit-scrollbar,
   display: block;
 }
 
-/* Solid #FFFFFF extra-bold fill layer directly aligned atop knockout text (fills up 620ms -> 1040ms) */
+/* Pure opacity-only solid #FFFFFF + subtle Bright Gold bottom tint layer (680ms -> 940ms) */
 .fa-multiply-solid-fill {
   position: absolute;
   inset: 0;
@@ -393,24 +403,30 @@ body.no-scrollbar::-webkit-scrollbar,
   padding-bottom: clamp(160px, 25vh, 240px);
   pointer-events: none;
   opacity: 0;
-  clip-path: inset(100% 0% 0% 0%);
-  transition:
-    opacity 260ms ease-out 0ms,
-    clip-path 260ms ease-out 0ms;
-  will-change: opacity, clip-path;
+  transition: opacity 200ms ease-out 0ms;
+  will-change: opacity;
 }
 
 .fa-hero-sticky.is-masked .fa-multiply-solid-fill {
   opacity: 1;
-  clip-path: inset(0% 0% 0% 0%);
-  transition:
-    opacity 420ms ease-out 620ms,
-    clip-path 420ms ease-out 620ms;
+  transition: opacity 260ms ease-out 680ms;
+}
+
+.fa-multiply-solid-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .fa-multiply-solid-text {
+  position: relative;
+  z-index: 2;
   margin: 0;
-  color: #ffffff;
+  background: linear-gradient(180deg, #ffffff 0%, #ffffff 72%, #f5c418 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
   font-family: var(--fa-font-display), "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
   font-size: clamp(54px, 9.4vw, 128px);
   font-weight: 900;
@@ -420,24 +436,32 @@ body.no-scrollbar::-webkit-scrollbar,
   user-select: none;
 }
 
-.fa-multiply-solid-text span {
-  display: block;
+.fa-multiply-solid-gold-glow {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  width: 92%;
+  height: 20px;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: 0 14px 36px rgba(245, 196, 24, 0.22);
+  pointer-events: none;
 }
 
-/* Layer 3: Pixel birds + lower Hero copy & 3D CTAs (fade in gently right as text fills solid) */
+/* Layer 3: Pixel birds + lower Hero copy & 3D CTAs (birds mount & fade in ONLY after video pauses at >950ms) */
 .fa-hero-birds-layer {
   position: absolute;
   inset: 0;
   z-index: 20;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
+  transition: opacity 500ms ease-out 0ms;
   will-change: opacity;
 }
 
-.fa-hero-sticky.is-masked .fa-hero-birds-layer {
+.fa-hero-sticky.is-settled .fa-hero-birds-layer {
   opacity: 1;
-  transition: opacity 600ms cubic-bezier(0.22, 1, 0.36, 1) 720ms;
 }
 
 .fa-pixel-birds-canvas {

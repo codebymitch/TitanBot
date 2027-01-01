@@ -9,7 +9,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [heroStage, setHeroStage] = useState(() =>
     typeof window !== "undefined" && (isAppReducedMotion() || window.scrollY > 10)
-      ? "masked"
+      ? "settled"
       : "video"
   );
 
@@ -19,6 +19,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
   const heroStageRef = useRef(heroStage);
   const isTransitioningRef = useRef(false);
   const unlockTimerRef = useRef(null);
+  const settleTimerRef = useRef(null);
   const cooldownUntilRef = useRef(0);
   const triggerTransitionRef = useRef(null);
 
@@ -78,7 +79,11 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
     if (!section) return;
 
     if (video) {
-      video.play().catch(() => {});
+      if (heroStageRef.current === "settled") {
+        video.pause();
+      } else {
+        video.play().catch(() => {});
+      }
     }
 
     const prefersReduced = isAppReducedMotion();
@@ -90,22 +95,38 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
       getLenis?.()?.start?.();
     };
 
-    const runHeroTransition = (targetStage, { instant = false } = {}) => {
+    const clearHeroTimers = () => {
       if (unlockTimerRef.current) {
         clearTimeout(unlockTimerRef.current);
         unlockTimerRef.current = null;
       }
+      if (settleTimerRef.current) {
+        clearTimeout(settleTimerRef.current);
+        settleTimerRef.current = null;
+      }
+    };
+
+    const runHeroTransition = (targetStage, { instant = false } = {}) => {
+      clearHeroTimers();
 
       if (instant || prefersReduced || window.scrollY > 10) {
-        heroStageRef.current = targetStage;
-        setHeroStage(targetStage);
+        const finalStage = targetStage === "video" ? "video" : "settled";
+        heroStageRef.current = finalStage;
+        setHeroStage(finalStage);
+        if (video) {
+          if (finalStage === "settled") video.pause();
+          else if (inView) video.play().catch(() => {});
+        }
         cooldownUntilRef.current = 0;
         unlockScroll();
         return;
       }
 
-      if (heroStageRef.current === targetStage) {
-        cooldownUntilRef.current = performance.now() + 260;
+      if (
+        (targetStage === "video" && heroStageRef.current === "video") ||
+        (targetStage === "masked" && heroStageRef.current !== "video")
+      ) {
+        cooldownUntilRef.current = performance.now() + 240;
         unlockScroll();
         return;
       }
@@ -117,24 +138,38 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
         window.scrollTo({ top: 0, left: 0, behavior: "auto" });
       }
 
+      if (targetStage === "video" && video && inView) {
+        video.play().catch(() => {});
+      }
+
       heroStageRef.current = targetStage;
       setHeroStage(targetStage);
 
       unlockTimerRef.current = setTimeout(() => {
         unlockTimerRef.current = null;
-        cooldownUntilRef.current = performance.now() + 220;
+        cooldownUntilRef.current = performance.now() + 200;
         if (window.scrollY > 0 && window.scrollY <= 6) {
           window.scrollTo({ top: 0, left: 0, behavior: "auto" });
         }
         unlockScroll();
-      }, 860);
+      }, 740);
+
+      if (targetStage === "masked") {
+        settleTimerRef.current = setTimeout(() => {
+          settleTimerRef.current = null;
+          heroStageRef.current = "settled";
+          setHeroStage("settled");
+          if (video) video.pause();
+        }, 960);
+      }
     };
 
     triggerTransitionRef.current = runHeroTransition;
 
     if (prefersReduced || window.scrollY > 10) {
-      heroStageRef.current = "masked";
-      setHeroStage("masked");
+      heroStageRef.current = "settled";
+      setHeroStage("settled");
+      if (video) video.pause();
     }
 
     let touchStartY = 0;
@@ -159,7 +194,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
       if (window.scrollY > 6) {
         return;
       }
-      if (heroStageRef.current === "masked" && window.scrollY <= 6 && dy < 0) {
+      if (heroStageRef.current !== "video" && window.scrollY <= 6 && dy < 0) {
         e.preventDefault();
         e.stopPropagation();
         runHeroTransition("video");
@@ -192,7 +227,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
       if (window.scrollY > 6) {
         return;
       }
-      if (heroStageRef.current === "masked" && window.scrollY <= 6 && dy < -6) {
+      if (heroStageRef.current !== "video" && window.scrollY <= 6 && dy < -6) {
         e.preventDefault();
         e.stopPropagation();
         runHeroTransition("video");
@@ -214,7 +249,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
         e.preventDefault();
         runHeroTransition("masked");
       } else if (
-        heroStageRef.current === "masked" &&
+        heroStageRef.current !== "video" &&
         window.scrollY <= 6 &&
         (e.key === "ArrowUp" || e.key === "PageUp")
       ) {
@@ -231,7 +266,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
     const io = new IntersectionObserver(
       (entries) => {
         inView = Boolean(entries[0]?.isIntersecting);
-        if (inView) video?.play?.().catch(() => {});
+        if (inView && heroStageRef.current !== "settled") video?.play?.().catch(() => {});
         else video?.pause?.();
       },
       { threshold: 0.01 }
@@ -239,13 +274,17 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
     io.observe(section);
 
     const onVisibility = () => {
-      if (!document.hidden && inView) video?.play?.().catch(() => {});
+      if (!document.hidden && inView && heroStageRef.current !== "settled") {
+        video?.play?.().catch(() => {});
+      } else if (document.hidden) {
+        video?.pause?.();
+      }
     };
 
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
-      if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
+      clearHeroTimers();
       if (typeof window !== "undefined") window.__faHeroLocked = false;
       getLenis?.()?.start?.();
       io.disconnect();
@@ -257,7 +296,8 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
     };
   }, [getLenis]);
 
-  const isMasked = heroStage === "masked";
+  const isMasked = heroStage !== "video";
+  const isSettled = heroStage === "settled";
 
   return (
     <>
@@ -457,10 +497,12 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
         className="fa-hero-scroll-stage"
         aria-label="Fallen Angel Hero Showcase"
       >
-        <div className={`fa-hero-sticky ${isMasked ? "is-masked" : "is-video"}`}>
+        <div
+          className={`fa-hero-sticky ${isMasked ? "is-masked" : "is-video"} ${isSettled ? "is-settled" : ""}`}
+        >
           <div className="fa-hero-atmosphere-fallback" aria-hidden="true" />
 
-          {/* Layer 1 (z-0): Live fullscreen video playing continuously at 100% opacity */}
+          {/* Layer 1 (z-0): Live fullscreen video playing at 100% opacity, paused & hidden once settled */}
           <video
             ref={videoRef}
             className="fa-hero-video-source w-full h-full object-cover"
@@ -479,7 +521,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
 
           <div className="fa-hero-vignette" aria-hidden="true" />
 
-          {/* Layer 2 (z-10): Center-Origin Zoom-Out Multiply Knockout Mask (scale3d 22 -> 1 at 50% 50%) */}
+          {/* Layer 2 (z-10): Lightweight Center-Origin Multiply Knockout Mask (scale3d 7 -> 1 at 50% 50%) */}
           <div className="fa-multiply-knockout" aria-hidden="true">
             <div className="fa-multiply-portal-core" />
             <p className="fa-multiply-title font-black tracking-tighter text-center leading-none select-none">
@@ -495,17 +537,21 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
             </p>
           </div>
 
-          {/* Solid #FFFFFF crisp text fill layer: fills vertically over settled knockout letters (620ms -> 1040ms) */}
+          {/* Pure opacity solid white + subtle Bright Gold bottom tint layer (680ms -> 940ms, zero clip-path) */}
           <div className="fa-multiply-solid-fill" aria-hidden="true">
-            <p className="fa-multiply-solid-text font-black tracking-tighter text-center leading-none select-none">
-              <span>FALLEN</span>
-              <span>ANGEL</span>
-            </p>
+            <div className="fa-multiply-solid-wrap">
+              <p className="fa-multiply-solid-text font-black tracking-tighter text-center leading-none select-none">
+                FALLEN
+                <br />
+                ANGEL
+              </p>
+              <div className="fa-multiply-solid-gold-glow" />
+            </div>
           </div>
 
-          {/* Layer 3 (z-20): Pixel birds + Subtitle + 3D Buttons */}
+          {/* Layer 3 (z-20): Pixel birds mount ONLY after video pauses (> 950ms) */}
           <div className="fa-hero-birds-layer" aria-hidden="true">
-            <PixelBirdsCanvas density={24} />
+            {isSettled && <PixelBirdsCanvas density={24} />}
           </div>
 
           <h1 className="fa-sr-only">
@@ -565,7 +611,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
                 className="fa-counter-fill"
                 style={{
                   transform: isMasked ? "scaleX(1)" : "scaleX(0)",
-                  transition: "transform 800ms cubic-bezier(0.22, 1, 0.36, 1)",
+                  transition: "transform 700ms cubic-bezier(0.22, 1, 0.36, 1)",
                 }}
               />
             </div>
