@@ -287,11 +287,11 @@ body.no-scrollbar::-webkit-scrollbar,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding-bottom: clamp(135px, 21vh, 210px);
+  padding-bottom: clamp(160px, 25vh, 240px);
   pointer-events: none;
   transform-origin: 50% 50%;
-  transform: scale3d(22, 22, 1);
-  transition: transform 850ms cubic-bezier(0.65, 0, 0.35, 1);
+  transform: scale3d(20, 20, 1);
+  transition: transform 800ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 
@@ -299,7 +299,7 @@ body.no-scrollbar::-webkit-scrollbar,
   transform: scale3d(1, 1, 1);
 }
 
-/* Pure white portal stem at exact 50% 50% center: 22 * 0.06 = 1.32x viewport at t=0, wrapping inward smoothly to 0 */
+/* Pure white portal stem at exact 50% 50% center: 20 * 0.06 = 1.2x viewport at t=0, wrapping inward smoothly to 0 */
 .fa-multiply-portal-core {
   position: absolute;
   inset: 0;
@@ -308,8 +308,8 @@ body.no-scrollbar::-webkit-scrollbar,
   transform: scale3d(0.06, 0.06, 1);
   opacity: 1;
   transition:
-    transform 620ms cubic-bezier(0.65, 0, 0.35, 1),
-    opacity 500ms cubic-bezier(0.65, 0, 0.35, 1);
+    transform 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 480ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, opacity;
 }
 
@@ -345,14 +345,14 @@ body.no-scrollbar::-webkit-scrollbar,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding-bottom: clamp(135px, 21vh, 210px);
+  padding-bottom: clamp(160px, 25vh, 240px);
   pointer-events: none;
   transform-origin: 50% 50%;
-  transform: scale3d(22, 22, 1);
+  transform: scale3d(20, 20, 1);
   opacity: 0;
   transition:
-    transform 850ms cubic-bezier(0.65, 0, 0.35, 1),
-    opacity 450ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
+    transform 800ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 380ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
   will-change: transform, opacity;
 }
 
@@ -360,8 +360,8 @@ body.no-scrollbar::-webkit-scrollbar,
   transform: scale3d(1, 1, 1);
   opacity: 1;
   transition:
-    transform 850ms cubic-bezier(0.65, 0, 0.35, 1),
-    opacity 550ms cubic-bezier(0.65, 0, 0.35, 1) 260ms;
+    transform 800ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 500ms cubic-bezier(0.22, 1, 0.36, 1) 240ms;
 }
 
 .fa-multiply-outline-text {
@@ -381,20 +381,63 @@ body.no-scrollbar::-webkit-scrollbar,
   display: block;
 }
 
-/* Layer 3: Pixel birds + lower Hero copy & 3D CTAs (fade in delayed 650ms AFTER video wraps into text) */
+/* Solid #FFFFFF extra-bold fill layer directly aligned atop knockout text (fills up 620ms -> 1040ms) */
+.fa-multiply-solid-fill {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: clamp(160px, 25vh, 240px);
+  pointer-events: none;
+  opacity: 0;
+  clip-path: inset(100% 0% 0% 0%);
+  transition:
+    opacity 260ms ease-out 0ms,
+    clip-path 260ms ease-out 0ms;
+  will-change: opacity, clip-path;
+}
+
+.fa-hero-sticky.is-masked .fa-multiply-solid-fill {
+  opacity: 1;
+  clip-path: inset(0% 0% 0% 0%);
+  transition:
+    opacity 420ms ease-out 620ms,
+    clip-path 420ms ease-out 620ms;
+}
+
+.fa-multiply-solid-text {
+  margin: 0;
+  color: #ffffff;
+  font-family: var(--fa-font-display), "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  font-size: clamp(54px, 9.4vw, 128px);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  text-align: center;
+  user-select: none;
+}
+
+.fa-multiply-solid-text span {
+  display: block;
+}
+
+/* Layer 3: Pixel birds + lower Hero copy & 3D CTAs (fade in gently right as text fills solid) */
 .fa-hero-birds-layer {
   position: absolute;
   inset: 0;
   z-index: 20;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 420ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
+  transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
   will-change: opacity;
 }
 
 .fa-hero-sticky.is-masked .fa-hero-birds-layer {
   opacity: 1;
-  transition: opacity 600ms cubic-bezier(0.65, 0, 0.35, 1) 650ms;
+  transition: opacity 600ms cubic-bezier(0.22, 1, 0.36, 1) 720ms;
 }
 
 .fa-pixel-birds-canvas {
@@ -408,7 +451,7 @@ body.no-scrollbar::-webkit-scrollbar,
 .fa-hero-lower {
   position: absolute;
   left: 50%;
-  top: clamp(325px, calc(50% + 26px), 500px);
+  top: clamp(350px, calc(50% + 48px), 530px);
   bottom: auto;
   transform: translate3d(-50%, 16px, 0);
   z-index: 20;
@@ -418,12 +461,12 @@ body.no-scrollbar::-webkit-scrollbar,
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  margin-top: 0;
+  margin-top: 16px;
   opacity: 0;
   pointer-events: none;
   transition:
-    opacity 320ms cubic-bezier(0.65, 0, 0.35, 1) 0ms,
-    transform 320ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
   will-change: transform, opacity;
 }
 
@@ -432,8 +475,8 @@ body.no-scrollbar::-webkit-scrollbar,
   transform: translate3d(-50%, 0, 0);
   pointer-events: auto;
   transition:
-    opacity 600ms cubic-bezier(0.65, 0, 0.35, 1) 650ms,
-    transform 600ms cubic-bezier(0.65, 0, 0.35, 1) 650ms;
+    opacity 550ms cubic-bezier(0.22, 1, 0.36, 1) 700ms,
+    transform 550ms cubic-bezier(0.22, 1, 0.36, 1) 700ms;
 }
 
 .fa-hero-eyebrow {

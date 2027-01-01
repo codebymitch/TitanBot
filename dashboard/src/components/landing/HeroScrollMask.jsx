@@ -495,7 +495,15 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
             </p>
           </div>
 
-          {/* Layer 3 (z-20): Pixel birds + Subtitle + 3D Buttons (delayed 650ms after video wraps into text) */}
+          {/* Solid #FFFFFF crisp text fill layer: fills vertically over settled knockout letters (620ms -> 1040ms) */}
+          <div className="fa-multiply-solid-fill" aria-hidden="true">
+            <p className="fa-multiply-solid-text font-black tracking-tighter text-center leading-none select-none">
+              <span>FALLEN</span>
+              <span>ANGEL</span>
+            </p>
+          </div>
+
+          {/* Layer 3 (z-20): Pixel birds + Subtitle + 3D Buttons */}
           <div className="fa-hero-birds-layer" aria-hidden="true">
             <PixelBirdsCanvas density={24} />
           </div>
@@ -557,7 +565,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
                 className="fa-counter-fill"
                 style={{
                   transform: isMasked ? "scaleX(1)" : "scaleX(0)",
-                  transition: "transform 850ms cubic-bezier(0.65, 0, 0.35, 1)",
+                  transition: "transform 800ms cubic-bezier(0.22, 1, 0.36, 1)",
                 }}
               />
             </div>
