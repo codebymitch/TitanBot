@@ -317,15 +317,20 @@ async function exchangeOAuthCode(code, redirectUri, req = null) {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
-  });
+  }, { timeoutMs: 15_000 });
 }
 
-async function buildGuildList(accessToken, { bypassBotCache = false } = {}) {
+async function buildGuildList(userAccessToken, { bypassCache = false, bypassBotCache = false } = {}) {
+  const resolvedBypassCache = Boolean(bypassCache || bypassBotCache);
   const [guilds, botGuildIds] = await Promise.all([
-    discordFetch(`${DISCORD_API}/users/@me/guilds`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    }),
-    fetchBotGuildIds({ bypassCache }),
+    discordFetch(
+      `${DISCORD_API}/users/@me/guilds`,
+      {
+        headers: { Authorization: `Bearer ${userAccessToken}` },
+      },
+      { timeoutMs: 15_000 }
+    ),
+    fetchBotGuildIds({ bypassCache: resolvedBypassCache }),
   ]);
 
   return (Array.isArray(guilds) ? guilds : []).map((guild) => ({
@@ -1982,10 +1987,14 @@ async function routeApiRequest(req, res, pathname, url) {
     try {
       const exactRedirectUri = (stateData.redirectUri || cfg.redirectUri).replace(/\/+$/, '');
       const token = await exchangeOAuthCode(code, exactRedirectUri, req);
-      const user = await discordFetch(`${DISCORD_API}/users/@me`, {
-        headers: { Authorization: `Bearer ${token.access_token}` },
-      });
-      const guilds = await buildGuildList(token.access_token, { bypassBotCache: true });
+      const user = await discordFetch(
+        `${DISCORD_API}/users/@me`,
+        {
+          headers: { Authorization: `Bearer ${token.access_token}` },
+        },
+        { timeoutMs: 15_000 }
+      );
+      const guilds = await buildGuildList(token.access_token, { bypassCache: true, bypassBotCache: true });
 
       const sessionId = randomToken(32);
       const csrfToken = randomToken(24);
@@ -2100,29 +2109,37 @@ async function routeApiRequest(req, res, pathname, url) {
 
   // Session check
   if (pathname === '/api/session' && req.method === 'GET') {
-    const auth = await getAuthenticatedSession(req);
-    if (!auth) {
-      return sendJson(req, res, 200, { authenticated: false });
-    }
+    try {
+      const auth = await getAuthenticatedSession(req);
+      if (!auth) {
+        return sendJson(req, res, 200, { authenticated: false });
+      }
 
-    let csrfToken = auth.data.csrfToken;
-    if (!csrfToken) {
-      csrfToken = randomToken(24);
-      auth.data.csrfToken = csrfToken;
-      await saveSession(auth.sessionId, auth.data, 86400);
-    }
-    if (!parseCookies(req).fa_csrf) {
-      setCookie(res, 'fa_csrf', csrfToken, { maxAge: 86400, httpOnly: false, req });
-    }
+      let csrfToken = auth.data.csrfToken;
+      if (!csrfToken) {
+        csrfToken = randomToken(24);
+        auth.data.csrfToken = csrfToken;
+        await saveSession(auth.sessionId, auth.data, 86400);
+      }
+      if (!parseCookies(req).fa_csrf) {
+        setCookie(res, 'fa_csrf', csrfToken, { maxAge: 86400, httpOnly: false, req });
+      }
 
-    const botOwner = isDashboardBotOwner(auth.data.user.id);
-    return sendJson(req, res, 200, {
-      authenticated: true,
-      isBotOwner: botOwner,
-      user: { ...auth.data.user, isBotOwner: botOwner },
-      guilds: auth.data.guilds || [],
-      csrfToken,
-    });
+      const botOwner = isDashboardBotOwner(auth.data.user.id);
+      return sendJson(req, res, 200, {
+        authenticated: true,
+        isBotOwner: botOwner,
+        user: { ...auth.data.user, isBotOwner: botOwner },
+        guilds: auth.data.guilds || [],
+        csrfToken,
+      });
+    } catch (error) {
+      console.error('Session check error (cold-start/DB):', error);
+      return sendJson(req, res, 503, {
+        authenticated: false,
+        error: 'Session service temporarily unavailable while waking up. Please try again.',
+      });
+    }
   }
 
   // Refresh guild list on demand (checks live Discord bot presence via Discord REST)

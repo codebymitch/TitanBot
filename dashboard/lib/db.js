@@ -192,7 +192,7 @@ export function getPool() {
       connectionString: dbUrl,
       max: process.env.VERCEL ? 3 : 10,
       idleTimeoutMillis: 15_000,
-      connectionTimeoutMillis: 12_000,
+      connectionTimeoutMillis: 15_000,
       ssl: needsSsl ? { rejectUnauthorized: false } : false,
     });
     pool.on('error', (err) => {

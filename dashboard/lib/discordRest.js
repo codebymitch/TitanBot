@@ -47,7 +47,7 @@ export function getBotToken() {
   return (process.env.DISCORD_TOKEN || process.env.DISCORD_BOT_TOKEN || '').trim();
 }
 
-export async function discordFetch(pathOrUrl, options = {}, { timeoutMs = 5000 } = {}) {
+export async function discordFetch(pathOrUrl, options = {}, { timeoutMs = 15000 } = {}) {
   if (circuit.openedAt > 0) {
     if (Date.now() - circuit.openedAt < circuit.resetMs) {
       const err = new Error('Discord API temporarily unavailable (circuit open).');
@@ -91,7 +91,7 @@ export async function discordFetch(pathOrUrl, options = {}, { timeoutMs = 5000 }
   return data;
 }
 
-export async function botRest(path, options = {}, timeoutMs = 5000) {
+export async function botRest(path, options = {}, timeoutMs = 15000) {
   const token = getBotToken();
   if (!token) {
     const err = new Error('DISCORD_TOKEN is not configured in environment variables.');
