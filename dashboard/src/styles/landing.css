@@ -244,7 +244,7 @@ body.no-scrollbar::-webkit-scrollbar,
     linear-gradient(180deg, #090a0f 0%, #070709 100%);
 }
 
-/* Native 1:1 Video Layer — always full brightness underneath SVG mask */
+/* Layer 1: Native 1:1 Video Layer — continuously playing at 100% brightness underneath */
 .fa-hero-video-source {
   position: absolute;
   inset: 0;
@@ -253,6 +253,7 @@ body.no-scrollbar::-webkit-scrollbar,
   object-fit: cover;
   object-position: center;
   transform: none;
+  opacity: 1;
   filter: contrast(1.06) brightness(0.96);
   z-index: 0;
   pointer-events: none;
@@ -265,60 +266,135 @@ body.no-scrollbar::-webkit-scrollbar,
   pointer-events: none;
   background:
     radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.03), transparent 62%),
-    linear-gradient(180deg, rgba(9, 9, 11, 0.42) 0%, rgba(9, 9, 11, 0.08) 32%, rgba(9, 9, 11, 0.72) 100%);
+    linear-gradient(180deg, rgba(9, 9, 11, 0.38) 0%, rgba(9, 9, 11, 0.06) 36%, rgba(9, 9, 11, 0.72) 100%);
   opacity: 1;
   transition: opacity 650ms cubic-bezier(0.65, 0, 0.35, 1);
   will-change: opacity;
 }
 
-.fa-hero-vignette.is-masked {
+.fa-hero-sticky.is-masked .fa-hero-vignette {
   opacity: 0;
 }
 
-.fa-hero-svg-overlay {
+/* Layer 2: Center-Origin Multiply Knockout Mask (#09090B bg * video = black; #FFFFFF text * video = 100% video) */
+.fa-multiply-knockout {
   position: absolute;
   inset: 0;
-  z-index: 2;
-  width: 100%;
-  height: 100%;
-  display: block;
+  z-index: 10;
+  background: #09090b;
+  mix-blend-mode: multiply;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: clamp(135px, 21vh, 210px);
   pointer-events: none;
-}
-
-.fa-svg-mask-portal {
-  transform-box: view-box;
-  transform-origin: 50% 34%;
-  transition:
-    transform 750ms cubic-bezier(0.65, 0, 0.35, 1),
-    opacity 650ms cubic-bezier(0.65, 0, 0.35, 1);
-  will-change: transform, opacity;
-}
-
-.fa-svg-mask-letters {
-  transform-box: view-box;
-  transform-origin: 50% 34%;
-  transition: transform 750ms cubic-bezier(0.65, 0, 0.35, 1);
+  transform-origin: 50% 50%;
+  transform: scale3d(22, 22, 1);
+  transition: transform 850ms cubic-bezier(0.65, 0, 0.35, 1);
   will-change: transform;
 }
 
-.fa-svg-text-outline {
-  opacity: 0;
-  transform-box: view-box;
-  transform-origin: 50% 34%;
+.fa-hero-sticky.is-masked .fa-multiply-knockout {
+  transform: scale3d(1, 1, 1);
+}
+
+/* Pure white portal stem at exact 50% 50% center: 22 * 0.06 = 1.32x viewport at t=0, wrapping inward smoothly to 0 */
+.fa-multiply-portal-core {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  transform-origin: 50% 50%;
+  transform: scale3d(0.06, 0.06, 1);
+  opacity: 1;
   transition:
-    opacity 650ms cubic-bezier(0.65, 0, 0.35, 1),
-    transform 750ms cubic-bezier(0.65, 0, 0.35, 1);
+    transform 620ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 500ms cubic-bezier(0.65, 0, 0.35, 1);
   will-change: transform, opacity;
 }
 
+.fa-hero-sticky.is-masked .fa-multiply-portal-core {
+  transform: scale3d(0, 0, 1);
+  opacity: 0;
+}
+
+.fa-multiply-title {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  color: #ffffff;
+  font-family: var(--fa-font-display), "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  font-size: clamp(54px, 9.4vw, 128px);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  text-align: center;
+  user-select: none;
+}
+
+.fa-multiply-title span {
+  display: block;
+}
+
+/* Crisp 1.5px edge outline synchronized cleanly with the same 50% 50% zoom-out */
+.fa-multiply-outline {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: clamp(135px, 21vh, 210px);
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  transform: scale3d(22, 22, 1);
+  opacity: 0;
+  transition:
+    transform 850ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 450ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
+  will-change: transform, opacity;
+}
+
+.fa-hero-sticky.is-masked .fa-multiply-outline {
+  transform: scale3d(1, 1, 1);
+  opacity: 1;
+  transition:
+    transform 850ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 550ms cubic-bezier(0.65, 0, 0.35, 1) 260ms;
+}
+
+.fa-multiply-outline-text {
+  margin: 0;
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.24);
+  font-family: var(--fa-font-display), "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  font-size: clamp(54px, 9.4vw, 128px);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  text-align: center;
+  user-select: none;
+}
+
+.fa-multiply-outline-text span {
+  display: block;
+}
+
+/* Layer 3: Pixel birds + lower Hero copy & 3D CTAs (fade in delayed 650ms AFTER video wraps into text) */
 .fa-hero-birds-layer {
   position: absolute;
   inset: 0;
-  z-index: 3;
+  z-index: 20;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 650ms cubic-bezier(0.65, 0, 0.35, 1);
+  transition: opacity 420ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
   will-change: opacity;
+}
+
+.fa-hero-sticky.is-masked .fa-hero-birds-layer {
+  opacity: 1;
+  transition: opacity 600ms cubic-bezier(0.65, 0, 0.35, 1) 650ms;
 }
 
 .fa-pixel-birds-canvas {
@@ -332,10 +408,10 @@ body.no-scrollbar::-webkit-scrollbar,
 .fa-hero-lower {
   position: absolute;
   left: 50%;
-  top: 380px;
+  top: clamp(325px, calc(50% + 26px), 500px);
   bottom: auto;
-  transform: translate3d(-50%, 0, 0);
-  z-index: 5;
+  transform: translate3d(-50%, 16px, 0);
+  z-index: 20;
   width: min(92%, 740px);
   text-align: center;
   display: flex;
@@ -343,6 +419,21 @@ body.no-scrollbar::-webkit-scrollbar,
   align-items: center;
   gap: 14px;
   margin-top: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 320ms cubic-bezier(0.65, 0, 0.35, 1) 0ms,
+    transform 320ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
+  will-change: transform, opacity;
+}
+
+.fa-hero-sticky.is-masked .fa-hero-lower {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0);
+  pointer-events: auto;
+  transition:
+    opacity 600ms cubic-bezier(0.65, 0, 0.35, 1) 650ms,
+    transform 600ms cubic-bezier(0.65, 0, 0.35, 1) 650ms;
 }
 
 .fa-hero-eyebrow {
@@ -358,13 +449,6 @@ body.no-scrollbar::-webkit-scrollbar,
   letter-spacing: 0.04em;
   color: #e5e7eb;
   white-space: nowrap;
-  opacity: 0;
-  will-change: transform, opacity;
-}
-
-.fa-hero-tagline {
-  opacity: 0;
-  will-change: transform, opacity;
 }
 
 .fa-hero-headline {
@@ -390,8 +474,6 @@ body.no-scrollbar::-webkit-scrollbar,
   flex-wrap: wrap;
   justify-content: center;
   gap: 14px;
-  opacity: 0;
-  will-change: transform, opacity;
 }
 
 .fa-hero-scroll-cue {
@@ -399,7 +481,7 @@ body.no-scrollbar::-webkit-scrollbar,
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%);
-  z-index: 5;
+  z-index: 20;
   background: transparent;
   border: 0;
   min-height: 44px;
@@ -412,6 +494,14 @@ body.no-scrollbar::-webkit-scrollbar,
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.24em;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 350ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.fa-hero-sticky.is-masked .fa-hero-scroll-cue {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .fa-scroll-cue-line {
