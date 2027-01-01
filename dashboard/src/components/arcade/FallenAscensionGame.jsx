@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Crown, RotateCcw, Sparkles, Wind, Zap } from 'lucide-react';
+import { RotateCcw, Sparkles, Wind, Zap } from 'lucide-react';
 
 const BEST_SCORE_KEY = 'fa_ascension_best_score';
 
@@ -419,7 +419,9 @@ export default function FallenAscensionGame({ participants = [], currentUser = n
       {/* Top Right Voice Party High Scores */}
       <div className="fa-ascension-party">
         <div className="fa-ascension-party-head">
-          <Crown size={12} style={{ color: '#F5C418' }} />
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="#F5C418" stroke="#F5C418" strokeWidth="1.6" aria-hidden="true">
+            <path d="M2.5 18.5h19v2h-19zM3 7l4.8 4.2L12 4.5l4.2 6.7L21 7l-2.1 9.5H5.1L3 7z" />
+          </svg>
           <span>VOICE PARTY HIGH SCORES</span>
         </div>
         <div className="fa-ascension-party-list">

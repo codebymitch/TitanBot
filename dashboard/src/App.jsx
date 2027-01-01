@@ -9,8 +9,10 @@ import DocsPage from "./pages/DocsPage";
 import PricingPage from "./pages/PricingPage";
 import AboutPage from "./pages/AboutPage";
 import StatusPage from "./pages/StatusPage";
-import { ShimmerText } from "./components/motion/MotionPrimitives";
+import { ShimmerText, useToast } from "./components/motion/MotionPrimitives";
 import { useSmoothScroll } from "./components/SmoothScroll";
+import SplashLoader from "./components/SplashLoader";
+import { NotFoundPage } from "./components/ErrorPages";
 import { isActivityRoute } from "./utils/activityDetect";
 import { applyWebSettings, loadWebSettings } from "./utils/webSettings";
 
@@ -104,10 +106,16 @@ function parseRouteFromLocation() {
     return { view: qView || "servers", guildId: qGuild };
   }
 
-  return { view: "landing", guildId: null };
+  if (pathname === "/") {
+    return { view: "landing", guildId: null };
+  }
+
+  return { view: "not_found", path: pathname, guildId: null };
 }
 
 export default function App() {
+  const toast = useToast();
+  const [notFoundPath, setNotFoundPath] = useState("");
   const [screen, setScreen] = useState(() => {
     const initial = parseRouteFromLocation();
     if (initial.view === "activity") return "activity";
@@ -117,6 +125,7 @@ export default function App() {
     if (initial.view === "pricing") return "pricing";
     if (initial.view === "about") return "about";
     if (initial.view === "status") return "status";
+    if (initial.view === "not_found") return "not_found";
     if (initial.view === "servers" || initial.view === "dashboard" || initial.view === "member") {
       return "loading";
     }
@@ -216,6 +225,45 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const authStatus = params.get("auth");
+    if (!authStatus) return;
+    if (authStatus === "cancelled") {
+      toast?.push?.("Discord sign-in was cancelled", "No changes were made. Sign in whenever you're ready.");
+    } else if (authStatus === "error") {
+      toast?.push?.("Discord sign-in failed", "Authorization could not be completed. Please try again.");
+    }
+    params.delete("auth");
+    params.delete("reason");
+    const qs = params.toString();
+    window.history.replaceState({}, "", `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`);
+  }, [toast]);
+
+  useEffect(() => {
+    const onPageShow = async (event) => {
+      const route = parseRouteFromLocation();
+      const isProtected = route.view === "dashboard" || route.view === "servers" || route.view === "member";
+      if (!isProtected) return;
+      const hasCsrf = typeof document !== "undefined" && document.cookie.includes("fa_csrf=");
+      if (event.persisted || !hasCsrf) {
+        try {
+          const data = await apiRequest("/api/session", { timeoutMs: 6000 });
+          if (!data?.authenticated) {
+            setSession(null);
+            setSelectedServer(null);
+            window.location.replace("/");
+          }
+        } catch {
+          window.location.replace("/");
+        }
+      }
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  useEffect(() => {
     const initial = parseRouteFromLocation();
     if (initial.view === "activity") {
       setScreen("activity");
@@ -233,6 +281,11 @@ export default function App() {
     }
     if (initial.view === "terms" || initial.view === "privacy" || initial.view === "about" || initial.view === "status") {
       setScreen(initial.view);
+      return;
+    }
+    if (initial.view === "not_found") {
+      setNotFoundPath(initial.path || "");
+      setScreen("not_found");
       return;
     }
     if (initial.view === "servers" || initial.view === "dashboard" || initial.view === "member") {
@@ -260,6 +313,11 @@ export default function App() {
       }
       if (route.view === "terms" || route.view === "privacy" || route.view === "about" || route.view === "status") {
         setScreen(route.view);
+        return;
+      }
+      if (route.view === "not_found") {
+        setNotFoundPath(route.path || "");
+        setScreen("not_found");
         return;
       }
       if (route.view === "landing") {
@@ -389,7 +447,9 @@ export default function App() {
   };
 
   function logout() {
-    window.location.href = "/auth/logout";
+    setSession(null);
+    setSelectedServer(null);
+    window.location.replace("/auth/logout");
   }
 
   const routeKey = `${screen}:${docsSlug}:${selectedServer?.id || ""}:${dashboardInitialTab}`;
@@ -413,14 +473,11 @@ export default function App() {
     }
 
     if (screen === "loading") {
-      return (
-        <div className="loading-screen" aria-busy="true">
-          <div className="loading-logo">
-            <ShimmerText>FALLENANGEL</ShimmerText>
-          </div>
-          <div className="loading-line" />
-        </div>
-      );
+      return <SplashLoader />;
+    }
+
+    if (screen === "not_found") {
+      return <NotFoundPage path={notFoundPath} onHome={navigateToLanding} />;
     }
 
     if (screen === "about") {

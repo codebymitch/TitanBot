@@ -11,6 +11,7 @@ import { getGuildConfig } from '../services/config/guildConfig.js';
 import { getCommandPrefix, getBotMessage, isBotOwner, isCommandCategoryEnabled, isMaintenanceMode } from '../config/bot.js';
 import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abuseProtection.js';
 import { createEmbed } from '../utils/embeds.js';
+import { getTicketData } from '../utils/database.js';
 import { isCommandEnabled, isCommandAllowedForContext } from '../services/commandAccessService.js';
 import { evaluateMessageAutoMod } from '../services/moderation/autoModService.js';
 import { findMatchingCustomCommand, executeCustomCommand } from '../services/customCommandService.js';
@@ -27,6 +28,54 @@ import {
 
 const MESSAGE_XP_RATE_LIMIT_ATTEMPTS = 12;
 const MESSAGE_XP_RATE_LIMIT_WINDOW_MS = 10000;
+const ticketHelperCooldowns = new Map();
+
+async function handleProTicketAutoHelper(message, client, guildConfig) {
+  try {
+    const enabled = Boolean(
+      guildConfig?.tickets?.autoHelperEnabled || guildConfig?.proFeatures?.ticketAutoHelperEnabled
+    );
+    if (!enabled || !message?.content) return;
+
+    const now = Date.now();
+    const lastRepliedAt = ticketHelperCooldowns.get(message.channel.id) || 0;
+    if (now - lastRepliedAt < 15_000) return;
+
+    const ticketData = await getTicketData(message.guild.id, message.channel.id).catch(() => null);
+    if (!ticketData || ticketData.status === 'closed') return;
+
+    const { getGuildEntitlement } = await import('../services/premiumService.js');
+    const entitlement = await getGuildEntitlement(client, message.guild.id).catch(() => null);
+    if (!entitlement?.isPro) return;
+
+    const faqs =
+      (Array.isArray(guildConfig?.proFeatures?.ticketFaqEntries) && guildConfig.proFeatures.ticketFaqEntries.length
+        ? guildConfig.proFeatures.ticketFaqEntries
+        : guildConfig?.tickets?.faqEntries) || [];
+
+    const lower = message.content.toLowerCase();
+    const matched = faqs.find((faq) => {
+      const kws = String(faq.keywords || '')
+        .split(',')
+        .map((k) => k.trim().toLowerCase())
+        .filter(Boolean);
+      return kws.some((kw) => lower.includes(kw));
+    });
+
+    if (!matched) return;
+
+    ticketHelperCooldowns.set(message.channel.id, now);
+    const embed = createEmbed({
+      title: '👑 Ticket Auto-Helper',
+      description: matched.answer,
+      color: 'info',
+      footer: { text: 'Automated FAQ Response • Staff will also review your ticket soon.' },
+    });
+    await message.reply({ embeds: [embed], allowedMentions: { repliedUser: false } }).catch(() => {});
+  } catch (err) {
+    logger.debug('Pro Ticket Auto-Helper skipped:', err?.message || err);
+  }
+}
 
 export default {
   name: Events.MessageCreate,
@@ -41,6 +90,8 @@ export default {
       if (autoModBlocked) {
         return;
       }
+
+      await handleProTicketAutoHelper(message, client, guildConfig);
 
       const countingProcessed = await handleCountingGame(message, client);
       if (countingProcessed) {

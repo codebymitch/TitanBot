@@ -536,6 +536,105 @@ async function applyAutoModPunishment(message, client, guildConfig, automod, vio
   });
 }
 
+const PHISHING_PATTERNS = [
+  /(?:free|claim|gift|airdrop).{0,24}(?:nitro|steam|crypto|usdt|eth|btc|robux|vbucks)/i,
+  /(?:connect\s+wallet|seed\s+phrase|recovery\s+phrase|12\s*words|metamask\s+verify)/i,
+  /(?:dlscord|discorcl|disc0rd|steamcornmunity|stearncommunity)\.[a-z]{2,}/i,
+  /\[https?:\/\/[^\]]+\]\(https?:\/\/[^)]+\)/i,
+];
+
+const SEVERE_TOXIC_PATTERNS = [
+  /\b(?:kill\s+your\s*self|kys|go\s+die|hang\s+yourself|hope\s+you\s+die)\b/i,
+  /\b(?:doxx?\s+you|swat\s+you|leak\s+your\s+(?:ip|address|dox))\b/i,
+];
+
+function normalizeObfuscation(text) {
+  return String(text || '')
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/0/g, 'o')
+    .replace(/1/g, 'i')
+    .replace(/3/g, 'e')
+    .replace(/4/g, 'a')
+    .replace(/5/g, 's')
+    .replace(/@/g, 'a');
+}
+
+async function detectAiSmartViolation(message, automod, client, guildConfig) {
+  const aiEnabled = Boolean(automod?.aiSmartEnabled || guildConfig?.proFeatures?.aiAutoModEnabled);
+  if (!aiEnabled) return null;
+
+  const text = String(message?.content || '').trim();
+  if (!text || text.length < 4) return null;
+
+  const { getGuildEntitlement } = await import('../premiumService.js');
+  const entitlement = await getGuildEntitlement(client, message.guild.id).catch(() => null);
+  if (!entitlement?.isPro) return null;
+
+  const normalized = normalizeObfuscation(text);
+  let riskScore = 0;
+  const matchedReasons = [];
+
+  for (const re of PHISHING_PATTERNS) {
+    if (re.test(text) || re.test(normalized)) {
+      riskScore += 75;
+      matchedReasons.push('suspected phishing / scam bait');
+      break;
+    }
+  }
+
+  for (const re of SEVERE_TOXIC_PATTERNS) {
+    if (re.test(text) || re.test(normalized)) {
+      riskScore += 70;
+      matchedReasons.push('severe toxic harassment / self-harm threat');
+      break;
+    }
+  }
+
+  if (/@everyone|@here/i.test(text) && /https?:\/\//i.test(text)) {
+    riskScore += 30;
+    matchedReasons.push('mass-ping with external link');
+  }
+
+  // Optional OpenAI moderation enrichment if OPENAI_API_KEY is configured in environment
+  const openAiKey = (process.env.OPENAI_API_KEY || '').trim();
+  if (openAiKey && riskScore < 65 && text.length >= 12) {
+    try {
+      const res = await fetch('https://api.openai.com/v1/moderations', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${openAiKey}`,
+        },
+        body: JSON.stringify({ model: 'omni-moderation-latest', input: text.slice(0, 1200) }),
+        signal: AbortSignal.timeout(2200),
+      });
+      if (res.ok) {
+        const modJson = await res.json();
+        const flagged = Boolean(modJson?.results?.[0]?.flagged);
+        if (flagged) {
+          riskScore += 80;
+          matchedReasons.push('AI moderation safety threshold exceeded');
+        }
+      }
+    } catch {
+      // Non-blocking fallback to deterministic AI scoring
+    }
+  }
+
+  const sensitivity = automod?.aiSensitivity || 'balanced';
+  const threshold = sensitivity === 'strict' ? 45 : sensitivity === 'relaxed' ? 85 : 65;
+
+  if (riskScore >= threshold) {
+    return {
+      category: 'AI Smart Shield',
+      detail: `Blocked by Pro AI Auto-Mod (${matchedReasons.join(', ') || 'context safety score'})`,
+      offendingMessageIds: [],
+    };
+  }
+  return null;
+}
+
 export async function evaluateMessageAutoMod(message, client, guildConfig) {
   try {
     if (!message?.guild || !message?.author) return false;
@@ -567,7 +666,8 @@ export async function evaluateMessageAutoMod(message, client, guildConfig) {
         : null)
       || detectMentionViolation(message, automod)
       || detectLinkViolation(message.content, automod)
-      || detectCapsViolation(message.content, automod);
+      || detectCapsViolation(message.content, automod)
+      || (await detectAiSmartViolation(message, automod, client, guildConfig));
 
     if (!violation) return false;
 

@@ -153,14 +153,24 @@ export function parseCookies(req) {
 }
 
 export function setCookie(res, name, value, options = {}) {
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+  const reqProto = String(options.req?.headers?.['x-forwarded-proto'] || '').toLowerCase();
+  const useSecure =
+    options.secure === true || (options.secure !== false && (isProd || reqProto === 'https'));
+
   const parts = [
     `${name}=${encodeURIComponent(value)}`,
     `Path=${options.path || '/'}`,
     `SameSite=${options.sameSite || 'Lax'}`,
   ];
-  if (options.maxAge !== undefined) parts.push(`Max-Age=${options.maxAge}`);
+  if (options.maxAge !== undefined) {
+    parts.push(`Max-Age=${options.maxAge}`);
+    if (options.maxAge <= 0) {
+      parts.push('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+    }
+  }
   if (options.httpOnly !== false) parts.push('HttpOnly');
-  if (options.secure !== false) parts.push('Secure');
+  if (useSecure) parts.push('Secure');
 
   const cookie = parts.join('; ');
   const existing = res.getHeader('Set-Cookie');
@@ -170,8 +180,8 @@ export function setCookie(res, name, value, options = {}) {
   ]);
 }
 
-export function clearCookie(res, name, httpOnly = true) {
-  setCookie(res, name, '', { maxAge: 0, httpOnly });
+export function clearCookie(res, name, httpOnly = true, options = {}) {
+  setCookie(res, name, '', { ...options, maxAge: 0, httpOnly });
 }
 
 export function getClientIp(req) {
@@ -220,7 +230,9 @@ export function applySecurityHeaders(res) {
 export async function sendJson(req, res, status, data) {
   applySecurityHeaders(res);
   res.statusCode = status;
-  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
   const jsonStr = JSON.stringify(data);
@@ -254,7 +266,9 @@ export function sendRedirect(res, url) {
   applySecurityHeaders(res);
   res.statusCode = 302;
   res.setHeader('Location', url);
-  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   res.end();
 }
 
@@ -320,11 +334,12 @@ export function verifyCsrfAndOrigin(req, frontendUrl) {
   const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
   const allowedOrigins = new Set(
     [
-      frontendUrl.replace(/\/$/, ''),
+      frontendUrl.replace(/\/+$/, ''),
+      process.env.NEXT_PUBLIC_APP_URL ? process.env.NEXT_PUBLIC_APP_URL.trim().replace(/\/+$/, '') : '',
       'https://fallen-angel-ruby.vercel.app',
-      process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.replace(/\/$/, '')}` : '',
+      process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.replace(/\/+$/, '')}` : '',
       process.env.VERCEL_PROJECT_PRODUCTION_URL
-        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/\/$/, '')}`
+        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/\/+$/, '')}`
         : '',
       ...(!isProd
         ? ['http://localhost:5173', 'http://localhost:3001', 'http://127.0.0.1:5173', 'http://127.0.0.1:3001']

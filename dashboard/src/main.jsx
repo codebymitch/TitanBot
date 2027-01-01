@@ -8,16 +8,19 @@ import "./styles/landing.css";
 import "./styles/sapphire.css";
 import App from "./App";
 import SmoothScroll from "./components/SmoothScroll";
+import { AppErrorBoundary } from "./components/ErrorPages";
 import { MotionConfig, ToastProvider } from "./components/motion/MotionPrimitives";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <MotionConfig reducedMotion="never">
-      <SmoothScroll>
-        <ToastProvider>
-          <App />
-        </ToastProvider>
-      </SmoothScroll>
-    </MotionConfig>
+    <AppErrorBoundary>
+      <MotionConfig reducedMotion="never">
+        <SmoothScroll>
+          <ToastProvider>
+            <App />
+          </ToastProvider>
+        </SmoothScroll>
+      </MotionConfig>
+    </AppErrorBoundary>
   </React.StrictMode>
 );

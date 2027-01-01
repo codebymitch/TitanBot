@@ -4,6 +4,8 @@ import { apiRequest } from '../../api';
 import {
   ChannelSelect,
   ModuleHeader,
+  ProBadge,
+  ProFeatureLock,
   RoleSelect,
   SettingRow,
   SettingsCard,
@@ -12,7 +14,7 @@ import {
   UnsavedChangesBar,
 } from '../UiPrimitives';
 
-export default function TicketsPanel({ serverId, bundle, patchConfig, runAction, reloadBundle }) {
+export default function TicketsPanel({ serverId, bundle, patchConfig, runAction, reloadBundle, onRequestUnlock }) {
   const meta = bundle?.metadata || {};
   const guildConfig = bundle?.guildConfig || {};
   const tickets = bundle?.tickets || [];
@@ -235,6 +237,44 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
             />
           </SettingRow>
         </SettingsCard>
+
+        <ProFeatureLock
+          isPro={isPro}
+          featureName="Ticket Auto-Helper & Permanent Transcripts"
+          description="Instant FAQ auto-replies inside support tickets plus unlimited transcript retention with 1-click HTML & PDF export."
+          onRequestUnlock={onRequestUnlock}
+        >
+          <SettingsCard
+            title="Ticket Auto-Helper & Permanent Transcripts"
+            description="Instant FAQ assistance for members + unlimited transcript retention."
+            action={<ProBadge />}
+          >
+            <SettingRow
+              title="Ticket Auto-Helper Bot"
+              description="Automatically answer common billing, verify, and support FAQs inside open tickets."
+            >
+              <SquashToggle
+                label="Ticket Auto-Helper"
+                checked={Boolean(guildConfig.tickets?.autoHelperEnabled)}
+                onChange={(val) =>
+                  patchConfig('tickets', { tickets: { autoHelperEnabled: val } }, `Ticket Auto-Helper ${val ? 'enabled' : 'disabled'}`)
+                }
+              />
+            </SettingRow>
+            <SettingRow
+              title="Permanent Transcript Retention"
+              description="Retain unlimited HTML/PDF transcripts forever (Free plan retains 30 days)."
+            >
+              <SquashToggle
+                label="Permanent Transcripts"
+                checked={Boolean(guildConfig.tickets?.permanentTranscripts)}
+                onChange={(val) =>
+                  patchConfig('tickets', { tickets: { permanentTranscripts: val } }, `Permanent transcripts ${val ? 'enabled' : 'disabled'}`)
+                }
+              />
+            </SettingRow>
+          </SettingsCard>
+        </ProFeatureLock>
 
         <SettingsCard title={`Active Tickets (${tickets.length})`} description="Open or recently active support ticket channels.">
           <div style={{ padding: '20px 24px' }}>

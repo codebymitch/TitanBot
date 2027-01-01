@@ -41,12 +41,15 @@ export async function sendWelcomeMessageForMember(member, welcomeConfig, { isTes
   if (canAttach && canEmbed) {
     const { getGuildEntitlement } = await import('../services/premiumService.js');
     const entitlement = await getGuildEntitlement(member.client, guild.id).catch(() => null);
+    const mergedCustomArt = entitlement?.isPro
+      ? { ...(guildConfig?.premiumCards || {}), ...(entitlement.customCards || {}) }
+      : null;
     const cardBuffer = await renderWelcomeCard({
       username: user.username,
       guildName: guild.name,
       memberCount: guild.memberCount,
       avatarUrl: user.displayAvatarURL({ extension: 'png', size: 256 }),
-      customArt: entitlement?.isPro ? entitlement.customCards : null,
+      customArt: mergedCustomArt,
     });
 
     if (cardBuffer) {

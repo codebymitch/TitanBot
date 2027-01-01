@@ -549,3 +549,87 @@ export async function sendOwnerDmRest(userId, contentOrEmbed) {
   });
 }
 
+function mapDiscordEmoji(emoji) {
+  const id = String(emoji?.id || '');
+  const animated = Boolean(emoji?.animated);
+  const ext = animated ? 'gif' : 'png';
+  return {
+    id,
+    name: String(emoji?.name || 'emoji'),
+    animated,
+    available: emoji?.available !== false,
+    managed: Boolean(emoji?.managed),
+    requireColons: emoji?.require_colons !== false,
+    url: id ? `https://cdn.discordapp.com/emojis/${id}.${ext}?size=128&quality=lossless` : null,
+  };
+}
+
+export async function fetchGuildEmojisRest(guildId) {
+  const rows = await botRest(`/guilds/${encodeURIComponent(guildId)}/emojis`, {}, 6000);
+  return (Array.isArray(rows) ? rows : []).map(mapDiscordEmoji);
+}
+
+export async function createGuildEmojiRest(guildId, { name, imageDataUri, roles = [] }) {
+  const created = await botRest(`/guilds/${encodeURIComponent(guildId)}/emojis`, {
+    method: 'POST',
+    body: JSON.stringify({ name, image: imageDataUri, roles }),
+  }, 10_000);
+  invalidateGuildLiveCache(guildId);
+  return mapDiscordEmoji(created);
+}
+
+export async function renameGuildEmojiRest(guildId, emojiId, name) {
+  const updated = await botRest(`/guilds/${encodeURIComponent(guildId)}/emojis/${encodeURIComponent(emojiId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  }, 6000);
+  invalidateGuildLiveCache(guildId);
+  return mapDiscordEmoji(updated);
+}
+
+export async function deleteGuildEmojiRest(guildId, emojiId) {
+  await botRest(`/guilds/${encodeURIComponent(guildId)}/emojis/${encodeURIComponent(emojiId)}`, {
+    method: 'DELETE',
+  }, 6000);
+  invalidateGuildLiveCache(guildId);
+  return { deleted: true, id: String(emojiId) };
+}
+
+export async function fetchApplicationEmojisRest(applicationId) {
+  if (!applicationId) return [];
+  const data = await botRest(`/applications/${encodeURIComponent(applicationId)}/emojis`, {}, 8000);
+  const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+  return items.map(mapDiscordEmoji);
+}
+
+export async function createApplicationEmojiRest(applicationId, { name, imageDataUri }) {
+  const created = await botRest(`/applications/${encodeURIComponent(applicationId)}/emojis`, {
+    method: 'POST',
+    body: JSON.stringify({ name, image: imageDataUri }),
+  }, 10_000);
+  return mapDiscordEmoji(created);
+}
+
+export async function deleteApplicationEmojiRest(applicationId, emojiId) {
+  await botRest(`/applications/${encodeURIComponent(applicationId)}/emojis/${encodeURIComponent(emojiId)}`, {
+    method: 'DELETE',
+  }, 6000);
+  return { deleted: true, id: String(emojiId) };
+}
+
+export async function fetchEmojiDataUriFromCdn(emojiId, animated = false) {
+  const exts = animated ? ['gif', 'png'] : ['png', 'gif'];
+  for (const ext of exts) {
+    const cdnUrl = `https://cdn.discordapp.com/emojis/${encodeURIComponent(emojiId)}.${ext}?size=128&quality=lossless`;
+    const res = await fetch(cdnUrl, { signal: AbortSignal.timeout(6000) }).catch(() => null);
+    if (!res?.ok) continue;
+    const arrayBuf = await res.arrayBuffer();
+    if (arrayBuf.byteLength > 260_000) continue;
+    const mime = ext === 'gif' ? 'image/gif' : 'image/png';
+    return `data:${mime};base64,${Buffer.from(arrayBuf).toString('base64')}`;
+  }
+  const err = new Error('Could not fetch emoji image from Discord CDN.');
+  err.statusCode = 502;
+  throw err;
+}
+

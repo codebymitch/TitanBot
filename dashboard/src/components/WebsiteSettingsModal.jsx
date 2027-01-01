@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { LogOut, Monitor, Palette, RefreshCw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import { applyWebSettings, loadWebSettings, saveWebSettings } from '../utils/webSettings';
+import { CloudSun, LogOut, Monitor, Palette, RefreshCw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { WEATHER_MODES, applyWebSettings, loadWebSettings, saveWebSettings } from '../utils/webSettings';
 
 export function WebsiteSettingsModal({
   open,
@@ -50,7 +50,7 @@ export function WebsiteSettingsModal({
             <SlidersHorizontal size={18} className="sapphire-settings-icon" />
             <div>
               <h2>Website Settings</h2>
-              <p>Customize performance, density, and visual accents for your browser.</p>
+              <p>Customize performance, atmosphere, density, and visual accents.</p>
             </div>
           </div>
           <button
@@ -64,7 +64,31 @@ export function WebsiteSettingsModal({
         </div>
 
         <div className="sapphire-settings-body">
-          {/* 1. Motion & 60fps Mode */}
+          {/* 1. Dashboard Atmosphere / Weather (Free 60fps Canvas) */}
+          <div className="sapphire-settings-group">
+            <div className="sapphire-settings-group-head">
+              <CloudSun size={15} />
+              <span>Dashboard Atmosphere / Weather (Free)</span>
+            </div>
+            <p className="sapphire-settings-group-desc">
+              Pick a 60fps seasonal ambient layer behind your dashboard cards—zero clicks blocked.
+            </p>
+            <div className="fa-weather-grid">
+              {WEATHER_MODES.map((w) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  className={`fa-weather-option ${settings.weather === w.id ? 'is-active' : ''}`}
+                  onClick={() => updateSetting('weather', w.id)}
+                >
+                  <span>{w.label}</span>
+                  <small>{w.desc}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 2. Motion & 60fps Mode */}
           <div className="sapphire-settings-group">
             <div className="sapphire-settings-group-head">
               <Sparkles size={15} />
@@ -91,7 +115,7 @@ export function WebsiteSettingsModal({
             </div>
           </div>
 
-          {/* 2. Layout Density */}
+          {/* 3. Layout Density */}
           <div className="sapphire-settings-group">
             <div className="sapphire-settings-group-head">
               <Monitor size={15} />
@@ -118,7 +142,7 @@ export function WebsiteSettingsModal({
             </div>
           </div>
 
-          {/* 3. Accent Highlight */}
+          {/* 4. Accent Highlight */}
           <div className="sapphire-settings-group">
             <div className="sapphire-settings-group-head">
               <Palette size={15} />
@@ -145,7 +169,7 @@ export function WebsiteSettingsModal({
             </div>
           </div>
 
-          {/* 4. Quick Actions */}
+          {/* 5. Quick Actions */}
           <div className="sapphire-settings-group sapphire-settings-actions-group">
             <div className="sapphire-settings-group-head">
               <span>Quick Cache &amp; Session</span>

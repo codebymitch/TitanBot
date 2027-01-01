@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from "react";
-import { ArrowRight, ArrowUpRight, Sparkles } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { ArrowRight, ArrowUpRight, Menu, Sparkles, X } from "lucide-react";
 import { useSmoothScroll } from "../SmoothScroll";
 import { isAppReducedMotion } from "../../utils/webSettings";
 import PixelBirdsCanvas from "./PixelBirdsCanvas";
@@ -15,6 +15,7 @@ function drawCover(ctx, source, srcW, srcH, dstW, dstH) {
 }
 
 export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing, onNavigate }) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const sectionRef = useRef(null);
   const headerRef = useRef(null);
   const maskCanvasRef = useRef(null);
@@ -592,14 +593,103 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
             <button
               type="button"
               className="fa-nav-cta btn-3d"
-              onClick={onDashboard}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onDashboard?.();
+              }}
             >
               <span>Open Dashboard</span>
-              <ArrowUpRight size={15} strokeWidth={2.2} aria-hidden="true" />
+              <ArrowUpRight size={14} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="fa-mobile-menu-btn"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+            >
+              {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
           </div>
         </div>
       </header>
+
+      {mobileMenuOpen && (
+        <>
+          <div className="fa-mobile-drawer-backdrop" onClick={() => setMobileMenuOpen(false)} />
+          <nav className="fa-mobile-drawer" aria-label="Mobile navigation">
+            <a
+              href="/"
+              className="fa-mobile-drawer-link is-active"
+              onClick={(e) => {
+                e.preventDefault();
+                setMobileMenuOpen(false);
+                scrollTo(0);
+              }}
+            >
+              <span>Home</span>
+              <ArrowUpRight size={14} />
+            </a>
+            <a
+              href="/about"
+              className="fa-mobile-drawer-link"
+              onClick={(e) => {
+                setMobileMenuOpen(false);
+                if (onNavigate) {
+                  e.preventDefault();
+                  onNavigate('/about');
+                }
+              }}
+            >
+              <span>About</span>
+              <ArrowUpRight size={14} />
+            </a>
+            <a
+              href="/status"
+              className="fa-mobile-drawer-link"
+              onClick={(e) => {
+                setMobileMenuOpen(false);
+                if (onNavigate) {
+                  e.preventDefault();
+                  onNavigate('/status');
+                }
+              }}
+            >
+              <span>Status</span>
+              <ArrowUpRight size={14} />
+            </a>
+            <a
+              href="/pricing"
+              className="fa-mobile-drawer-link"
+              onClick={(e) => {
+                setMobileMenuOpen(false);
+                if (onPricing || onNavigate) {
+                  e.preventDefault();
+                  if (onNavigate) onNavigate('/pricing');
+                  else onPricing?.();
+                }
+              }}
+            >
+              <span>Pricing</span>
+              <ArrowUpRight size={14} />
+            </a>
+            <a
+              href="/docs"
+              className="fa-mobile-drawer-link"
+              onClick={(e) => {
+                setMobileMenuOpen(false);
+                if (onNavigate) {
+                  e.preventDefault();
+                  onNavigate('/docs');
+                }
+              }}
+            >
+              <span>Docs</span>
+              <ArrowUpRight size={14} />
+            </a>
+          </nav>
+        </>
+      )}
 
       <section
         ref={sectionRef}

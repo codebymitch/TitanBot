@@ -4,9 +4,13 @@
    retain 100% of their dedicated styles in styles.css.
    ========================================================================== */
 
-html {
+html,
+body {
   scroll-behavior: smooth;
   background: var(--fa-bg-void);
+  overflow-x: hidden;
+  overflow-x: clip;
+  max-width: 100vw;
 }
 
 html.lenis,

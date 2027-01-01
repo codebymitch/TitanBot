@@ -51,9 +51,13 @@ export function getMaxBankCapacity(userData) {
     return capacity;
 }
 
-export function formatCurrency(amount) {
-    const currencyName = ECONOMY_CONFIG.currency?.name || 'coins';
-    return `${amount.toLocaleString()} ${currencyName}`;
+export function formatCurrency(amount, guildConfig = null) {
+    const currencySymbol = guildConfig?.economySettings?.currencySymbol || '';
+    const currencyName = guildConfig?.economySettings?.currencyName || ECONOMY_CONFIG.currency?.name || 'coins';
+    const num = Number(amount || 0).toLocaleString();
+    return currencySymbol && currencySymbol !== '$'
+        ? `${currencySymbol} ${num} ${currencyName}`
+        : `${num} ${currencyName}`;
 }
 
 export function toDiscordTimestamp(ms, style = 'R') {

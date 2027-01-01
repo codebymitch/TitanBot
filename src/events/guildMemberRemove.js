@@ -1,5 +1,6 @@
-import { Events, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
+import { Events, EmbedBuilder, PermissionFlagsBits, AttachmentBuilder } from 'discord.js';
 import { getColor, botConfig } from '../config/bot.js';
+import { getGuildConfig } from '../services/config/guildConfig.js';
 import { getWelcomeConfig, getUserApplications, deleteApplication } from '../utils/database.js';
 import { formatWelcomeMessage } from '../utils/welcome.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
@@ -7,6 +8,7 @@ import { getServerCounters, updateCounter } from '../services/serverstatsService
 import { getGuildBirthdays, deleteBirthday } from '../utils/database.js';
 import { deleteUserLevelData } from '../services/leveling/leveling.js';
 import { scheduleSetupMemberCountUpdate } from '../services/channelSetupService.js';
+import { renderGoodbyeCard } from '../utils/canvasCards.js';
 import { logger } from '../utils/logger.js';
 
 export default {
@@ -45,6 +47,7 @@ export default {
                     : `Goodbye from ${guild.name}!`;
 
                 const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
+                const canAttach = permissions.has(PermissionFlagsBits.AttachFiles);
 
                 if (!canEmbed) {
                     await channel.send({
@@ -64,16 +67,41 @@ export default {
                         .setTimestamp()
                         .setFooter({ text: embedFooter });
 
-                    if (typeof welcomeConfig.leaveEmbed?.image === 'string') {
-                        embed.setImage(welcomeConfig.leaveEmbed.image);
-                    } else if (welcomeConfig.leaveEmbed?.image?.url) {
-                        embed.setImage(welcomeConfig.leaveEmbed.image.url);
+                    const files = [];
+                    if (canAttach) {
+                        const [{ getGuildEntitlement }, gCfg] = await Promise.all([
+                            import('../services/premiumService.js'),
+                            getGuildConfig(member.client, guild.id).catch(() => ({})),
+                        ]);
+                        const ent = await getGuildEntitlement(member.client, guild.id).catch(() => null);
+                        if (ent?.isPro && (gCfg?.premiumCards?.goodbyeCardArtUrl || ent?.customCards?.goodbyeBgUrl)) {
+                            const buf = await renderGoodbyeCard({
+                                username: user.username,
+                                guildName: guild.name,
+                                memberCount: guild.memberCount,
+                                avatarUrl: user.displayAvatarURL({ extension: 'png', size: 256 }),
+                                customArt: { ...(gCfg?.premiumCards || {}), ...(ent.customCards || {}) },
+                            });
+                            if (buf) {
+                                files.push(new AttachmentBuilder(buf, { name: 'goodbye.png' }));
+                                embed.setImage('attachment://goodbye.png');
+                            }
+                        }
+                    }
+
+                    if (!files.length) {
+                        if (typeof welcomeConfig.leaveEmbed?.image === 'string') {
+                            embed.setImage(welcomeConfig.leaveEmbed.image);
+                        } else if (welcomeConfig.leaveEmbed?.image?.url) {
+                            embed.setImage(welcomeConfig.leaveEmbed.image.url);
+                        }
                     }
 
                     await channel.send({
                         content: welcomeConfig?.goodbyePing ? `<@${user.id}>` : undefined,
                         allowedMentions: welcomeConfig?.goodbyePing ? { users: [user.id] } : { parse: [] },
-                        embeds: [embed]
+                        embeds: [embed],
+                        ...(files.length ? { files } : {}),
                     });
                 }
             }

@@ -4,6 +4,8 @@ import {
   ChannelSelect,
   InlinePillPicker,
   ModuleHeader,
+  ProBadge,
+  ProFeatureLock,
   RoleSelect,
   SegmentedTabs,
   SettingRow,
@@ -12,9 +14,10 @@ import {
   UnsavedChangesBar,
 } from '../UiPrimitives';
 
-export default function LevelingEconomyPanel({ bundle, patchConfig }) {
+export default function LevelingEconomyPanel({ bundle, patchConfig, onRequestUnlock }) {
   const meta = bundle?.metadata || {};
   const guildConfig = bundle?.guildConfig || {};
+  const isPro = Boolean(bundle?.entitlement?.isPro);
   const leveling = guildConfig.leveling || {};
   const economy = guildConfig.economySettings || {};
   const xpLeaderboard = bundle?.xpLeaderboard || [];
@@ -274,6 +277,53 @@ export default function LevelingEconomyPanel({ bundle, patchConfig }) {
             />
           </SettingRow>
         </SettingsCard>
+
+        <ProFeatureLock
+          isPro={isPro}
+          featureName="Voice XP & 2× Pro Boost"
+          description="Award XP per active minute in voice channels plus double all earned XP and Economy coins server-wide."
+          onRequestUnlock={onRequestUnlock}
+        >
+          <SettingsCard
+            title="Voice Channel XP & 2× Pro Boost"
+            description="Reward active voice chat participants with XP automatically."
+            action={<ProBadge />}
+          >
+            <SettingRow
+              title="Enable Voice Channel XP"
+              description="Active non-muted members in voice channels earn XP every minute."
+            >
+              <SquashToggle
+                label="Voice XP"
+                checked={Boolean(leveling.voiceXpEnabled)}
+                onChange={(val) =>
+                  updateLeveling({ voiceXpEnabled: val }, `Voice XP ${val ? 'enabled' : 'disabled'}`)
+                }
+              />
+            </SettingRow>
+            <SettingRow
+              title="Voice XP Rate"
+              description="Base XP awarded per active minute (automatically doubled with 2× Pro Boost)."
+            >
+              <div className="sapphire-inline-controls">
+                <input
+                  type="number"
+                  min={1}
+                  max={120}
+                  className="fa-input sapphire-number-input"
+                  value={leveling.voiceXpPerMinute ?? 12}
+                  onChange={(e) =>
+                    updateLeveling(
+                      { voiceXpPerMinute: Math.max(1, Math.min(120, Number(e.target.value) || 12)) },
+                      'Voice XP rate updated'
+                    )
+                  }
+                />
+                <span className="sapphire-input-unit">XP / min</span>
+              </div>
+            </SettingRow>
+          </SettingsCard>
+        </ProFeatureLock>
 
         <SettingsCard
           title="Level Role Rewards"

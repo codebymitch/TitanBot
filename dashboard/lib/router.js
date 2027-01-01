@@ -26,10 +26,13 @@ import {
   BillingUpgradeTierSchema,
   BotProfileBodySchema,
   ConfigPatchBodySchema,
+  CreateAppEmojiBodySchema,
+  CreateGuildEmojiBodySchema,
   DropCodeRedeemBodySchema,
   EntityIdSchema,
   InstagramQuestBodySchema,
   PremiumCardsBodySchema,
+  RenameGuildEmojiBodySchema,
   ResolveStatusBodySchema,
   SnowflakeSchema,
   TopggQuestBodySchema,
@@ -103,19 +106,27 @@ import {
 import {
   botRest,
   checkBotInGuild,
+  createApplicationEmojiRest,
   createDiscordChannel,
   createDiscordRole,
+  createGuildEmojiRest,
+  deleteApplicationEmojiRest,
   deleteDiscordChannel,
   deleteDiscordMessage,
+  deleteGuildEmojiRest,
   discordFetch,
   executeModActionRest,
+  fetchApplicationEmojisRest,
   fetchBotGuildIds,
+  fetchEmojiDataUriFromCdn,
+  fetchGuildEmojisRest,
   fetchGuildLiveMetadata,
   fetchMemberPermissions,
   getBotToken,
   hexToInt,
   patchDiscordChannel,
   patchGuildBotProfile,
+  renameGuildEmojiRest,
   sendOrEditMessage,
   sendOwnerDmRest,
 } from './discordRest.js';
@@ -126,16 +137,18 @@ const OAUTH_TOKEN_URL = 'https://discord.com/api/oauth2/token';
 
 const memorySessions = new Map();
 const memoryStates = new Map();
+let appEmojisCache = { items: null, expiresAt: 0 };
 
 function resolveFrontendUrl(req) {
-  if (process.env.FRONTEND_URL) {
-    return process.env.FRONTEND_URL.replace(/\/$/, '');
+  const configured = (process.env.NEXT_PUBLIC_APP_URL || process.env.FRONTEND_URL || '').trim();
+  if (configured) {
+    return configured.replace(/\/+$/, '');
   }
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/\/$/, '')}`;
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim().replace(/\/+$/, '')}`;
   }
   if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL.replace(/\/$/, '')}`;
+    return `https://${process.env.VERCEL_URL.trim().replace(/\/+$/, '')}`;
   }
   const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
   if (!isProd && req?.headers?.host) {
@@ -149,8 +162,8 @@ function resolveFrontendUrl(req) {
 
 function getConfig(req = null) {
   const frontendUrl = resolveFrontendUrl(req);
-  const clientId = process.env.DISCORD_CLIENT_ID || process.env.CLIENT_ID || '';
-  const clientSecret = process.env.DISCORD_CLIENT_SECRET || '';
+  const clientId = (process.env.DISCORD_CLIENT_ID || process.env.CLIENT_ID || '').trim();
+  const clientSecret = (process.env.DISCORD_CLIENT_SECRET || '').trim();
   const botToken = getBotToken();
   const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
   const sessionSecret =
@@ -171,14 +184,19 @@ function getConfig(req = null) {
       ? rawBotPermissions
       : '8';
 
+  const rawRedirectUri = (process.env.DISCORD_REDIRECT_URI || `${frontendUrl}/auth/callback`).trim().replace(/\/+$/, '');
+  const rawInstallRedirectUri = (process.env.DISCORD_INSTALL_REDIRECT_URI || `${frontendUrl}/auth/install/callback`)
+    .trim()
+    .replace(/\/+$/, '');
+
   return {
     frontendUrl,
     clientId,
     clientSecret,
     botToken,
     sessionSecret,
-    redirectUri: process.env.DISCORD_REDIRECT_URI || `${frontendUrl}/auth/callback`,
-    installRedirectUri: process.env.DISCORD_INSTALL_REDIRECT_URI || `${frontendUrl}/auth/install/callback`,
+    redirectUri: rawRedirectUri,
+    installRedirectUri: rawInstallRedirectUri,
     botPermissions,
     dbUrl: getDbUrl(),
   };
@@ -1554,10 +1572,10 @@ async function routeApiRequest(req, res, pathname, url) {
 
     const entitlement = await getGuildEntitlementSnapshot(guildId);
     if (!entitlement.isPro) {
-      return sendJson(req, res, 403, { error: 'Per-server Bot Nickname, Avatar & Bio requires FallenAngel Pro.' });
+      return sendJson(req, res, 403, { error: 'White-Label Bot Identity requires FallenAngel Pro.' });
     }
 
-    const rawBody = await readJsonBody(req);
+    const rawBody = await readJsonBody(req, 1024 * 1024);
     const parsed = BotProfileBodySchema.safeParse(rawBody);
     if (!parsed.success) {
       return sendJson(req, res, 400, {
@@ -1570,19 +1588,24 @@ async function routeApiRequest(req, res, pathname, url) {
     if (parsed.data.bio !== undefined) discordPayload.bio = parsed.data.bio;
     if (parsed.data.avatarDataUri !== undefined) discordPayload.avatar = parsed.data.avatarDataUri;
 
-    await patchGuildBotProfile(guildId, discordPayload);
+    if (Object.keys(discordPayload).length > 0) {
+      await patchGuildBotProfile(guildId, discordPayload);
+    }
     const existingCfg = await getGuildConfig(guildId);
     const nextBotProfile = {
       ...(existingCfg.botProfile || {}),
       ...(parsed.data.nick !== undefined ? { nick: parsed.data.nick } : {}),
       ...(parsed.data.bio !== undefined ? { bio: parsed.data.bio } : {}),
+      ...(parsed.data.statusText !== undefined ? { statusText: parsed.data.statusText } : {}),
+      ...(parsed.data.presenceStatus !== undefined ? { presenceStatus: parsed.data.presenceStatus } : {}),
       updatedAt: new Date().toISOString(),
     };
     const updatedCfg = await patchGuildConfig(guildId, { botProfile: nextBotProfile });
+    notifyBotGateway(guildId, 'pro_features', 'bot_profile').catch(() => {});
     return sendJson(req, res, 200, { ok: true, botProfile: updatedCfg.botProfile });
   }
 
-  // Admin (Pro): Custom Welcome & Level-Up Card Art Studio
+  // Admin (Pro): Custom Welcome, Goodbye & Level-Up Card Art Studio
   const premiumCardsMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/premium-cards$/);
   if (premiumCardsMatch && req.method === 'POST') {
     const { auth, guildId } = await requireGuildAdmin(req, premiumCardsMatch[1]);
@@ -1593,7 +1616,7 @@ async function routeApiRequest(req, res, pathname, url) {
 
     const entitlement = await getGuildEntitlementSnapshot(guildId);
     if (!entitlement.isPro) {
-      return sendJson(req, res, 403, { error: 'Custom Welcome & Level-Up Card Art requires FallenAngel Pro.' });
+      return sendJson(req, res, 403, { error: 'Custom Card Studio requires FallenAngel Pro.' });
     }
 
     const rawBody = await readJsonBody(req);
@@ -1611,7 +1634,131 @@ async function routeApiRequest(req, res, pathname, url) {
       updatedAt: new Date().toISOString(),
     };
     const updatedCfg = await patchGuildConfig(guildId, { premiumCards: nextCards });
+    notifyBotGateway(guildId, 'pro_features', 'premium_cards').catch(() => {});
     return sendJson(req, res, 200, { ok: true, premiumCards: updatedCfg.premiumCards });
+  }
+
+  // Authenticated: Browse Fallen Angel Application Emoji Vault (135+ built-in emojis / 2,000 slots)
+  if (pathname === '/api/app-emojis' && req.method === 'GET') {
+    const auth = await getAuthenticatedSession(req);
+    if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
+    const forceRefresh = url.searchParams.get('refresh') === '1';
+    if (forceRefresh || !appEmojisCache.items || Date.now() > appEmojisCache.expiresAt) {
+      const items = cfg.clientId ? await fetchApplicationEmojisRest(cfg.clientId).catch(() => []) : [];
+      appEmojisCache = { items, expiresAt: Date.now() + 45_000 };
+    }
+    return sendJson(req, res, 200, {
+      ok: true,
+      items: appEmojisCache.items || [],
+      maxSlots: 2000,
+      isBotOwner: isDashboardBotOwner(auth.data.user.id),
+    });
+  }
+
+  // Bot Owner Only: Bulk-upload Application Emojis into Fallen Angel's 2,000 app slots
+  if (pathname === '/api/app-emojis' && req.method === 'POST') {
+    const auth = await getAuthenticatedSession(req);
+    if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
+    if (!isDashboardBotOwner(auth.data.user.id)) {
+      return sendJson(req, res, 403, { error: 'Bot Owner access required to upload Application Emojis.' });
+    }
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'app_emojis_upload', 12, 60_000);
+    if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
+    if (!cfg.clientId) return sendJson(req, res, 500, { error: 'DISCORD_CLIENT_ID is not configured.' });
+
+    const rawBody = await readJsonBody(req, 8 * 1024 * 1024);
+    const parsed = CreateAppEmojiBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return sendJson(req, res, 400, {
+        error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+
+    const created = [];
+    const errors = [];
+    for (const item of parsed.data.items) {
+      try {
+        const emoji = await createApplicationEmojiRest(cfg.clientId, item);
+        created.push(emoji);
+      } catch (err) {
+        errors.push({ name: item.name, error: err?.message || 'Upload failed' });
+      }
+    }
+    appEmojisCache = { items: null, expiresAt: 0 };
+    return sendJson(req, res, 200, { ok: true, created, errors });
+  }
+
+  const appEmojiDeleteMatch = pathname.match(/^\/api\/app-emojis\/([^/]+)$/);
+  if (appEmojiDeleteMatch && req.method === 'DELETE') {
+    const auth = await getAuthenticatedSession(req);
+    if (!auth) return sendJson(req, res, 401, { error: 'Not authenticated.' });
+    if (!isDashboardBotOwner(auth.data.user.id)) {
+      return sendJson(req, res, 403, { error: 'Bot Owner access required.' });
+    }
+    const emojiId = SnowflakeSchema.parse(appEmojiDeleteMatch[1]);
+    await deleteApplicationEmojiRest(cfg.clientId, emojiId);
+    appEmojisCache = { items: null, expiresAt: 0 };
+    return sendJson(req, res, 200, { ok: true, deleted: true, id: emojiId });
+  }
+
+  // Guild Admin: List or Upload/Clone Guild Emojis
+  const guildEmojisMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/emojis$/);
+  if (guildEmojisMatch && req.method === 'GET') {
+    const { guildId } = await requireGuildAdmin(req, guildEmojisMatch[1]);
+    const emojis = await fetchGuildEmojisRest(guildId);
+    return sendJson(req, res, 200, { ok: true, emojis });
+  }
+
+  if (guildEmojisMatch && req.method === 'POST') {
+    const { auth, guildId } = await requireGuildAdmin(req, guildEmojisMatch[1]);
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'guild_emojis', 20, 60_000);
+    if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
+
+    const rawBody = await readJsonBody(req, 1024 * 1024);
+    const parsed = CreateGuildEmojiBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return sendJson(req, res, 400, {
+        error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+
+    const imageDataUri =
+      parsed.data.imageDataUri ||
+      (await fetchEmojiDataUriFromCdn(parsed.data.sourceEmojiId, Boolean(parsed.data.animated)));
+    const emoji = await createGuildEmojiRest(guildId, {
+      name: parsed.data.name,
+      imageDataUri,
+    });
+    return sendJson(req, res, 200, { ok: true, emoji });
+  }
+
+  // Guild Admin: Rename or Delete Guild Emoji
+  const guildEmojiItemMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/emojis\/([^/]+)$/);
+  if (guildEmojiItemMatch && req.method === 'PATCH') {
+    const { auth, guildId } = await requireGuildAdmin(req, guildEmojiItemMatch[1]);
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'guild_emojis', 25, 60_000);
+    if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
+
+    const emojiId = SnowflakeSchema.parse(guildEmojiItemMatch[2]);
+    const rawBody = await readJsonBody(req);
+    const parsed = RenameGuildEmojiBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return sendJson(req, res, 400, {
+        error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+    const emoji = await renameGuildEmojiRest(guildId, emojiId, parsed.data.name);
+    return sendJson(req, res, 200, { ok: true, emoji });
+  }
+
+  if (guildEmojiItemMatch && req.method === 'DELETE') {
+    const { auth, guildId } = await requireGuildAdmin(req, guildEmojiItemMatch[1]);
+    const rl = checkUserRateLimit(res, auth.data.user.id, 'guild_emojis', 25, 60_000);
+    if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
+
+    const emojiId = SnowflakeSchema.parse(guildEmojiItemMatch[2]);
+    await deleteGuildEmojiRest(guildId, emojiId);
+    return sendJson(req, res, 200, { ok: true, deleted: true, id: emojiId });
   }
 
   // Admin: Free Pro Quests (Instagram Follow + Resume, Top.gg Vote/Review, 50+ Milestone, Secret Drop Codes)
@@ -1646,12 +1793,16 @@ async function routeApiRequest(req, res, pathname, url) {
   }
 
   const questTopggMatch = pathname.match(/^\/api\/guilds\/([^/]+)\/quests\/topgg$/);
-  if (questTopggMatch && req.method === 'POST') {
-    const { auth, guild, guildId } = await requireGuildAdmin(req, questTopggMatch[1]);
+  if ((questTopggMatch || pathname === '/api/billing/quests/topgg') && req.method === 'POST') {
+    const rawBody = await readJsonBody(req);
+    const targetGuildId = questTopggMatch ? questTopggMatch[1] : rawBody?.guildId;
+    if (!targetGuildId) {
+      return sendJson(req, res, 400, { error: 'Missing guildId.' });
+    }
+    const { auth, guild, guildId } = await requireGuildAdmin(req, targetGuildId);
     const rl = checkUserRateLimit(res, auth.data.user.id, 'quests', 15, 60_000);
     if (!rl.allowed) return sendJson(req, res, 429, { error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` });
 
-    const rawBody = await readJsonBody(req);
     const parsed = TopggQuestBodySchema.safeParse(rawBody);
     if (!parsed.success) {
       return sendJson(req, res, 400, {
@@ -1781,14 +1932,14 @@ async function routeApiRequest(req, res, pathname, url) {
     return sendJson(req, res, 200, result);
   }
 
-  // OAuth Login
-  if (pathname === '/auth/discord' && req.method === 'GET') {
+  // OAuth Login (/auth/discord and /api/auth/login)
+  if ((pathname === '/auth/discord' || pathname === '/api/auth/login') && req.method === 'GET') {
     if (!cfg.clientId || !cfg.clientSecret) {
-      return sendJson(req, res, 500, { error: 'Discord OAuth credentials are not configured.' });
+      return sendRedirect(res, `${cfg.frontendUrl}/?auth=error&reason=config`);
     }
     const state = randomToken(24);
-    await storeState(state, 'login', { createdAt: Date.now() }, 600);
-    setCookie(res, 'fa_oauth_state', state, { maxAge: 600 });
+    await storeState(state, 'login', { createdAt: Date.now(), redirectUri: cfg.redirectUri }, 600);
+    setCookie(res, 'fa_oauth_state', state, { maxAge: 600, req });
 
     const params = new URLSearchParams({
       client_id: cfg.clientId,
@@ -1800,26 +1951,37 @@ async function routeApiRequest(req, res, pathname, url) {
     return sendRedirect(res, `${OAUTH_AUTHORIZE_URL}?${params}`);
   }
 
-  // OAuth Callback
-  if (pathname === '/auth/callback' && req.method === 'GET') {
+  // OAuth Callback (/auth/callback and /api/auth/callback)
+  if ((pathname === '/auth/callback' || pathname === '/api/auth/callback') && req.method === 'GET') {
+    const oauthError = url.searchParams.get('error');
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state');
     const cookieState = parseCookies(req).fa_oauth_state;
 
-    if (!code || !state) {
-      return sendJson(req, res, 400, { error: 'Missing OAuth code or state.' });
+    if (oauthError) {
+      clearCookie(res, 'fa_oauth_state', true, { req });
+      return sendRedirect(res, `${cfg.frontendUrl}/?auth=cancelled`);
     }
-    if (!cookieState || !timingSafeEqualStr(cookieState, state)) {
-      return sendJson(req, res, 400, { error: 'Invalid OAuth state. Please restart Discord login.' });
+
+    if (!code || !state) {
+      clearCookie(res, 'fa_oauth_state', true, { req });
+      return sendRedirect(res, `${cfg.frontendUrl}/?auth=cancelled`);
+    }
+
+    if (cookieState && !timingSafeEqualStr(cookieState, state)) {
+      clearCookie(res, 'fa_oauth_state', true, { req });
+      return sendRedirect(res, `${cfg.frontendUrl}/?auth=error&reason=state`);
     }
 
     const stateData = await consumeState(state, 'login');
     if (!stateData) {
-      return sendJson(req, res, 400, { error: 'OAuth session expired or already used.' });
+      clearCookie(res, 'fa_oauth_state', true, { req });
+      return sendRedirect(res, `${cfg.frontendUrl}/?auth=error&reason=expired`);
     }
 
     try {
-      const token = await exchangeOAuthCode(code, cfg.redirectUri, req);
+      const exactRedirectUri = (stateData.redirectUri || cfg.redirectUri).replace(/\/+$/, '');
+      const token = await exchangeOAuthCode(code, exactRedirectUri, req);
       const user = await discordFetch(`${DISCORD_API}/users/@me`, {
         headers: { Authorization: `Bearer ${token.access_token}` },
       });
@@ -1842,26 +2004,32 @@ async function routeApiRequest(req, res, pathname, url) {
 
       await saveSession(sessionId, sessionData, 86400);
       const sealedSession = sealCookieValue(sessionId, cfg.sessionSecret);
-      setCookie(res, 'fa_session', sealedSession, { maxAge: 86400, httpOnly: true });
-      setCookie(res, 'fa_csrf', csrfToken, { maxAge: 86400, httpOnly: false });
-      clearCookie(res, 'fa_oauth_state');
+      setCookie(res, 'fa_session', sealedSession, { maxAge: 86400, httpOnly: true, req });
+      setCookie(res, 'fa_csrf', csrfToken, { maxAge: 86400, httpOnly: false, req });
+      clearCookie(res, 'fa_oauth_state', true, { req });
 
       return sendRedirect(res, `${cfg.frontendUrl}/servers?authenticated=1`);
     } catch (error) {
       console.error('Discord OAuth callback error:', error);
-      return sendJson(req, res, 500, { error: 'Discord authorization failed.' });
+      clearCookie(res, 'fa_oauth_state', true, { req });
+      return sendRedirect(res, `${cfg.frontendUrl}/?auth=error`);
     }
   }
 
   // Bot Install Flow
-  if (pathname === '/auth/install' && req.method === 'GET') {
+  if ((pathname === '/auth/install' || pathname === '/api/auth/install') && req.method === 'GET') {
     const returnTo = url.searchParams.get('return_to') === 'dashboard' ? 'dashboard' : 'home';
     const targetGuildId = url.searchParams.get('guild_id');
     const validGuildId = targetGuildId && SnowflakeSchema.safeParse(targetGuildId).success ? targetGuildId : null;
     const state = randomToken(24);
     const sessionId = getSessionIdFromReq(req);
 
-    await storeState(state, 'install', { returnTo, guildId: validGuildId, sessionId, createdAt: Date.now() }, 600);
+    await storeState(
+      state,
+      'install',
+      { returnTo, guildId: validGuildId, sessionId, redirectUri: cfg.installRedirectUri, createdAt: Date.now() },
+      600
+    );
 
     const params = new URLSearchParams({
       client_id: cfg.clientId,
@@ -1879,18 +2047,24 @@ async function routeApiRequest(req, res, pathname, url) {
     return sendRedirect(res, `${OAUTH_AUTHORIZE_URL}?${params}`);
   }
 
-  if (pathname === '/auth/install/callback' && req.method === 'GET') {
+  if ((pathname === '/auth/install/callback' || pathname === '/api/auth/install/callback') && req.method === 'GET') {
+    const oauthError = url.searchParams.get('error');
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state');
     const installedGuildId = url.searchParams.get('guild_id');
-    const stateData = await consumeState(state, 'install');
 
-    if (!code || !stateData) {
-      return sendJson(req, res, 400, { error: 'Invalid or expired installation session.' });
+    if (oauthError || !code || !state) {
+      return sendRedirect(res, `${cfg.frontendUrl}/?auth=cancelled`);
+    }
+
+    const stateData = await consumeState(state, 'install');
+    if (!stateData) {
+      return sendRedirect(res, `${cfg.frontendUrl}/?auth=error&reason=expired`);
     }
 
     try {
-      await exchangeOAuthCode(code, cfg.installRedirectUri, req);
+      const exactInstallRedirectUri = (stateData.redirectUri || cfg.installRedirectUri).replace(/\/+$/, '');
+      await exchangeOAuthCode(code, exactInstallRedirectUri, req);
 
       if (stateData.sessionId) {
         const sessionData = await loadSessionById(stateData.sessionId);
@@ -1910,16 +2084,17 @@ async function routeApiRequest(req, res, pathname, url) {
       return sendRedirect(res, `${cfg.frontendUrl}${stateData.returnTo === 'dashboard' ? '/servers' : '/'}`);
     } catch (error) {
       console.error('Install callback error:', error);
-      return sendJson(req, res, 500, { error: 'Could not complete bot installation.' });
+      return sendRedirect(res, `${cfg.frontendUrl}/?auth=error`);
     }
   }
 
-  // Logout
-  if (pathname === '/auth/logout' && req.method === 'GET') {
+  // Logout (/auth/logout and /api/auth/logout)
+  if ((pathname === '/auth/logout' || pathname === '/api/auth/logout') && req.method === 'GET') {
     const sessionId = getSessionIdFromReq(req);
     if (sessionId) await deleteSessionById(sessionId);
-    clearCookie(res, 'fa_session', true);
-    clearCookie(res, 'fa_csrf', false);
+    clearCookie(res, 'fa_session', true, { req });
+    clearCookie(res, 'fa_csrf', false, { req });
+    clearCookie(res, 'fa_oauth_state', true, { req });
     return sendRedirect(res, cfg.frontendUrl);
   }
 
@@ -1937,7 +2112,7 @@ async function routeApiRequest(req, res, pathname, url) {
       await saveSession(auth.sessionId, auth.data, 86400);
     }
     if (!parseCookies(req).fa_csrf) {
-      setCookie(res, 'fa_csrf', csrfToken, { maxAge: 86400, httpOnly: false });
+      setCookie(res, 'fa_csrf', csrfToken, { maxAge: 86400, httpOnly: false, req });
     }
 
     const botOwner = isDashboardBotOwner(auth.data.user.id);

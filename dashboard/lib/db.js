@@ -32,7 +32,12 @@ export const GUILD_CONFIG_DEFAULTS = {
   ticketTranscriptChannelId: null,
   ticketPanelMessage: 'Click the button below to create a support ticket.',
   ticketButtonLabel: 'Create Ticket',
-  tickets: { enablePriority: false },
+  tickets: {
+    enablePriority: false,
+    autoHelperEnabled: false,
+    permanentTranscripts: false,
+    faqEntries: [],
+  },
   birthdayChannelId: null,
   birthdayRoleId: null,
   premiumRoleId: null,
@@ -43,6 +48,8 @@ export const GUILD_CONFIG_DEFAULTS = {
     enabled: true,
     mode: 'medium',
     configuredInDashboard: false,
+    aiSmartEnabled: false,
+    aiSensitivity: 'balanced',
     spamEnabled: true,
     spamThreshold: 6,
     spamWindowSec: 5,
@@ -81,6 +88,8 @@ export const GUILD_CONFIG_DEFAULTS = {
   },
   leveling: {
     enabled: true,
+    voiceXpEnabled: false,
+    voiceXpPerMinute: 12,
     xpPerMessage: { min: 15, max: 25 },
     xpCooldown: 20,
     levelUpMessage: '{user} has leveled up to level {level}!',
@@ -138,6 +147,30 @@ export const GUILD_CONFIG_DEFAULTS = {
       footer: 'Fallen Angel Support',
       buttonLabel: 'Create Ticket',
     },
+  },
+  botProfile: {
+    nick: null,
+    bio: null,
+    statusText: null,
+    presenceStatus: 'online',
+  },
+  premiumCards: {
+    welcomeCardArtUrl: null,
+    goodbyeCardArtUrl: null,
+    levelUpCardArtUrl: null,
+    cardFont: 'Space Grotesk',
+    accentColor: '#3b82f6',
+  },
+  proFeatures: {
+    aiAutoModEnabled: false,
+    ticketAutoHelperEnabled: false,
+    ticketFaqEntries: [],
+    voiceXpEnabled: false,
+    voiceXpPerMinute: 12,
+    proMultiplierEnabled: true,
+    permanentTranscriptsEnabled: false,
+    scheduledEmbeds: [],
+    socialFeeds: [],
   },
   customCommands: [],
 };
@@ -266,6 +299,11 @@ export async function ensureBillingSchema() {
           redeemed_by TEXT,
           redeemed_at TIMESTAMPTZ DEFAULT NOW(),
           UNIQUE (code, guild_id)
+        );
+        CREATE TABLE IF NOT EXISTS topgg_vote_claims (
+          user_id VARCHAR(20) PRIMARY KEY,
+          last_claimed_at BIGINT NOT NULL,
+          last_guild_id VARCHAR(20)
         );
         CREATE TABLE IF NOT EXISTS billing_events (
           event_id TEXT PRIMARY KEY,

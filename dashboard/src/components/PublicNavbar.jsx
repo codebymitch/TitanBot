@@ -1,71 +1,107 @@
-import React from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowUpRight, Menu, X } from 'lucide-react';
+
+const NAV_ITEMS = [
+  { key: 'home', label: 'Home', path: '/' },
+  { key: 'about', label: 'About', path: '/about' },
+  { key: 'status', label: 'Status', path: '/status' },
+  { key: 'pricing', label: 'Pricing', path: '/pricing' },
+  { key: 'docs', label: 'Docs', path: '/docs' },
+];
 
 export default function PublicNavbar({
   active = 'home',
   onNavigate,
   onDashboard,
 }) {
-  const link = (key, label, path) => (
-    <a
-      href={path}
-      className={`fa-nav-link ${active === key ? 'is-active' : ''}`}
-      onClick={(e) => {
-        if (onNavigate) {
-          e.preventDefault();
-          onNavigate(path);
-        }
-      }}
-    >
-      {label}
-    </a>
-  );
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const handleLinkClick = (e, path) => {
+    setMobileOpen(false);
+    if (onNavigate) {
+      e.preventDefault();
+      onNavigate(path);
+    }
+  };
 
   return (
-    <header className="fa-nav fa-nav-visible fa-nav-top fa-public-sticky-nav">
-      <div className="fa-nav-inner">
-        <a
-          className="fa-brand"
-          href="/"
-          onClick={(e) => {
-            if (onNavigate) {
-              e.preventDefault();
-              onNavigate('/');
-            }
-          }}
-          aria-label="Fallen Angel home"
-        >
-          <span className="fa-brand-badge">
-            <img
-              src="/assets/fallenangel-wings.webp"
-              alt="Fallen Angel emblem"
-              width={24}
-              height={24}
-              className="fa-brand-icon"
-            />
-          </span>
-          <span className="fa-brand-wordmark">Fallen Angel</span>
-        </a>
-
-        <nav className="fa-nav-links" aria-label="Primary navigation">
-          {link('home', 'Home', '/')}
-          {link('about', 'About', '/about')}
-          {link('status', 'Status', '/status')}
-          {link('pricing', 'Pricing', '/pricing')}
-          {link('docs', 'Docs', '/docs')}
-        </nav>
-
-        <div className="fa-nav-actions">
-          <button
-            type="button"
-            className="fa-nav-cta btn-3d"
-            onClick={onDashboard}
+    <>
+      <header className="fa-nav fa-nav-visible fa-nav-top fa-public-sticky-nav">
+        <div className="fa-nav-inner">
+          <a
+            className="fa-brand"
+            href="/"
+            onClick={(e) => handleLinkClick(e, '/')}
+            aria-label="Fallen Angel home"
           >
-            <span>Open Dashboard</span>
-            <ArrowUpRight size={15} strokeWidth={2.2} aria-hidden="true" />
-          </button>
+            <span className="fa-brand-badge">
+              <img
+                src="/assets/fallenangel-wings.webp"
+                alt="Fallen Angel emblem"
+                width={24}
+                height={24}
+                className="fa-brand-icon"
+              />
+            </span>
+            <span className="fa-brand-wordmark">Fallen Angel</span>
+          </a>
+
+          <nav className="fa-nav-links" aria-label="Primary navigation">
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={item.key}
+                href={item.path}
+                className={`fa-nav-link ${active === item.key ? 'is-active' : ''}`}
+                onClick={(e) => handleLinkClick(e, item.path)}
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
+
+          <div className="fa-nav-actions">
+            <button
+              type="button"
+              className="fa-nav-cta btn-3d"
+              onClick={() => {
+                setMobileOpen(false);
+                onDashboard?.();
+              }}
+            >
+              <span>Open Dashboard</span>
+              <ArrowUpRight size={14} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="fa-mobile-menu-btn"
+              onClick={() => setMobileOpen((v) => !v)}
+              aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileOpen}
+            >
+              {mobileOpen ? <X size={18} /> : <Menu size={18} />}
+            </button>
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+
+      {mobileOpen && (
+        <>
+          <div className="fa-mobile-drawer-backdrop" onClick={() => setMobileOpen(false)} />
+          <nav className="fa-mobile-drawer" aria-label="Mobile navigation">
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={item.key}
+                href={item.path}
+                className={`fa-mobile-drawer-link ${active === item.key ? 'is-active' : ''}`}
+                onClick={(e) => handleLinkClick(e, item.path)}
+              >
+                <span>{item.label}</span>
+                <ArrowUpRight size={14} />
+              </a>
+            ))}
+          </nav>
+        </>
+      )}
+    </>
   );
 }

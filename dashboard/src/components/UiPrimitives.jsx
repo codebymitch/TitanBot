@@ -38,6 +38,7 @@ const TITLE_DOCS_MAP = {
   'economy & casino': 'underworld-economy',
   'giveaways & birthdays': 'events-community',
   'tickets & transcripts': 'support-desk',
+  emojis: 'getting-started',
   'pro customization': 'pro-billing',
   'fallenangel pro': 'pro-billing',
   'fallenangel pro & quests': 'pro-billing',
@@ -1371,6 +1372,124 @@ export function MultiEntityPicker(props) {
   return <InlinePillPicker {...props} />;
 }
 
+export function GoldCrownIcon({ size = 14, className = '', style = {} }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="#F5C418"
+      stroke="#F5C418"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      style={{ flexShrink: 0, display: 'inline-block', verticalAlign: 'middle', ...style }}
+      aria-hidden="true"
+    >
+      <path d="M2.5 18.5h19v2h-19zM3 7l4.8 4.2L12 4.5l4.2 6.7L21 7l-2.1 9.5H5.1L3 7z" />
+    </svg>
+  );
+}
+
+export function ProBadge({ label = 'PRO' }) {
+  return (
+    <span className="fa-pro-badge-chip">
+      <GoldCrownIcon size={11} />
+      <span>{label}</span>
+    </span>
+  );
+}
+
+export function ProFeatureLock({
+  isPro,
+  featureName = 'FallenAngel Pro Feature',
+  description = 'Unlock all Pro upgrades free via Community Quests or upgrade this server.',
+  onRequestUnlock,
+  children,
+}) {
+  if (isPro) return children;
+  return (
+    <div className="fa-pro-lock-wrap is-locked">
+      <div className="fa-pro-lock-content" aria-disabled="true">
+        {children}
+      </div>
+      <div
+        className="fa-pro-lock-overlay"
+        role="button"
+        tabIndex={0}
+        aria-label={`Unlock ${featureName}`}
+        onClick={() => onRequestUnlock?.({ name: featureName, description })}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onRequestUnlock?.({ name: featureName, description });
+          }
+        }}
+      >
+        <span className="fa-pro-lock-pill">
+          <GoldCrownIcon size={14} />
+          <span>PRO • {featureName} — Click to Unlock</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function ProUnlockModal({ feature, onClose, onGoPro }) {
+  if (!feature) return null;
+  return (
+    <div className="fa-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Unlock FallenAngel Pro">
+      <div className="fa-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+        <div className="fa-modal-head">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <GoldCrownIcon size={18} />
+            <h3 style={{ margin: 0 }}>{feature.name || 'FallenAngel Pro Upgrade'}</h3>
+          </div>
+          <button type="button" className="fa-icon-btn" onClick={onClose} aria-label="Close">
+            <X size={16} strokeWidth={2} />
+          </button>
+        </div>
+        <div className="fa-modal-body" style={{ paddingTop: 12 }}>
+          <p style={{ color: '#D4D4D8', fontSize: 14, lineHeight: 1.6, margin: '0 0 14px' }}>
+            {feature.description ||
+              'This Pro feature unlocks immediately once this server activates FallenAngel Pro.'}
+          </p>
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 12,
+              background: 'rgba(245, 196, 24, 0.08)',
+              border: '1px solid rgba(245, 196, 24, 0.25)',
+              fontSize: 13,
+              color: '#F2DF9E',
+              marginBottom: 18,
+            }}
+          >
+            Unlock Pro <strong>for FREE</strong> with Instagram Follow Quest (+7 days), Member Milestones (+14 days), or Drop Codes—or choose Monthly/Yearly Pro!
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <button type="button" className="sapphire-ghost-btn" onClick={onClose}>
+              Maybe Later
+            </button>
+            <button
+              type="button"
+              className="sapphire-blue-btn btn-3d"
+              onClick={() => {
+                onClose?.();
+                onGoPro?.();
+              }}
+            >
+              <GoldCrownIcon size={14} />
+              <span>Unlock FallenAngel Pro</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function TranscriptModal({ transcript, onClose }) {
   const [mode, setMode] = useState('html');
   if (!transcript) return null;
@@ -1387,6 +1506,25 @@ export function TranscriptModal({ transcript, onClose }) {
     URL.revokeObjectURL(url);
   }
 
+  function exportPdf() {
+    const win = window.open('', '_blank', 'noopener,noreferrer');
+    if (!win) return;
+    const html =
+      transcript.html_content ||
+      `<pre style="font-family:monospace;white-space:pre-wrap;padding:24px;">${String(
+        transcript.text_content || 'No transcript stored.'
+      )
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')}</pre>`;
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    setTimeout(() => {
+      win.focus();
+      win.print();
+    }, 250);
+  }
+
   return (
     <div className="fa-modal-backdrop" onClick={onClose}>
       <div className="fa-modal fa-modal-wide" onClick={(e) => e.stopPropagation()}>
@@ -1401,8 +1539,11 @@ export function TranscriptModal({ transcript, onClose }) {
             <button type="button" className={`fa-pill-btn ${mode === 'text' ? 'active' : ''}`} onClick={() => setMode('text')}>
               <FileText size={14} strokeWidth={2} /> Text
             </button>
-            <button type="button" className="fa-pill-btn" onClick={() => downloadFile(mode)}>
-              <Download size={14} strokeWidth={2} /> Download
+            <button type="button" className="fa-pill-btn" onClick={() => downloadFile('html')}>
+              <Download size={14} strokeWidth={2} /> Export HTML
+            </button>
+            <button type="button" className="fa-pill-btn" onClick={exportPdf}>
+              <Download size={14} strokeWidth={2} /> Export PDF
             </button>
             <button type="button" className="fa-icon-btn" onClick={onClose} aria-label="Close">
               <X size={16} strokeWidth={2} />

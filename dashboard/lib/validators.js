@@ -40,6 +40,7 @@ export const ConfigPatchBodySchema = z.object({
     'templates',
     'roles',
     'layout',
+    'pro_features',
   ]).default('all'),
   patch: z.object({
     prefix: z.string().min(1).max(10).optional(),
@@ -58,7 +59,16 @@ export const ConfigPatchBodySchema = z.object({
     ticketTranscriptChannelId: SnowflakeSchema.nullable().optional(),
     ticketPanelMessage: z.string().max(2000).optional(),
     ticketButtonLabel: z.string().min(1).max(80).optional(),
-    tickets: z.object({ enablePriority: z.boolean().optional() }).optional(),
+    tickets: z.object({
+      enablePriority: z.boolean().optional(),
+      autoHelperEnabled: z.boolean().optional(),
+      permanentTranscripts: z.boolean().optional(),
+      faqEntries: z.array(z.object({
+        id: z.string().max(64).optional(),
+        keywords: z.string().trim().min(1).max(200),
+        answer: z.string().trim().min(1).max(1500),
+      })).max(25).optional(),
+    }).optional(),
     birthdayChannelId: SnowflakeSchema.nullable().optional(),
     birthdayRoleId: SnowflakeSchema.nullable().optional(),
     disabledCommands: boundedRecord(z.boolean()).optional(),
@@ -73,6 +83,8 @@ export const ConfigPatchBodySchema = z.object({
       enabled: z.boolean().optional(),
       mode: z.enum(['medium', 'custom', 'off']).optional(),
       configuredInDashboard: z.boolean().optional(),
+      aiSmartEnabled: z.boolean().optional(),
+      aiSensitivity: z.enum(['balanced', 'strict', 'relaxed']).optional(),
       spamEnabled: z.boolean().optional(),
       spamThreshold: z.number().int().min(2).max(30).optional(),
       spamWindowSec: z.number().int().min(2).max(60).optional(),
@@ -111,6 +123,8 @@ export const ConfigPatchBodySchema = z.object({
     }).optional(),
     leveling: z.object({
       enabled: z.boolean().optional(),
+      voiceXpEnabled: z.boolean().optional(),
+      voiceXpPerMinute: z.number().int().min(1).max(120).optional(),
       xpPerMessage: z.object({
         min: z.number().int().min(1).max(500),
         max: z.number().int().min(1).max(1000),
@@ -210,6 +224,38 @@ export const ConfigPatchBodySchema = z.object({
       enabled: z.boolean().default(true),
       deleteTrigger: z.boolean().default(false),
     })).max(500).optional(),
+    proFeatures: z.object({
+      aiAutoModEnabled: z.boolean().optional(),
+      ticketAutoHelperEnabled: z.boolean().optional(),
+      ticketFaqEntries: z.array(z.object({
+        id: z.string().max(64),
+        keywords: z.string().trim().min(1).max(200),
+        answer: z.string().trim().min(1).max(1500),
+      })).max(25).optional(),
+      voiceXpEnabled: z.boolean().optional(),
+      voiceXpPerMinute: z.number().int().min(1).max(120).optional(),
+      proMultiplierEnabled: z.boolean().optional(),
+      permanentTranscriptsEnabled: z.boolean().optional(),
+      scheduledEmbeds: z.array(z.object({
+        id: z.string().max(64),
+        channelId: SnowflakeSchema,
+        title: z.string().trim().min(1).max(256),
+        description: z.string().trim().min(1).max(3500),
+        color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+        intervalMinutes: z.number().int().min(15).max(10080),
+        enabled: z.boolean().default(true),
+        lastSentAt: z.number().nullable().optional(),
+      })).max(15).optional(),
+      socialFeeds: z.array(z.object({
+        id: z.string().max(64),
+        platform: z.enum(['youtube', 'twitch', 'instagram']),
+        handle: z.string().trim().min(1).max(120),
+        channelId: SnowflakeSchema,
+        customMessage: z.string().max(500).optional(),
+        enabled: z.boolean().default(true),
+        lastItemId: z.string().max(256).nullable().optional(),
+      })).max(15).optional(),
+    }).optional(),
   }).strict(),
 });
 
@@ -421,6 +467,8 @@ export const BillingUpgradeTierSchema = z.object({
 export const BotProfileBodySchema = z.object({
   nick: z.string().trim().max(32).nullable().optional(),
   bio: z.string().trim().max(190).nullable().optional(),
+  statusText: z.string().trim().max(128).nullable().optional(),
+  presenceStatus: z.enum(['online', 'idle', 'dnd', 'invisible']).optional(),
   avatarDataUri: z
     .string()
     .max(600_000)
@@ -434,7 +482,9 @@ export const BotProfileBodySchema = z.object({
 
 export const PremiumCardsBodySchema = z.object({
   welcomeCardArtUrl: SafeHttpUrlSchema.nullable().optional(),
+  goodbyeCardArtUrl: SafeHttpUrlSchema.nullable().optional(),
   levelUpCardArtUrl: SafeHttpUrlSchema.nullable().optional(),
+  cardFont: z.enum(['Space Grotesk', 'Inter', 'JetBrains Mono', 'Outfit', 'Georgia']).optional(),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
 }).strict();
 
@@ -443,6 +493,7 @@ export const InstagramQuestBodySchema = z.object({
 }).strict();
 
 export const TopggQuestBodySchema = z.object({
+  guildId: SnowflakeSchema.optional(),
   starRating: z.number().int().min(4).max(5).default(5),
   reviewConfirmed: z.boolean().default(true),
 }).strict();
@@ -460,6 +511,47 @@ export const AdminCreateCodeBodySchema = z.object({
   durationDays: z.number().int().min(1).max(365).default(7),
   maxUses: z.number().int().min(1).max(10000).default(25),
   expiresInDays: z.number().int().min(1).max(365).default(30),
+}).strict();
+
+export const EmojiNameSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(32)
+  .regex(/^[A-Za-z0-9_]+$/, 'Emoji name must use 2–32 letters, numbers, or underscores.');
+
+export const EmojiImageDataUriSchema = z
+  .string()
+  .max(520_000)
+  .refine(
+    (v) => /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v),
+    'Emoji image must be a base64 PNG, JPG, WEBP, or GIF under 380KB.'
+  );
+
+export const CreateGuildEmojiBodySchema = z
+  .object({
+    name: EmojiNameSchema,
+    imageDataUri: EmojiImageDataUriSchema.optional(),
+    sourceEmojiId: SnowflakeSchema.optional(),
+    animated: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (val) => Boolean(val.imageDataUri || val.sourceEmojiId),
+    'Provide an image upload or a Fallen Angel emoji to install.'
+  );
+
+export const RenameGuildEmojiBodySchema = z.object({
+  name: EmojiNameSchema,
+}).strict();
+
+export const CreateAppEmojiBodySchema = z.object({
+  items: z.array(
+    z.object({
+      name: EmojiNameSchema,
+      imageDataUri: EmojiImageDataUriSchema,
+    }).strict()
+  ).min(1).max(25),
 }).strict();
 
 

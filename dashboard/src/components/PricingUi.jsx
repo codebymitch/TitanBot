@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import {
   Check,
-  Crown,
   Sparkles,
   ShieldCheck,
   CreditCard,
@@ -10,7 +9,7 @@ import {
   Zap,
   Award,
 } from 'lucide-react';
-import { CustomSelect, SegmentedTabs } from './UiPrimitives';
+import { CustomSelect, GoldCrownIcon, SegmentedTabs } from './UiPrimitives';
 
 const CURRENCY_OPTIONS = [
   { value: 'INR', label: 'INR (₹)' },
@@ -70,12 +69,12 @@ const TIER_DEFS = [
 ];
 
 const PRO_PERKS = [
-  'Customizable bot nickname, server avatar & bio',
-  'Unlimited custom commands, reaction panels & giveaways',
-  'Custom Welcome & Level-Up card art studio',
-  'Permanent ticket transcripts & audit logs',
-  '2× Server XP & Coin Economy Boost',
-  'Automatic member-bracket scaling with 7-day grace period',
+  'White-Label Bot Identity (Custom Nickname, Avatar, Bio & Live Status)',
+  'AI Smart Auto-Mod & Ticket Auto-Helper (Scam/Toxic Detection + Instant FAQ Replies)',
+  'Custom Card Studio (Welcome, Goodbye & Rank Card Backgrounds, Fonts & Accents)',
+  'Scheduled Embeds & Social Feeds (YouTube, Twitch & Instagram Alerts)',
+  'Voice XP, Custom Economy Branding & 2× Server XP/Coin Boost',
+  'Permanent Ticket Transcripts & Audit Logs (1-Click HTML/PDF Export)',
 ];
 
 const COMPARISON_ROWS = [
@@ -184,15 +183,25 @@ export default function PricingUi({
           currencyInfo.decimals === 0
             ? Math.round(def.monthly * 12 * 0.8)
             : Number((def.monthly * 12 * 0.8).toFixed(2));
+        const yearlyBaseTotal =
+          currencyInfo.decimals === 0
+            ? Math.round(def.baseMonthly * 12)
+            : Number((def.baseMonthly * 12).toFixed(2));
         return {
-          baseStr: `${formatPrice(def.baseMonthly, currencyInfo)}/mo`,
-          activeStr: `${formatPrice(effectiveMonthly, currencyInfo)}/mo`,
-          subNote: `Billed ${formatPrice(yearlyTotal, currencyInfo)}/year (Save 20%)`,
+          baseStr: `${formatPrice(yearlyBaseTotal, currencyInfo)}/yr`,
+          activeStr: `${formatPrice(yearlyTotal, currencyInfo)}`,
+          cycleUnit: '/ year',
+          pillStr: `${formatPrice(yearlyTotal, currencyInfo)}/yr`,
+          monthlyEqStr: `${formatPrice(effectiveMonthly, currencyInfo)}/mo equivalent`,
+          subNote: `Billed annually as ${formatPrice(yearlyTotal, currencyInfo)}/yr (Save 20%)`,
         };
       }
       return {
         baseStr: `${formatPrice(def.baseMonthly, currencyInfo)}/mo`,
-        activeStr: `${formatPrice(def.monthly, currencyInfo)}/mo`,
+        activeStr: `${formatPrice(def.monthly, currencyInfo)}`,
+        cycleUnit: '/ mo',
+        pillStr: `${formatPrice(def.monthly, currencyInfo)}/mo`,
+        monthlyEqStr: null,
         subNote: 'Billed monthly • Cancel anytime',
       };
     };
@@ -289,14 +298,14 @@ export default function PricingUi({
                     </div>
                     <div className="fa-tier-price-pill">
                       <span className="fa-tier-price-base">{pv.baseStr}</span>
-                      <span className="fa-tier-price-active">{pv.activeStr}</span>
+                      <span className="fa-tier-price-active">{pv.pillStr}</span>
                     </div>
                   </div>
                   <div className="fa-tier-option-meta">
                     <span>{tier.hint}</span>
                     {isRecommended && (
                       <span className="fa-tier-your-plan">
-                        <Crown size={11} /> Your server&apos;s plan
+                        <GoldCrownIcon size={11} /> Your server&apos;s plan
                       </span>
                     )}
                   </div>
@@ -311,7 +320,7 @@ export default function PricingUi({
           <div className="fa-pricing-right-top">
             <div className="fa-pricing-badge-row">
               <span className="fa-pro-crown-badge">
-                <Crown size={13} /> FallenAngel Pro • {activeTierDef.name}
+                <GoldCrownIcon size={13} /> FallenAngel Pro • {activeTierDef.name}
               </span>
               {recommendedTier !== activeTierDef.id && server && (
                 <span className="fa-tier-match-note">
@@ -322,8 +331,14 @@ export default function PricingUi({
 
             <div className="fa-pricing-price-hero">
               <span className="fa-price-strike">{activePricing.baseStr}</span>
-              <span className="fa-price-live">{activePricing.activeStr}</span>
+              <span className="fa-price-live">
+                {activePricing.activeStr}
+                <span className="fa-price-cycle-unit">{activePricing.cycleUnit}</span>
+              </span>
             </div>
+            {activePricing.monthlyEqStr && (
+              <span className="fa-price-monthly-eq">{activePricing.monthlyEqStr}</span>
+            )}
             <p className="fa-price-subnote">{activePricing.subNote}</p>
           </div>
 
@@ -380,7 +395,7 @@ export default function PricingUi({
                 disabled={upgrading}
                 onClick={onUpgradeClick}
               >
-                <Crown size={16} strokeWidth={2.3} />
+                <GoldCrownIcon size={16} />
                 <span>
                   {upgrading
                     ? 'Opening Secure Checkout...'
@@ -428,7 +443,7 @@ export default function PricingUi({
                 <th>Feature</th>
                 <th>Free Plan</th>
                 <th className="is-pro-col">
-                  <Crown size={14} style={{ color: '#F5C418' }} /> FallenAngel Pro
+                  <GoldCrownIcon size={14} /> FallenAngel Pro
                 </th>
               </tr>
             </thead>

@@ -177,15 +177,24 @@ async function sendLevelUpAnnouncement(client, guild, member, levelData, oldLeve
       : '';
 
     if (canAttach && canEmbed) {
-      const { getGuildEntitlement } = await import('../premiumService.js');
-      const entitlement = await getGuildEntitlement(client, guild.id).catch(() => null);
+      const [{ getGuildEntitlement }, { getGuildConfig }] = await Promise.all([
+        import('../premiumService.js'),
+        import('../config/guildConfig.js'),
+      ]);
+      const [entitlement, guildCfg] = await Promise.all([
+        getGuildEntitlement(client, guild.id).catch(() => null),
+        getGuildConfig(client, guild.id).catch(() => ({})),
+      ]);
+      const mergedCustomArt = entitlement?.isPro
+        ? { ...(guildCfg?.premiumCards || {}), ...(entitlement.customCards || {}) }
+        : null;
       const cardBuffer = await renderLevelUpCard({
         username: member.user.username,
         oldLevel,
         newLevel: levelData.level,
         avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 256 }),
         tierName: tierSync?.tier?.name || null,
-        customArt: entitlement?.isPro ? entitlement.customCards : null,
+        customArt: mergedCustomArt,
       });
 
       if (cardBuffer) {

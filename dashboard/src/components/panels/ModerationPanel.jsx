@@ -5,6 +5,8 @@ import {
   CustomSelect,
   InlinePillPicker,
   ModuleHeader,
+  ProBadge,
+  ProFeatureLock,
   RoleSelect,
   SegmentedTabs,
   SettingRow,
@@ -21,10 +23,12 @@ export default function ModerationPanel({
   runAction,
   reloadBundle,
   initialSubTab = 'automod',
+  onRequestUnlock,
 }) {
   const meta = bundle?.metadata || {};
   const guildConfig = bundle?.guildConfig || {};
   const automod = guildConfig.automod || {};
+  const isPro = Boolean(bundle?.entitlement?.isPro);
   const warnings = bundle?.warnings || [];
   const criminals = bundle?.criminals || [];
   const strikes = bundle?.automodStrikes || [];
@@ -282,6 +286,49 @@ export default function ModerationPanel({
               />
             </SettingRow>
           </SettingsCard>
+
+          <ProFeatureLock
+            isPro={isPro}
+            featureName="AI Smart Auto-Mod"
+            description="Context-aware detection catches crypto drainers, Nitro phishing links, and severe toxic harassment beyond static rules."
+            onRequestUnlock={onRequestUnlock}
+          >
+            <SettingsCard
+              title="AI Smart Auto-Mod (Context & Scam Shield)"
+              description="Detect phishing URLs, crypto drainer baits & harassment automatically using real-time context scoring."
+              action={<ProBadge />}
+            >
+              <SettingRow
+                title="AI Smart Scam & Toxicity Detection"
+                description="Automatically delete and log disguised scam & toxic harassment messages."
+              >
+                <SquashToggle
+                  label="AI Smart Auto-Mod"
+                  checked={Boolean(automod.aiSmartEnabled)}
+                  onChange={(val) =>
+                    updateAutoMod({ aiSmartEnabled: val }, `AI Smart Auto-Mod ${val ? 'enabled' : 'disabled'}`)
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                title="Detection Sensitivity"
+                description="Choose how aggressively AI Smart Auto-Mod intervenes."
+              >
+                <CustomSelect
+                  value={automod.aiSensitivity || 'balanced'}
+                  onChange={(val) =>
+                    updateAutoMod({ aiSensitivity: val }, `AI Auto-Mod sensitivity set to ${val}`)
+                  }
+                  options={[
+                    { value: 'relaxed', label: 'Relaxed (High-Confidence Scams)' },
+                    { value: 'balanced', label: 'Balanced (Recommended)' },
+                    { value: 'strict', label: 'Strict (Zero-Tolerance Shield)' },
+                  ]}
+                  allowClear={false}
+                />
+              </SettingRow>
+            </SettingsCard>
+          </ProFeatureLock>
 
           <SettingsCard
             title="Thresholds, Lists & Exemptions"

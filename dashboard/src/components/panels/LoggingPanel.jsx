@@ -1,9 +1,11 @@
 import React from 'react';
-import { ClipboardList } from 'lucide-react';
+import { ClipboardList, Download } from 'lucide-react';
 import {
   ChannelSelect,
   InlinePillPicker,
   ModuleHeader,
+  ProBadge,
+  ProFeatureLock,
   SettingRow,
   SettingsCard,
   SquashToggle,
@@ -20,10 +22,41 @@ const LOG_EVENT_LABELS = [
   { key: 'voiceState', label: 'Voice Activity', desc: 'Log voice channel joins, leaves, and moves.' },
 ];
 
-export default function LoggingPanel({ bundle, patchConfig }) {
+export default function LoggingPanel({ bundle, patchConfig, onRequestUnlock }) {
   const meta = bundle?.metadata || {};
   const guildConfig = bundle?.guildConfig || {};
   const logging = guildConfig.logging || {};
+  const isPro = Boolean(bundle?.entitlement?.isPro);
+
+  function exportAuditLogs(format = 'html') {
+    const cases = bundle?.modCases?.items || [];
+    const warnings = bundle?.warnings || [];
+    const payload = { exportedAt: new Date().toISOString(), modCases: cases, warnings };
+    if (format === 'json') {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `audit-logs-${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+    const rowsHtml = cases
+      .map(
+        (c) =>
+          `<tr><td>${c.id || ''}</td><td>${c.action || ''}</td><td>${c.user_id || c.userId || ''}</td><td>${String(c.reason || '').replace(/</g, '&lt;')}</td><td>${c.status || 'open'}</td></tr>`
+      )
+      .join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Fallen Angel Audit Log Export</title><style>body{font-family:system-ui,sans-serif;background:#09090b;color:#fff;padding:24px;}table{width:100%;border-collapse:collapse;}th,td{border:1px solid #27272a;padding:8px 10px;text-align:left;font-size:13px;}th{background:#18181b;color:#f5c418;}</style></head><body><h1>Fallen Angel — Full Audit Log Export</h1><p>Exported: ${new Date().toLocaleString()}</p><table><thead><tr><th>Case</th><th>Action</th><th>User ID</th><th>Reason</th><th>Status</th></tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `audit-logs-${Date.now()}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <div className="dash-content">
@@ -35,6 +68,28 @@ export default function LoggingPanel({ bundle, patchConfig }) {
       />
 
       <div className="fa-stack">
+        <ProFeatureLock
+          isPro={isPro}
+          featureName="Full Audit Logs & Export"
+          description="Keep unlimited mod & audit retention and export clean HTML or JSON reports with one click."
+          onRequestUnlock={onRequestUnlock}
+        >
+          <SettingsCard
+            title="Full Audit Logs & 1-Click Export"
+            description="Download complete moderation & audit history reports anytime."
+            action={<ProBadge />}
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, padding: '16px 24px' }}>
+              <button type="button" className="sapphire-blue-btn" onClick={() => exportAuditLogs('html')}>
+                <Download size={14} /> Export HTML Report
+              </button>
+              <button type="button" className="sapphire-ghost-btn" onClick={() => exportAuditLogs('json')}>
+                <Download size={14} /> Export JSON Archive
+              </button>
+            </div>
+          </SettingsCard>
+        </ProFeatureLock>
+
         <SettingsCard
           title="Log Channels"
           description="Enable server event logging and choose destination channels."

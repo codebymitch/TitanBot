@@ -300,47 +300,71 @@ export async function claimTopggQuest({
   reviewConfirmed = true,
   frontendUrl,
 }) {
+  const topggToken = (process.env.TOPGG_TOKEN || '').trim();
+  const botId = (process.env.DISCORD_CLIENT_ID || process.env.CLIENT_ID || process.env.BOT_ID || '').trim();
+  if (!topggToken || !botId || !userId) {
+    return {
+      ok: false,
+      verified: false,
+      message: 'Top.gg vote verification is being finalized—use an Instagram Drop Code or Member Milestone for now!',
+    };
+  }
+
   if (!reviewConfirmed || Number(starRating) < 4) {
-    const err = new Error('Please vote and leave a 4–5★ review on Top.gg to claim +7 Days Pro.');
+    const err = new Error('Please vote on Top.gg first to claim +7 Days Pro.');
     err.statusCode = 400;
     throw err;
   }
 
-  const topggToken = (process.env.TOPGG_TOKEN || '').trim();
-  const botId = (process.env.DISCORD_CLIENT_ID || process.env.BOT_ID || '').trim();
-  if (topggToken && botId && userId) {
-    const checkRes = await fetch(
-      `https://top.gg/api/bots/${encodeURIComponent(botId)}/check?userId=${encodeURIComponent(userId)}`,
-      {
-        headers: { Authorization: topggToken },
-        signal: AbortSignal.timeout(5000),
-      }
-    ).catch(() => null);
-    if (checkRes?.ok) {
-      const voteData = await checkRes.json().catch(() => null);
-      if (voteData && Number(voteData.voted) === 0) {
-        const err = new Error('Top.gg vote not detected yet—please click Vote on Top.gg first and wait a few seconds.');
-        err.statusCode = 400;
-        throw err;
-      }
-    }
-  }
-
   const p = requirePool();
   await ensureBillingSchema();
-  const curRes = await p.query(`SELECT * FROM guild_subscriptions WHERE guild_id = $1`, [String(guildId)]);
+
+  const [curRes, userClaimRes] = await Promise.all([
+    p.query(`SELECT * FROM guild_subscriptions WHERE guild_id = $1`, [String(guildId)]),
+    p.query(`SELECT * FROM topgg_vote_claims WHERE user_id = $1`, [String(userId)]),
+  ]);
   const existing = curRes.rows[0] || null;
-  if (existing?.topgg_claimed_at && Date.now() - Number(existing.topgg_claimed_at) < 7 * DAY_MS) {
-    const waitDays = Math.ceil((7 * DAY_MS - (Date.now() - Number(existing.topgg_claimed_at))) / DAY_MS);
-    const err = new Error(`Top.gg quest was recently claimed. Available again in ${waitDays} day(s).`);
+  const userClaim = userClaimRes.rows[0] || null;
+
+  const now = Date.now();
+  if (existing?.topgg_claimed_at && now - Number(existing.topgg_claimed_at) < 7 * DAY_MS) {
+    const waitDays = Math.ceil((7 * DAY_MS - (now - Number(existing.topgg_claimed_at))) / DAY_MS);
+    const err = new Error(`Top.gg quest was recently claimed for this server. Available again in ${waitDays} day(s).`);
     err.statusCode = 429;
+    throw err;
+  }
+  if (userClaim?.last_claimed_at && now - Number(userClaim.last_claimed_at) < 7 * DAY_MS) {
+    const waitDays = Math.ceil((7 * DAY_MS - (now - Number(userClaim.last_claimed_at))) / DAY_MS);
+    const err = new Error(`You already redeemed a Top.gg vote reward recently. Available again in ${waitDays} day(s).`);
+    err.statusCode = 429;
+    throw err;
+  }
+
+  const checkRes = await fetch(
+    `https://top.gg/api/bots/${encodeURIComponent(botId)}/check?userId=${encodeURIComponent(userId)}`,
+    {
+      headers: { Authorization: topggToken },
+      signal: AbortSignal.timeout(5000),
+    }
+  ).catch(() => null);
+
+  if (!checkRes?.ok) {
+    const err = new Error('Could not reach Top.gg to verify your vote right now. Please try again in a moment.');
+    err.statusCode = 502;
+    throw err;
+  }
+
+  const voteData = await checkRes.json().catch(() => null);
+  if (Number(voteData?.voted) !== 1) {
+    const err = new Error('Top.gg vote not detected yet—please click Vote on Top.gg first and wait a few seconds.');
+    err.statusCode = 400;
     throw err;
   }
 
   const tierId = detectTierForMemberCount(memberCount);
   const tierObj = getTierById(tierId);
   const baseMs = Math.max(
-    Date.now(),
+    now,
     Number(existing?.expires_at || 0),
     existing?.current_period_end ? new Date(existing.current_period_end).getTime() : 0
   );
@@ -365,7 +389,16 @@ export async function claimTopggQuest({
        owner_id = COALESCE(EXCLUDED.owner_id, guild_subscriptions.owner_id),
        current_period_end = EXCLUDED.current_period_end,
        updated_at = NOW()`,
-    [String(guildId), tierId, nextExpiresAt, ownerId || userId || null, Date.now(), tierObj.memberLimit, nextEndDate]
+    [String(guildId), tierId, nextExpiresAt, ownerId || userId || null, now, tierObj.memberLimit, nextEndDate]
+  );
+
+  await p.query(
+    `INSERT INTO topgg_vote_claims (user_id, last_claimed_at, last_guild_id)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (user_id) DO UPDATE SET
+       last_claimed_at = EXCLUDED.last_claimed_at,
+       last_guild_id = EXCLUDED.last_guild_id`,
+    [String(userId), now, String(guildId)]
   );
 
   await sendOwnerQuestDm({

@@ -52,6 +52,16 @@ function serveProductionFile(req, res, pathname) {
     'Content-Security-Policy',
     "frame-ancestors 'self' https://discord.com https://*.discord.com https://*.discordsays.com"
   );
+  if (
+    pathname === '/servers' ||
+    pathname.startsWith('/servers/') ||
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/portal')
+  ) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  }
   if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
     res.writeHead(200, { 'Content-Type': mimeType(filePath) });
     fs.createReadStream(filePath).pipe(res);

@@ -5,8 +5,8 @@ import {
   Check,
   ChevronDown,
   ClipboardList,
+  CloudSun,
   Coins,
-  Crown,
   ExternalLink,
   Gift,
   Hammer,
@@ -22,6 +22,7 @@ import {
   Settings,
   Shield,
   SlidersHorizontal,
+  Smile,
   Sparkles,
   Terminal,
   Ticket,
@@ -30,9 +31,18 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest, newIdempotencyKey } from '../api';
-import { DashboardSkeleton, SwapContent, ToastContainer } from './UiPrimitives';
+import {
+  DashboardSkeleton,
+  GoldCrownIcon,
+  ProBadge,
+  ProUnlockModal,
+  SwapContent,
+  ToastContainer,
+} from './UiPrimitives';
 import { ConfettiBurst } from './motion/MotionPrimitives';
 import { WebsiteSettingsModal } from './WebsiteSettingsModal';
+import WeatherCanvas from './WeatherCanvas';
+import { WEATHER_MODES, loadWebSettings, saveWebSettings } from '../utils/webSettings';
 import OverviewPanel from './panels/OverviewPanel';
 import GeneralSettingsPanel from './panels/GeneralSettingsPanel';
 import CommandsPanel from './panels/CommandsPanel';
@@ -49,6 +59,7 @@ import TicketsPanel from './panels/TicketsPanel';
 import LoggingPanel from './panels/LoggingPanel';
 import PremiumPanel from './panels/PremiumPanel';
 import ProCustomizationPanel from './panels/ProCustomizationPanel';
+import EmojisPanel from './panels/EmojisPanel';
 
 const PRIMARY_LINKS = [
   { key: 'general', label: 'General Settings', icon: Settings },
@@ -67,26 +78,29 @@ const MODULE_LINKS = [
   { key: 'economy', label: 'Economy & Casino', icon: Coins },
   { key: 'giveaways', label: 'Giveaways & Birthdays', icon: Gift },
   { key: 'tickets', label: 'Tickets & Transcripts', icon: Ticket },
+  { key: 'emojis', label: 'Emojis', icon: Smile },
   { key: 'logging', label: 'Logging', icon: ClipboardList },
 ];
 
 const FEATURE_SEARCH_INDEX = [
   { tab: 'home', title: 'Home Overview', hint: 'Welcome bento grid & quick actions' },
-  { tab: 'premium', title: 'FallenAngel Pro & Billing', hint: 'Upgrade server, UPI/Stripe checkout, bot profile & card art' },
+  { tab: 'pro-studio', title: 'Pro Studio & Upgrades', hint: 'White-label bot, AI Auto-Mod, Card Studio, Voice XP & Feeds' },
+  { tab: 'premium', title: 'FallenAngel Pro & Billing', hint: 'Upgrade server, UPI/Stripe checkout, Free Quests & billing' },
+  { tab: 'emojis', title: 'Emojis & App Emoji Vault', hint: 'Upload, rename, delete or 1-click install 135+ emojis' },
   { tab: 'general', title: 'General Settings', hint: 'Prefix, Mod/Admin roles, Verification & Music DJ rules' },
   { tab: 'commands', title: 'Command Toggles', hint: 'Enable/disable slash commands, categories & channel rules' },
   { tab: 'messages', title: 'Messages & Auto-Panels', hint: 'Server Rules, Ticket Panel, Info Guides & Custom Embeds' },
   { tab: 'custom-commands', title: 'Custom Commands', hint: 'Prefix triggers & /customcmd tags' },
-  { tab: 'automod', title: 'Auto Moderation', hint: 'Anti-spam, bad words, links, invites & anti-raid' },
+  { tab: 'automod', title: 'Auto Moderation', hint: 'Anti-spam, bad words, links, invites, AI Smart Shield & anti-raid' },
   { tab: 'moderation', title: 'Moderation Cases & Warnings', hint: 'Live warn/timeout/kick/ban, mod cases, appeals & criminal records' },
   { tab: 'layout', title: 'Layout & 1-Click Setup', hint: 'Channel locks, categories, counters & Join-to-Create voice' },
   { tab: 'roles', title: 'Join & Grind Roles', hint: 'Auto-join roles, 6 level-tier roles & 5 economy habit badges' },
   { tab: 'reaction-roles', title: 'Reaction Roles', hint: 'Self-assignable role select menus' },
   { tab: 'welcome', title: 'Welcome & Boosts', hint: 'Join embed builder, goodbye & server boost messages' },
-  { tab: 'economy', title: 'Economy, Crime & Casino', hint: 'Currency, starting balance, bail multipliers, casino bets & XP' },
+  { tab: 'economy', title: 'Economy, Crime & Casino', hint: 'Currency, Voice XP, starting balance, bail multipliers & casino' },
   { tab: 'giveaways', title: 'Giveaways & Birthdays', hint: 'Launch giveaways, reroll drops & birthday announcements' },
-  { tab: 'tickets', title: 'Tickets & Transcripts', hint: 'Deploy ticket panels, Support Staff role & HTML transcripts' },
-  { tab: 'logging', title: 'Logging', hint: 'Audit, application & report log channels and event toggles' },
+  { tab: 'tickets', title: 'Tickets & Transcripts', hint: 'Deploy ticket panels, Auto-Helper, Support Staff & HTML/PDF export' },
+  { tab: 'logging', title: 'Logging', hint: 'Audit, application & report log channels and 1-click log exports' },
 ];
 
 export default function DashboardShell({
@@ -114,6 +128,8 @@ export default function DashboardShell({
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [unlockModalFeature, setUnlockModalFeature] = useState(null);
+  const [weatherMode, setWeatherMode] = useState(() => loadWebSettings().weather || 'off');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchActiveIdx, setSearchActiveIdx] = useState(0);
@@ -484,6 +500,33 @@ export default function DashboardShell({
     ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=64`
     : null;
 
+  useEffect(() => {
+    const syncWeather = (ev) => {
+      const next = ev?.detail?.weather || loadWebSettings().weather || 'off';
+      setWeatherMode(next);
+    };
+    window.addEventListener('fa-web-settings-change', syncWeather);
+    window.addEventListener('storage', syncWeather);
+    return () => {
+      window.removeEventListener('fa-web-settings-change', syncWeather);
+      window.removeEventListener('storage', syncWeather);
+    };
+  }, []);
+
+  const cycleWeather = () => {
+    const idx = WEATHER_MODES.findIndex((m) => m.id === weatherMode);
+    const next = WEATHER_MODES[(idx + 1) % WEATHER_MODES.length];
+    const current = loadWebSettings();
+    saveWebSettings({ ...current, weather: next.id });
+    setWeatherMode(next.id);
+    pushToast({
+      type: 'success',
+      title: `Atmosphere: ${next.label}`,
+      message: next.desc,
+      dedupeKey: 'weather-toggle',
+    });
+  };
+
   function selectTab(nextTab) {
     setTab(nextTab);
     setMobileNavOpen(false);
@@ -501,6 +544,8 @@ export default function DashboardShell({
 
   return (
     <div className="sapphire-dash-shell">
+      <WeatherCanvas mode={weatherMode} />
+
       {/* 1. Full-Width Top Bar */}
       <header className="sapphire-topbar">
         <div className="sapphire-topbar-left">
@@ -685,15 +730,26 @@ export default function DashboardShell({
           )}
         </div>
 
-        {/* Right Crown Upgrade Pill + User Dropdown */}
+        {/* Right Weather Quick-Toggle + Crown Upgrade Pill + User Dropdown */}
         <div className="sapphire-topbar-right" ref={userMenuRef}>
+          <button
+            type="button"
+            className="sapphire-reload-icon-btn"
+            onClick={cycleWeather}
+            style={{ width: 34, height: 34, minHeight: 34 }}
+            title={`Atmosphere: ${WEATHER_MODES.find((m) => m.id === weatherMode)?.label || 'Off'} (click to cycle)`}
+            aria-label="Cycle dashboard weather atmosphere"
+          >
+            <CloudSun size={15} style={{ color: weatherMode !== 'off' ? '#F5C418' : '#A1A1AA' }} />
+          </button>
+
           <button
             type="button"
             className={`fa-topbar-crown-pill ${bundle?.entitlement?.isPro ? 'is-pro' : ''}`}
             onClick={() => selectTab('premium')}
             title="FallenAngel Pro & Billing"
           >
-            <Crown size={15} strokeWidth={2.2} style={{ flexShrink: 0 }} />
+            <GoldCrownIcon size={15} />
             <span>
               {bundle?.entitlement?.isPro
                 ? `Pro • ${String(bundle.entitlement.tier || 'mini').toUpperCase()}`
@@ -851,23 +907,22 @@ export default function DashboardShell({
           })}
 
           <div className="sapphire-sidebar-footer">
-            {bundle?.entitlement?.isPro && (
-              <button
-                type="button"
-                className={`sapphire-nav-link fa-pro-nav-link ${tab === 'pro-studio' ? 'active' : ''}`}
-                onClick={() => selectTab('pro-studio')}
-              >
-                <Crown size={16} strokeWidth={2.2} style={{ color: '#F5C418' }} />
-                <span>👑 PRO CUSTOMIZATION</span>
-              </button>
-            )}
+            <button
+              type="button"
+              className={`sapphire-nav-link fa-pro-nav-link ${tab === 'pro-studio' ? 'active' : ''}`}
+              onClick={() => selectTab('pro-studio')}
+            >
+              <GoldCrownIcon size={16} />
+              <span style={{ flex: 1 }}>Pro Studio</span>
+              {!bundle?.entitlement?.isPro && <ProBadge />}
+            </button>
 
             <button
               type="button"
               className={`sapphire-nav-link ${tab === 'premium' ? 'active' : ''}`}
               onClick={() => selectTab('premium')}
             >
-              <Crown size={16} strokeWidth={2} style={{ color: '#F5C418', flexShrink: 0 }} />
+              <GoldCrownIcon size={16} />
               <span>FallenAngel Pro</span>
             </button>
 
@@ -905,7 +960,7 @@ export default function DashboardShell({
                     {tab === 'premium'
                       ? 'FallenAngel Pro'
                       : tab === 'pro-studio'
-                        ? 'Pro Customization'
+                        ? 'Pro Studio'
                         : [...PRIMARY_LINKS, ...MODULE_LINKS].find((m) => m.key === tab)?.label || 'Module'}
                   </span>
                 </div>
@@ -915,7 +970,7 @@ export default function DashboardShell({
             {bundle?.entitlement?.inGracePeriod && tab !== 'premium' && (
               <div className="fa-grace-banner is-compact" role="alert">
                 <div className="fa-grace-copy">
-                  <Crown size={16} style={{ color: '#F5C418', flexShrink: 0 }} />
+                  <GoldCrownIcon size={16} />
                   <span>
                     <strong>7-Day Growth Grace Period ({bundle.entitlement.graceDaysRemaining}d left):</strong>{' '}
                     Your server outgrew the <b>{bundle.entitlement.tier}</b> bracket.
@@ -973,6 +1028,7 @@ export default function DashboardShell({
                     runAction={runAction}
                     reloadBundle={() => loadBundle({ silent: true })}
                     initialSubTab="automod"
+                    onRequestUnlock={setUnlockModalFeature}
                   />
                 )}
 
@@ -984,6 +1040,7 @@ export default function DashboardShell({
                     runAction={runAction}
                     reloadBundle={() => loadBundle({ silent: true })}
                     initialSubTab="cases"
+                    onRequestUnlock={setUnlockModalFeature}
                   />
                 )}
 
@@ -1013,7 +1070,13 @@ export default function DashboardShell({
 
                 {tab === 'welcome' && <WelcomePanel bundle={bundle} runAction={runAction} />}
 
-                {tab === 'economy' && <LevelingEconomyPanel bundle={bundle} patchConfig={patchConfig} />}
+                {tab === 'economy' && (
+                  <LevelingEconomyPanel
+                    bundle={bundle}
+                    patchConfig={patchConfig}
+                    onRequestUnlock={setUnlockModalFeature}
+                  />
+                )}
 
                 {tab === 'giveaways' && (
                   <GiveawaysBirthdaysPanel
@@ -1031,17 +1094,41 @@ export default function DashboardShell({
                     patchConfig={patchConfig}
                     runAction={runAction}
                     reloadBundle={() => loadBundle({ silent: true })}
+                    onRequestUnlock={setUnlockModalFeature}
                   />
                 )}
 
-                {tab === 'logging' && <LoggingPanel bundle={bundle} patchConfig={patchConfig} />}
+                {tab === 'emojis' && (
+                  <EmojisPanel
+                    server={server}
+                    session={{ user, isBotOwner: Boolean(user?.isBotOwner) }}
+                    addToast={pushToast}
+                    notifyError={(title, err) =>
+                      pushToast({
+                        type: 'error',
+                        title,
+                        message: typeof err === 'string' ? err : err?.message || 'Request failed.',
+                      })
+                    }
+                  />
+                )}
 
-                {tab === 'pro-studio' && bundle?.entitlement?.isPro && (
+                {tab === 'logging' && (
+                  <LoggingPanel
+                    bundle={bundle}
+                    patchConfig={patchConfig}
+                    onRequestUnlock={setUnlockModalFeature}
+                  />
+                )}
+
+                {tab === 'pro-studio' && (
                   <ProCustomizationPanel
                     server={server}
                     bundle={bundle}
                     reloadBundle={() => loadBundle({ silent: true })}
                     addToast={pushToast}
+                    saveConfig={patchConfig}
+                    onRequestUnlock={setUnlockModalFeature}
                   />
                 )}
 
@@ -1060,6 +1147,12 @@ export default function DashboardShell({
           </div>
         </main>
       </div>
+
+      <ProUnlockModal
+        feature={unlockModalFeature}
+        onClose={() => setUnlockModalFeature(null)}
+        onGoPro={() => selectTab('premium')}
+      />
 
       <WebsiteSettingsModal
         open={settingsOpen}

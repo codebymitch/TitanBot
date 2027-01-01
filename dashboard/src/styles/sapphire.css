@@ -689,6 +689,8 @@
 }
 
 .sapphire-sidebar {
+  position: relative;
+  z-index: 10;
   width: 264px;
   flex-shrink: 0;
   height: 100%;
@@ -831,12 +833,12 @@
   color: #d4d4d8;
 }
 
-/* Main Canvas (Pure Black #09090B, max-w-[1060px] px-10 py-9) */
+/* Main Canvas (Pure Black #09090B via shell, transparent here so WeatherCanvas layer shows behind cards) */
 .sapphire-main {
   flex: 1;
   min-width: 0;
   height: 100%;
-  background: #09090b;
+  background: transparent;
   position: relative;
   overflow-y: auto;
   overflow-x: hidden;
@@ -846,7 +848,7 @@
 
 .sapphire-main-inner {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   max-width: 1060px;
   margin: 0 auto;
 }
@@ -4537,15 +4539,439 @@ body {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 767px) {
   .fa-nav-inner {
     grid-template-columns: 1fr auto;
+    gap: 10px;
+    padding: 0 14px;
   }
 
   .fa-nav-links {
-    display: none;
+    display: none !important;
+  }
+
+  .fa-brand-wordmark {
+    font-size: 14.5px;
+  }
+
+  .fa-nav-actions {
+    gap: 8px;
+  }
+
+  .fa-nav-cta {
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 13px !important;
+    font-size: 12px !important;
+    border-radius: 10px !important;
+    gap: 5px !important;
+  }
+
+  .fa-mobile-menu-btn {
+    display: inline-flex !important;
+  }
+
+  .sapphire-topbar {
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .sapphire-topbar-left {
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .sapphire-topbar-guild {
+    max-width: 150px;
+  }
+
+  .sapphire-topbar-actions,
+  .sapphire-topbar-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .sapphire-main {
+    padding: 20px 14px 80px;
   }
 }
 
+/* ==========================================================================
+   MOBILE MENU DRAWER (PUBLIC & LANDING NAVBAR)
+   ========================================================================== */
+.fa-mobile-menu-btn {
+  display: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(24, 25, 32, 0.9);
+  color: #ffffff;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
 
+.fa-mobile-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  top: 64px;
+  z-index: 59;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(6px);
+}
 
+.fa-mobile-drawer {
+  position: fixed;
+  top: 64px;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  background: rgba(11, 12, 16, 0.98);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.75);
+}
+
+.fa-mobile-drawer-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: #e4e4e7;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-decoration: none !important;
+}
+
+.fa-mobile-drawer-link.is-active {
+  background: rgba(37, 99, 235, 0.16);
+  border-color: rgba(59, 130, 246, 0.4);
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   SEASONAL WEATHER CANVAS LAYER + SETTINGS SELECTOR
+   ========================================================================== */
+.sapphire-weather-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.fa-weather-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .fa-weather-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fa-weather-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  color: #d4d4d8;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.fa-weather-option small {
+  font-size: 11px;
+  font-weight: 400;
+  color: #71717a;
+}
+
+.fa-weather-option.is-active {
+  background: rgba(37, 99, 235, 0.16);
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #ffffff;
+}
+
+.fa-weather-option.is-active small {
+  color: #93c5fd;
+}
+
+/* ==========================================================================
+   UPGRADED SPLASH LOADER & BRANDED ERROR PAGES
+   ========================================================================== */
+.fa-splash-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: 36px 28px;
+  width: min(360px, calc(100vw - 32px));
+  border-radius: 20px;
+  background: radial-gradient(circle at 50% 0%, rgba(245, 196, 24, 0.08), rgba(13, 14, 18, 0.96) 65%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+  text-align: center;
+}
+
+.fa-splash-emblem {
+  width: 68px;
+  height: 68px;
+  border-radius: 18px;
+  background: #121319;
+  border: 1px solid rgba(245, 196, 24, 0.35);
+  box-shadow: 0 0 28px rgba(245, 196, 24, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.fa-splash-emblem img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.fa-splash-bar-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.fa-splash-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb 0%, #3b82f6 45%, #f5c418 100%);
+  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 0 16px rgba(245, 196, 24, 0.45);
+}
+
+.fa-splash-stage {
+  font-size: 12.5px;
+  color: #a1a1aa;
+  letter-spacing: 0.02em;
+}
+
+.fa-error-screen {
+  min-height: 100dvh;
+  background: radial-gradient(circle at 50% 18%, rgba(248, 113, 113, 0.09), #070709 55%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  color: #ffffff;
+}
+
+.fa-error-card {
+  width: min(500px, 100%);
+  background: #101116;
+  border: 1px solid rgba(245, 196, 24, 0.24);
+  border-radius: 20px;
+  padding: 32px 28px;
+  text-align: center;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78);
+}
+
+.fa-error-icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 18px;
+  border-radius: 16px;
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.32);
+  display: grid;
+  place-items: center;
+}
+
+.fa-error-card h1 {
+  margin: 0 0 10px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.fa-error-card p {
+  margin: 0 0 18px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: #a1a1aa;
+}
+
+.fa-error-trace {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-family: var(--fa-font-mono);
+  font-size: 11.5px;
+  color: #f5c418;
+  margin-bottom: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fa-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* ==========================================================================
+   PRO LOCK OVERLAY, UNLOCK MODAL & YEARLY PRICING TOTALS
+   ========================================================================== */
+.fa-pro-lock-wrap {
+  position: relative;
+  border-radius: 16px;
+}
+
+.fa-pro-lock-wrap.is-locked > .fa-pro-lock-content {
+  opacity: 0.48;
+  pointer-events: none;
+  user-select: none;
+  filter: saturate(0.75);
+}
+
+.fa-pro-lock-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  border-radius: 16px;
+  background: rgba(7, 7, 10, 0.36);
+  backdrop-filter: blur(2px);
+  border: 1px solid rgba(245, 196, 24, 0.28);
+  cursor: pointer;
+}
+
+.fa-pro-lock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(13, 14, 18, 0.94);
+  border: 1px solid rgba(245, 196, 24, 0.55);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+
+.fa-pro-badge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(245, 196, 24, 0.14);
+  border: 1px solid rgba(245, 196, 24, 0.42);
+  color: #f5c418;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.fa-price-cycle-unit {
+  font-size: 15px;
+  font-weight: 600;
+  color: #a1a1aa;
+  margin-left: 4px;
+}
+
+.fa-price-monthly-eq {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f5c418;
+}
+
+/* ==========================================================================
+   EMOJIS MODULE GRID & UPLOAD VAULT
+   ========================================================================== */
+.fa-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 12px;
+}
+
+.fa-emoji-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #101116;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.fa-emoji-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fa-emoji-thumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 4px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.fa-emoji-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fa-emoji-meta {
+  font-size: 11px;
+  color: #71717a;
+}
+
+.fa-emoji-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

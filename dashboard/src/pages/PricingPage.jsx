@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Crown } from 'lucide-react';
 import { apiRequest } from '../api';
 import PricingUi, { detectRecommendedTier } from '../components/PricingUi';
 import PublicNavbar from '../components/PublicNavbar';
 import PublicFooter from '../components/PublicFooter';
+import { GoldCrownIcon } from '../components/UiPrimitives';
 
 export default function PricingPage({
   session = null,
@@ -60,7 +60,7 @@ export default function PricingPage({
       <main className="fa-public-pricing-main fa-public-page-content">
         <div className="fa-public-pricing-hero">
           <span className="fa-pro-crown-badge">
-            <Crown size={13} /> Per-Server Pro &amp; Free Quests
+            <GoldCrownIcon size={13} /> Per-Server Pro &amp; Free Quests
           </span>
           <h1>Simple, transparent plans that scale with your server</h1>
           <p>

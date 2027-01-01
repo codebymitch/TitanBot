@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   Award,
   CheckCircle2,
-  Crown,
   ExternalLink,
   Gift,
   Instagram,
@@ -18,6 +17,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../api';
 import {
+  GoldCrownIcon,
   ModuleHeader,
   SettingRow,
   SettingsCard,
@@ -302,10 +302,20 @@ export default function PremiumPanel({
   async function handleClaimTopgg() {
     setClaimingTopgg(true);
     try {
-      const res = await apiRequest(`/api/guilds/${guildId}/quests/topgg`, {
+      const res = await apiRequest('/api/billing/quests/topgg', {
         method: 'POST',
-        body: { starRating: 5, reviewConfirmed: true },
+        body: { guildId, starRating: 5, reviewConfirmed: true },
       });
+      if (res?.verified === false || res?.ok === false) {
+        addToast?.({
+          type: 'error',
+          title: 'Top.gg Vote Verification',
+          message:
+            res?.message ||
+            'Top.gg vote verification is being finalized—use an Instagram Drop Code or Member Milestone for now!',
+        });
+        return;
+      }
       if (res?.entitlement) setEntitlement(res.entitlement);
       addToast?.({
         type: 'success',
@@ -509,7 +519,7 @@ export default function PremiumPanel({
                 className="sapphire-ghost-btn fa-quest-btn"
                 onClick={onOpenProCustomization}
               >
-                <Crown size={14} style={{ color: '#F5C418' }} />
+                <GoldCrownIcon size={14} />
                 <span>Pro Customization</span>
               </button>
             )}

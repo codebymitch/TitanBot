@@ -88,6 +88,22 @@ async function loadAvatarImage(loadImage, avatarUrl) {
   }
 }
 
+function resolveCardFontFamily(cardFont) {
+  switch (String(cardFont || '').trim()) {
+    case 'JetBrains Mono':
+      return '"JetBrains Mono", monospace';
+    case 'Georgia':
+      return 'Georgia, serif';
+    case 'Inter':
+      return 'Inter, sans-serif';
+    case 'Outfit':
+      return 'Outfit, sans-serif';
+    case 'Space Grotesk':
+    default:
+      return '"Space Grotesk", sans-serif';
+  }
+}
+
 export async function renderWelcomeCard({
   username = 'Member',
   guildName = 'Fallen Angel Server',
@@ -105,14 +121,17 @@ export async function renderWelcomeCard({
     const canvas = createCanvas(width, height);
     const ctx = canvas.getContext('2d');
 
-    const primaryAccent = /^#[0-9a-fA-F]{6}$/.test(customArt?.welcomeAccent || '')
-      ? customArt.welcomeAccent
+    const rawPrimary = customArt?.welcomeAccent || customArt?.accentColor || '';
+    const primaryAccent = /^#[0-9a-fA-F]{6}$/.test(rawPrimary)
+      ? rawPrimary
       : '#FF2E93';
     const secondaryAccent = /^#[0-9a-fA-F]{6}$/.test(customArt?.secondaryAccent || '')
       ? customArt.secondaryAccent
       : '#38BDF8';
-    const bgUrl = isSafeExternalImageUrl(customArt?.welcomeBgUrl) ? customArt.welcomeBgUrl.trim() : null;
+    const rawBgUrl = customArt?.welcomeCardArtUrl || customArt?.welcomeBgUrl || '';
+    const bgUrl = isSafeExternalImageUrl(rawBgUrl) ? rawBgUrl.trim() : null;
     const customBgImg = bgUrl ? await loadAvatarImage(loadImage, bgUrl) : null;
+    const fontFam = resolveCardFontFamily(customArt?.cardFont);
 
     // Outer subtle transparent margin with clipped dark rounded card
     ctx.clearRect(0, 0, width, height);
@@ -253,7 +272,7 @@ export async function renderWelcomeCard({
 
     // Bold title: Welcome <username>
     const titleFitted = fitText(ctx, `Welcome ${username}`, width - 110, 42, '700', 22);
-    ctx.font = `700 ${titleFitted.fontSize}px sans-serif`;
+    ctx.font = `700 ${titleFitted.fontSize}px ${fontFam}`;
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -264,7 +283,7 @@ export async function renderWelcomeCard({
       ? String(customArt.welcomeSubtitle).slice(0, 80)
       : `to ${guildName}`;
     const subFitted = fitText(ctx, subtitleLine, width - 130, 26, '500', 16);
-    ctx.font = `500 ${subFitted.fontSize}px sans-serif`;
+    ctx.font = `500 ${subFitted.fontSize}px ${fontFam}`;
     ctx.fillStyle = '#CBD5E1';
     ctx.fillText(subFitted.text, width / 2, 344);
 
@@ -293,13 +312,15 @@ export async function renderLevelUpCard({
     const canvas = createCanvas(width, height);
     const ctx = canvas.getContext('2d');
 
-    const primaryAccent = /^#[0-9a-fA-F]{6}$/.test(customArt?.levelUpAccent || '')
-      ? customArt.levelUpAccent
+    const rawLvlAccent = customArt?.levelUpAccent || customArt?.accentColor || '';
+    const primaryAccent = /^#[0-9a-fA-F]{6}$/.test(rawLvlAccent)
+      ? rawLvlAccent
       : '#FF2E93';
     const secondaryAccent = /^#[0-9a-fA-F]{6}$/.test(customArt?.secondaryAccent || '')
       ? customArt.secondaryAccent
       : '#38BDF8';
-    const bgUrl = isSafeExternalImageUrl(customArt?.levelUpBgUrl) ? customArt.levelUpBgUrl.trim() : null;
+    const rawLvlBg = customArt?.levelUpCardArtUrl || customArt?.levelUpBgUrl || '';
+    const bgUrl = isSafeExternalImageUrl(rawLvlBg) ? rawLvlBg.trim() : null;
     const customBgImg = bgUrl ? await loadAvatarImage(loadImage, bgUrl) : null;
 
     ctx.clearRect(0, 0, width, height);
@@ -515,6 +536,209 @@ export async function renderSectionBanner({
     return canvas.toBuffer('image/png');
   } catch (error) {
     logger.warn('Failed to render section banner:', error?.message);
+    return null;
+  }
+}
+
+export async function renderGoodbyeCard({
+  username = 'Member',
+  guildName = 'Fallen Angel Server',
+  memberCount = 0,
+  avatarUrl = null,
+  customArt = null,
+} = {}) {
+  try {
+    const canvasMod = await getCanvasModule();
+    if (!canvasMod?.createCanvas) return null;
+
+    const { createCanvas, loadImage } = canvasMod;
+    const width = 800;
+    const height = 360;
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+
+    const rawPrimary = customArt?.accentColor || customArt?.welcomeAccent || '';
+    const primaryAccent = /^#[0-9a-fA-F]{6}$/.test(rawPrimary) ? rawPrimary : '#F87171';
+    const rawBgUrl = customArt?.goodbyeCardArtUrl || customArt?.goodbyeBgUrl || '';
+    const bgUrl = isSafeExternalImageUrl(rawBgUrl) ? rawBgUrl.trim() : null;
+    const customBgImg = bgUrl ? await loadAvatarImage(loadImage, bgUrl) : null;
+    const fontFam = resolveCardFontFamily(customArt?.cardFont);
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    drawRoundedRect(ctx, 12, 12, width - 24, height - 24, 26);
+    ctx.clip();
+
+    ctx.fillStyle = '#181A20';
+    ctx.fillRect(12, 12, width - 24, height - 24);
+    if (customBgImg) {
+      ctx.save();
+      ctx.globalAlpha = 0.42;
+      ctx.drawImage(customBgImg, 12, 12, width - 24, height - 24);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(9, 9, 11, 0.62)';
+      ctx.fillRect(12, 12, width - 24, height - 24);
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = `${primaryAccent}77`;
+    ctx.lineWidth = 2.5;
+    drawRoundedRect(ctx, 12, 12, width - 24, height - 24, 26);
+    ctx.stroke();
+
+    const avatarRadius = 60;
+    const avatarX = width / 2;
+    const avatarY = 128;
+    const avatarImg = await loadAvatarImage(loadImage, avatarUrl);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(avatarX, avatarY, avatarRadius, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+    if (avatarImg) {
+      ctx.drawImage(avatarImg, avatarX - avatarRadius, avatarY - avatarRadius, avatarRadius * 2, avatarRadius * 2);
+    } else {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(avatarX - avatarRadius, avatarY - avatarRadius, avatarRadius * 2, avatarRadius * 2);
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(avatarX, avatarY, avatarRadius + 3, 0, Math.PI * 2);
+    ctx.strokeStyle = primaryAccent;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    const titleFit = fitText(ctx, `Goodbye, ${username}`, width - 100, 38, '700', 20);
+    ctx.font = `700 ${titleFit.fontSize}px ${fontFam}`;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.fillText(titleFit.text, width / 2, 246);
+
+    const subFit = fitText(ctx, `Left ${guildName} • ${memberCount} members remain`, width - 120, 22, '500', 14);
+    ctx.font = `500 ${subFit.fontSize}px ${fontFam}`;
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillText(subFit.text, width / 2, 286);
+
+    return canvas.toBuffer('image/png');
+  } catch (error) {
+    logger.warn('Failed to render goodbye card:', error?.message);
+    return null;
+  }
+}
+
+export async function renderRankCard({
+  username = 'Member',
+  level = 0,
+  xp = 0,
+  xpNeeded = 100,
+  totalXp = 0,
+  tierName = 'Unranked',
+  avatarUrl = null,
+  customArt = null,
+} = {}) {
+  try {
+    const canvasMod = await getCanvasModule();
+    if (!canvasMod?.createCanvas) return null;
+
+    const { createCanvas, loadImage } = canvasMod;
+    const width = 720;
+    const height = 220;
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+
+    const rawAccent = customArt?.levelUpAccent || customArt?.accentColor || '';
+    const accent = /^#[0-9a-fA-F]{6}$/.test(rawAccent) ? rawAccent : '#38BDF8';
+    const rawBg = customArt?.levelUpCardArtUrl || customArt?.levelUpBgUrl || '';
+    const bgUrl = isSafeExternalImageUrl(rawBg) ? rawBg.trim() : null;
+    const customBgImg = bgUrl ? await loadAvatarImage(loadImage, bgUrl) : null;
+    const fontFam = resolveCardFontFamily(customArt?.cardFont);
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    drawRoundedRect(ctx, 8, 8, width - 16, height - 16, 24);
+    ctx.clip();
+
+    ctx.fillStyle = '#121318';
+    ctx.fillRect(8, 8, width - 16, height - 16);
+    if (customBgImg) {
+      ctx.save();
+      ctx.globalAlpha = 0.42;
+      ctx.drawImage(customBgImg, 8, 8, width - 16, height - 16);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(9, 9, 11, 0.62)';
+      ctx.fillRect(8, 8, width - 16, height - 16);
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = `${accent}88`;
+    ctx.lineWidth = 2.5;
+    drawRoundedRect(ctx, 8, 8, width - 16, height - 16, 24);
+    ctx.stroke();
+
+    const avatarRadius = 56;
+    const avatarX = 96;
+    const avatarY = height / 2;
+    const avatarImg = await loadAvatarImage(loadImage, avatarUrl);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(avatarX, avatarY, avatarRadius, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+    if (avatarImg) {
+      ctx.drawImage(avatarImg, avatarX - avatarRadius, avatarY - avatarRadius, avatarRadius * 2, avatarRadius * 2);
+    } else {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(avatarX - avatarRadius, avatarY - avatarRadius, avatarRadius * 2, avatarRadius * 2);
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(avatarX, avatarY, avatarRadius + 3, 0, Math.PI * 2);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#FFFFFF';
+    const nameFit = fitText(ctx, username, 340, 30, '800', 18);
+    ctx.font = `800 ${nameFit.fontSize}px ${fontFam}`;
+    ctx.fillText(nameFit.text, 178, 72);
+
+    ctx.font = `700 22px ${fontFam}`;
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'right';
+    ctx.fillText(`LVL ${level}`, width - 38, 72);
+
+    ctx.textAlign = 'left';
+    ctx.font = `500 16px ${fontFam}`;
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillText(`${tierName} • Total XP: ${Number(totalXp || 0).toLocaleString()}`, 178, 108);
+
+    const barX = 178;
+    const barY = 136;
+    const barW = width - 216;
+    const barH = 22;
+    const ratio = xpNeeded > 0 ? Math.max(0, Math.min(1, xp / xpNeeded)) : 0;
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    drawRoundedRect(ctx, barX, barY, barW, barH, 11);
+    ctx.fill();
+
+    if (ratio > 0.02) {
+      ctx.fillStyle = accent;
+      drawRoundedRect(ctx, barX, barY, Math.max(22, barW * ratio), barH, 11);
+      ctx.fill();
+    }
+
+    ctx.font = `600 14px ${fontFam}`;
+    ctx.fillStyle = '#9CA3AF';
+    ctx.fillText(`${xp.toLocaleString()} / ${xpNeeded.toLocaleString()} XP (${Math.round(ratio * 100)}%)`, barX, 182);
+
+    return canvas.toBuffer('image/png');
+  } catch (error) {
+    logger.warn('Failed to render rank card:', error?.message);
     return null;
   }
 }
