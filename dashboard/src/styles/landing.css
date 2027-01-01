@@ -238,10 +238,7 @@ body.no-scrollbar::-webkit-scrollbar,
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background:
-    radial-gradient(circle at 50% 42%, rgba(37, 99, 235, 0.14), transparent 58%),
-    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.03), transparent 70%),
-    linear-gradient(180deg, #090a0f 0%, #070709 100%);
+  background: #09090b;
 }
 
 /* Layer 1: Native 1:1 Video Layer — zero CSS filter overhead, paused & hidden once settled */
@@ -269,11 +266,9 @@ body.no-scrollbar::-webkit-scrollbar,
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background:
-    radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.03), transparent 62%),
-    linear-gradient(180deg, rgba(9, 9, 11, 0.38) 0%, rgba(9, 9, 11, 0.06) 36%, rgba(9, 9, 11, 0.72) 100%);
+  background: linear-gradient(180deg, rgba(9, 9, 11, 0.34) 0%, rgba(9, 9, 11, 0.05) 38%, rgba(9, 9, 11, 0.68) 100%);
   opacity: 1;
-  transition: opacity 550ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 550ms cubic-bezier(0.65, 0, 0.35, 1);
   will-change: opacity;
 }
 
@@ -281,7 +276,7 @@ body.no-scrollbar::-webkit-scrollbar,
   opacity: 0;
 }
 
-/* Layer 2: Lightweight Center-Origin Multiply Knockout Mask (scale3d 7 -> 1 over 700ms) */
+/* Layer 2: Center-Origin Multiply Knockout Mask (scale3d 7 -> 1 over 800ms ease-in-out) */
 .fa-multiply-knockout {
   position: absolute;
   inset: 0;
@@ -296,7 +291,7 @@ body.no-scrollbar::-webkit-scrollbar,
   pointer-events: none;
   transform-origin: 50% 50%;
   transform: scale3d(7, 7, 1);
-  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 800ms cubic-bezier(0.65, 0, 0.35, 1);
   will-change: transform;
 }
 
@@ -313,8 +308,8 @@ body.no-scrollbar::-webkit-scrollbar,
   transform: scale3d(0.16, 0.16, 1);
   opacity: 1;
   transition:
-    transform 520ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 440ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 580ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 480ms cubic-bezier(0.65, 0, 0.35, 1);
   will-change: transform, opacity;
 }
 
@@ -356,8 +351,8 @@ body.no-scrollbar::-webkit-scrollbar,
   transform: scale3d(7, 7, 1);
   opacity: 0;
   transition:
-    transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 280ms ease-out 0ms;
+    transform 800ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 240ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
   will-change: transform, opacity;
 }
 
@@ -365,19 +360,19 @@ body.no-scrollbar::-webkit-scrollbar,
   transform: scale3d(1, 1, 1);
   opacity: 1;
   transition:
-    transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 360ms ease-out 200ms;
+    transform 800ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 300ms cubic-bezier(0.65, 0, 0.35, 1) 180ms;
 }
 
 .fa-hero-sticky.is-settled .fa-multiply-outline {
   opacity: 0;
-  transition: opacity 220ms ease-out 0ms;
+  transition: opacity 180ms ease-out 0ms;
 }
 
 .fa-multiply-outline-text {
   margin: 0;
   color: transparent;
-  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.24);
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.22);
   font-family: var(--fa-font-display), "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
   font-size: clamp(54px, 9.4vw, 128px);
   font-weight: 900;
@@ -391,7 +386,7 @@ body.no-scrollbar::-webkit-scrollbar,
   display: block;
 }
 
-/* Pure opacity-only solid #FFFFFF + subtle Bright Gold bottom tint layer (680ms -> 940ms) */
+/* Pure crisp solid white #FFFFFF text fading in mid-flight (320ms delay, 480ms duration -> melts into zoom) */
 .fa-multiply-solid-fill {
   position: absolute;
   inset: 0;
@@ -403,30 +398,20 @@ body.no-scrollbar::-webkit-scrollbar,
   padding-bottom: clamp(160px, 25vh, 240px);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 200ms ease-out 0ms;
+  transition: opacity 220ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
   will-change: opacity;
 }
 
 .fa-hero-sticky.is-masked .fa-multiply-solid-fill {
   opacity: 1;
-  transition: opacity 260ms ease-out 680ms;
-}
-
-.fa-multiply-solid-wrap {
-  position: relative;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
+  transition: opacity 480ms cubic-bezier(0.65, 0, 0.35, 1) 320ms;
 }
 
 .fa-multiply-solid-text {
-  position: relative;
-  z-index: 2;
   margin: 0;
-  background: linear-gradient(180deg, #ffffff 0%, #ffffff 72%, #f5c418 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #ffffff;
+  text-shadow: none;
+  filter: none;
   font-family: var(--fa-font-display), "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
   font-size: clamp(54px, 9.4vw, 128px);
   font-weight: 900;
@@ -436,27 +421,18 @@ body.no-scrollbar::-webkit-scrollbar,
   user-select: none;
 }
 
-.fa-multiply-solid-gold-glow {
-  position: absolute;
-  left: 50%;
-  bottom: -6px;
-  transform: translateX(-50%);
-  width: 92%;
-  height: 20px;
-  border-radius: 999px;
-  background: transparent;
-  box-shadow: 0 14px 36px rgba(245, 196, 24, 0.22);
-  pointer-events: none;
+.fa-multiply-solid-text span {
+  display: block;
 }
 
-/* Layer 3: Pixel birds + lower Hero copy & 3D CTAs (birds mount & fade in ONLY after video pauses at >950ms) */
+/* Layer 3: Pixel birds + lower Hero copy & 3D CTAs (birds mount & fade in ONLY after video pauses at 820ms) */
 .fa-hero-birds-layer {
   position: absolute;
   inset: 0;
   z-index: 20;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 500ms ease-out 0ms;
+  transition: opacity 480ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
   will-change: opacity;
 }
 
@@ -489,8 +465,8 @@ body.no-scrollbar::-webkit-scrollbar,
   opacity: 0;
   pointer-events: none;
   transition:
-    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
-    transform 320ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
+    opacity 280ms cubic-bezier(0.65, 0, 0.35, 1) 0ms,
+    transform 280ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
   will-change: transform, opacity;
 }
 
@@ -499,8 +475,8 @@ body.no-scrollbar::-webkit-scrollbar,
   transform: translate3d(-50%, 0, 0);
   pointer-events: auto;
   transition:
-    opacity 550ms cubic-bezier(0.22, 1, 0.36, 1) 700ms,
-    transform 550ms cubic-bezier(0.22, 1, 0.36, 1) 700ms;
+    opacity 450ms cubic-bezier(0.65, 0, 0.35, 1) 460ms,
+    transform 450ms cubic-bezier(0.65, 0, 0.35, 1) 460ms;
 }
 
 .fa-hero-eyebrow {
