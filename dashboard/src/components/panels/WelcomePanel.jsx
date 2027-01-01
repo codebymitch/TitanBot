@@ -3,6 +3,11 @@ import { Send, Sparkles, UserCheck } from 'lucide-react';
 import OneClickSetupBanner from '../OneClickSetupBanner';
 import { DEFAULT_WELCOME_TEMPLATE } from '../../utils/botDefaults';
 import {
+  BOT_DEFAULT_TEMPLATES,
+  LEGACY_STUB_STRINGS,
+  coalesceBotField,
+} from '../../config/botDefaultTemplates';
+import {
   ChannelSelect,
   ColorPickerField,
   InlinePillPicker,
@@ -21,13 +26,29 @@ export default function WelcomePanel({ bundle, runAction, reloadBundle }) {
     () => ({
       enabled: Boolean(initial.enabled),
       channelId: initial.channelId || null,
-      welcomeMessage: initial.welcomeMessage || DEFAULT_WELCOME_TEMPLATE.welcomeMessage,
+      welcomeMessage: coalesceBotField(
+        initial.welcomeMessage,
+        LEGACY_STUB_STRINGS.welcomeMessage,
+        BOT_DEFAULT_TEMPLATES.welcome.welcomeContent
+      ),
       welcomePing: Boolean(initial.welcomePing),
       welcomeImage: initial.welcomeImage || '',
       welcomeEmbed: {
-        title: initial.welcomeEmbed?.title || DEFAULT_WELCOME_TEMPLATE.welcomeEmbed.title,
-        color: initial.welcomeEmbed?.color || DEFAULT_WELCOME_TEMPLATE.welcomeEmbed.color,
-        footer: initial.welcomeEmbed?.footer || DEFAULT_WELCOME_TEMPLATE.welcomeEmbed.footer,
+        title: coalesceBotField(
+          initial.welcomeEmbed?.title,
+          LEGACY_STUB_STRINGS.welcomeTitle,
+          BOT_DEFAULT_TEMPLATES.welcome.welcomeTitle
+        ),
+        color: coalesceBotField(
+          initial.welcomeEmbed?.color,
+          LEGACY_STUB_STRINGS.welcomeColor,
+          BOT_DEFAULT_TEMPLATES.welcome.welcomeAccent
+        ),
+        footer: coalesceBotField(
+          initial.welcomeEmbed?.footer,
+          LEGACY_STUB_STRINGS.welcomeFooter,
+          BOT_DEFAULT_TEMPLATES.welcome.welcomeFooter
+        ),
         thumbnail: initial.welcomeEmbed?.thumbnail !== false,
       },
       goodbyeEnabled: Boolean(initial.goodbyeEnabled),
@@ -42,10 +63,11 @@ export default function WelcomePanel({ bundle, runAction, reloadBundle }) {
       },
       boostEnabled: Boolean(initial.boostEnabled),
       boostChannelId: initial.boostChannelId || bundle?.guildConfig?.templates?.boostChannelId || null,
-      boostMessage:
-        initial.boostMessage ||
-        bundle?.guildConfig?.templates?.boostMessage ||
-        DEFAULT_WELCOME_TEMPLATE.boostMessage,
+      boostMessage: coalesceBotField(
+        initial.boostMessage || bundle?.guildConfig?.templates?.boostMessage,
+        LEGACY_STUB_STRINGS.boostMessage,
+        BOT_DEFAULT_TEMPLATES.welcome.boostMessage
+      ),
       roleIds: initial.roleIds || [],
       botRoleIds: initial.botRoleIds || [],
       autoRoleDelay: initial.autoRoleDelay || 0,
@@ -81,18 +103,34 @@ export default function WelcomePanel({ bundle, runAction, reloadBundle }) {
     setForm((prev) => ({ ...prev, ...patch }));
   }
 
+  const serverLabel = meta.guild?.name || 'Your Server';
+  const memberNum = String(meta.guild?.memberCount || 128);
   const previewText = (form.welcomeMessage || '')
     .replace(/\{user\}/g, '@Member')
     .replace(/\{username\}/g, 'Member')
-    .replace(/\{server\}/g, meta.guild?.name || 'Your Server')
-    .replace(/\{memberCount\}/g, String(meta.guild?.memberCount || 128));
+    .replace(/\{server\}/g, serverLabel)
+    .replace(/\{memberCount\}/g, memberNum);
+
+  const previewTitle = (form.welcomeEmbed.title || BOT_DEFAULT_TEMPLATES.welcome.welcomeTitle)
+    .replace(/\{username\}/g, 'Member')
+    .replace(/\{user\}/g, 'Member')
+    .replace(/\{server\}/g, serverLabel);
+
+  const previewSubtitle = BOT_DEFAULT_TEMPLATES.welcome.welcomeSubtitle
+    .replace(/\{server\}/g, serverLabel)
+    .replace(/\{memberCount\}/g, memberNum);
+
+  const previewBoost = (form.boostMessage || BOT_DEFAULT_TEMPLATES.welcome.boostMessage)
+    .replace(/\{user\}/g, '@Member')
+    .replace(/\{username\}/g, 'Member')
+    .replace(/\{server\}/g, serverLabel);
 
   return (
     <div className="dash-content">
       <ModuleHeader
         icon={UserCheck}
         title="Welcome & Boosts"
-        description="Customize welcome greetings, goodbye messages, server boost thank-yous, and auto-join roles."
+        description="Customize welcome greetings (#👋・welcome), boost thank-yous (#🚀・boosts), goodbye messages, and auto-join roles."
         helpText="Use {user}, {username}, {server}, and {memberCount} in templates. Click Save Changes at the bottom to update."
       />
 
@@ -114,8 +152,8 @@ export default function WelcomePanel({ bundle, runAction, reloadBundle }) {
 
       <div className="fa-stack">
         <SettingsCard
-          title="Welcome Greeting"
-          description="Send a customized welcome embed when a new member joins."
+          title="Welcome Greeting (#👋・welcome)"
+          description="Send Fallen Angel's dark graphic welcome card + greeting when a new member joins."
           action={
             <div className="sapphire-inline-controls">
               <button
@@ -140,7 +178,7 @@ export default function WelcomePanel({ bundle, runAction, reloadBundle }) {
             </div>
           }
         >
-          <SettingRow title="Welcome Channel" description="Text channel where welcome cards are posted.">
+          <SettingRow title="Welcome Channel" description="Text channel (#👋・welcome) where welcome cards are posted.">
             <ChannelSelect
               channels={meta.channels || []}
               filter="text"
@@ -157,7 +195,7 @@ export default function WelcomePanel({ bundle, runAction, reloadBundle }) {
             />
           </SettingRow>
 
-          <SettingRow title="Embed Title & Accent Color" description="Title text and left accent stripe color.">
+          <SettingRow title="Card Title & Accent Color" description="Graphic card headline and primary accent (#FF2E93 + #38BDF8).">
             <div className="sapphire-inline-controls">
               <input
                 type="text"
@@ -167,14 +205,14 @@ export default function WelcomePanel({ bundle, runAction, reloadBundle }) {
                 onChange={(e) => updateField({ welcomeEmbed: { ...form.welcomeEmbed, title: e.target.value } })}
               />
               <ColorPickerField
-                label="Welcome embed color"
+                label="Welcome accent color"
                 value={form.welcomeEmbed.color}
                 onChange={(hex) => updateField({ welcomeEmbed: { ...form.welcomeEmbed, color: hex } })}
               />
             </div>
           </SettingRow>
 
-          <SettingRow title="Banner Image URL" description="Optional banner image displayed inside the welcome card.">
+          <SettingRow title="Banner Image URL" description="Optional custom banner image URL overriding Fallen Angel's generated dark card.">
             <input
               type="url"
               className="fa-input sapphire-compact-input"
@@ -198,11 +236,43 @@ export default function WelcomePanel({ bundle, runAction, reloadBundle }) {
             />
             <div className="fa-discord-preview" style={{ borderLeftColor: form.welcomeEmbed.color, marginTop: 14, width: '100%' }}>
               {form.welcomePing && <div className="fa-discord-ping">@Member</div>}
-              <div className="fa-discord-embed">
-                <strong><Sparkles size={13} style={{ marginRight: 6, verticalAlign: 'middle' }} />{form.welcomeEmbed.title}</strong>
+              <div className="fa-discord-embed" style={{ width: '100%' }}>
+                <strong><Sparkles size={13} style={{ marginRight: 6, verticalAlign: 'middle' }} />{previewTitle}</strong>
                 <p>{previewText}</p>
-                {form.welcomeImage && <img src={form.welcomeImage} alt="Welcome banner" className="fa-discord-img" />}
-                <footer>{form.welcomeEmbed.footer.replace(/\{server\}/g, meta.guild?.name || 'Your Server')}</footer>
+                {form.welcomeImage ? (
+                  <img src={form.welcomeImage} alt="Welcome banner" className="fa-discord-img" />
+                ) : (
+                  <div
+                    className="fa-welcome-card-graphic"
+                    style={{
+                      borderColor: `${form.welcomeEmbed.color || '#FF2E93'}55`,
+                    }}
+                  >
+                    <div
+                      className="fa-welcome-card-rail"
+                      style={{
+                        background: `linear-gradient(180deg, ${form.welcomeEmbed.color || '#FF2E93'}, ${BOT_DEFAULT_TEMPLATES.welcome.welcomeSecondaryAccent})`,
+                      }}
+                    />
+                    <div
+                      className="fa-welcome-card-avatar"
+                      style={{
+                        borderColor: form.welcomeEmbed.color || '#FF2E93',
+                        boxShadow: `0 0 0 2px ${BOT_DEFAULT_TEMPLATES.welcome.welcomeSecondaryAccent}44`,
+                      }}
+                    >
+                      M
+                    </div>
+                    <div className="fa-welcome-card-copy">
+                      <span className="fa-welcome-card-tag" style={{ color: BOT_DEFAULT_TEMPLATES.welcome.welcomeSecondaryAccent }}>
+                        NEW ARRIVAL
+                      </span>
+                      <strong>{previewTitle}</strong>
+                      <span>{previewSubtitle}</span>
+                    </div>
+                  </div>
+                )}
+                <footer>{form.welcomeEmbed.footer.replace(/\{server\}/g, serverLabel)}</footer>
               </div>
             </div>
           </SettingRow>
@@ -251,8 +321,8 @@ export default function WelcomePanel({ bundle, runAction, reloadBundle }) {
         </SettingsCard>
 
         <SettingsCard
-          title="Server Boost Thank-You"
-          description="Celebrate members when they boost your Discord server."
+          title="Server Boost Thank-You (#🚀・boosts)"
+          description="Celebrate members when they boost your Discord server (clean text & embed, no image)."
           action={
             <SquashToggle
               label="Boost Announcements"
@@ -261,7 +331,7 @@ export default function WelcomePanel({ bundle, runAction, reloadBundle }) {
             />
           }
         >
-          <SettingRow title="Boost Channel" description="Channel where boost celebrations are posted.">
+          <SettingRow title="Boost Channel" description="Channel (#🚀・boosts) where boost celebrations are posted.">
             <ChannelSelect
               channels={meta.channels || []}
               filter="text"
@@ -278,6 +348,12 @@ export default function WelcomePanel({ bundle, runAction, reloadBundle }) {
               value={form.boostMessage}
               onChange={(e) => updateField({ boostMessage: e.target.value })}
             />
+            <div className="fa-discord-preview" style={{ borderLeftColor: '#FF2E93', marginTop: 12, width: '100%' }}>
+              <div className="fa-discord-embed">
+                <strong>🚀 Server Boost</strong>
+                <p>{previewBoost}</p>
+              </div>
+            </div>
           </SettingRow>
         </SettingsCard>
 

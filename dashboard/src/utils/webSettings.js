@@ -1,6 +1,6 @@
 export const WEB_SETTINGS_STORAGE_KEY = 'fa_web_settings';
 export const REDUCED_MOTION_STORAGE_KEY = 'fa_reduced_motion';
-export const WEATHER_MODE_STORAGE_KEY = 'fa_weather_mode';
+export const WEATHER_MODE_STORAGE_KEY = 'fa_weather_pref_v2';
 
 const SEASON_LABELS = {
   snow: { id: 'snow', shortLabel: 'Winter ❄️', label: '❄️ Winter Snowfall', desc: 'Gentle drifting snowflakes' },
@@ -16,7 +16,7 @@ const SEASON_LABELS = {
 const SOUTHERN_HEMISPHERE_TZ_RE =
   /^(Australia\/|Pacific\/(Auckland|Chatham|Fiji|Tongatapu|Apia|Tahiti|Noumea|Port_Moresby)|America\/(Sao_Paulo|Argentina|Buenos_Aires|Santiago|Montevideo|Asuncion|La_Paz)|Africa\/(Johannesburg|Harare|Maputo|Windhoek|Lusaka|Gaborone)|Indian\/(Mauritius|Reunion|Antananarivo)|Antarctica\/)/i;
 
-export function getAutoSeason() {
+export function detectLocalSeason() {
   let tz = '';
   try {
     tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -36,6 +36,8 @@ export function getAutoSeason() {
   return 'autumn';
 }
 
+export const getAutoSeason = detectLocalSeason;
+
 export function normalizeWeatherId(mode) {
   if (!mode || mode === 'auto') return 'auto';
   if (mode === 'winter') return 'snow';
@@ -47,14 +49,14 @@ export function normalizeWeatherId(mode) {
 export function resolveEffectiveWeather(mode) {
   const normalized = normalizeWeatherId(mode);
   if (normalized === 'auto') {
-    const autoSeason = getAutoSeason();
+    const autoSeason = detectLocalSeason();
     return SEASON_LABELS[autoSeason]?.id || 'snow';
   }
   return normalized;
 }
 
 export function getWeatherModes() {
-  const autoMeta = SEASON_LABELS[getAutoSeason()] || SEASON_LABELS.snow;
+  const autoMeta = SEASON_LABELS[detectLocalSeason()] || SEASON_LABELS.snow;
   return [
     { id: 'auto', label: `Auto (${autoMeta.shortLabel})`, desc: 'Auto-detected from your timezone & season' },
     { id: 'spring', label: '🌸 Spring Breeze', desc: 'Sideways rolling blossom wind' },
@@ -93,7 +95,7 @@ export function loadWebSettings() {
   if (typeof window === 'undefined') return { ...DEFAULT_WEB_SETTINGS };
   try {
     const explicitReduced = window.localStorage.getItem(REDUCED_MOTION_STORAGE_KEY);
-    const explicitWeather = window.localStorage.getItem(WEATHER_MODE_STORAGE_KEY);
+    const explicitWeatherV2 = window.localStorage.getItem(WEATHER_MODE_STORAGE_KEY);
     const raw = window.localStorage.getItem(WEB_SETTINGS_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : {};
     const motion =
@@ -104,8 +106,11 @@ export function loadWebSettings() {
           : parsed?.motion === 'reduced'
             ? 'reduced'
             : 'full';
-    const rawWeather = explicitWeather !== null ? explicitWeather : parsed?.weather;
-    const weather = rawWeather && VALID_WEATHERS.has(rawWeather) ? normalizeWeatherId(rawWeather) : 'auto';
+    // Only honor explicit v2 weather preference; stale v1 'off' resets cleanly to 'auto'
+    const weather =
+      explicitWeatherV2 && VALID_WEATHERS.has(explicitWeatherV2)
+        ? normalizeWeatherId(explicitWeatherV2)
+        : 'auto';
     return {
       motion,
       density: parsed?.density === 'compact' ? 'compact' : 'spacious',

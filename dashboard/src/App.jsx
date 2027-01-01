@@ -120,7 +120,7 @@ function parseRouteFromLocation() {
 export default function App() {
   const toast = useToast();
   const [notFoundPath, setNotFoundPath] = useState("");
-  const [weatherMode, setWeatherMode] = useState(() => loadWebSettings().weather || "auto");
+  const [weatherMode, setWeatherMode] = useState("auto");
   const [screen, setScreen] = useState(() => {
     const initial = parseRouteFromLocation();
     if (initial.view === "activity") return "activity";
@@ -227,7 +227,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    applyWebSettings(loadWebSettings());
+    const initialSettings = loadWebSettings();
+    applyWebSettings(initialSettings);
+    setWeatherMode(initialSettings.weather || "auto");
     const syncWeather = (ev) => {
       setWeatherMode(ev?.detail?.weather || loadWebSettings().weather || "auto");
     };

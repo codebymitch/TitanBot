@@ -5,27 +5,28 @@ import { isAppReducedMotion } from "../../utils/webSettings";
 import PixelBirdsCanvas from "./PixelBirdsCanvas";
 import WeatherQuickSwitch from "../WeatherQuickSwitch";
 
-function drawCover(ctx, source, srcW, srcH, dstW, dstH) {
-  if (!srcW || !srcH) return;
-  const scale = Math.max(dstW / srcW, dstH / srcH);
-  const w = srcW * scale;
-  const h = srcH * scale;
-  const x = (dstW - w) * 0.5;
-  const y = (dstH - h) * 0.5;
-  ctx.drawImage(source, x, y, w, h);
-}
-
 export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing, onNavigate }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [heroStage, setHeroStage] = useState(() =>
+    typeof window !== "undefined" && (isAppReducedMotion() || window.scrollY > 10)
+      ? "masked"
+      : "video"
+  );
+  const [vp, setVp] = useState(() => ({
+    w: typeof window !== "undefined" ? window.innerWidth : 1440,
+    h: typeof window !== "undefined" ? window.innerHeight : 900,
+  }));
+
   const sectionRef = useRef(null);
   const headerRef = useRef(null);
-  const maskCanvasRef = useRef(null);
-  const backdropRef = useRef(null);
-  const birdsWrapRef = useRef(null);
   const videoRef = useRef(null);
-  const posterRef = useRef(null);
-  const progressRef = useRef(0);
-  const heroStageRef = useRef("video");
+  const vignetteRef = useRef(null);
+  const maskPortalRef = useRef(null);
+  const maskLettersRef = useRef(null);
+  const outlineGroupRef = useRef(null);
+  const birdsWrapRef = useRef(null);
+  const progressRef = useRef(heroStage === "masked" ? 1 : 0);
+  const heroStageRef = useRef(heroStage);
   const isTransitioningRef = useRef(false);
   const triggerTransitionRef = useRef(null);
 
@@ -40,6 +41,12 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
   const cooldownUntilRef = useRef(0);
 
   const { scrollTo, getLenis } = useSmoothScroll();
+
+  const baseFontSize = Math.max(46, Math.min(vp.w * 0.068, 92));
+  const lineGap = baseFontSize * 1.03;
+  const centerY = Math.max(170, Math.min(vp.h * 0.33, 295));
+  const textBottomY = centerY + lineGap * 0.52 + baseFontSize * 0.44;
+  const lowerTop = Math.min(Math.round(textBottomY + 22), Math.max(230, vp.h - 300));
 
   // Header stays strictly pinned on Hero; only hides/reveals below Hero with 16px delta deadzone
   useEffect(() => {
@@ -90,83 +97,86 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
   }, []);
 
   useEffect(() => {
-    const poster = new Image();
-    poster.src = "/assets/hero-poster.webp";
-    poster.onload = () => {
-      posterRef.current = poster;
+    const onResize = () => {
+      setVp({ w: window.innerWidth, h: window.innerHeight });
     };
+    window.addEventListener("resize", onResize, { passive: true });
+    return () => window.removeEventListener("resize", onResize);
   }, []);
 
   useEffect(() => {
     const section = sectionRef.current;
-    const canvas = maskCanvasRef.current;
     const video = videoRef.current;
-    if (!section || !canvas) return;
-
-    const ctx = canvas.getContext("2d", { alpha: true });
-    if (!ctx) return;
+    if (!section) return;
 
     if (video) {
       video.play().catch(() => {});
     }
 
     const prefersReduced = isAppReducedMotion();
-
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    const getTextMetrics = () => {
-      const baseFontSize = Math.max(44, Math.min(width * 0.064, 84));
-      const lineGap = baseFontSize * 1.02;
-      const centerY = Math.max(176, Math.min(height * 0.33, 300));
-      const textBottomY = centerY + lineGap * 0.52 + baseFontSize * 0.42;
-      return { baseFontSize, lineGap, centerY, textBottomY };
-    };
-
-    const resize = () => {
-      width = canvas.clientWidth || window.innerWidth;
-      height = canvas.clientHeight || window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-
-      if (lowerRef.current) {
-        const { textBottomY } = getTextMetrics();
-        const lowerTop = Math.min(Math.round(textBottomY + 20), Math.max(230, height - 300));
-        lowerRef.current.style.top = `${lowerTop}px`;
-      }
-    };
-
-    resize();
-    window.addEventListener("resize", resize, { passive: true });
-
+    let hidden = document.hidden;
+    let inView = true;
     let lastUnlocked = false;
+
     const applyDomState = (p) => {
-      const maskPhase = Math.min(1, Math.max(0, p / 0.68));
-      const easedMask = 1 - Math.pow(1 - maskPhase, 3);
-      if (backdropRef.current) {
-        backdropRef.current.style.opacity = easedMask.toFixed(3);
+      const w = section.clientWidth || window.innerWidth;
+      const h = section.clientHeight || window.innerHeight;
+      const cx = w * 0.5;
+      const cy = Math.max(170, Math.min(h * 0.33, 295));
+
+      const maskPhase = Math.min(1, Math.max(0, p / 0.78));
+      const easedMask = maskPhase < 0.5
+        ? 4 * maskPhase * maskPhase * maskPhase
+        : 1 - Math.pow(-2 * maskPhase + 2, 3) / 2;
+
+      // Shrink full-viewport portal cutout inside <mask id="fa-text-mask"> into FALLEN ANGEL letters
+      if (maskPortalRef.current) {
+        const portalScale = Math.max(0.02, 1 - easedMask * 0.98);
+        const portalOpacity = Math.max(0, 1 - Math.pow(easedMask, 0.85));
+        maskPortalRef.current.setAttribute(
+          "transform",
+          `translate(${cx.toFixed(1)} ${cy.toFixed(1)}) scale(${portalScale.toFixed(4)}) translate(${(-cx).toFixed(1)} ${(-cy).toFixed(1)})`
+        );
+        maskPortalRef.current.setAttribute("opacity", portalOpacity.toFixed(3));
       }
 
-      // Strict late opacity for pixel birds: hidden until mask finishes (0.72..1.0)
+      if (maskLettersRef.current) {
+        const letterScale = 2.35 - easedMask * 1.35;
+        maskLettersRef.current.setAttribute(
+          "transform",
+          `translate(${cx.toFixed(1)} ${cy.toFixed(1)}) scale(${letterScale.toFixed(4)}) translate(${(-cx).toFixed(1)} ${(-cy).toFixed(1)})`
+        );
+      }
+
+      if (outlineGroupRef.current) {
+        const letterScale = 2.35 - easedMask * 1.35;
+        const outlineAlpha = Math.min(1, Math.max(0, (p - 0.35) / 0.45));
+        outlineGroupRef.current.setAttribute(
+          "transform",
+          `translate(${cx.toFixed(1)} ${cy.toFixed(1)}) scale(${letterScale.toFixed(4)}) translate(${(-cx).toFixed(1)} ${(-cy).toFixed(1)})`
+        );
+        outlineGroupRef.current.style.opacity = outlineAlpha.toFixed(3);
+      }
+
+      if (vignetteRef.current) {
+        vignetteRef.current.style.opacity = Math.max(0, 1 - easedMask).toFixed(3);
+      }
+
+      // Pixel birds remain completely hidden during 'video' and fade in ONLY after video locks inside text
       if (birdsWrapRef.current) {
-        if (p < 0.72) {
+        if (p < 0.78) {
           birdsWrapRef.current.style.opacity = "0";
           birdsWrapRef.current.style.visibility = "hidden";
           birdsWrapRef.current.style.pointerEvents = "none";
         } else {
-          const birdAlpha = Math.min(1, Math.max(0, (p - 0.72) / 0.28));
+          const birdAlpha = Math.min(1, Math.max(0, (p - 0.78) / 0.22));
           birdsWrapRef.current.style.visibility = "visible";
           birdsWrapRef.current.style.opacity = birdAlpha.toFixed(3);
           birdsWrapRef.current.style.pointerEvents = "none";
         }
       }
 
-      const contentP = Math.min(1, Math.max(0, (p - 0.36) / 0.42));
+      const contentP = Math.min(1, Math.max(0, (p - 0.36) / 0.44));
       const easedContent = 1 - Math.pow(1 - contentP, 3);
 
       if (eyebrowRef.current) {
@@ -179,7 +189,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
         taglineRef.current.style.transform = `translate3d(0, ${Math.round((1 - easedContent) * 18)}px, 0)`;
       }
 
-      const ctaP = Math.min(1, Math.max(0, (p - 0.48) / 0.36));
+      const ctaP = Math.min(1, Math.max(0, (p - 0.48) / 0.38));
       const easedCta = 1 - Math.pow(1 - ctaP, 3);
       if (ctaRef.current) {
         ctaRef.current.style.opacity = easedCta.toFixed(3);
@@ -203,88 +213,6 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
       }
     };
 
-    let rafId = null;
-    let hidden = document.hidden;
-    let inView = true;
-
-    const renderFrame = () => {
-      rafId = null;
-      if (hidden || !inView) return;
-
-      const p = progressRef.current;
-      const maskPhase = Math.min(1, Math.max(0, p / 0.68));
-      const easedMask = 1 - Math.pow(1 - maskPhase, 3);
-
-      ctx.clearRect(0, 0, width, height);
-
-      if (maskPhase >= 0.02) {
-        const mediaReady = video && video.readyState >= 2;
-        const src = mediaReady ? video : posterRef.current;
-        const srcW = mediaReady ? video.videoWidth : posterRef.current?.naturalWidth || 0;
-        const srcH = mediaReady ? video.videoHeight : posterRef.current?.naturalHeight || 0;
-
-        const { baseFontSize, lineGap, centerY } = getTextMetrics();
-        const letterScale = 3.2 - easedMask * 2.2;
-        const centerX = width * 0.5;
-
-        // 100% solid bold geometric display text mask
-        ctx.save();
-        ctx.translate(centerX, centerY);
-        ctx.scale(letterScale, letterScale);
-        ctx.font = `800 ${baseFontSize}px "Plus Jakarta Sans", "Inter", system-ui, sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = "#ffffff";
-        ctx.fillText("FALLEN", 0, -lineGap * 0.52);
-        ctx.fillText("ANGEL", 0, lineGap * 0.52);
-        ctx.restore();
-
-        // Fill solid bold text cleanly with live video + crisp white/gold luminance
-        ctx.save();
-        ctx.globalCompositeOperation = "source-in";
-        if (src) {
-          drawCover(ctx, src, srcW, srcH, width, height);
-        } else {
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(0, 0, width, height);
-        }
-
-        const solidWhiteBlend = Math.min(0.95, Math.max(0.45, easedMask * 0.95));
-        const sheen = ctx.createLinearGradient(0, centerY - baseFontSize, 0, centerY + baseFontSize);
-        sheen.addColorStop(0, `rgba(255, 255, 255, ${solidWhiteBlend.toFixed(2)})`);
-        sheen.addColorStop(0.55, `rgba(255, 236, 179, ${(solidWhiteBlend * 0.84).toFixed(2)})`);
-        sheen.addColorStop(1, `rgba(255, 255, 255, ${(solidWhiteBlend * 0.92).toFixed(2)})`);
-        ctx.fillStyle = sheen;
-        ctx.fillRect(0, 0, width, height);
-        ctx.restore();
-
-        // Crisp edge highlight once text settles
-        if (easedMask > 0.35) {
-          ctx.save();
-          ctx.translate(centerX, centerY);
-          ctx.scale(letterScale, letterScale);
-          ctx.font = `800 ${baseFontSize}px "Plus Jakarta Sans", "Inter", system-ui, sans-serif`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.globalAlpha = Math.min(0.32, (easedMask - 0.35) * 0.5);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillText("FALLEN", 0, -lineGap * 0.52);
-          ctx.fillText("ANGEL", 0, lineGap * 0.52);
-          ctx.restore();
-        }
-      }
-
-      if (!prefersReduced && !hidden && inView) {
-        rafId = requestAnimationFrame(renderFrame);
-      }
-    };
-
-    const scheduleFrame = () => {
-      if (rafId === null && !hidden && inView) {
-        rafId = requestAnimationFrame(renderFrame);
-      }
-    };
-
     let tweenRaf = null;
     const unlockScroll = () => {
       isTransitioningRef.current = false;
@@ -301,19 +229,20 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
 
       if (instant || prefersReduced) {
         heroStageRef.current = targetStage;
+        setHeroStage(targetStage);
         progressRef.current = targetProgress;
         cooldownUntilRef.current = 0;
         unlockScroll();
         applyDomState(targetProgress);
-        scheduleFrame();
         return;
       }
 
       const fromP = progressRef.current;
       if (Math.abs(targetProgress - fromP) < 0.005) {
         heroStageRef.current = targetStage;
+        setHeroStage(targetStage);
         progressRef.current = targetProgress;
-        cooldownUntilRef.current = performance.now() + 280;
+        cooldownUntilRef.current = performance.now() + 260;
         unlockScroll();
         applyDomState(targetProgress);
         return;
@@ -321,11 +250,13 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
 
       if (window.scrollY > 10) {
         heroStageRef.current = targetStage;
+        setHeroStage(targetStage);
         isTransitioningRef.current = false;
         if (typeof window !== "undefined") window.__faHeroLocked = false;
         getLenis?.()?.start?.();
         return;
       }
+
       isTransitioningRef.current = true;
       if (typeof window !== "undefined") window.__faHeroLocked = true;
       getLenis?.()?.stop?.();
@@ -338,9 +269,10 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
           if (typeof window !== "undefined") window.__faHeroLocked = false;
           getLenis?.()?.start?.();
         }
-      }, 720);
+      }, 780);
 
-      const duration = 700;
+      setHeroStage(targetStage);
+      const duration = 750;
       const startTime = performance.now();
 
       // Exact cubic-bezier(0.65, 0, 0.35, 1) ease-in-out curve
@@ -355,7 +287,6 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
           if (Math.abs(dx) < 1e-5) break;
           u = Math.max(0, Math.min(1, u - x / dx));
         }
-        // P0y=0, P1y=0, P2y=1, P3y=1 => 3*(1-u)*u^2 + u^3 = u^2 * (3 - 2*u)
         return u * u * (3 - 2 * u);
       };
 
@@ -365,7 +296,9 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
         const nextP = fromP + (targetProgress - fromP) * eased;
         progressRef.current = nextP;
         applyDomState(nextP);
-        if (window.scrollY > 0 && window.scrollY <= 6) window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+        if (window.scrollY > 0 && window.scrollY <= 6) {
+          window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+        }
 
         if (t < 1) {
           tweenRaf = requestAnimationFrame(step);
@@ -373,9 +306,11 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
           tweenRaf = null;
           progressRef.current = targetProgress;
           heroStageRef.current = targetStage;
-          cooldownUntilRef.current = performance.now() + 280;
+          cooldownUntilRef.current = performance.now() + 260;
           applyDomState(targetProgress);
-          if (window.scrollY > 0 && window.scrollY <= 6) window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+          if (window.scrollY > 0 && window.scrollY <= 6) {
+            window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+          }
           unlockScroll();
         }
       };
@@ -385,7 +320,6 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
 
     triggerTransitionRef.current = runHeroTransition;
 
-    // Initialize hero state based on initial scroll offset or reduced motion
     if (prefersReduced || window.scrollY > 10) {
       heroStageRef.current = "masked";
       progressRef.current = 1;
@@ -396,7 +330,6 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
       applyDomState(0);
     }
 
-    // One-scroll wheel, touch, and keyboard triggers in capture phase (runs BEFORE Lenis / native scroll)
     let touchStartY = 0;
     const onWheel = (e) => {
       if (isTransitioningRef.current) {
@@ -405,7 +338,6 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
         return;
       }
       const dy = e.deltaY;
-      // Swallow trailing inertia right after finishing transition while user stays on Hero
       if (performance.now() < cooldownUntilRef.current && window.scrollY <= 10) {
         e.preventDefault();
         e.stopPropagation();
@@ -428,9 +360,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
     };
 
     const onTouchStart = (e) => {
-      if (e.touches?.[0]) {
-        touchStartY = e.touches[0].clientY;
-      }
+      if (e.touches?.[0]) touchStartY = e.touches[0].clientY;
     };
 
     const onTouchMove = (e) => {
@@ -494,16 +424,8 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
     const io = new IntersectionObserver(
       (entries) => {
         inView = Boolean(entries[0]?.isIntersecting);
-        if (inView) {
-          video?.play?.().catch(() => {});
-          scheduleFrame();
-        } else {
-          video?.pause?.();
-          if (rafId !== null) {
-            cancelAnimationFrame(rafId);
-            rafId = null;
-          }
-        }
+        if (inView) video?.play?.().catch(() => {});
+        else video?.pause?.();
       },
       { threshold: 0.01 }
     );
@@ -511,23 +433,16 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
 
     const onVisibility = () => {
       hidden = document.hidden;
-      if (!hidden && inView) scheduleFrame();
-      else if (hidden && rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
+      if (!hidden && inView) video?.play?.().catch(() => {});
     };
 
     document.addEventListener("visibilitychange", onVisibility);
-    scheduleFrame();
 
     return () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
       if (tweenRaf !== null) cancelAnimationFrame(tweenRaf);
       if (typeof window !== "undefined") window.__faHeroLocked = false;
       getLenis?.()?.start?.();
       io.disconnect();
-      window.removeEventListener("resize", resize);
       window.removeEventListener("wheel", onWheel, true);
       window.removeEventListener("touchstart", onTouchStart, true);
       window.removeEventListener("touchmove", onTouchMove, true);
@@ -742,6 +657,7 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
         <div className="fa-hero-sticky">
           <div className="fa-hero-atmosphere-fallback" aria-hidden="true" />
 
+          {/* Live full-brightness video underneath */}
           <video
             ref={videoRef}
             className="fa-hero-video-source object-cover w-full h-full"
@@ -758,8 +674,111 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
             <source src="/assets/hero-ambient.mp4" type="video/mp4" />
           </video>
 
-          <div ref={backdropRef} className="fa-hero-backdrop" aria-hidden="true" />
-          <div className="fa-hero-vignette" aria-hidden="true" />
+          <div
+            ref={vignetteRef}
+            className={`fa-hero-vignette ${heroStage === "masked" ? "is-masked" : ""}`}
+            aria-hidden="true"
+          />
+
+          {/* Obsidian #09090B SVG Overlay with <mask id="fa-text-mask"> knockout */}
+          <svg
+            className={`fa-hero-svg-overlay ${heroStage === "masked" ? "is-masked" : "is-video"}`}
+            viewBox={`0 0 ${vp.w} ${vp.h}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <mask
+                id="fa-text-mask"
+                maskUnits="userSpaceOnUse"
+                x="0"
+                y="0"
+                width={vp.w}
+                height={vp.h}
+              >
+                <rect x="0" y="0" width={vp.w} height={vp.h} fill="white" />
+                <rect
+                  ref={maskPortalRef}
+                  className="fa-svg-mask-portal"
+                  x="0"
+                  y="0"
+                  width={vp.w}
+                  height={vp.h}
+                  fill="black"
+                />
+                <g ref={maskLettersRef} className="fa-svg-mask-letters">
+                  <text
+                    x={vp.w * 0.5}
+                    y={centerY - lineGap * 0.52}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize={baseFontSize}
+                    fontWeight="900"
+                    fontFamily='"Plus Jakarta Sans", "Inter", system-ui, sans-serif'
+                    letterSpacing="-0.02em"
+                    fill="black"
+                  >
+                    FALLEN
+                  </text>
+                  <text
+                    x={vp.w * 0.5}
+                    y={centerY + lineGap * 0.52}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize={baseFontSize}
+                    fontWeight="900"
+                    fontFamily='"Plus Jakarta Sans", "Inter", system-ui, sans-serif'
+                    letterSpacing="-0.02em"
+                    fill="black"
+                  >
+                    ANGEL
+                  </text>
+                </g>
+              </mask>
+            </defs>
+
+            <rect
+              x="0"
+              y="0"
+              width={vp.w}
+              height={vp.h}
+              fill="#09090B"
+              mask="url(#fa-text-mask)"
+            />
+
+            <g ref={outlineGroupRef} className="fa-svg-text-outline">
+              <text
+                x={vp.w * 0.5}
+                y={centerY - lineGap * 0.52}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={baseFontSize}
+                fontWeight="900"
+                fontFamily='"Plus Jakarta Sans", "Inter", system-ui, sans-serif'
+                letterSpacing="-0.02em"
+                fill="none"
+                stroke="rgba(255, 255, 255, 0.22)"
+                strokeWidth="1.5"
+              >
+                FALLEN
+              </text>
+              <text
+                x={vp.w * 0.5}
+                y={centerY + lineGap * 0.52}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={baseFontSize}
+                fontWeight="900"
+                fontFamily='"Plus Jakarta Sans", "Inter", system-ui, sans-serif'
+                letterSpacing="-0.02em"
+                fill="none"
+                stroke="rgba(255, 255, 255, 0.22)"
+                strokeWidth="1.5"
+              >
+                ANGEL
+              </text>
+            </g>
+          </svg>
 
           <div
             ref={birdsWrapRef}
@@ -770,17 +789,11 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
             <PixelBirdsCanvas density={24} />
           </div>
 
-          <canvas
-            ref={maskCanvasRef}
-            className="fa-hero-mask-canvas"
-            aria-hidden="true"
-          />
-
           <h1 className="fa-sr-only">
             Fallen Angel — Build, moderate, and run your Discord server in one click.
           </h1>
 
-          <div ref={lowerRef} className="fa-hero-lower">
+          <div ref={lowerRef} className="fa-hero-lower" style={{ top: lowerTop }}>
             <div ref={eyebrowRef} className="fa-hero-eyebrow">
               <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
               <span>The all-in-one Discord bot</span>
@@ -835,11 +848,9 @@ export default function HeroScrollMask({ onDashboard, onAddToDiscord, onPricing,
           </button>
 
           <div className="fa-hero-counter" aria-hidden="true">
-            <span>01</span>
-            <span className="fa-counter-track">
-              <span ref={progressBarRef} className="fa-counter-fill" />
-            </span>
-            <span>03</span>
+            <div className="fa-counter-track">
+              <div ref={progressBarRef} className="fa-counter-fill" />
+            </div>
           </div>
         </div>
       </section>

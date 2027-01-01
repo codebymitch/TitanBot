@@ -244,7 +244,7 @@ body.no-scrollbar::-webkit-scrollbar,
     linear-gradient(180deg, #090a0f 0%, #070709 100%);
 }
 
-/* Native 1:1 Video Layer — NEVER CSS scale(>1) to prevent blurry GPU texture rasterization */
+/* Native 1:1 Video Layer — always full brightness underneath SVG mask */
 .fa-hero-video-source {
   position: absolute;
   inset: 0;
@@ -253,19 +253,9 @@ body.no-scrollbar::-webkit-scrollbar,
   object-fit: cover;
   object-position: center;
   transform: none;
-  filter: contrast(1.08) brightness(0.92);
+  filter: contrast(1.06) brightness(0.96);
   z-index: 0;
   pointer-events: none;
-}
-
-.fa-hero-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: #070709;
-  opacity: 0;
-  pointer-events: none;
-  will-change: opacity;
 }
 
 .fa-hero-vignette {
@@ -274,30 +264,66 @@ body.no-scrollbar::-webkit-scrollbar,
   z-index: 1;
   pointer-events: none;
   background:
-    radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.03), transparent 60%),
-    linear-gradient(180deg, rgba(7, 7, 9, 0.45) 0%, transparent 25%, rgba(7, 7, 9, 0.86) 100%);
+    radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.03), transparent 62%),
+    linear-gradient(180deg, rgba(9, 9, 11, 0.42) 0%, rgba(9, 9, 11, 0.08) 32%, rgba(9, 9, 11, 0.72) 100%);
+  opacity: 1;
+  transition: opacity 650ms cubic-bezier(0.65, 0, 0.35, 1);
+  will-change: opacity;
+}
+
+.fa-hero-vignette.is-masked {
+  opacity: 0;
+}
+
+.fa-hero-svg-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.fa-svg-mask-portal {
+  transform-box: view-box;
+  transform-origin: 50% 34%;
+  transition:
+    transform 750ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 650ms cubic-bezier(0.65, 0, 0.35, 1);
+  will-change: transform, opacity;
+}
+
+.fa-svg-mask-letters {
+  transform-box: view-box;
+  transform-origin: 50% 34%;
+  transition: transform 750ms cubic-bezier(0.65, 0, 0.35, 1);
+  will-change: transform;
+}
+
+.fa-svg-text-outline {
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 50% 34%;
+  transition:
+    opacity 650ms cubic-bezier(0.65, 0, 0.35, 1),
+    transform 750ms cubic-bezier(0.65, 0, 0.35, 1);
+  will-change: transform, opacity;
 }
 
 .fa-hero-birds-layer {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 3;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 650ms cubic-bezier(0.65, 0, 0.35, 1);
   will-change: opacity;
 }
 
 .fa-pixel-birds-canvas {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.fa-hero-mask-canvas {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
   width: 100%;
   height: 100%;
   pointer-events: none;

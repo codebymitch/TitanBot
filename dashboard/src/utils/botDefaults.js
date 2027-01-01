@@ -1,9 +1,1 @@
-export {
-  DEFAULT_TICKET_PANEL,
-  DEFAULT_RULES_EMBEDS,
-  DEFAULT_INFO_GUIDE,
-  DEFAULT_REACTION_ROLE,
-  DEFAULT_WELCOME_TEMPLATE,
-  DEFAULT_AUTOMOD_PRESET,
-  DEFAULT_LEVELING_PRESET,
-} from '../../lib/botDefaults.js';
+export * from '../config/botDefaultTemplates.js';

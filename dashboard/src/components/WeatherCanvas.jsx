@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { resolveEffectiveWeather } from '../utils/webSettings';
 
 function createParticle(mode, w, h, randomPos = false) {
   if (mode === 'spring') {
@@ -66,7 +67,7 @@ function createParticle(mode, w, h, randomPos = false) {
 export default function WeatherCanvas({ mode = 'auto', hideOnHero = false }) {
   const canvasRef = useRef(null);
   const [heroHidden, setHeroHidden] = useState(hideOnHero);
-  const resolvedMode = mode === 'winter' ? 'snow' : mode === 'sunny' ? 'sun' : mode;
+  const resolvedMode = resolveEffectiveWeather(mode);
 
   useEffect(() => {
     if (!hideOnHero) {

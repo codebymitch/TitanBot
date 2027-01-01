@@ -5826,3 +5826,108 @@ body {
   align-items: center;
   gap: 6px;
 }
+
+/* ==========================================================================
+   GRAPHIC WELCOME CARD & TICKET MODAL PREVIEW
+   ========================================================================== */
+.fa-welcome-card-graphic {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px 14px 20px;
+  margin-top: 10px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 18% 20%, rgba(255, 46, 147, 0.16), transparent 55%),
+    radial-gradient(circle at 86% 80%, rgba(56, 189, 248, 0.14), transparent 55%),
+    #0b0d14;
+  border: 1px solid rgba(255, 46, 147, 0.35);
+  overflow: hidden;
+}
+
+.fa-welcome-card-rail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+}
+
+.fa-welcome-card-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  border: 2px solid #ff2e93;
+  background: #141824;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.fa-welcome-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fa-welcome-card-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.fa-welcome-card-copy strong {
+  font-size: 15px;
+  color: #ffffff;
+}
+
+.fa-welcome-card-copy span {
+  font-size: 12.5px;
+  color: #a1a1aa;
+}
+
+.fa-ticket-modal-preview {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #1e1f22;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fa-ticket-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.fa-ticket-modal-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #2ecc71;
+  background: rgba(46, 204, 113, 0.14);
+  border: 1px solid rgba(46, 204, 113, 0.32);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.fa-ticket-modal-input {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #111214;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 12px;
+  color: #9ca3af;
+}
+

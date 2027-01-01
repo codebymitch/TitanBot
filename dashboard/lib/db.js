@@ -12,6 +12,11 @@ import {
   DEFAULT_TICKET_PANEL,
   DEFAULT_WELCOME_TEMPLATE,
 } from './botDefaults.js';
+import {
+  BOT_DEFAULT_TEMPLATES,
+  LEGACY_STUB_STRINGS,
+  coalesceBotField,
+} from '../src/config/botDefaultTemplates.js';
 
 const { Pool } = pg;
 
@@ -443,6 +448,62 @@ export function normalizeGuildConfig(raw = {}) {
   const safe = raw && typeof raw === 'object' ? raw : {};
   const merged = deepMergeConfig(GUILD_CONFIG_DEFAULTS, safe);
 
+  merged.welcomeMessage = coalesceBotField(
+    merged.welcomeMessage,
+    LEGACY_STUB_STRINGS.welcomeMessage,
+    BOT_DEFAULT_TEMPLATES.welcome.welcomeContent
+  );
+  merged.ticketPanelMessage = coalesceBotField(
+    merged.ticketPanelMessage,
+    LEGACY_STUB_STRINGS.ticketDescription,
+    BOT_DEFAULT_TEMPLATES.tickets.description
+  );
+  merged.ticketButtonLabel = coalesceBotField(
+    merged.ticketButtonLabel,
+    LEGACY_STUB_STRINGS.ticketButton,
+    BOT_DEFAULT_TEMPLATES.tickets.buttonLabel
+  );
+
+  const curTpl = merged.templates && typeof merged.templates === 'object' ? merged.templates : {};
+  const curTicketTpl = curTpl.ticketPanel && typeof curTpl.ticketPanel === 'object' ? curTpl.ticketPanel : {};
+  const curRules = Array.isArray(curTpl.rulesEmbeds) ? curTpl.rulesEmbeds : [];
+  const isLegacyRulesStub =
+    curRules.length === 0 ||
+    (curRules.length === 1 && LEGACY_STUB_STRINGS.rulesTitle.has(String(curRules[0]?.title || '').trim()));
+
+  merged.templates = {
+    ...curTpl,
+    welcomeMessage: coalesceBotField(
+      curTpl.welcomeMessage,
+      LEGACY_STUB_STRINGS.welcomeMessage,
+      BOT_DEFAULT_TEMPLATES.welcome.welcomeContent
+    ),
+    boostMessage: coalesceBotField(
+      curTpl.boostMessage,
+      LEGACY_STUB_STRINGS.boostMessage,
+      BOT_DEFAULT_TEMPLATES.welcome.boostMessage
+    ),
+    rulesEmbeds: isLegacyRulesStub
+      ? DEFAULT_RULES_EMBEDS.map((e) => ({ ...e }))
+      : curRules,
+    ticketPanel: {
+      ...curTicketTpl,
+      title: coalesceBotField(curTicketTpl.title, LEGACY_STUB_STRINGS.ticketTitle, BOT_DEFAULT_TEMPLATES.tickets.title),
+      color: curTicketTpl.color || BOT_DEFAULT_TEMPLATES.tickets.color,
+      description: coalesceBotField(
+        curTicketTpl.description,
+        LEGACY_STUB_STRINGS.ticketDescription,
+        BOT_DEFAULT_TEMPLATES.tickets.description
+      ),
+      footer: coalesceBotField(curTicketTpl.footer, LEGACY_STUB_STRINGS.ticketFooter, BOT_DEFAULT_TEMPLATES.tickets.footer),
+      buttonLabel: coalesceBotField(
+        curTicketTpl.buttonLabel,
+        LEGACY_STUB_STRINGS.ticketButton,
+        BOT_DEFAULT_TEMPLATES.tickets.buttonLabel
+      ),
+    },
+  };
+
   // Normalize legacy logging fields if present
   const auditChannel =
     merged.logging?.channels?.audit ??
@@ -464,7 +525,7 @@ export function normalizeGuildConfig(raw = {}) {
       channels: Array.isArray(merged.logging?.ignore?.channels) ? merged.logging.ignore.channels : [],
     },
     enabledEvents:
-      merged.logging?.enabledEvents && typeof merged.logging.enabledEvents === 'object'
+      merged.logging?.enabledEvents && typeof merged.logging?.enabledEvents === 'object'
         ? merged.logging.enabledEvents
         : {},
   };
@@ -501,30 +562,50 @@ export async function getWelcomeConfig(guildId) {
   return {
     enabled: Boolean(cfg.enabled),
     channelId: cfg.channelId || null,
-    welcomeMessage: cfg.welcomeMessage || 'Welcome {user} to {server}!',
+    welcomeMessage: coalesceBotField(
+      cfg.welcomeMessage,
+      LEGACY_STUB_STRINGS.welcomeMessage,
+      BOT_DEFAULT_TEMPLATES.welcome.welcomeContent
+    ),
     welcomePing: Boolean(cfg.welcomePing),
     welcomeImage: cfg.welcomeImage || null,
     welcomeEmbed: {
-      title: cfg.welcomeEmbed?.title || '🎉 Welcome!',
+      title: coalesceBotField(
+        cfg.welcomeEmbed?.title,
+        LEGACY_STUB_STRINGS.welcomeTitle,
+        BOT_DEFAULT_TEMPLATES.welcome.welcomeTitle
+      ),
       description: cfg.welcomeEmbed?.description || '',
-      color: cfg.welcomeEmbed?.color || '#57F287',
-      footer: cfg.welcomeEmbed?.footer || 'Welcome to {server}!',
+      color: coalesceBotField(
+        cfg.welcomeEmbed?.color,
+        LEGACY_STUB_STRINGS.welcomeColor,
+        BOT_DEFAULT_TEMPLATES.welcome.welcomeAccent
+      ),
+      footer: coalesceBotField(
+        cfg.welcomeEmbed?.footer,
+        LEGACY_STUB_STRINGS.welcomeFooter,
+        BOT_DEFAULT_TEMPLATES.welcome.welcomeFooter
+      ),
       thumbnail: cfg.welcomeEmbed?.thumbnail !== false,
     },
     goodbyeEnabled: Boolean(cfg.goodbyeEnabled),
     goodbyeChannelId: cfg.goodbyeChannelId || null,
-    leaveMessage: cfg.leaveMessage || '{user.tag} has left the server.',
+    leaveMessage: cfg.leaveMessage || DEFAULT_WELCOME_TEMPLATE.leaveMessage,
     goodbyePing: Boolean(cfg.goodbyePing),
     leaveEmbed: {
-      title: cfg.leaveEmbed?.title || '👋 Goodbye',
+      title: cfg.leaveEmbed?.title || DEFAULT_WELCOME_TEMPLATE.leaveEmbed.title,
       description: cfg.leaveEmbed?.description || '',
-      color: cfg.leaveEmbed?.color || '#ED4245',
-      footer: cfg.leaveEmbed?.footer || 'Goodbye from {server}!',
+      color: cfg.leaveEmbed?.color || DEFAULT_WELCOME_TEMPLATE.leaveEmbed.color,
+      footer: cfg.leaveEmbed?.footer || DEFAULT_WELCOME_TEMPLATE.leaveEmbed.footer,
       thumbnail: cfg.leaveEmbed?.thumbnail !== false,
     },
     boostEnabled: Boolean(cfg.boostEnabled),
     boostChannelId: cfg.boostChannelId || null,
-    boostMessage: cfg.boostMessage || '💎 Thank you {user} for boosting **{server}**!',
+    boostMessage: coalesceBotField(
+      cfg.boostMessage,
+      LEGACY_STUB_STRINGS.boostMessage,
+      BOT_DEFAULT_TEMPLATES.welcome.boostMessage
+    ),
     roleIds: Array.isArray(cfg.roleIds) ? cfg.roleIds : [],
     botRoleIds: Array.isArray(cfg.botRoleIds) ? cfg.botRoleIds : [],
     autoRoleDelay: Number(cfg.autoRoleDelay || 0),

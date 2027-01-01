@@ -1,7 +1,12 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Plus, Send, Sparkles, Trash2 } from 'lucide-react';
 import OneClickSetupBanner from '../OneClickSetupBanner';
 import { DEFAULT_REACTION_ROLE } from '../../utils/botDefaults';
+import {
+  BOT_DEFAULT_TEMPLATES,
+  LEGACY_STUB_STRINGS,
+  coalesceBotField,
+} from '../../config/botDefaultTemplates';
 import {
   ChannelSelect,
   ColorPickerField,
@@ -12,24 +17,90 @@ import {
   SettingsCard,
 } from '../UiPrimitives';
 
+const DEFAULT_PING_ROLES = BOT_DEFAULT_TEMPLATES.reactionRoles.roles;
+
 export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) {
   const meta = bundle?.metadata || {};
   const guildConfig = bundle?.guildConfig || {};
+  const channelLocks = bundle?.channelLocks || {};
   const reactionRoles = bundle?.reactionRoles || [];
   const savedPreset = guildConfig.templates?.reactionRolePreset || {};
 
+  const initialMatched = useMemo(() => {
+    const roles = meta.roles || [];
+    const roleIds = [];
+    const roleEmojis = {};
+    for (const def of DEFAULT_PING_ROLES) {
+      const found = roles.find((r) => String(r.name || '').toLowerCase() === def.name.toLowerCase());
+      if (found?.id) {
+        roleIds.push(found.id);
+        roleEmojis[found.id] = def.emoji;
+      }
+    }
+    return { roleIds, roleEmojis };
+  }, [meta.roles]);
+
   const [rrForm, setRrForm] = useState({
-    channelId: '',
-    title: savedPreset.title || DEFAULT_REACTION_ROLE.title,
-    description: savedPreset.description || DEFAULT_REACTION_ROLE.description,
+    channelId: channelLocks.selfrolesChannelId || '',
+    title: coalesceBotField(savedPreset.title, LEGACY_STUB_STRINGS.rrTitle, DEFAULT_REACTION_ROLE.title),
+    description: coalesceBotField(
+      savedPreset.description,
+      LEGACY_STUB_STRINGS.rrDescription,
+      DEFAULT_REACTION_ROLE.description
+    ),
     color: savedPreset.color || DEFAULT_REACTION_ROLE.color,
-    roleIds: [],
-    roleEmojis: {},
+    roleIds: initialMatched.roleIds,
+    roleEmojis: initialMatched.roleEmojis,
   });
   const [showNewRole, setShowNewRole] = useState(false);
   const [newRoleForm, setNewRoleForm] = useState({ name: '', color: '#3B82F6', hoist: false });
   const [creatingRole, setCreatingRole] = useState(false);
+  const [seedingDefaults, setSeedingDefaults] = useState(false);
   const [formErr, setFormErr] = useState('');
+
+  async function handleSeedDefaultPingRoles() {
+    if (seedingDefaults) return;
+    setFormErr('');
+    setSeedingDefaults(true);
+    try {
+      const roles = [...(meta.roles || [])];
+      const nextIds = [...rrForm.roleIds];
+      const nextEmojis = { ...rrForm.roleEmojis };
+      let createdCount = 0;
+
+      for (const def of DEFAULT_PING_ROLES) {
+        let matched = roles.find((r) => String(r.name || '').toLowerCase() === def.name.toLowerCase());
+        if (!matched) {
+          const res = await runAction(
+            'create-role',
+            { name: def.name, color: def.color, hoist: false, mentionable: true },
+            `Created @${def.name}`
+          ).catch(() => null);
+          if (res?.result?.id) {
+            matched = { id: res.result.id, name: def.name };
+            roles.push(matched);
+            createdCount += 1;
+          }
+        }
+        if (matched?.id) {
+          if (!nextIds.includes(matched.id)) nextIds.push(matched.id);
+          nextEmojis[matched.id] = def.emoji;
+        }
+      }
+
+      setRrForm((f) => ({
+        ...f,
+        title: DEFAULT_REACTION_ROLE.title,
+        description: DEFAULT_REACTION_ROLE.description,
+        color: DEFAULT_REACTION_ROLE.color,
+        roleIds: nextIds.slice(0, 25),
+        roleEmojis: nextEmojis,
+      }));
+      if (createdCount > 0) await reloadBundle?.();
+    } finally {
+      setSeedingDefaults(false);
+    }
+  }
 
   async function handleCreateRole(e) {
     e.preventDefault();
@@ -64,7 +135,7 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
     e.preventDefault();
     if (!rrForm.channelId) return setFormErr('Select a target text channel.');
     if (!rrForm.title.trim() || !rrForm.description.trim()) return setFormErr('Title and description are required.');
-    if (!rrForm.roleIds.length) return setFormErr('Select at least 1 safe role.');
+    if (!rrForm.roleIds.length) return setFormErr('Select at least 1 safe role (or click Load 5 Default Ping Roles above).');
     setFormErr('');
     const ch = (meta.channels || []).find((c) => c.id === rrForm.channelId);
     const cleanedEmojis = {};
@@ -97,7 +168,7 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
         icon={Sparkles}
         title="Reaction Roles"
         docsSlug="roles-progression"
-        description="Publish self-assignable role menus with custom emojis in any channel, or create new server roles."
+        description="Publish self-assignable role menus (#🪸・self-roles) with custom emojis, or auto-seed Fallen Angel's 5 Ping Roles."
         helpText="Any role sitting below Fallen Angel's role can be offered in self-assignable menus with optional Unicode or custom server emojis."
         rightSlot={
           <span className={`fa-plan-cap-pill ${isPro ? 'is-pro' : ''}`}>
@@ -122,7 +193,7 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
 
       <div className="fa-stack">
         <SettingsCard
-          title="Create Reaction Role Menu"
+          title="Create Reaction Role Menu (#🪸・self-roles)"
           description="Choose any channel, customize the embed, bind emojis to roles, and publish."
           action={
             <button
@@ -161,8 +232,31 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
             </SettingRow>
           )}
 
+          <SettingRow
+            title="Default 5 Ping Roles Preset"
+            description="Pre-configured Fallen Angel ping roles: 📝 Codes Ping, 🎉 Giveaway Ping, 💈 Polls Ping, 🥂 Event Ping, 📹 Content Ping."
+            stack
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              {DEFAULT_PING_ROLES.map((r) => (
+                <span key={r.key} className="sapphire-selected-pill">
+                  <span className="sapphire-pill-dot" style={{ background: r.color }} />
+                  <span>{r.emoji} {r.name}</span>
+                </span>
+              ))}
+              <button
+                type="button"
+                className="sapphire-ghost-btn"
+                disabled={seedingDefaults}
+                onClick={handleSeedDefaultPingRoles}
+              >
+                <Sparkles size={13} /> {seedingDefaults ? 'Syncing Ping Roles...' : 'Load / Create 5 Ping Roles'}
+              </button>
+            </div>
+          </SettingRow>
+
           <form onSubmit={submitReactionRole}>
-            <SettingRow title="Target Channel" description="Channel where the role selection menu will be posted.">
+            <SettingRow title="Target Channel" description="Channel (#🪸・self-roles) where the role selection menu will be posted.">
               <ChannelSelect
                 channels={meta.channels || []}
                 filter="text"
@@ -194,7 +288,7 @@ export default function ReactionRolesPanel({ bundle, runAction, reloadBundle }) 
             <SettingRow title="Description" description="Shown inside the embed above the role picker dropdown." stack>
               <textarea
                 className="fa-textarea"
-                rows={3}
+                rows={4}
                 maxLength={2000}
                 value={rrForm.description}
                 onChange={(e) => setRrForm((f) => ({ ...f, description: e.target.value }))}

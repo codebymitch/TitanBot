@@ -4,6 +4,11 @@ import { apiRequest } from '../../api';
 import OneClickSetupBanner from '../OneClickSetupBanner';
 import { DEFAULT_TICKET_PANEL } from '../../utils/botDefaults';
 import {
+  BOT_DEFAULT_TEMPLATES,
+  LEGACY_STUB_STRINGS,
+  coalesceBotField,
+} from '../../config/botDefaultTemplates';
+import {
   ChannelSelect,
   ColorPickerField,
   ModuleHeader,
@@ -24,14 +29,31 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
   const transcripts = bundle?.transcripts || [];
   const panelInfo = meta.panels?.ticket || {};
   const savedTicketTpl = guildConfig.templates?.ticketPanel || {};
+  const channelLocks = bundle?.channelLocks || {};
 
   const [panelForm, setPanelForm] = useState({
-    channelId: guildConfig.ticketPanelChannelId || '',
-    panelTitle: savedTicketTpl.title || DEFAULT_TICKET_PANEL.title,
-    panelMessage: guildConfig.ticketPanelMessage || savedTicketTpl.description || DEFAULT_TICKET_PANEL.description,
-    buttonLabel: guildConfig.ticketButtonLabel || savedTicketTpl.buttonLabel || DEFAULT_TICKET_PANEL.buttonLabel,
-    color: savedTicketTpl.color || DEFAULT_TICKET_PANEL.color,
-    footer: savedTicketTpl.footer || DEFAULT_TICKET_PANEL.footer,
+    channelId: guildConfig.ticketPanelChannelId || channelLocks.ticketChannelId || '',
+    panelTitle: coalesceBotField(
+      savedTicketTpl.title,
+      LEGACY_STUB_STRINGS.ticketTitle,
+      BOT_DEFAULT_TEMPLATES.tickets.title
+    ),
+    panelMessage: coalesceBotField(
+      guildConfig.ticketPanelMessage || savedTicketTpl.description,
+      LEGACY_STUB_STRINGS.ticketDescription,
+      BOT_DEFAULT_TEMPLATES.tickets.description
+    ),
+    buttonLabel: coalesceBotField(
+      guildConfig.ticketButtonLabel || savedTicketTpl.buttonLabel,
+      LEGACY_STUB_STRINGS.ticketButton,
+      BOT_DEFAULT_TEMPLATES.tickets.buttonLabel
+    ),
+    color: savedTicketTpl.color || BOT_DEFAULT_TEMPLATES.tickets.color,
+    footer: coalesceBotField(
+      savedTicketTpl.footer,
+      LEGACY_STUB_STRINGS.ticketFooter,
+      BOT_DEFAULT_TEMPLATES.tickets.footer
+    ),
   });
   const [maxTicketsDraft, setMaxTicketsDraft] = useState(guildConfig.maxTicketsPerUser ?? 3);
   const [savingMax, setSavingMax] = useState(false);
@@ -168,7 +190,7 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
             </div>
           </SettingRow>
 
-          <SettingRow title="Panel Description" description="Instructions displayed above the Submit a ticket button." stack>
+          <SettingRow title="Panel Description" description="Instructions displayed above the Submit a ticket button (#🎟️・support_ticket)." stack>
             <textarea
               className="fa-textarea"
               maxLength={2000}
@@ -176,6 +198,44 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
               value={panelForm.panelMessage}
               onChange={(e) => setPanelForm((f) => ({ ...f, panelMessage: e.target.value }))}
             />
+            <div className="fa-discord-preview" style={{ borderLeftColor: panelForm.color || '#2ECC71', marginTop: 12, width: '100%' }}>
+              <div className="fa-discord-embed" style={{ width: '100%' }}>
+                <strong>{panelForm.panelTitle || BOT_DEFAULT_TEMPLATES.tickets.title}</strong>
+                <p style={{ whiteSpace: 'pre-line' }}>
+                  {panelForm.panelMessage || BOT_DEFAULT_TEMPLATES.tickets.description}
+                </p>
+                <div style={{ marginTop: 10 }}>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      background: '#248046',
+                      color: '#fff',
+                      padding: '6px 12px',
+                      borderRadius: 4,
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
+                  >
+                    🎟️ {panelForm.buttonLabel || BOT_DEFAULT_TEMPLATES.tickets.buttonLabel}
+                  </span>
+                </div>
+                <div className="fa-ticket-modal-preview">
+                  <div className="fa-ticket-modal-head">
+                    <span>{BOT_DEFAULT_TEMPLATES.tickets.modalTitle}</span>
+                    <span className="fa-ticket-modal-tag">Auto-Transcript → #📮・transcripts</span>
+                  </div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: '#d1d5db' }}>
+                    {BOT_DEFAULT_TEMPLATES.tickets.modalFieldLabel} <span style={{ color: '#ef4444' }}>*</span>
+                  </div>
+                  <div className="fa-ticket-modal-input">
+                    {BOT_DEFAULT_TEMPLATES.tickets.modalFieldPlaceholder}
+                  </div>
+                </div>
+                <footer style={{ marginTop: 8 }}>{panelForm.footer || BOT_DEFAULT_TEMPLATES.tickets.footer}</footer>
+              </div>
+            </div>
             {formErr && <p className="fa-field-error fa-shake-error">{formErr}</p>}
             <div className="fa-row-actions" style={{ marginTop: 12 }}>
               <button type="button" className="sapphire-blue-btn sapphire-3d-btn" onClick={() => deployPanel(false)}>
@@ -258,12 +318,12 @@ export default function TicketsPanel({ serverId, bundle, patchConfig, runAction,
             />
           </SettingRow>
 
-          <SettingRow title="Transcript Export Channel" description="Channel where closed ticket transcripts are posted.">
+          <SettingRow title="Transcript Export Channel" description="Automatic destination for closed ticket transcripts (#📮・transcripts).">
             <ChannelSelect
               channels={meta.channels || []}
               filter="text"
-              value={guildConfig.ticketTranscriptChannelId}
-              placeholder="Web viewer only"
+              value={guildConfig.ticketTranscriptChannelId || channelLocks.transcriptsChannelId}
+              placeholder="Auto-route to #📮・transcripts / Web viewer"
               onChange={(id) => patchConfig('tickets', { ticketTranscriptChannelId: id }, 'Transcript channel updated')}
             />
           </SettingRow>

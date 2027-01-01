@@ -5,9 +5,10 @@ import { useToast } from './motion/MotionPrimitives';
 
 export default function WeatherQuickSwitch({ variant = 'icon', className = '' }) {
   const toast = useToast();
-  const [weatherMode, setWeatherMode] = useState(() => String(loadWebSettings()?.weather || 'auto'));
+  const [weatherMode, setWeatherMode] = useState('auto');
 
   useEffect(() => {
+    setWeatherMode(String(loadWebSettings()?.weather || 'auto'));
     const sync = (ev) => {
       const next = ev?.detail?.weather || loadWebSettings()?.weather || 'auto';
       setWeatherMode(String(next));

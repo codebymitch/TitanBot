@@ -128,7 +128,7 @@ export default function DashboardShell({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [unlockModalFeature, setUnlockModalFeature] = useState(null);
-  const [weatherMode, setWeatherMode] = useState(() => loadWebSettings().weather || 'auto');
+  const [weatherMode, setWeatherMode] = useState('auto');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchActiveIdx, setSearchActiveIdx] = useState(0);
@@ -523,6 +523,7 @@ export default function DashboardShell({
     : null;
 
   useEffect(() => {
+    setWeatherMode(loadWebSettings().weather || 'auto');
     const syncWeather = (ev) => {
       const next = ev?.detail?.weather || loadWebSettings().weather || 'auto';
       setWeatherMode(next);

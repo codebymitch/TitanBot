@@ -7,6 +7,11 @@ import {
   DEFAULT_TICKET_PANEL,
 } from '../../utils/botDefaults';
 import {
+  BOT_DEFAULT_TEMPLATES,
+  LEGACY_STUB_STRINGS,
+  coalesceBotField,
+} from '../../config/botDefaultTemplates';
+import {
   ChannelSelect,
   ColorPickerField,
   ModuleHeader,
@@ -25,15 +30,19 @@ const TEMPLATE_TYPES = [
 
 function buildInitialRulesList(savedRules) {
   if (Array.isArray(savedRules) && savedRules.length > 0) {
-    return savedRules.slice(0, 4).map((item, idx) => {
-      const def = DEFAULT_RULES_EMBEDS[idx] || DEFAULT_RULES_EMBEDS[0];
-      return {
-        title: item.title || def.title,
-        description: item.description || def.description,
-        color: item.color || def.color,
-        footer: item.footer ?? def.footer ?? '',
-      };
-    });
+    const firstTitle = String(savedRules[0]?.title || '').trim();
+    const isSingleLegacyStub = savedRules.length === 1 && LEGACY_STUB_STRINGS.rulesTitle.has(firstTitle);
+    if (!isSingleLegacyStub) {
+      return DEFAULT_RULES_EMBEDS.map((def, idx) => {
+        const item = savedRules[idx] || {};
+        return {
+          title: coalesceBotField(item.title, LEGACY_STUB_STRINGS.rulesTitle, def.title),
+          description: item.description || def.description,
+          color: item.color || def.color,
+          footer: item.footer ?? def.footer ?? '',
+        };
+      });
+    }
   }
   return DEFAULT_RULES_EMBEDS.map((e) => ({ ...e }));
 }
@@ -73,20 +82,30 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
     ticket: {
       channelId: guildConfig.ticketPanelChannelId || channelLocks.ticketChannelId || '',
       messageId: guildConfig.ticketPanelMessageId || channelLocks.ticketPanelMessageId || '',
-      title: initialTicket.title || DEFAULT_TICKET_PANEL.title,
-      description:
-        initialTicket.description ||
-        guildConfig.ticketPanelMessage ||
-        DEFAULT_TICKET_PANEL.description,
-      footer: initialTicket.footer || DEFAULT_TICKET_PANEL.footer,
-      color: initialTicket.color || DEFAULT_TICKET_PANEL.color,
+      title: coalesceBotField(
+        initialTicket.title,
+        LEGACY_STUB_STRINGS.ticketTitle,
+        BOT_DEFAULT_TEMPLATES.tickets.title
+      ),
+      description: coalesceBotField(
+        initialTicket.description || guildConfig.ticketPanelMessage,
+        LEGACY_STUB_STRINGS.ticketDescription,
+        BOT_DEFAULT_TEMPLATES.tickets.description
+      ),
+      footer: coalesceBotField(
+        initialTicket.footer,
+        LEGACY_STUB_STRINGS.ticketFooter,
+        BOT_DEFAULT_TEMPLATES.tickets.footer
+      ),
+      color: initialTicket.color || BOT_DEFAULT_TEMPLATES.tickets.color,
       imageUrl: initialTicket.imageUrl || '',
       thumbnailUrl: initialTicket.thumbnailUrl || '',
       linkButtons: [],
-      buttonLabel:
-        initialTicket.buttonLabel ||
-        guildConfig.ticketButtonLabel ||
-        DEFAULT_TICKET_PANEL.buttonLabel,
+      buttonLabel: coalesceBotField(
+        initialTicket.buttonLabel || guildConfig.ticketButtonLabel,
+        LEGACY_STUB_STRINGS.ticketButton,
+        BOT_DEFAULT_TEMPLATES.tickets.buttonLabel
+      ),
     },
     info_guide: {
       channelId: initialGuide.channelId || channelLocks.activityInfoChannelId || '',
@@ -604,6 +623,18 @@ export default function MessagesPanel({ bundle, runAction, reloadBundle }) {
                       >
                         🎟️ {current.buttonLabel || DEFAULT_TICKET_PANEL.buttonLabel}
                       </span>
+                      <div className="fa-ticket-modal-preview">
+                        <div className="fa-ticket-modal-head">
+                          <span>{BOT_DEFAULT_TEMPLATES.tickets.modalTitle}</span>
+                          <span className="fa-ticket-modal-tag">Auto-Transcript → #📮・transcripts</span>
+                        </div>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: '#d1d5db' }}>
+                          {BOT_DEFAULT_TEMPLATES.tickets.modalFieldLabel} <span style={{ color: '#ef4444' }}>*</span>
+                        </div>
+                        <div className="fa-ticket-modal-input">
+                          {BOT_DEFAULT_TEMPLATES.tickets.modalFieldPlaceholder}
+                        </div>
+                      </div>
                     </div>
                   )}
                   {templateKey !== 'ticket' && (current.linkButtons || []).some((b) => b.label?.trim()) && (
