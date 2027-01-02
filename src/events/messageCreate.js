@@ -25,6 +25,11 @@ import {
   buildChannelRestrictionEmbed,
   checkCommandChannelLock,
 } from '../services/channelLockService.js';
+import {
+  handleRealmMessageCreate,
+  isGuildInPeaceHarmony,
+  HARMONY_XP_MULTIPLIER,
+} from '../services/realmService.js';
 
 const MESSAGE_XP_RATE_LIMIT_ATTEMPTS = 12;
 const MESSAGE_XP_RATE_LIMIT_WINDOW_MS = 10000;
@@ -91,6 +96,12 @@ export default {
         return;
       }
 
+      const realmHandled = await handleRealmMessageCreate(message, client);
+      if (realmHandled) {
+        await handleLeveling(message, client);
+        return;
+      }
+
       await handleProTicketAutoHelper(message, client, guildConfig);
 
       const countingProcessed = await handleCountingGame(message, client);
@@ -118,11 +129,14 @@ async function handlePrefixCommand(message, client, preloadedGuildConfig = null)
     }
 
     let { commandName, args } = parsed;
-    const musicPrefixShortcut = commandName.toLowerCase();
+    const prefixShortcut = commandName.toLowerCase();
     const MUSIC_PREFIX_SHORTCUTS = new Set(['leave', 'pause', 'resume', 'skip', 'stop', 'volume']);
-    if (MUSIC_PREFIX_SHORTCUTS.has(musicPrefixShortcut)) {
+    if (MUSIC_PREFIX_SHORTCUTS.has(prefixShortcut)) {
       commandName = 'music';
-      args = [musicPrefixShortcut, ...args];
+      args = [prefixShortcut, ...args];
+    } else if (prefixShortcut === 'leveladd' || prefixShortcut === 'levelremove' || prefixShortcut === 'levelset') {
+      commandName = 'level';
+      args = [prefixShortcut.replace('level', ''), ...args];
     }
 
     logger.info(`Prefix command detected: ${commandName}, args: ${args.join(', ')}`);
@@ -350,6 +364,10 @@ async function handleLeveling(message, client) {
     const entitlement = await getGuildEntitlement(client, message.guild.id).catch(() => null);
     if (entitlement?.isPro && entitlement.xpMultiplier > 1) {
       finalXP = Math.floor(finalXP * entitlement.xpMultiplier);
+    }
+
+    if (await isGuildInPeaceHarmony(message.guild.id).catch(() => false)) {
+      finalXP = Math.max(finalXP + 1, Math.round(finalXP * HARMONY_XP_MULTIPLIER));
     }
 
     const result = await addXp(client, message.guild, message.member, finalXP);

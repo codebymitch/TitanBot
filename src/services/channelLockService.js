@@ -382,6 +382,17 @@ export async function checkCommandChannelLock(
     return { allowed: true };
   }
 
+  if (channelType === 'puzzle' || channelType === 'crime') {
+    try {
+      const { isMeZeroChannelForGuild } = await import('./realmService.js');
+      if (await isMeZeroChannelForGuild(guild.id, channelId)) {
+        return { allowed: true };
+      }
+    } catch {
+      // Non-blocking
+    }
+  }
+
   return {
     allowed: false,
     requiredChannelId,

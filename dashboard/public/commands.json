@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-31T12:14:44.081Z",
-  "totalSlashCommands": 99,
-  "totalCommandEntries": 174,
+  "generatedAt": "2027-01-02T14:58:18.306Z",
+  "totalSlashCommands": 98,
+  "totalCommandEntries": 191,
   "categories": [
     {
       "key": "birthday",
@@ -87,7 +87,7 @@
       "commands": [
         {
           "name": "app-admin",
-          "description": "Manage staff applications",
+          "description": "Manage staff applications and bot-owner Pro quest audits",
           "category": "Community",
           "categoryKey": "community",
           "icon": "👥",
@@ -164,6 +164,52 @@
                   "required": false
                 }
               ]
+            },
+            {
+              "name": "pause-insta",
+              "description": "Bot Owner: Pause Pro for an Instagram unfollower while saving remaining days",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "username",
+                  "description": "Linked Instagram username (without or with @)",
+                  "type": "STRING",
+                  "required": true
+                }
+              ]
+            },
+            {
+              "name": "create-code",
+              "description": "Bot Owner: Create an Instagram Secret Drop Code",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "code",
+                  "description": "Code e.g. ANGEL50",
+                  "type": "STRING",
+                  "required": true
+                },
+                {
+                  "name": "days",
+                  "description": "Duration days (default 7)",
+                  "type": "INTEGER"
+                },
+                {
+                  "name": "max_uses",
+                  "description": "Maximum server redemptions (default 25)",
+                  "type": "INTEGER"
+                },
+                {
+                  "name": "expires_days",
+                  "description": "Days until code expires (default 30)",
+                  "type": "INTEGER"
+                }
+              ]
+            },
+            {
+              "name": "pro-audit",
+              "description": "Bot Owner: List Instagram-linked Pro servers and remaining time",
+              "type": "SUB_COMMAND"
             }
           ]
         },
@@ -205,6 +251,364 @@
               "name": "list",
               "description": "List available applications to apply for",
               "type": "SUB_COMMAND"
+            }
+          ]
+        },
+        {
+          "name": "realm",
+          "description": "Veil Server Interlink (Me:Zero Fracture) — link realms, chat, war, peace & council",
+          "category": "Community",
+          "categoryKey": "community",
+          "icon": "👥",
+          "protected": false,
+          "options": [
+            {
+              "name": "link",
+              "description": "Link two Public Community servers (instant for same owner, or redeem ZERO-XXXX)",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "target_server_id",
+                  "description": "Target server ID (instant link if you own both servers)",
+                  "type": "STRING",
+                  "required": false
+                },
+                {
+                  "name": "code",
+                  "description": "15-minute fracture code (ZERO-XXXX) from another server owner",
+                  "type": "STRING",
+                  "required": false
+                },
+                {
+                  "name": "alignment",
+                  "description": "Realm alignment for this server (defaults to Bright Golden)",
+                  "type": "STRING",
+                  "required": false,
+                  "choices": [
+                    {
+                      "name": "☀️ Bright Golden Realm (#F5C418)",
+                      "value": "bright_golden"
+                    },
+                    {
+                      "name": "🩸 Dark Crimson Realm (#DC2626)",
+                      "value": "dark_crimson"
+                    }
+                  ]
+                },
+                {
+                  "name": "mode",
+                  "description": "Starting dimensional state (defaults to Peace Treaty)",
+                  "type": "STRING",
+                  "required": false,
+                  "choices": [
+                    {
+                      "name": "🕊️ Peace Treaty",
+                      "value": "peace"
+                    },
+                    {
+                      "name": "⚔️ Realm War",
+                      "value": "war"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "invite-code",
+              "description": "Generate a 15-minute Me:Zero fracture code (ZERO-XXXX) for another owner",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "alignment",
+                  "description": "Choose your server Realm alignment",
+                  "type": "STRING",
+                  "required": true,
+                  "choices": [
+                    {
+                      "name": "☀️ Bright Golden Realm",
+                      "value": "bright_golden"
+                    },
+                    {
+                      "name": "🩸 Dark Crimson Realm",
+                      "value": "dark_crimson"
+                    }
+                  ]
+                },
+                {
+                  "name": "mode",
+                  "description": "Proposed initial dimensional state",
+                  "type": "STRING",
+                  "required": false,
+                  "choices": [
+                    {
+                      "name": "🕊️ Peace Treaty",
+                      "value": "peace"
+                    },
+                    {
+                      "name": "⚔️ Realm War",
+                      "value": "war"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "challenge",
+              "description": "Send an official Me:Zero Fracture Challenge DM & alert to another server Owner",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "server_id",
+                  "description": "Target server ID where Fallen Angel is also present",
+                  "type": "STRING",
+                  "required": true
+                },
+                {
+                  "name": "mode",
+                  "description": "Challenge mode (Peace Treaty or Realm War)",
+                  "type": "STRING",
+                  "required": true,
+                  "choices": [
+                    {
+                      "name": "🕊️ Peace Treaty",
+                      "value": "peace"
+                    },
+                    {
+                      "name": "⚔️ Realm War",
+                      "value": "war"
+                    }
+                  ]
+                },
+                {
+                  "name": "alignment",
+                  "description": "Your Realm alignment (defaults to Bright Golden)",
+                  "type": "STRING",
+                  "required": false,
+                  "choices": [
+                    {
+                      "name": "☀️ Bright Golden Realm",
+                      "value": "bright_golden"
+                    },
+                    {
+                      "name": "🩸 Dark Crimson Realm",
+                      "value": "dark_crimson"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "unlink",
+              "description": "Seal the Me:Zero fracture and disconnect both realms (Owner only)",
+              "type": "SUB_COMMAND"
+            },
+            {
+              "name": "status",
+              "description": "View live Me:Zero Fracture status, alignments, Balance Meter & Scoreboard",
+              "type": "SUB_COMMAND"
+            },
+            {
+              "name": "gift",
+              "description": "Gift Coins from your wallet to a member in the linked server (Peace State)",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "target_user_id",
+                  "description": "Recipient in the linked server (search by username or paste ID)",
+                  "type": "STRING",
+                  "required": true
+                },
+                {
+                  "name": "amount",
+                  "description": "Coins to send from your wallet",
+                  "type": "INTEGER",
+                  "required": true
+                }
+              ]
+            },
+            {
+              "name": "giveaway",
+              "description": "Launch a shared Joint Giveaway across both linked servers (Peace State)",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "prize",
+                  "description": "Giveaway prize",
+                  "type": "STRING",
+                  "required": true
+                },
+                {
+                  "name": "duration_minutes",
+                  "description": "Duration in minutes (default: 10)",
+                  "type": "INTEGER",
+                  "required": false
+                },
+                {
+                  "name": "winners",
+                  "description": "Number of winners (default: 1)",
+                  "type": "INTEGER",
+                  "required": false
+                },
+                {
+                  "name": "economy_amount",
+                  "description": "Optional Coins auto-deposited to winner bank",
+                  "type": "INTEGER",
+                  "required": false
+                }
+              ]
+            },
+            {
+              "name": "raid",
+              "description": "Launch a cross-server raid across Me:Zero (War State)",
+              "type": "SUB_COMMAND"
+            },
+            {
+              "name": "skirmish",
+              "description": "Launch a cross-realm Puzzle Duel or Cross-Realm Rob skirmish (War State)",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "type",
+                  "description": "Skirmish type",
+                  "type": "STRING",
+                  "required": true,
+                  "choices": [
+                    {
+                      "name": "🧩 Cross-Realm Puzzle Duel",
+                      "value": "puzzle"
+                    },
+                    {
+                      "name": "🕶️ Cross-Realm Rob Heist",
+                      "value": "rob"
+                    }
+                  ]
+                },
+                {
+                  "name": "target_user_id",
+                  "description": "Target member in the linked server (optional for Rob; random if omitted)",
+                  "type": "STRING",
+                  "required": false
+                }
+              ]
+            },
+            {
+              "name": "council",
+              "description": "The Me:Zero Council — Fallen Angel presides as silent Listener & Arbiter",
+              "type": "SUB_COMMAND_GROUP",
+              "options": [
+                {
+                  "name": "summon",
+                  "description": "Summon both server owners/leaders into a formal Me:Zero Council Session",
+                  "type": "SUB_COMMAND",
+                  "options": [
+                    {
+                      "name": "topic",
+                      "description": "Topic of the Council Session",
+                      "type": "STRING",
+                      "required": true
+                    }
+                  ]
+                },
+                {
+                  "name": "propose",
+                  "description": "Issue a monochrome Me:Zero Binding Decree requiring both owners to Sign Oath",
+                  "type": "SUB_COMMAND",
+                  "options": [
+                    {
+                      "name": "terms",
+                      "description": "Decree terms",
+                      "type": "STRING",
+                      "required": true,
+                      "choices": [
+                        {
+                          "name": "🕊️ Peace Ceasefire",
+                          "value": "peace_ceasefire"
+                        },
+                        {
+                          "name": "💰 Treasury Tribute",
+                          "value": "tribute"
+                        },
+                        {
+                          "name": "⚔️ War Rules",
+                          "value": "war_rules"
+                        },
+                        {
+                          "name": "🎉 Joint Event",
+                          "value": "joint_event"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "duration",
+                      "description": "Binding duration",
+                      "type": "STRING",
+                      "required": true,
+                      "choices": [
+                        {
+                          "name": "24 Hours (24h)",
+                          "value": "24h"
+                        },
+                        {
+                          "name": "3 Days (3d)",
+                          "value": "3d"
+                        },
+                        {
+                          "name": "7 Days (7d)",
+                          "value": "7d"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "tribute_amount",
+                      "description": "Coin tribute amount (for Tribute terms; default 2,500)",
+                      "type": "INTEGER",
+                      "required": false
+                    },
+                    {
+                      "name": "notes",
+                      "description": "Additional decree stipulations",
+                      "type": "STRING",
+                      "required": false
+                    }
+                  ]
+                },
+                {
+                  "name": "chronicle",
+                  "description": "View the Me:Zero Council Chronicle transcript & oath records",
+                  "type": "SUB_COMMAND",
+                  "options": [
+                    {
+                      "name": "limit",
+                      "description": "Number of recent entries to display (default: 15)",
+                      "type": "INTEGER",
+                      "required": false
+                    }
+                  ]
+                },
+                {
+                  "name": "mode",
+                  "description": "Shift the Me:Zero dimensional state between Peace Treaty and Realm War (Owner)",
+                  "type": "SUB_COMMAND",
+                  "options": [
+                    {
+                      "name": "state",
+                      "description": "Target dimensional state",
+                      "type": "STRING",
+                      "required": true,
+                      "choices": [
+                        {
+                          "name": "🕊️ Peace Treaty",
+                          "value": "peace"
+                        },
+                        {
+                          "name": "⚔️ Realm War",
+                          "value": "war"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }
@@ -314,6 +718,22 @@
           "icon": "ℹ️",
           "protected": false,
           "options": []
+        },
+        {
+          "name": "redeem",
+          "description": "Redeem a secret Fallen Angel Pro drop code for this server",
+          "category": "Core",
+          "categoryKey": "core",
+          "icon": "ℹ️",
+          "protected": false,
+          "options": [
+            {
+              "name": "code",
+              "description": "Drop code (e.g. ANGEL50)",
+              "type": "STRING",
+              "required": true
+            }
+          ]
         },
         {
           "name": "setup",
@@ -1653,72 +2073,63 @@
               "name": "dashboard",
               "description": "Open the interactive leveling configuration dashboard",
               "type": "SUB_COMMAND"
-            }
-          ]
-        },
-        {
-          "name": "leveladd",
-          "description": "Add levels to a user",
-          "category": "Leveling",
-          "categoryKey": "leveling",
-          "icon": "📊",
-          "protected": false,
-          "options": [
-            {
-              "name": "user",
-              "description": "The user to add levels to",
-              "type": "USER",
-              "required": true
             },
             {
-              "name": "levels",
-              "description": "Number of levels to add",
-              "type": "INTEGER",
-              "required": true
-            }
-          ]
-        },
-        {
-          "name": "levelremove",
-          "description": "Remove levels from a user",
-          "category": "Leveling",
-          "categoryKey": "leveling",
-          "icon": "📊",
-          "protected": false,
-          "options": [
-            {
-              "name": "user",
-              "description": "The user to remove levels from",
-              "type": "USER",
-              "required": true
+              "name": "add",
+              "description": "Add levels to a user",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "user",
+                  "description": "The user to add levels to",
+                  "type": "USER",
+                  "required": true
+                },
+                {
+                  "name": "levels",
+                  "description": "Number of levels to add",
+                  "type": "INTEGER",
+                  "required": true
+                }
+              ]
             },
             {
-              "name": "levels",
-              "description": "Number of levels to remove",
-              "type": "INTEGER",
-              "required": true
-            }
-          ]
-        },
-        {
-          "name": "levelset",
-          "description": "Set a user's level to a specific value",
-          "category": "Leveling",
-          "categoryKey": "leveling",
-          "icon": "📊",
-          "protected": false,
-          "options": [
-            {
-              "name": "user",
-              "description": "The user to set the level for",
-              "type": "USER",
-              "required": true
+              "name": "remove",
+              "description": "Remove levels from a user",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "user",
+                  "description": "The user to remove levels from",
+                  "type": "USER",
+                  "required": true
+                },
+                {
+                  "name": "levels",
+                  "description": "Number of levels to remove",
+                  "type": "INTEGER",
+                  "required": true
+                }
+              ]
             },
             {
-              "name": "level",
-              "description": "The level to set",
-              "type": "INTEGER",
-              "required": true
+              "name": "set",
+              "description": "Set a user's level to a specific value",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "user",
+                  "description": "The user to set the level for",
+                  "type": "USER",
+                  "required": true
+                },
+                {
+                  "name": "level",
+                  "description": "The level to set",
+                  "type": "INTEGER",
+                  "required": true
+                }
+              ]
             }
           ]
         },
@@ -3844,7 +4255,7 @@
   "commands": [
     {
       "name": "app-admin",
-      "description": "Manage staff applications",
+      "description": "Manage staff applications and bot-owner Pro quest audits",
       "category": "Community",
       "categoryKey": "community",
       "icon": "👥",
@@ -3921,6 +4332,52 @@
               "required": false
             }
           ]
+        },
+        {
+          "name": "pause-insta",
+          "description": "Bot Owner: Pause Pro for an Instagram unfollower while saving remaining days",
+          "type": "SUB_COMMAND",
+          "options": [
+            {
+              "name": "username",
+              "description": "Linked Instagram username (without or with @)",
+              "type": "STRING",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "create-code",
+          "description": "Bot Owner: Create an Instagram Secret Drop Code",
+          "type": "SUB_COMMAND",
+          "options": [
+            {
+              "name": "code",
+              "description": "Code e.g. ANGEL50",
+              "type": "STRING",
+              "required": true
+            },
+            {
+              "name": "days",
+              "description": "Duration days (default 7)",
+              "type": "INTEGER"
+            },
+            {
+              "name": "max_uses",
+              "description": "Maximum server redemptions (default 25)",
+              "type": "INTEGER"
+            },
+            {
+              "name": "expires_days",
+              "description": "Days until code expires (default 30)",
+              "type": "INTEGER"
+            }
+          ]
+        },
+        {
+          "name": "pro-audit",
+          "description": "Bot Owner: List Instagram-linked Pro servers and remaining time",
+          "type": "SUB_COMMAND"
         }
       ]
     },
@@ -5420,72 +5877,63 @@
           "name": "dashboard",
           "description": "Open the interactive leveling configuration dashboard",
           "type": "SUB_COMMAND"
-        }
-      ]
-    },
-    {
-      "name": "leveladd",
-      "description": "Add levels to a user",
-      "category": "Leveling",
-      "categoryKey": "leveling",
-      "icon": "📊",
-      "protected": false,
-      "options": [
-        {
-          "name": "user",
-          "description": "The user to add levels to",
-          "type": "USER",
-          "required": true
         },
         {
-          "name": "levels",
-          "description": "Number of levels to add",
-          "type": "INTEGER",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "levelremove",
-      "description": "Remove levels from a user",
-      "category": "Leveling",
-      "categoryKey": "leveling",
-      "icon": "📊",
-      "protected": false,
-      "options": [
-        {
-          "name": "user",
-          "description": "The user to remove levels from",
-          "type": "USER",
-          "required": true
+          "name": "add",
+          "description": "Add levels to a user",
+          "type": "SUB_COMMAND",
+          "options": [
+            {
+              "name": "user",
+              "description": "The user to add levels to",
+              "type": "USER",
+              "required": true
+            },
+            {
+              "name": "levels",
+              "description": "Number of levels to add",
+              "type": "INTEGER",
+              "required": true
+            }
+          ]
         },
         {
-          "name": "levels",
-          "description": "Number of levels to remove",
-          "type": "INTEGER",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "levelset",
-      "description": "Set a user's level to a specific value",
-      "category": "Leveling",
-      "categoryKey": "leveling",
-      "icon": "📊",
-      "protected": false,
-      "options": [
-        {
-          "name": "user",
-          "description": "The user to set the level for",
-          "type": "USER",
-          "required": true
+          "name": "remove",
+          "description": "Remove levels from a user",
+          "type": "SUB_COMMAND",
+          "options": [
+            {
+              "name": "user",
+              "description": "The user to remove levels from",
+              "type": "USER",
+              "required": true
+            },
+            {
+              "name": "levels",
+              "description": "Number of levels to remove",
+              "type": "INTEGER",
+              "required": true
+            }
+          ]
         },
         {
-          "name": "level",
-          "description": "The level to set",
-          "type": "INTEGER",
-          "required": true
+          "name": "set",
+          "description": "Set a user's level to a specific value",
+          "type": "SUB_COMMAND",
+          "options": [
+            {
+              "name": "user",
+              "description": "The user to set the level for",
+              "type": "USER",
+              "required": true
+            },
+            {
+              "name": "level",
+              "description": "The level to set",
+              "type": "INTEGER",
+              "required": true
+            }
+          ]
         }
       ]
     },
@@ -6150,6 +6598,380 @@
               "required": false
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "realm",
+      "description": "Veil Server Interlink (Me:Zero Fracture) — link realms, chat, war, peace & council",
+      "category": "Community",
+      "categoryKey": "community",
+      "icon": "👥",
+      "protected": false,
+      "options": [
+        {
+          "name": "link",
+          "description": "Link two Public Community servers (instant for same owner, or redeem ZERO-XXXX)",
+          "type": "SUB_COMMAND",
+          "options": [
+            {
+              "name": "target_server_id",
+              "description": "Target server ID (instant link if you own both servers)",
+              "type": "STRING",
+              "required": false
+            },
+            {
+              "name": "code",
+              "description": "15-minute fracture code (ZERO-XXXX) from another server owner",
+              "type": "STRING",
+              "required": false
+            },
+            {
+              "name": "alignment",
+              "description": "Realm alignment for this server (defaults to Bright Golden)",
+              "type": "STRING",
+              "required": false,
+              "choices": [
+                {
+                  "name": "☀️ Bright Golden Realm (#F5C418)",
+                  "value": "bright_golden"
+                },
+                {
+                  "name": "🩸 Dark Crimson Realm (#DC2626)",
+                  "value": "dark_crimson"
+                }
+              ]
+            },
+            {
+              "name": "mode",
+              "description": "Starting dimensional state (defaults to Peace Treaty)",
+              "type": "STRING",
+              "required": false,
+              "choices": [
+                {
+                  "name": "🕊️ Peace Treaty",
+                  "value": "peace"
+                },
+                {
+                  "name": "⚔️ Realm War",
+                  "value": "war"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "invite-code",
+          "description": "Generate a 15-minute Me:Zero fracture code (ZERO-XXXX) for another owner",
+          "type": "SUB_COMMAND",
+          "options": [
+            {
+              "name": "alignment",
+              "description": "Choose your server Realm alignment",
+              "type": "STRING",
+              "required": true,
+              "choices": [
+                {
+                  "name": "☀️ Bright Golden Realm",
+                  "value": "bright_golden"
+                },
+                {
+                  "name": "🩸 Dark Crimson Realm",
+                  "value": "dark_crimson"
+                }
+              ]
+            },
+            {
+              "name": "mode",
+              "description": "Proposed initial dimensional state",
+              "type": "STRING",
+              "required": false,
+              "choices": [
+                {
+                  "name": "🕊️ Peace Treaty",
+                  "value": "peace"
+                },
+                {
+                  "name": "⚔️ Realm War",
+                  "value": "war"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "challenge",
+          "description": "Send an official Me:Zero Fracture Challenge DM & alert to another server Owner",
+          "type": "SUB_COMMAND",
+          "options": [
+            {
+              "name": "server_id",
+              "description": "Target server ID where Fallen Angel is also present",
+              "type": "STRING",
+              "required": true
+            },
+            {
+              "name": "mode",
+              "description": "Challenge mode (Peace Treaty or Realm War)",
+              "type": "STRING",
+              "required": true,
+              "choices": [
+                {
+                  "name": "🕊️ Peace Treaty",
+                  "value": "peace"
+                },
+                {
+                  "name": "⚔️ Realm War",
+                  "value": "war"
+                }
+              ]
+            },
+            {
+              "name": "alignment",
+              "description": "Your Realm alignment (defaults to Bright Golden)",
+              "type": "STRING",
+              "required": false,
+              "choices": [
+                {
+                  "name": "☀️ Bright Golden Realm",
+                  "value": "bright_golden"
+                },
+                {
+                  "name": "🩸 Dark Crimson Realm",
+                  "value": "dark_crimson"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "unlink",
+          "description": "Seal the Me:Zero fracture and disconnect both realms (Owner only)",
+          "type": "SUB_COMMAND"
+        },
+        {
+          "name": "status",
+          "description": "View live Me:Zero Fracture status, alignments, Balance Meter & Scoreboard",
+          "type": "SUB_COMMAND"
+        },
+        {
+          "name": "gift",
+          "description": "Gift Coins from your wallet to a member in the linked server (Peace State)",
+          "type": "SUB_COMMAND",
+          "options": [
+            {
+              "name": "target_user_id",
+              "description": "Recipient in the linked server (search by username or paste ID)",
+              "type": "STRING",
+              "required": true
+            },
+            {
+              "name": "amount",
+              "description": "Coins to send from your wallet",
+              "type": "INTEGER",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "giveaway",
+          "description": "Launch a shared Joint Giveaway across both linked servers (Peace State)",
+          "type": "SUB_COMMAND",
+          "options": [
+            {
+              "name": "prize",
+              "description": "Giveaway prize",
+              "type": "STRING",
+              "required": true
+            },
+            {
+              "name": "duration_minutes",
+              "description": "Duration in minutes (default: 10)",
+              "type": "INTEGER",
+              "required": false
+            },
+            {
+              "name": "winners",
+              "description": "Number of winners (default: 1)",
+              "type": "INTEGER",
+              "required": false
+            },
+            {
+              "name": "economy_amount",
+              "description": "Optional Coins auto-deposited to winner bank",
+              "type": "INTEGER",
+              "required": false
+            }
+          ]
+        },
+        {
+          "name": "raid",
+          "description": "Launch a cross-server raid across Me:Zero (War State)",
+          "type": "SUB_COMMAND"
+        },
+        {
+          "name": "skirmish",
+          "description": "Launch a cross-realm Puzzle Duel or Cross-Realm Rob skirmish (War State)",
+          "type": "SUB_COMMAND",
+          "options": [
+            {
+              "name": "type",
+              "description": "Skirmish type",
+              "type": "STRING",
+              "required": true,
+              "choices": [
+                {
+                  "name": "🧩 Cross-Realm Puzzle Duel",
+                  "value": "puzzle"
+                },
+                {
+                  "name": "🕶️ Cross-Realm Rob Heist",
+                  "value": "rob"
+                }
+              ]
+            },
+            {
+              "name": "target_user_id",
+              "description": "Target member in the linked server (optional for Rob; random if omitted)",
+              "type": "STRING",
+              "required": false
+            }
+          ]
+        },
+        {
+          "name": "council",
+          "description": "The Me:Zero Council — Fallen Angel presides as silent Listener & Arbiter",
+          "type": "SUB_COMMAND_GROUP",
+          "options": [
+            {
+              "name": "summon",
+              "description": "Summon both server owners/leaders into a formal Me:Zero Council Session",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "topic",
+                  "description": "Topic of the Council Session",
+                  "type": "STRING",
+                  "required": true
+                }
+              ]
+            },
+            {
+              "name": "propose",
+              "description": "Issue a monochrome Me:Zero Binding Decree requiring both owners to Sign Oath",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "terms",
+                  "description": "Decree terms",
+                  "type": "STRING",
+                  "required": true,
+                  "choices": [
+                    {
+                      "name": "🕊️ Peace Ceasefire",
+                      "value": "peace_ceasefire"
+                    },
+                    {
+                      "name": "💰 Treasury Tribute",
+                      "value": "tribute"
+                    },
+                    {
+                      "name": "⚔️ War Rules",
+                      "value": "war_rules"
+                    },
+                    {
+                      "name": "🎉 Joint Event",
+                      "value": "joint_event"
+                    }
+                  ]
+                },
+                {
+                  "name": "duration",
+                  "description": "Binding duration",
+                  "type": "STRING",
+                  "required": true,
+                  "choices": [
+                    {
+                      "name": "24 Hours (24h)",
+                      "value": "24h"
+                    },
+                    {
+                      "name": "3 Days (3d)",
+                      "value": "3d"
+                    },
+                    {
+                      "name": "7 Days (7d)",
+                      "value": "7d"
+                    }
+                  ]
+                },
+                {
+                  "name": "tribute_amount",
+                  "description": "Coin tribute amount (for Tribute terms; default 2,500)",
+                  "type": "INTEGER",
+                  "required": false
+                },
+                {
+                  "name": "notes",
+                  "description": "Additional decree stipulations",
+                  "type": "STRING",
+                  "required": false
+                }
+              ]
+            },
+            {
+              "name": "chronicle",
+              "description": "View the Me:Zero Council Chronicle transcript & oath records",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "limit",
+                  "description": "Number of recent entries to display (default: 15)",
+                  "type": "INTEGER",
+                  "required": false
+                }
+              ]
+            },
+            {
+              "name": "mode",
+              "description": "Shift the Me:Zero dimensional state between Peace Treaty and Realm War (Owner)",
+              "type": "SUB_COMMAND",
+              "options": [
+                {
+                  "name": "state",
+                  "description": "Target dimensional state",
+                  "type": "STRING",
+                  "required": true,
+                  "choices": [
+                    {
+                      "name": "🕊️ Peace Treaty",
+                      "value": "peace"
+                    },
+                    {
+                      "name": "⚔️ Realm War",
+                      "value": "war"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "redeem",
+      "description": "Redeem a secret Fallen Angel Pro drop code for this server",
+      "category": "Core",
+      "categoryKey": "core",
+      "icon": "ℹ️",
+      "protected": false,
+      "options": [
+        {
+          "name": "code",
+          "description": "Drop code (e.g. ANGEL50)",
+          "type": "STRING",
+          "required": true
         }
       ]
     },

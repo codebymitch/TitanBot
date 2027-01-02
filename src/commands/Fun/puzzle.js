@@ -198,6 +198,17 @@ async function runSoloPuzzle(interaction, client) {
           announce: true,
         }).catch(() => {});
 
+        let warLine = '';
+        try {
+          const { isMeZeroChannelForGuild, awardWarSkirmishPoints } = await import('../../services/realmService.js');
+          if (await isMeZeroChannelForGuild(guildId, interaction.channelId)) {
+            const warRes = await awardWarSkirmishPoints(client, guildId, { points: 10, reason: 'Me:Zero Puzzle Skirmish' });
+            if (warRes?.pointsAwarded) {
+              warLine = `\n⚔️ **Me:Zero Skirmish:** **+${warRes.pointsAwarded} War Points** to **${interaction.guild.name}**!`;
+            }
+          }
+        } catch {}
+
         const nextUnlock = await setPuzzleCooldown(client, guildId, userId);
         const banner = await buildWinBannerAttachment(
           'PUZZLE SOLVED!',
@@ -212,7 +223,7 @@ async function runSoloPuzzle(interaction, client) {
             '',
             `💡 **Solution:** ${puzzle.explanation}`,
             `🏦 **New Wallet Balance:** **${userData.wallet.toLocaleString()} Coins**`,
-            `⏳ **Next Solo Puzzle:** ${toDiscordTimestamp(nextUnlock, 'R')}`,
+            `⏳ **Next Solo Puzzle:** ${toDiscordTimestamp(nextUnlock, 'R')}${warLine}`,
           ].join('\n'),
           color: 'success',
           footer: `Winner: ${interaction.user.username}`,

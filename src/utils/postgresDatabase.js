@@ -340,8 +340,28 @@ class PostgreSQLDatabase {
         await this.ensureGuildSubscriptionsColumns().catch((err) =>
             logger.warn('Could not auto-migrate guild_subscriptions columns:', err?.message)
         );
+        await this.ensureRealmTables().catch((err) =>
+            logger.warn('Could not auto-migrate realm tables:', err?.message)
+        );
         await this.createIndexes();
         await this.createAuditTriggers();
+    }
+
+    async ensureRealmTables() {
+        if (!this.isAvailable()) {
+            return false;
+        }
+        const realmTableSet = new Set([
+            pgConfig.tables.realm_links,
+            pgConfig.tables.realm_requests,
+            pgConfig.tables.realm_councils,
+        ]);
+        for (const stmt of tableStatements) {
+            if ([...realmTableSet].some((tbl) => stmt.includes(`EXISTS ${tbl} `))) {
+                await this._query(stmt);
+            }
+        }
+        return true;
     }
 
     async ensureGuildSubscriptionsColumns() {

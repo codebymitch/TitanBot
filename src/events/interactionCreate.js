@@ -143,7 +143,9 @@ export default {
 
             const cmdLower = String(interaction.commandName || '').toLowerCase();
             const isModalOpener = MODAL_OPENING_COMMANDS.has(cmdLower);
-            const isEphemeralCmd = Boolean(command.deferEphemeral) || EPHEMERAL_DEFER_COMMANDS.has(cmdLower);
+            const realmSub = cmdLower === 'realm' ? interaction.options.getSubcommand(false) : null;
+            const isRealmEphemeral = realmSub && new Set(['invite-code', 'challenge', 'link', 'unlink']).has(realmSub);
+            const isEphemeralCmd = Boolean(command.deferEphemeral) || EPHEMERAL_DEFER_COMMANDS.has(cmdLower) || isRealmEphemeral;
 
             // Acknowledge Discord immediately (<50ms) for ephemeral commands before any DB/permission awaits
             if (!isModalOpener && isEphemeralCmd && !interaction.deferred && !interaction.replied) {

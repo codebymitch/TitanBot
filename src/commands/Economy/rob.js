@@ -132,9 +132,20 @@ export default {
           setEconomyData(client, guildId, victimUser.id, victimData),
         ]);
 
+        let warLine = '';
+        try {
+          const { isMeZeroChannelForGuild, awardWarSkirmishPoints } = await import('../../services/realmService.js');
+          if (await isMeZeroChannelForGuild(guildId, interaction.channelId)) {
+            const warRes = await awardWarSkirmishPoints(client, guildId, { points: 10, reason: 'Me:Zero Rob Skirmish' });
+            if (warRes?.pointsAwarded) {
+              warLine = `\n\n⚔️ **Me:Zero Skirmish:** **+${warRes.pointsAwarded} War Points** to **${interaction.guild.name}**!`;
+            }
+          }
+        } catch {}
+
         resultEmbed = createGameEmbed({
           title: '🕶️ Stealth Robbery Successful!',
-          description: `You slipped away with **$${attemptedStolen.toLocaleString()}** from **${victimUser.username}**!\n\n*100% stealth — nothing was posted publicly.*`,
+          description: `You slipped away with **$${attemptedStolen.toLocaleString()}** from **${victimUser.username}**!\n\n*100% stealth — nothing was posted publicly.*${warLine}`,
           color: 0x10B981,
           fields: [
             { name: 'Coins Stolen', value: `+$${attemptedStolen.toLocaleString()}`, inline: true },

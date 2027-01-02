@@ -19,6 +19,7 @@ import { createRequire } from 'module';
 import { EXPECTED_SCHEMA_VERSION, EXPECTED_SCHEMA_LABEL } from './config/database/schemaVersion.js';
 import { createGatewayRouter, attachGatewayWebSocket } from './api/gateway.js';
 import { runProSchedulersTick } from './services/proSchedulerService.js';
+import { checkRealmCycles } from './services/realmService.js';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json');
@@ -286,6 +287,7 @@ class TitanBot extends Client {
     cron.schedule('0 6 * * *', runSafeTask('birthday_check', () => checkBirthdays(this)));
     cron.schedule('* * * * *', runSafeTask('giveaway_check', () => checkGiveaways(this)));
     cron.schedule('* * * * *', runSafeTask('pro_schedulers', () => runProSchedulersTick(this)));
+    cron.schedule('* * * * *', runSafeTask('realm_cycles', () => checkRealmCycles(this)));
     cron.schedule('*/15 * * * *', runSafeTask('counter_update', () => this.updateAllCounters()));
     cron.schedule('0 * * * *', runSafeTask('premium_tier_scale_check', () => this.checkAllGuildMemberScales()));
   }

@@ -244,17 +244,31 @@ export async function getGuildEntitlement(client, guildId, { bypassCache = false
 export async function applyGuildCoinBoost(client, guildId, baseAmount) {
   const safeBase = Math.max(0, Math.floor(Number(baseAmount) || 0));
   if (!guildId || safeBase <= 0) {
-    return { amount: safeBase, boosted: false, multiplier: 1 };
+    return { amount: safeBase, boosted: false, harmonyBoosted: false, multiplier: 1 };
   }
   const ent = await getGuildEntitlement(client, guildId).catch(() => buildFreeEntitlement(guildId));
-  if (ent.isPro && ent.coinMultiplier > 1) {
-    return {
-      amount: Math.floor(safeBase * ent.coinMultiplier),
-      boosted: true,
-      multiplier: ent.coinMultiplier,
-    };
+  const proBoosted = Boolean(ent.isPro && ent.coinMultiplier > 1);
+  let finalAmount = proBoosted ? Math.floor(safeBase * ent.coinMultiplier) : safeBase;
+  let multiplier = proBoosted ? ent.coinMultiplier : 1;
+
+  let harmonyBoosted = false;
+  try {
+    const { isGuildInPeaceHarmony, HARMONY_COIN_MULTIPLIER } = await import('./realmService.js');
+    if (await isGuildInPeaceHarmony(guildId)) {
+      finalAmount = Math.max(finalAmount + 1, Math.round(finalAmount * HARMONY_COIN_MULTIPLIER));
+      multiplier = Number((multiplier * HARMONY_COIN_MULTIPLIER).toFixed(2));
+      harmonyBoosted = true;
+    }
+  } catch {
+    // Non-blocking fallback
   }
-  return { amount: safeBase, boosted: false, multiplier: 1 };
+
+  return {
+    amount: finalAmount,
+    boosted: proBoosted,
+    harmonyBoosted,
+    multiplier,
+  };
 }
 
 export async function checkAndHandleMemberScale(client, guild) {

@@ -28,6 +28,9 @@ const configuredTables = {
     billing_events: 'billing_events',
     promo_codes: 'promo_codes',
     promo_redemptions: 'promo_redemptions',
+    realm_links: 'realm_links',
+    realm_requests: 'realm_requests',
+    realm_councils: 'realm_councils',
 };
 
 const allowedTableIdentifiers = new Set([
@@ -57,6 +60,9 @@ const allowedTableIdentifiers = new Set([
     'billing_events',
     'promo_codes',
     'promo_redemptions',
+    'realm_links',
+    'realm_requests',
+    'realm_councils',
 ]);
 
 const validatedTables = Object.fromEntries(

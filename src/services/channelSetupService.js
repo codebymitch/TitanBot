@@ -2369,7 +2369,7 @@ function getDefaultChannelTypeForGuild(guild, chDef, { serverMode = null } = {})
   return preferred;
 }
 
-async function enableGuildCommunityMode(guild, rulesChannelId, announcementsChannelId) {
+export async function enableGuildCommunityMode(guild, rulesChannelId, announcementsChannelId) {
   if (!guild?.id) return { enabled: false, reason: 'no_guild' };
   if (guild.features?.includes('COMMUNITY')) {
     return { enabled: true, alreadyCommunity: true };

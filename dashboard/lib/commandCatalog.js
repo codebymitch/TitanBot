@@ -20,6 +20,7 @@ export const COMMAND_CATEGORIES = [
     commands: [
       { name: 'app-admin', description: 'Manage staff & role applications.', protected: false, isSubcommand: false },
       { name: 'apply', description: 'Apply for an open server role.', protected: false, isSubcommand: false },
+      { name: 'realm', description: 'Veil Server Interlink (Me:Zero Fracture) — link realms, chat, raid, gift & council.', protected: false, isSubcommand: false },
     ],
   },
   {
@@ -112,10 +113,7 @@ export const COMMAND_CATEGORIES = [
     icon: '📊',
     commands: [
       { name: 'leaderboard', description: 'View the server XP leaderboard.', protected: false, isSubcommand: false },
-      { name: 'level', description: 'Manage the leveling system.', protected: false, isSubcommand: false },
-      { name: 'leveladd', description: 'Add levels to a user.', protected: false, isSubcommand: false },
-      { name: 'levelremove', description: 'Remove levels from a user.', protected: false, isSubcommand: false },
-      { name: 'levelset', description: 'Set the level for a user.', protected: false, isSubcommand: false },
+      { name: 'level', description: 'Manage the leveling system and user levels.', protected: false, isSubcommand: false },
       { name: 'rank', description: 'Check rank card and XP progress.', protected: false, isSubcommand: false },
     ],
   },
