@@ -276,7 +276,7 @@ body.no-scrollbar::-webkit-scrollbar,
   opacity: 0;
 }
 
-/* Layer 2: Center-Origin Multiply Knockout Mask (scale3d 7 -> 1 over 800ms ease-in-out) */
+/* Layer 2: Center-Origin Multiply Knockout Mask (scale3d 38 -> 1 from 50% 42% over 850ms ease-out) */
 .fa-multiply-knockout {
   position: absolute;
   inset: 0;
@@ -289,33 +289,21 @@ body.no-scrollbar::-webkit-scrollbar,
   justify-content: center;
   padding-bottom: clamp(160px, 25vh, 240px);
   pointer-events: none;
-  transform-origin: 50% 50%;
-  transform: scale3d(7, 7, 1);
-  transition: transform 800ms cubic-bezier(0.65, 0, 0.35, 1);
-  will-change: transform;
+  transform-origin: 50% 42%;
+  transform: scale3d(38, 38, 1);
+  opacity: 0;
+  transition:
+    transform 850ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1) 420ms;
+  will-change: transform, opacity;
 }
 
 .fa-hero-sticky.is-masked .fa-multiply-knockout {
   transform: scale3d(1, 1, 1);
-}
-
-/* Pure white portal core at 50% 50% center: 7 * 0.16 = 1.12x viewport at t=0, collapsing smoothly to 0 */
-.fa-multiply-portal-core {
-  position: absolute;
-  inset: 0;
-  background: #ffffff;
-  transform-origin: 50% 50%;
-  transform: scale3d(0.16, 0.16, 1);
   opacity: 1;
   transition:
-    transform 580ms cubic-bezier(0.65, 0, 0.35, 1),
-    opacity 480ms cubic-bezier(0.65, 0, 0.35, 1);
-  will-change: transform, opacity;
-}
-
-.fa-hero-sticky.is-masked .fa-multiply-portal-core {
-  transform: scale3d(0, 0, 1);
-  opacity: 0;
+    transform 850ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
 }
 
 .fa-multiply-title {
@@ -336,57 +324,7 @@ body.no-scrollbar::-webkit-scrollbar,
   display: block;
 }
 
-/* Crisp 1.5px edge outline synchronized cleanly with the same 50% 50% zoom-out */
-.fa-multiply-outline {
-  position: absolute;
-  inset: 0;
-  z-index: 12;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding-bottom: clamp(160px, 25vh, 240px);
-  pointer-events: none;
-  transform-origin: 50% 50%;
-  transform: scale3d(7, 7, 1);
-  opacity: 0;
-  transition:
-    transform 800ms cubic-bezier(0.65, 0, 0.35, 1),
-    opacity 240ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
-  will-change: transform, opacity;
-}
-
-.fa-hero-sticky.is-masked .fa-multiply-outline {
-  transform: scale3d(1, 1, 1);
-  opacity: 1;
-  transition:
-    transform 800ms cubic-bezier(0.65, 0, 0.35, 1),
-    opacity 300ms cubic-bezier(0.65, 0, 0.35, 1) 180ms;
-}
-
-.fa-hero-sticky.is-settled .fa-multiply-outline {
-  opacity: 0;
-  transition: opacity 180ms ease-out 0ms;
-}
-
-.fa-multiply-outline-text {
-  margin: 0;
-  color: transparent;
-  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.22);
-  font-family: var(--fa-font-display), "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
-  font-size: clamp(54px, 9.4vw, 128px);
-  font-weight: 900;
-  letter-spacing: -0.04em;
-  line-height: 0.9;
-  text-align: center;
-  user-select: none;
-}
-
-.fa-multiply-outline-text span {
-  display: block;
-}
-
-/* Pure crisp solid white #FFFFFF text fading in mid-flight (320ms delay, 480ms duration -> melts into zoom) */
+/* Pure crisp solid white #FFFFFF text fading in smoothly from 120ms to 780ms while zoom decelerates */
 .fa-multiply-solid-fill {
   position: absolute;
   inset: 0;
@@ -398,13 +336,13 @@ body.no-scrollbar::-webkit-scrollbar,
   padding-bottom: clamp(160px, 25vh, 240px);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 220ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
   will-change: opacity;
 }
 
 .fa-hero-sticky.is-masked .fa-multiply-solid-fill {
   opacity: 1;
-  transition: opacity 480ms cubic-bezier(0.65, 0, 0.35, 1) 320ms;
+  transition: opacity 660ms cubic-bezier(0.22, 1, 0.36, 1) 120ms;
 }
 
 .fa-multiply-solid-text {
@@ -425,14 +363,14 @@ body.no-scrollbar::-webkit-scrollbar,
   display: block;
 }
 
-/* Layer 3: Pixel birds + lower Hero copy & 3D CTAs (birds mount & fade in ONLY after video pauses at 820ms) */
+/* Layer 3: Pixel birds + lower Hero copy & 3D CTAs (birds mount & fade in ONLY after video pauses at 860ms) */
 .fa-hero-birds-layer {
   position: absolute;
   inset: 0;
   z-index: 20;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 480ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
+  transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
   will-change: opacity;
 }
 
@@ -465,8 +403,8 @@ body.no-scrollbar::-webkit-scrollbar,
   opacity: 0;
   pointer-events: none;
   transition:
-    opacity 280ms cubic-bezier(0.65, 0, 0.35, 1) 0ms,
-    transform 280ms cubic-bezier(0.65, 0, 0.35, 1) 0ms;
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
   will-change: transform, opacity;
 }
 
@@ -475,8 +413,8 @@ body.no-scrollbar::-webkit-scrollbar,
   transform: translate3d(-50%, 0, 0);
   pointer-events: auto;
   transition:
-    opacity 450ms cubic-bezier(0.65, 0, 0.35, 1) 460ms,
-    transform 450ms cubic-bezier(0.65, 0, 0.35, 1) 460ms;
+    opacity 460ms cubic-bezier(0.22, 1, 0.36, 1) 420ms,
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1) 420ms;
 }
 
 .fa-hero-eyebrow {
