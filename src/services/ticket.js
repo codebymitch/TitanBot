@@ -10,14 +10,16 @@ import {
 } from 'discord.js';
 import { buildStandardLogEmbed, formatLogLine } from '../utils/logging/logEmbeds.js';
 import { getGuildConfig } from './config/guildConfig.js';
-import { getTicketData, saveTicketData, deleteTicketData, getOpenTicketCountForUser, incrementTicketCounter } from '../utils/database.js';
+import { getTicketData, saveTicketData, deleteTicketData, getOpenTicketCountForUser, incrementTicketCounter, saveTicketTranscript } from '../utils/database.js';
 import { logger } from '../utils/logger.js';
 import { createEmbed, errorEmbed } from '../utils/embeds.js';
+import { createGameEmbed } from '../commands/Fun/modules/gameUtils.js';
+import { getGuildChannelLocks } from './channelLockService.js';
 import { logTicketEvent } from '../utils/ticket/ticketLogging.js';
 import { createError, ErrorTypes } from '../utils/errorHandler.js';
 import { ensureTypedServiceError, wrapServiceBoundary } from '../utils/serviceErrorBoundary.js';
 import { PRIORITY_MAP } from '../utils/helpers.js';
-const TICKET_DELETE_DELAY_MS = 3000;
+const TICKET_DELETE_DELAY_MS = 5000;
 const TICKET_DELETE_DELAY_SECONDS = Math.floor(TICKET_DELETE_DELAY_MS / 1000);
 const TICKET_SERVICE = 'ticketService';
 
@@ -52,6 +54,16 @@ function rethrowTicketError(error, operation, userMessage, context = {}) {
 function buildTicketControlRow({ claimedBy = null } = {}) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
+      .setCustomId('ticket_close')
+      .setLabel('Close Ticket')
+      .setStyle(ButtonStyle.Danger)
+      .setEmoji('🔒'),
+    new ButtonBuilder()
+      .setCustomId('ticket_save_transcript')
+      .setLabel('Save Transcript')
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('📄'),
+    new ButtonBuilder()
       .setCustomId('ticket_claim')
       .setLabel(claimedBy ? 'Claimed' : 'Claim')
       .setStyle(claimedBy ? ButtonStyle.Secondary : ButtonStyle.Primary)
@@ -62,12 +74,130 @@ function buildTicketControlRow({ claimedBy = null } = {}) {
       .setLabel('Pin')
       .setStyle(ButtonStyle.Secondary)
       .setEmoji('📌'),
-    new ButtonBuilder()
-      .setCustomId('ticket_close')
-      .setLabel('Close')
-      .setStyle(ButtonStyle.Danger)
-      .setEmoji('🔒'),
   );
+}
+
+function resolveTicketRoles(guild, config) {
+  const supportRole =
+    (config?.ticketStaffRoleId && guild.roles.cache.get(config.ticketStaffRoleId)) ||
+    guild.roles.cache.find((r) => r.name.toLowerCase() === 'support staff') ||
+    null;
+
+  const adminRole =
+    (config?.adminRole && guild.roles.cache.get(config.adminRole)) ||
+    guild.roles.cache.find((r) => r.name.toLowerCase() === 'admin') ||
+    null;
+
+  const staffIds = new Set();
+  if (supportRole?.id) staffIds.add(supportRole.id);
+  if (adminRole?.id) staffIds.add(adminRole.id);
+  for (const role of guild.roles.cache.values()) {
+    if (role.id === guild.roles.everyone.id) continue;
+    const lower = role.name.toLowerCase();
+    if (lower === 'support staff' || lower === 'admin' || lower === 'moderator') {
+      staffIds.add(role.id);
+    }
+  }
+
+  return { supportRole, adminRole, staffIds: [...staffIds] };
+}
+
+export async function sendTranscriptToArchive(channel, ticketData, actor = null) {
+  const payload = await buildReadableTranscriptPayload(channel, ticketData).catch(() => null);
+  if (!payload?.attachment) return null;
+
+  const guildConfig = await getGuildConfig(channel.client, channel.guild.id).catch(() => ({}));
+  const locks = await getGuildChannelLocks(channel.client, channel.guild.id).catch(() => null);
+
+  const targetChannelId = guildConfig?.ticketTranscriptChannelId || locks?.transcriptsChannelId || null;
+  let transcriptChannel = targetChannelId
+    ? await channel.client.channels.fetch(targetChannelId).catch(() => null)
+    : null;
+
+  if (!transcriptChannel) {
+    transcriptChannel = channel.guild.channels.cache.find(
+      (ch) => ch.isTextBased() && !ch.isThread() && ch.name.toLowerCase().includes('transcript'),
+    ) || null;
+  }
+
+  if (!transcriptChannel || !transcriptChannel.isSendable?.()) {
+    return null;
+  }
+
+  const openedUnix = ticketData?.createdAt
+    ? Math.floor(new Date(ticketData.createdAt).getTime() / 1000)
+    : Math.floor((channel.createdTimestamp || Date.now()) / 1000);
+  const closedUnix = ticketData?.closedAt
+    ? Math.floor(new Date(ticketData.closedAt).getTime() / 1000)
+    : Math.floor(Date.now() / 1000);
+  const handlerId = ticketData?.claimedBy || actor?.id || null;
+
+  const summaryEmbed = createGameEmbed({
+    title: `📄 Ticket Transcript — #${channel.name}`,
+    color: 0x10B981,
+    description: ticketData?.reason
+      ? `**Ticket Reason:** ${String(ticketData.reason).slice(0, 800)}`
+      : '*No ticket reason recorded.*',
+    fields: [
+      {
+        name: '👤 Ticket Opener',
+        value: ticketData?.userId ? `<@${ticketData.userId}>` : 'Unknown',
+        inline: true,
+      },
+      {
+        name: '🛡️ Staff Handler',
+        value: handlerId ? `<@${handlerId}>` : 'Unclaimed',
+        inline: true,
+      },
+      {
+        name: '💬 Messages',
+        value: String(payload.messageCount || 0),
+        inline: true,
+      },
+      {
+        name: '🕒 Opened',
+        value: `<t:${openedUnix}:F>`,
+        inline: true,
+      },
+      {
+        name: '🔒 Closed',
+        value: actor ? `<t:${closedUnix}:F> by <@${actor.id}>` : `<t:${closedUnix}:F>`,
+        inline: true,
+      },
+      ...(ticketData?.closeReason
+        ? [{ name: '📝 Close Note', value: String(ticketData.closeReason).slice(0, 500), inline: false }]
+        : []),
+    ],
+    footer: `Ticket ID: ${ticketData?.id || channel.id}`,
+  });
+
+  const embeds = [summaryEmbed];
+  const logLines = Array.isArray(payload.dialogueLines) ? payload.dialogueLines : [];
+  if (logLines.length > 0) {
+    let preview = '';
+    for (const line of logLines) {
+      if ((preview.length + line.length + 1) > 3600) {
+        preview += '\n*(Conversation truncated — open the attached `.txt` file for the full log.)*';
+        break;
+      }
+      preview += (preview ? '\n' : '') + line;
+    }
+
+    embeds.push(
+      createGameEmbed({
+        title: '💬 Readable Conversation Log',
+        color: 0x06B6D4,
+        description: preview || '*No conversation messages.*',
+      }),
+    );
+  }
+
+  await transcriptChannel.send({
+    embeds,
+    files: [payload.attachment],
+  });
+
+  return transcriptChannel.id;
 }
 
 export const getUserTicketCount = wrapServiceBoundary(async function getUserTicketCount(guildId, userId) {
@@ -83,6 +213,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
   try {
     const config = await getGuildConfig(guild.client, guild.id);
     const ticketConfig = config.tickets || {};
+    const locks = await getGuildChannelLocks(guild.client, guild.id).catch(() => null);
     
     const maxTicketsPerUser = config.maxTicketsPerUser ?? 3;
     const currentTicketCount = await getUserTicketCount(guild.id, member.id);
@@ -96,16 +227,17 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       );
     }
     
-    let category = categoryId ? 
-      guild.channels.cache.get(categoryId) :
+    const resolvedCategoryId = categoryId || locks?.createdIds?.categories?.tickets || null;
+    let category = resolvedCategoryId ? 
+      guild.channels.cache.get(resolvedCategoryId) :
       guild.channels.cache.find(c => 
         c.type === ChannelType.GuildCategory && 
-        c.name.toLowerCase().includes('tickets')
+        c.name.toLowerCase().includes('ticket')
       );
     
-    if (!category && !categoryId) {
+    if (!category && !resolvedCategoryId) {
       category = await guild.channels.create({
-        name: 'Tickets',
+        name: '🎫 | Ticket',
         type: ChannelType.GuildCategory,
         permissionOverwrites: [
           {
@@ -117,48 +249,78 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     }
     
     const ticketNumber = await getNextTicketNumber(guild.id);
+    const safeUserSlug = String(member.user?.username || 'user')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '')
+      .slice(0, 24) || `${ticketNumber}`;
     
-    let channelName = `ticket-${ticketNumber}`;
+    let channelName = `🎟️・ticket-${safeUserSlug}`;
     
     if (priority !== 'none') {
       const priorityInfo = PRIORITY_MAP[priority];
       if (priorityInfo) {
-        channelName = `${priorityInfo.emoji} ${channelName}`;
+        channelName = `${priorityInfo.emoji}・ticket-${safeUserSlug}`;
       }
+    }
+
+    const { supportRole, staffIds } = resolveTicketRoles(guild, config);
+    const botId = guild.members.me?.id || guild.client.user?.id;
+
+    const permissionOverwrites = [
+      {
+        id: guild.id,
+        deny: [PermissionFlagsBits.ViewChannel],
+      },
+      {
+        id: member.id,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.AttachFiles,
+          PermissionFlagsBits.EmbedLinks,
+          PermissionFlagsBits.ReadMessageHistory,
+        ],
+      },
+    ];
+
+    if (botId) {
+      permissionOverwrites.push({
+        id: botId,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.AttachFiles,
+          PermissionFlagsBits.EmbedLinks,
+          PermissionFlagsBits.ManageMessages,
+          PermissionFlagsBits.ManageChannels,
+          PermissionFlagsBits.ReadMessageHistory,
+        ],
+      });
+    }
+
+    for (const roleId of staffIds) {
+      permissionOverwrites.push({
+        id: roleId,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.AttachFiles,
+          PermissionFlagsBits.EmbedLinks,
+          PermissionFlagsBits.ReadMessageHistory,
+        ],
+      });
     }
     
     const channel = await guild.channels.create({
       name: channelName,
       type: ChannelType.GuildText,
       parent: category?.id,
-      permissionOverwrites: [
-        {
-          id: guild.id,
-          deny: [PermissionFlagsBits.ViewChannel],
-        },
-        {
-          id: member.id,
-          allow: [
-            PermissionFlagsBits.ViewChannel,
-            PermissionFlagsBits.SendMessages,
-            PermissionFlagsBits.AttachFiles,
-            PermissionFlagsBits.ReadMessageHistory,
-          ],
-        },
-        ...(config.ticketStaffRoleId ? [{
-          id: config.ticketStaffRoleId,
-          allow: [
-            PermissionFlagsBits.ViewChannel,
-            PermissionFlagsBits.SendMessages,
-            PermissionFlagsBits.AttachFiles,
-            PermissionFlagsBits.ReadMessageHistory,
-          ],
-        }] : []),
-      ],
+      permissionOverwrites,
     });
     
     const ticketData = {
       id: channel.id,
+      ticketNumber,
       userId: member.id,
       guildId: guild.id,
       createdAt: new Date().toISOString(),
@@ -172,35 +334,32 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     
     const priorityInfo = PRIORITY_MAP[priority] || PRIORITY_MAP.none;
     
-    const embed = createEmbed({
-      title: `Ticket #${ticketNumber}`,
-      description: `${member.toString()}, thanks for creating a ticket!\n\n**Reason:** ${reason}\n**Priority:** ${priorityInfo.emoji} ${priorityInfo.label}`,
-      color: priorityInfo.color,
+    const embed = createGameEmbed({
+      title: `🎟️ Support Ticket #${ticketNumber}`,
+      description: `${member.toString()}, thanks for reaching out! Our team will assist you shortly.\n\n**Submitted Reason:**\n> ${reason}`,
+      color: 0x2ECC71,
       fields: [
-        { name: 'Status', value: '🟢 Open', inline: true },
-        { name: 'Claimed By', value: 'Not claimed', inline: true },
-        { name: 'Created', value: `<t:${Math.floor(Date.now() / 1000)}:R>`, inline: true },
+        { name: '👤 Opened By', value: `${member.toString()} (\`${member.user.tag}\`)`, inline: true },
+        { name: '🟢 Status', value: 'Open', inline: true },
+        { name: '🙋 Claimed By', value: 'Not claimed', inline: true },
+        { name: '⏰ Created', value: `<t:${Math.floor(Date.now() / 1000)}:R>`, inline: true },
       ],
+      footer: 'Fallen Angel • Use Close Ticket or Save Transcript below',
     });
     
     const row = buildTicketControlRow();
     
-    if (ticketConfig.enablePriority) {
+    if (ticketConfig.enablePriority && row.components.length < 5) {
       row.addComponents(
         new ButtonBuilder()
-          .setCustomId('ticket_priority:low')
-          .setLabel('Low')
-          .setStyle(ButtonStyle.Secondary)
-          .setEmoji('🔵'),
-        new ButtonBuilder()
           .setCustomId('ticket_priority:high')
-          .setLabel('High')
+          .setLabel('High Priority')
           .setStyle(ButtonStyle.Danger)
           .setEmoji('🔴')
       );
     }
     
-    const staffMention = config.ticketStaffRoleId ? ` <@&${config.ticketStaffRoleId}>` : '';
+    const staffMention = supportRole ? ` <@&${supportRole.id}>` : '';
     const messageContent = `${member.toString()}${staffMention}`;
     
     const ticketMessage = await channel.send({ 
@@ -249,6 +408,11 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     ticketData.closedBy = closer.id;
     ticketData.closedAt = new Date().toISOString();
     ticketData.closeReason = reason;
+
+    const sentTranscriptChannelId = await sendTranscriptToArchive(channel, ticketData, closer).catch(() => null);
+    if (sentTranscriptChannelId) {
+      ticketData.transcriptSent = true;
+    }
     
     await saveTicketData(channel.guild.id, channel.id, ticketData);
 
@@ -346,7 +510,7 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     const messages = await channel.messages.fetch();
     const ticketMessage = messages.find(m => 
       m.embeds.length > 0 && 
-      m.embeds[0].title?.startsWith('Ticket #')
+      m.embeds[0].title?.includes('Ticket #')
     );
     
     if (ticketMessage) {
@@ -371,28 +535,23 @@ components: []
       });
     }
     
-    const closeEmbed = createEmbed({
-      title: 'Ticket Closed',
-      description: `This ticket has been closed by ${closer}.\n**Reason:** ${reason}${dmOnClose ? '\n\n📩 A DM has been sent to the ticket creator.' : ''}`,
-      color: '#e74c3c',
-      footer: { text: `Ticket ID: ${ticketData.id}` }
+    const closeEmbed = createGameEmbed({
+      title: '🔒 Ticket Closed',
+      description: [
+        `Closed by ${closer}.`,
+        `**Reason:** ${reason}`,
+        sentTranscriptChannelId
+          ? `**Transcript:** Archived privately to <#${sentTranscriptChannelId}>.`
+          : '',
+        '',
+        `⏳ **This ticket channel will be permanently deleted in ${TICKET_DELETE_DELAY_SECONDS} seconds.**`,
+      ].filter(Boolean).join('\n'),
+      color: 0xEF4444,
+      footer: `Ticket ID: ${ticketData.id}`,
     });
-    
-    const controlRow = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('ticket_reopen')
-        .setLabel('Reopen Ticket')
-        .setStyle(ButtonStyle.Success)
-        .setEmoji('🔓'),
-      new ButtonBuilder()
-        .setCustomId('ticket_delete')
-        .setLabel('Delete Ticket')
-        .setStyle(ButtonStyle.Danger)
-        .setEmoji('🗑️')
-    );
-    
-    await channel.send({ embeds: [closeEmbed], components: [controlRow] });
-    
+
+    await channel.send({ embeds: [closeEmbed] }).catch(() => null);
+
     await logTicketEvent({
       client: channel.client,
       guildId: channel.guild.id,
@@ -406,11 +565,30 @@ components: []
         metadata: {
           dmSent: dmOnClose,
           closedAt: ticketData.closedAt,
-          movedToClosedCategory
+          movedToClosedCategory,
+          autoDeleteDelayMs: TICKET_DELETE_DELAY_MS,
         }
       }
     });
-    
+
+    const deleteTimer = setTimeout(async () => {
+      try {
+        await channel.delete('Ticket closed — automatically deleted after transcript archive');
+        logger.info('✅ Auto-deleted closed ticket channel', {
+          channelId: channel.id,
+          channelName: channel.name,
+          ticketId: ticketData.id,
+        });
+      } catch (deleteError) {
+        if (deleteError?.code !== 10003) {
+          logger.warn(`Failed to auto-delete closed ticket channel ${channel.id}:`, deleteError?.message || deleteError);
+        }
+      }
+    }, TICKET_DELETE_DELAY_MS);
+    if (typeof deleteTimer.unref === 'function') {
+      deleteTimer.unref();
+    }
+
     return ticketData;
     
   } catch (error) {
@@ -620,9 +798,9 @@ function escapeHtml(text) {
     .replace(/'/g, '&#039;');
 }
 
-async function generateTranscript(channel) {
+export async function buildReadableTranscriptPayload(channel, ticketMeta = null) {
   try {
-    logger.debug('Generating transcript for channel', {
+    logger.debug('Generating human-readable transcript for channel', {
       channelId: channel.id,
       channelName: channel.name
     });
@@ -646,6 +824,51 @@ async function generateTranscript(channel) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
 
+    const dialogueLines = [];
+    const textLines = [];
+
+    for (const msg of messages) {
+      const date = new Date(msg.createdTimestamp);
+      const isoTime = date.toISOString().replace('T', ' ').slice(0, 16);
+      const shortTime = date.toISOString().slice(11, 16);
+      const authorName = msg.author?.tag || msg.author?.username || 'Unknown';
+
+      let body = (msg.content || '').trim();
+      if (!body && msg.embeds?.length > 0) {
+        const firstEmbed = msg.embeds[0];
+        const parts = [firstEmbed.title, firstEmbed.description].filter(Boolean).map((s) => String(s).trim());
+        body = parts.length > 0 ? `[Embed: ${parts.join(' — ').slice(0, 220)}]` : '[Embed]';
+      }
+      if (msg.attachments?.size > 0) {
+        const attUrls = [...msg.attachments.values()].map((a) => a.name || 'attachment').join(', ');
+        body = body ? `${body} [Attachment: ${attUrls}]` : `[Attachment: ${attUrls}]`;
+      }
+      if (!body) body = '[No text content]';
+
+      const cleanBody = body.replace(/\r?\n+/g, ' ').trim();
+      textLines.push(`[${isoTime} UTC] ${authorName}: ${cleanBody}`);
+      dialogueLines.push(`\`[${shortTime}]\` **${authorName}:** ${cleanBody.slice(0, 300)}`);
+    }
+
+    const ticketData = ticketMeta || (await getTicketData(channel.guild.id, channel.id).catch(() => null));
+
+    const headerLines = [
+      `============================================================`,
+      `FALLEN ANGEL — SUPPORT TICKET TRANSCRIPT`,
+      `============================================================`,
+      `Channel      : #${channel.name} (${channel.id})`,
+      `Ticket ID    : ${ticketData?.id || channel.id}`,
+      `Opened By    : ${ticketData?.userId || 'Unknown'}`,
+      `Staff Handler: ${ticketData?.claimedBy || ticketData?.closedBy || 'Unclaimed'}`,
+      `Reason       : ${ticketData?.reason || 'No reason provided'}`,
+      `Opened At    : ${ticketData?.createdAt || new Date(channel.createdTimestamp || Date.now()).toISOString()}`,
+      `Closed At    : ${ticketData?.closedAt || new Date().toISOString()}`,
+      `Messages     : ${messages.length}`,
+      `============================================================`,
+      '',
+      ...textLines,
+    ];
+
     const rows = messages.map((msg) => {
       const ts = new Date(msg.createdTimestamp).toISOString().replace('T', ' ').slice(0, 19);
       const author = escape(msg.author?.tag ?? msg.author?.username ?? 'Unknown');
@@ -659,50 +882,49 @@ async function generateTranscript(channel) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Transcript – #${escape(channel.name)}</title>
-<style>
-body{font-family:sans-serif;background:#36393f;color:#dcddde;margin:0;padding:16px}
-h1{color:#fff;font-size:1.2rem;margin-bottom:8px}
-table{width:100%;border-collapse:collapse;font-size:0.85rem}
-th{background:#2f3136;color:#8e9297;padding:6px 8px;text-align:left;border-bottom:2px solid #202225}
-td{padding:4px 8px;border-bottom:1px solid #40444b;vertical-align:top}
-.ts{color:#72767d;white-space:nowrap;width:160px}
-.author{color:#7289da;white-space:nowrap;width:160px}
-.msg{word-break:break-word}
-</style>
 </head>
 <body>
-<h1>📜 Transcript – #${escape(channel.name)}</h1>
-<p style="color:#72767d">${messages.length} message(s) exported on ${new Date().toUTCString()}</p>
-<table>
-<thead><tr><th>Timestamp (UTC)</th><th>Author</th><th>Message</th></tr></thead>
-<tbody>
-${rows}
-</tbody>
-</table>
+<h1>Transcript – #${escape(channel.name)}</h1>
+<table><tbody>${rows}</tbody></table>
 </body>
 </html>`;
 
-    const buffer = Buffer.from(html, 'utf8');
-    const attachment = new AttachmentBuilder(buffer, { name: `ticket-${channel.id}.html` });
+    const fullText = headerLines.join('\n');
 
-    logger.info('✅ Successfully generated transcript', {
+    await saveTicketTranscript(channel.client, {
+      guildId: channel.guild.id,
       channelId: channel.id,
+      ticketNumber: ticketData?.ticketNumber ? String(ticketData.ticketNumber) : channel.name,
       channelName: channel.name,
+      ownerUserId: ticketData?.userId || null,
+      closedById: ticketData?.closedBy || null,
+      htmlContent: html,
+      textContent: fullText,
       messageCount: messages.length,
-      size: buffer.length
-    });
+    }).catch((err) => logger.warn('Failed to persist ticket transcript to DB:', err?.message));
 
-    return attachment;
+    const safeSlug = String(channel.name || channel.id).replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 48);
+    const buffer = Buffer.from(fullText, 'utf8');
+    const attachment = new AttachmentBuilder(buffer, { name: `transcript-${safeSlug}.txt` });
+
+    return {
+      attachment,
+      dialogueLines,
+      messageCount: messages.length,
+    };
   } catch (error) {
     logger.error('❌ Failed to generate transcript:', {
       channelId: channel.id,
       channelName: channel.name,
       errorMessage: error.message,
-      errorName: error.name,
-      errorStack: error.stack
     });
     return null;
   }
+}
+
+export async function generateTranscript(channel, ticketMeta = null) {
+  const payload = await buildReadableTranscriptPayload(channel, ticketMeta);
+  return payload?.attachment || null;
 }
 
 export async function deleteTicket(channel, deleter) {
@@ -740,84 +962,10 @@ export async function deleteTicket(channel, deleter) {
           ticketId: ticketData.id
         });
 
-        let attachment = null;
-        try {
-          attachment = await generateTranscript(channel);
-          if (attachment) {
-            logger.info('Transcript generated successfully, attempting to send', {
-              channelId: channel.id,
-              ticketNumber: ticketData.id
-            });
-          } else {
-            logger.warn('Transcript generation returned null', {
-              channelId: channel.id,
-              ticketNumber: ticketData.id
-            });
-          }
-        } catch (transcriptError) {
-          logger.error('Error during transcript generation', {
-            channelId: channel.id,
-            ticketNumber: ticketData.id,
-            error: transcriptError.message
+        if (!ticketData.transcriptSent) {
+          await sendTranscriptToArchive(channel, ticketData, deleter).catch((err) => {
+            logger.warn('Could not archive transcript before ticket deletion:', err?.message);
           });
-        }
-
-        if (attachment) {
-          try {
-            const guildConfig = await getGuildConfig(channel.client, channel.guild.id);
-            if (!guildConfig.ticketTranscriptChannelId) {
-              logger.warn('No transcript channel configured, skipping transcript send', {
-                channelId: channel.id,
-                ticketNumber: ticketData.id
-              });
-            } else {
-              const transcriptChannel = await channel.client.channels.fetch(guildConfig.ticketTranscriptChannelId).catch(() => null);
-              
-              if (!transcriptChannel) {
-                logger.error('Could not fetch transcript channel', {
-                  channelId: channel.id,
-                  transcriptChannelId: guildConfig.ticketTranscriptChannelId
-                });
-              } else if (!transcriptChannel.isSendable()) {
-                logger.error('Transcript channel exists but is not sendable', {
-                  channelId: channel.id,
-                  transcriptChannelId: transcriptChannel.id
-                });
-              } else {
-                
-                const transcriptEmbed = buildStandardLogEmbed({
-                  color: 0x3498db,
-                  title: 'Ticket Transcript',
-                  description: [
-                    formatLogLine('Ticket', `#${ticketData.id}`),
-                    formatLogLine('Channel', `#${channel.name}`),
-                    formatLogLine('Generated', `<t:${Math.floor(Date.now() / 1000)}:F>`),
-                  ].join('\n'),
-                  footer: deleter?.username
-                    ? { text: `Deleted by ${deleter.username}`, iconURL: deleter.displayAvatarURL?.() }
-                    : undefined,
-                  timestamp: true,
-                });
-
-                await transcriptChannel.send({
-                  embeds: [transcriptEmbed],
-                  files: [attachment]
-                });
-
-                logger.info('✅ Transcript sent successfully', {
-                  channelId: channel.id,
-                  ticketNumber: ticketData.id,
-                  transcriptChannelId: transcriptChannel.id
-                });
-              }
-            }
-          } catch (sendError) {
-            logger.error('Failed to send transcript to channel:', {
-              channelId: channel.id,
-              ticketNumber: ticketData.id,
-              error: sendError.message
-            });
-          }
         }
 
         try {

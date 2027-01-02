@@ -1,18 +1,19 @@
 import { once } from 'node:events';
-import { MessageFlags, PermissionFlagsBits } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { successEmbed } from '../../utils/embeds.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { botHasPermission } from '../../utils/permissionGuard.js';
 import { TitanBotError, ErrorTypes } from '../../utils/errorHandler.js';
 import { getGuildMusicData, clearUpdateInterval } from './playerStore.js';
-import { canControlMusic, requireVoiceChannel, VOICE_CHANNEL_DENIAL } from './permissions.js';
+import { canControlMusic, requireVoiceChannel, memberHasDjAccess, isMusicChannelAllowed, VOICE_CHANNEL_DENIAL } from './permissions.js';
+import { getGuildConfig } from '../config/guildConfig.js';
 import {
     buildNowPlayingEmbed,
     buildQueueEmbed,
     buildQueuePaginationRow,
     getQueuePageSize,
 } from './musicEmbeds.js';
-import { refreshPlayerMessage } from './playerHandler.js';
+import { clearMusicBotPresence, refreshPlayerMessage } from './playerHandler.js';
 
 const YOUTUBE_URL_PATTERN = /(?:youtube\.com|youtu\.be)/i;
 const PLAYER_CONNECT_TIMEOUT_MS = 12_000;
@@ -124,13 +125,64 @@ export function assertCanControl(member, player) {
     }
 }
 
+async function assertMusicChannelAndDj(client, interaction, { requireDj = false } = {}) {
+    const guildId = interaction?.guild?.id || interaction?.guildId;
+    if (!guildId) return null;
+    const guildConfig = await getGuildConfig(client, guildId);
+    const channelId = interaction?.channelId || interaction?.channel?.id;
+
+    if (channelId && !isMusicChannelAllowed(channelId, guildConfig)) {
+        const allowed = guildConfig.music.restrictedChannelIds.map((id) => `<#${id}>`).join(', ');
+        throw new TitanBotError(
+            'Music channel restricted',
+            ErrorTypes.PERMISSION,
+            `Music commands can only be used in: ${allowed}`,
+        );
+    }
+
+    if (requireDj && !memberHasDjAccess(interaction.member, guildConfig)) {
+        throw new TitanBotError(
+            'DJ role required',
+            ErrorTypes.PERMISSION,
+            `You need the <@&${guildConfig.music.djRoleId}> DJ role (or be alone in the voice channel) to perform this action.`,
+        );
+    }
+
+    return guildConfig;
+}
+
+export function applyLiveMusicConfig(client, guildId, musicConfig = {}) {
+    const guildData = getGuildMusicData(guildId);
+    if (Number.isFinite(Number(musicConfig.defaultVolume))) {
+        const clamped = Math.max(0, Math.min(100, Number(musicConfig.defaultVolume)));
+        guildData.volume = clamped;
+        const player = getPlayer(client, guildId);
+        if (player) {
+            player.setVolume(clamped);
+        }
+    }
+    if (typeof musicConfig.twentyFourSeven === 'boolean') {
+        guildData.twentyFourSeven = musicConfig.twentyFourSeven;
+    }
+    return guildData;
+}
+
 export async function ensurePlayer(client, interaction) {
     assertRiffyAvailable(client);
     assertLavalinkNodeAvailable(client);
     assertInVoice(interaction.member);
+    const guildConfig = await assertMusicChannelAndDj(client, interaction, { requireDj: false });
 
     const guildId = interaction.guild.id;
     const guildData = getGuildMusicData(guildId);
+    if (guildConfig?.music) {
+        if (Number.isFinite(Number(guildConfig.music.defaultVolume)) && !getPlayer(client, guildId)) {
+            guildData.volume = Math.max(0, Math.min(100, Number(guildConfig.music.defaultVolume)));
+        }
+        if (typeof guildConfig.music.twentyFourSeven === 'boolean' && !getPlayer(client, guildId)) {
+            guildData.twentyFourSeven = guildConfig.music.twentyFourSeven;
+        }
+    }
     let player = getPlayer(client, guildId);
 
     if (!player) {
@@ -161,9 +213,18 @@ function isDuplicateTrack(player, track) {
 export async function joinVoiceChannel(client, interaction) {
     assertRiffyAvailable(client);
     assertInVoice(interaction.member);
+    const guildConfig = await assertMusicChannelAndDj(client, interaction, { requireDj: false });
 
     const guildId = interaction.guild.id;
     const guildData = getGuildMusicData(guildId);
+    if (guildConfig?.music && !getPlayer(client, guildId)) {
+        if (Number.isFinite(Number(guildConfig.music.defaultVolume))) {
+            guildData.volume = Math.max(0, Math.min(100, Number(guildConfig.music.defaultVolume)));
+        }
+        if (typeof guildConfig.music.twentyFourSeven === 'boolean') {
+            guildData.twentyFourSeven = guildConfig.music.twentyFourSeven;
+        }
+    }
     const channel = interaction.member.voice.channel;
     assertBotVoicePermissions(channel);
     let player = getPlayer(client, guildId);
@@ -287,6 +348,7 @@ export async function skipTrack(client, interaction) {
         throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'Nothing is playing right now.');
     }
     assertCanControl(interaction.member, player);
+    await assertMusicChannelAndDj(client, interaction, { requireDj: true });
     const title = player.current.info?.title || 'Unknown';
     // Under track-loop, stop() would replay the same track. Clear it so the skip
     // advances; trackStart re-applies the stored loop mode to the next track.
@@ -303,6 +365,7 @@ export async function stopPlayback(client, interaction) {
         throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'No active music player.');
     }
     assertCanControl(interaction.member, player);
+    await assertMusicChannelAndDj(client, interaction, { requireDj: true });
 
     const guildData = getGuildMusicData(interaction.guild.id);
     const queueLength = player.queue?.length || 0;
@@ -353,6 +416,7 @@ export async function pausePlayback(client, interaction) {
         throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'Nothing is playing right now.');
     }
     assertCanControl(interaction.member, player);
+    await assertMusicChannelAndDj(client, interaction, { requireDj: true });
 
     if (player.paused) {
         throw new TitanBotError('Already paused', ErrorTypes.USER_INPUT, 'Playback is already paused.');
@@ -368,6 +432,7 @@ export async function resumePlayback(client, interaction) {
         throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'Nothing is playing right now.');
     }
     assertCanControl(interaction.member, player);
+    await assertMusicChannelAndDj(client, interaction, { requireDj: true });
 
     if (!player.paused) {
         throw new TitanBotError('Not paused', ErrorTypes.USER_INPUT, 'Playback is not paused.');
@@ -383,6 +448,7 @@ export async function shuffleQueue(client, interaction) {
         throw new TitanBotError('Empty queue', ErrorTypes.USER_INPUT, 'The queue is empty.');
     }
     assertCanControl(interaction.member, player);
+    await assertMusicChannelAndDj(client, interaction, { requireDj: true });
     player.queue.shuffle();
     getGuildMusicData(interaction.guild.id).shuffle = true;
     await refreshPlayerMessage(client, interaction.guild.id);
@@ -395,6 +461,7 @@ export async function setLoopMode(client, interaction, mode) {
         throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'No active music player.');
     }
     assertCanControl(interaction.member, player);
+    await assertMusicChannelAndDj(client, interaction, { requireDj: true });
 
     const guildData = getGuildMusicData(interaction.guild.id);
     guildData.loop = mode;
@@ -417,6 +484,7 @@ export async function setVolume(client, interaction, volume) {
         throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'No active music player.');
     }
     assertCanControl(interaction.member, player);
+    await assertMusicChannelAndDj(client, interaction, { requireDj: true });
 
     const guildData = getGuildMusicData(interaction.guild.id);
     guildData.volume = Math.max(0, Math.min(100, volume));
@@ -436,6 +504,7 @@ export async function seekTrack(client, interaction, seconds) {
         throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'Nothing is playing right now.');
     }
     assertCanControl(interaction.member, player);
+    await assertMusicChannelAndDj(client, interaction, { requireDj: true });
 
     const info = player.current.info || {};
     if (info.isStream || info.isSeekable === false) {
@@ -466,6 +535,7 @@ export async function removeFromQueue(client, interaction, index) {
         throw new TitanBotError('Empty queue', ErrorTypes.USER_INPUT, 'The queue is empty.');
     }
     assertCanControl(interaction.member, player);
+    await assertMusicChannelAndDj(client, interaction, { requireDj: true });
 
     const queueIndex = index - 1;
     if (queueIndex < 0 || queueIndex >= player.queue.length) {
@@ -484,6 +554,7 @@ export async function moveInQueue(client, interaction, from, to) {
         throw new TitanBotError('Empty queue', ErrorTypes.USER_INPUT, 'The queue is empty.');
     }
     assertCanControl(interaction.member, player);
+    await assertMusicChannelAndDj(client, interaction, { requireDj: true });
 
     const fromIndex = from - 1;
     const toIndex = to - 1;
@@ -504,12 +575,14 @@ export async function clearQueue(client, interaction) {
         throw new TitanBotError('Empty queue', ErrorTypes.USER_INPUT, 'The queue is already empty.');
     }
     assertCanControl(interaction.member, player);
+    await assertMusicChannelAndDj(client, interaction, { requireDj: true });
     player.queue.clear();
     await refreshPlayerMessage(client, interaction.guild.id);
     return successEmbed('Queue Cleared', 'All queued tracks were removed.');
 }
 
 export async function setTwentyFourSeven(client, interaction, enabled) {
+    await assertMusicChannelAndDj(client, interaction, { requireDj: true });
     const guildData = getGuildMusicData(interaction.guild.id);
     guildData.twentyFourSeven = enabled;
     return successEmbed(
@@ -526,8 +599,21 @@ export function buildNowPlayingReply(client, guildId) {
         throw new TitanBotError('No player', ErrorTypes.USER_INPUT, 'Nothing is playing right now.');
     }
     const guildData = getGuildMusicData(guildId);
+    const components = [];
+    if (player.guildId && player.voiceChannel) {
+        components.push(
+            new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                    .setStyle(ButtonStyle.Link)
+                    .setLabel('Join Music Lounge')
+                    .setEmoji('🔊')
+                    .setURL(`https://discord.com/channels/${player.guildId}/${player.voiceChannel}`),
+            ),
+        );
+    }
     return {
         embeds: [buildNowPlayingEmbed(player.current, player, guildData)],
+        ...(components.length > 0 ? { components } : {}),
     };
 }
 
@@ -550,6 +636,7 @@ export function buildQueueReply(client, guildId, page = 0) {
 
 export async function destroyPlayerSession(client, guildId, player, guildData, { forceDisconnect = false } = {}) {
     clearUpdateInterval(guildData);
+    clearMusicBotPresence(client, guildId);
     if (guildData.idleTimeout) {
         clearTimeout(guildData.idleTimeout);
         guildData.idleTimeout = null;

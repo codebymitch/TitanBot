@@ -1,3 +1,4 @@
+import { ActivityType } from 'discord.js';
 import { logger } from '../utils/logger.js';
 
 export const botConfig = {
@@ -13,19 +14,15 @@ export const botConfig = {
     // Current online state shown on Discord.
     status: "online",
 
-    // Activity lines shown under the bot name.
-    // `type` number mapping from Discord:
-    // 0 = Playing
-    // 1 = Streaming
-    // 2 = Listening
-    // 3 = Watching
-    // 4 = Custom
-    // 5 = Competing
+    // Standard activity lines shown on the bot profile (rotating in ClientReady).
     activities: [
       {
-        name: "Custom Status", // required by Discord API, not shown in the client
-        state: "stalking",     // this is what people actually see
-        type: 4,               // Custom
+        name: "Guardian of the Fallen • /help",
+        type: ActivityType.Playing,
+      },
+      {
+        name: "Server Defense",
+        type: ActivityType.Competing,
       },
     ],
   },
@@ -93,50 +90,50 @@ export const botConfig = {
   embeds: {
     colors: {
       // Main brand colors.
-      primary: "#336699",
-      secondary: "#2F3136",
+      primary: "#06B6D4",
+      secondary: "#8B5CF6",
 
       // Standard status colors for success/error/warning/info messages.
-      success: "#57F287",
-      error: "#ED4245",
-      warning: "#FEE75C",
-      info: "#3498DB",
+      success: "#10B981",
+      error: "#EF4444",
+      warning: "#F59E0B",
+      info: "#06B6D4",
 
       // Neutral utility colors.
       light: "#FFFFFF",
-      dark: "#202225",
-      gray: "#99AAB5",
+      dark: "#181A20",
+      gray: "#6366F1",
 
       // Discord-style palette shortcuts.
       blurple: "#5865F2",
-      green: "#57F287",
-      yellow: "#FEE75C",
-      fuchsia: "#EB459E",
-      red: "#ED4245",
-      black: "#000000",
+      green: "#10B981",
+      yellow: "#F59E0B",
+      fuchsia: "#EC4899",
+      red: "#EF4444",
+      black: "#181A20",
 
       // Feature-specific colors.
       giveaway: {
-        active: "#57F287",
-        ended: "#ED4245",
+        active: "#8B5CF6",
+        ended: "#EF4444",
       },
       ticket: {
-        open: "#57F287",
-        claimed: "#FAA61A",
-        closed: "#ED4245",
-        pending: "#99AAB5",
+        open: "#10B981",
+        claimed: "#F59E0B",
+        closed: "#EF4444",
+        pending: "#06B6D4",
       },
-      economy: "#F1C40F",
-      birthday: "#E91E63",
-      moderation: "#9B59B6",
+      economy: "#F59E0B",
+      birthday: "#EC4899",
+      moderation: "#8B5CF6",
 
       // Ticket priority color mapping.
       priority: {
-        none: "#95A5A6",
-        low: "#3498db",
-        medium: "#2ecc71",
-        high: "#f1c40f",
-        urgent: "#e74c3c",
+        none: "#06B6D4",
+        low: "#38BDF8",
+        medium: "#10B981",
+        high: "#F59E0B",
+        urgent: "#EF4444",
       },
     },
     footer: {

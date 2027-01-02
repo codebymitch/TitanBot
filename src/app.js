@@ -1,5 +1,5 @@
-﻿import 'dotenv/config';
-import { Client, Collection, GatewayIntentBits } from 'discord.js';
+import 'dotenv/config';
+import { Client, Collection, GatewayIntentBits, Partials } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
 import cron from 'node-cron';
@@ -15,8 +15,14 @@ import { loadCommands, registerCommands as registerSlashCommands } from './handl
 import { runSafeTask, handleTaskError, ErrorCodes } from './utils/errorHandler.js';
 import { initializeMusic } from './services/music/riffySetup.js';
 import { shutdownMusic } from './services/music/playerHandler.js';
-import pkg from '../package.json' with { type: 'json' };
+import { createRequire } from 'module';
 import { EXPECTED_SCHEMA_VERSION, EXPECTED_SCHEMA_LABEL } from './config/database/schemaVersion.js';
+import { createGatewayRouter, attachGatewayWebSocket } from './api/gateway.js';
+import { runProSchedulersTick } from './services/proSchedulerService.js';
+import { checkRealmCycles } from './services/realmService.js';
+
+const require = createRequire(import.meta.url);
+const pkg = require('../package.json');
 
 class TitanBot extends Client {
   constructor() {
@@ -35,6 +41,13 @@ class TitanBot extends Client {
 
         GatewayIntentBits.GuildBans,                    
       ],
+      partials: [
+        Partials.Message,
+        Partials.Channel,
+        Partials.Reaction,
+        Partials.GuildMember,
+        Partials.User,
+      ],
     });
 
     this.config = config;
@@ -45,10 +58,18 @@ class TitanBot extends Client {
     this.modals = new Collection();
     this.cooldowns = new Collection();
     this.db = null;
+    this._started = false;
+    this._handlersLoaded = false;
     this.rest = new REST({ version: '10' }).setToken(config.bot.token);
   }
 
-  async start() {
+    async start() {
+    if (this._started) {
+      logger.debug('TitanBot.start() already called; skipping duplicate startup');
+      return;
+    }
+    this._started = true;
+
     try {
       startupLog('Starting TitanBot...');
       await new Promise(resolve => setTimeout(resolve, 1000));
@@ -57,7 +78,6 @@ class TitanBot extends Client {
       const dbInstance = await initializeDatabase();
       this.db = dbInstance.db;
 
-      // Check database status and report
       const dbStatus = this.db.getStatus();
       if (dbStatus.isDegraded) {
         logger.warn('');
@@ -80,7 +100,6 @@ class TitanBot extends Client {
       await loadCommands(this);
       startupLog(`Commands loaded: ${this.commands.size}`);
       
-      startupLog('Loading handlers...');
       await this.loadHandlers();
       startupLog('Handlers loaded');
 
@@ -89,10 +108,6 @@ class TitanBot extends Client {
       startupLog('Logging into Discord...');
       await this.login(this.config.bot.token);
       startupLog('Discord login successful');
-      
-      startupLog('Registering slash commands globally...');
-      await this.registerCommands();
-      startupLog('Slash commands registration complete');
       
       const databaseMode = dbStatus.isDegraded
         ? 'Optional in-memory mode (data resets after restart)'
@@ -108,23 +123,29 @@ class TitanBot extends Client {
       process.exit(1);
     }
   }
-
+  
   startWebServer() {
     const app = express();
     const configuredPort = Number(this.config.api?.port || process.env.PORT || 3000);
     const maxPortRetryAttempts = Number(process.env.PORT_RETRY_ATTEMPTS || 5);
     const host = process.env.WEB_HOST || '0.0.0.0';
     const corsOrigin = this.config.api?.cors?.origin || '*';
-    
+
+    app.disable('x-powered-by');
+    app.set('trust proxy', 1);
+
     app.use((req, res, next) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
       const allowedOrigins = Array.isArray(corsOrigin) ? corsOrigin : [corsOrigin];
       const origin = req.headers.origin;
       
       if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
         res.header('Access-Control-Allow-Origin', origin || '*');
       }
-      res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+      res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-FA-Timestamp, X-FA-Nonce, X-FA-Signature, Idempotency-Key');
       
       if (req.method === 'OPTIONS') {
         return res.sendStatus(200);
@@ -134,9 +155,12 @@ class TitanBot extends Client {
 
     const requestCounts = new Map();
     const windowMs = this.config.api?.rateLimit?.windowMs || 60000;
-    const maxRequests = this.config.api?.rateLimit?.max || 100;
+    const maxRequests = this.config.api?.rateLimit?.max || 300;
     
     app.use((req, res, next) => {
+      if (req.path === '/health' || req.path === '/ready') {
+        return next();
+      }
       const ip = req.ip;
       const now = Date.now();
       const windowStart = now - windowMs;
@@ -153,8 +177,17 @@ class TitanBot extends Client {
       
       times.push(now);
       requestCounts.set(ip, times);
+      if (requestCounts.size > 10000) {
+        const firstKey = requestCounts.keys().next().value;
+        if (firstKey) requestCounts.delete(firstKey);
+      }
       next();
     });
+
+    let broadcastGatewayEvent = () => {};
+    app.use('/api/gateway', createGatewayRouter(this, (guildId, type, payload) => {
+      broadcastGatewayEvent(guildId, type, payload);
+    }));
 
     app.get('/health', (req, res) => {
       const dbStatus = this.db?.getStatus?.() || { isDegraded: 'unknown' };
@@ -215,6 +248,9 @@ class TitanBot extends Client {
       const server = app.listen(port, host, () => {
         hasStartedListening = true;
         this.webServer = server;
+        const { broadcastEvent } = attachGatewayWebSocket(server, this);
+        broadcastGatewayEvent = broadcastEvent;
+        this.broadcastGatewayEvent = broadcastEvent;
         startupLog(`✅ Web Server running on ${host}:${port}`);
         startupLog(`Health endpoint: http://${host}:${port}/health`);
         startupLog(`Ready endpoint: http://${host}:${port}/ready`);
@@ -250,7 +286,17 @@ class TitanBot extends Client {
   setupCronJobs() {
     cron.schedule('0 6 * * *', runSafeTask('birthday_check', () => checkBirthdays(this)));
     cron.schedule('* * * * *', runSafeTask('giveaway_check', () => checkGiveaways(this)));
+    cron.schedule('* * * * *', runSafeTask('pro_schedulers', () => runProSchedulersTick(this)));
+    cron.schedule('* * * * *', runSafeTask('realm_cycles', () => checkRealmCycles(this)));
     cron.schedule('*/15 * * * *', runSafeTask('counter_update', () => this.updateAllCounters()));
+    cron.schedule('0 * * * *', runSafeTask('premium_tier_scale_check', () => this.checkAllGuildMemberScales()));
+  }
+
+  async checkAllGuildMemberScales() {
+    const { checkAndHandleMemberScale } = await import('./services/premiumService.js');
+    for (const [, guild] of this.guilds.cache) {
+      await checkAndHandleMemberScale(this, guild).catch(() => {});
+    }
   }
 
   async updateAllCounters() {
@@ -291,6 +337,12 @@ class TitanBot extends Client {
   }
 
   async loadHandlers() {
+    if (this._handlersLoaded) {
+      logger.debug('Handlers already loaded; skipping duplicate loadHandlers() call');
+      return;
+    }
+    this._handlersLoaded = true;
+
     startupLog('Loading handlers...');
     const handlers = [
       { path: 'events', type: 'default', required: true },
@@ -324,7 +376,9 @@ class TitanBot extends Client {
 
   async registerCommands() {
     try {
-      await registerSlashCommands(this, { clientId: this.config.bot.clientId });
+      await registerSlashCommands(this, {
+        clientId: this.user?.id || this.config.bot.clientId,
+      });
     } catch (error) {
       logger.error('Error registering commands:', error);
     }

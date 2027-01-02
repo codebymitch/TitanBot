@@ -154,6 +154,52 @@ export async function isCommandEnabled(client, guildId, commandName, category = 
   return isCommandEnabledInConfig(config, commandName, resolvedCategory);
 }
 
+export function isCommandAllowedForContext(config, commandName, { member = null, channelId = null } = {}) {
+  const normalizedName = String(commandName || '').toLowerCase();
+  const baseCommand = normalizedName.includes(' ') ? normalizedName.split(' ')[0] : normalizedName;
+
+  if (isProtectedCommand(baseCommand)) {
+    return { allowed: true };
+  }
+
+  if (member?.guild?.ownerId === member?.id || member?.permissions?.has?.('Administrator')) {
+    return { allowed: true };
+  }
+
+  const restrictionsMap = config?.commandRestrictions;
+  if (!restrictionsMap || typeof restrictionsMap !== 'object') {
+    return { allowed: true };
+  }
+
+  const rule = restrictionsMap[normalizedName] || restrictionsMap[baseCommand];
+  if (!rule || typeof rule !== 'object') {
+    return { allowed: true };
+  }
+
+  if (channelId) {
+    if (Array.isArray(rule.blockedChannels) && rule.blockedChannels.includes(channelId)) {
+      return { allowed: false, reason: 'This command cannot be used in this channel.' };
+    }
+    if (Array.isArray(rule.allowedChannels) && rule.allowedChannels.length > 0 && !rule.allowedChannels.includes(channelId)) {
+      return { allowed: false, reason: 'This command is restricted to specific channels.' };
+    }
+  }
+
+  if (member?.roles?.cache) {
+    if (Array.isArray(rule.blockedRoles) && rule.blockedRoles.some((roleId) => member.roles.cache.has(roleId))) {
+      return { allowed: false, reason: 'Your role is restricted from using this command.' };
+    }
+    if (Array.isArray(rule.allowedRoles) && rule.allowedRoles.length > 0) {
+      const hasAllowed = rule.allowedRoles.some((roleId) => member.roles.cache.has(roleId));
+      if (!hasAllowed) {
+        return { allowed: false, reason: 'You do not have a required role to use this command.' };
+      }
+    }
+  }
+
+  return { allowed: true };
+}
+
 export function getCommandAccessSnapshot(client, config) {
   const registry = buildCommandRegistry(client);
   const disabledCommands = normalizeToggleRecord(config?.disabledCommands);

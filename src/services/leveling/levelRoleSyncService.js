@@ -1,5 +1,6 @@
 import { logger } from '../../utils/logger.js';
 import { getLevelingConfig, getUserLevelData, saveLevelingConfig } from './leveling.js';
+import { syncMemberLevelTierRole } from '../progressionRoleService.js';
 
 import { getUserLevelPrefix } from '../../utils/database/keys.js';
 
@@ -53,8 +54,6 @@ export async function reconcileLevelRoles(client, guildId = null) {
             if (cfg.enabled === false) continue;
 
             const rewards = { ...(cfg.roleRewards || {}) };
-            if (Object.keys(rewards).length === 0) continue;
-
             let configChanged = false;
 
             for (const [level, roleId] of Object.entries(rewards)) {
@@ -75,14 +74,20 @@ export async function reconcileLevelRoles(client, guildId = null) {
                 await saveLevelingConfig(client, guild.id, cfg);
             }
 
-            if (Object.keys(rewards).length === 0) continue;
-
             const userIds = await listLevelUserIds(client, guild.id);
 
             for (const userId of userIds) {
                 const levelData = await getUserLevelData(client, guild.id, userId);
                 const member = await guild.members.fetch(userId).catch(() => null);
                 if (!member) continue;
+
+                try {
+                    const tierRes = await syncMemberLevelTierRole(client, guild, member, levelData.level);
+                    if (tierRes?.newlyAwarded) summary.rolesReAwarded += 1;
+                } catch (tierErr) {
+                    summary.errors += 1;
+                    logger.debug(`Level tier sync skipped for ${userId} in ${guild.id}:`, tierErr?.message);
+                }
 
                 for (const [levelStr, roleId] of Object.entries(rewards)) {
                     const requiredLevel = Number(levelStr);

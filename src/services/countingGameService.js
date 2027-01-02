@@ -1,4 +1,6 @@
 import { logger } from '../utils/logger.js';
+import { evaluateMathExpression } from '../utils/safeMathParser.js';
+import { countingConfigCache, getCachedEntry, setCachedEntry } from './config/guildConfigCache.js';
 
 const COUNTING_GAME_KEY_PREFIX = 'countingGame:';
 
@@ -115,24 +117,17 @@ const COUNTING_SYSTEMS = {
     description: 'Use a math expression that equals the next number, like 4*4=16',
     toString: (n) => `${n}`,
     parse: (value) => {
-      const expression = value.replace(/\s+/g, '');
-      if (expression.length === 0) return null;
-      const sanitized = expression.replace(/\^/g, '**');
-      if (!/^[0-9+\-*/().=**]+$/.test(sanitized)) return null;
-      const parts = sanitized.split('=');
+      const expression = String(value || '').replace(/\s+/g, '');
+      if (expression.length === 0 || expression.length > 64) return null;
+      if (!/^[0-9+\-*/().=^]+$/.test(expression)) return null;
+      const parts = expression.split('=');
       try {
-        const evaluate = (expr) => {
-          if (!expr || /[^0-9+\-*/().]/.test(expr)) return null;
-          // eslint-disable-next-line no-new-func
-          return Function(`"use strict"; return (${expr});`)();
-        };
-
         if (parts.length === 1) {
-          return Number(evaluate(parts[0]));
+          return Number(evaluateMathExpression(parts[0]));
         }
         if (parts.length === 2) {
-          const left = evaluate(parts[0]);
-          const right = evaluate(parts[1]);
+          const left = evaluateMathExpression(parts[0]);
+          const right = evaluateMathExpression(parts[1]);
           if (left === right) {
             return Number(left);
           }
@@ -199,9 +194,16 @@ function getStorageKey(guildId) {
 }
 
 export async function getCountingGameConfig(client, guildId) {
+  const cached = getCachedEntry(countingConfigCache, guildId);
+  if (cached !== undefined) {
+    return cached;
+  }
+
   try {
     const rawState = await client.db.get(getStorageKey(guildId));
-    return normalizeCountingGame(rawState);
+    const normalized = normalizeCountingGame(rawState);
+    setCachedEntry(countingConfigCache, guildId, normalized);
+    return normalized;
   } catch (error) {
     logger.error('Failed to load counting game config:', { guildId, error });
     return normalizeCountingGame();
@@ -211,6 +213,7 @@ export async function getCountingGameConfig(client, guildId) {
 export async function saveCountingGameConfig(client, guildId, state) {
   const normalized = normalizeCountingGame(state);
   await client.db.set(getStorageKey(guildId), normalized);
+  setCachedEntry(countingConfigCache, guildId, normalized);
   return normalized;
 }
 

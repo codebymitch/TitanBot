@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 360" width="600" height="360">
+  <defs>
+    <linearGradient id="fa-sky" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#070914"/>
+      <stop offset="55%" stop-color="#111834"/>
+      <stop offset="100%" stop-color="#0A0B0E"/>
+    </linearGradient>
+    <radialGradient id="fa-sun" cx="50%" cy="32%" r="48%">
+      <stop offset="0%" stop-color="#F5C418" stop-opacity="0.55"/>
+      <stop offset="42%" stop-color="#2563EB" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0A0B0E" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fa-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFF3B0"/>
+      <stop offset="45%" stop-color="#F5C418"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="fa-plat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E2433"/>
+      <stop offset="100%" stop-color="#0B0D14"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="360" fill="url(#fa-sky)"/>
+  <rect width="600" height="360" fill="url(#fa-sun)"/>
+  <!-- Starfield -->
+  <g fill="#FFFFFF" opacity="0.65">
+    <circle cx="68" cy="48" r="1.4"/><circle cx="142" cy="76" r="1.1"/><circle cx="215" cy="34" r="1.6"/>
+    <circle cx="385" cy="42" r="1.3"/><circle cx="465" cy="84" r="1.8"/><circle cx="542" cy="54" r="1.2"/>
+    <circle cx="96" cy="145" r="1.1"/><circle cx="510" cy="138" r="1.5"/>
+  </g>
+  <!-- Halo rings -->
+  <circle cx="300" cy="118" r="78" fill="none" stroke="#F5C418" stroke-opacity="0.26" stroke-width="2" stroke-dasharray="8 6"/>
+  <circle cx="300" cy="118" r="56" fill="none" stroke="#60A5FA" stroke-opacity="0.35" stroke-width="1.5"/>
+  <!-- Golden Celestial Wings -->
+  <path d="M294 128 C252 74, 178 60, 128 86 C168 104, 198 122, 224 146 C188 136, 156 140, 134 156 C178 164, 218 168, 256 164 Z" fill="url(#fa-gold)" opacity="0.95"/>
+  <path d="M306 128 C348 74, 422 60, 472 86 C432 104, 402 122, 376 146 C412 136, 444 140, 466 156 C422 164, 382 168, 344 164 Z" fill="url(#fa-gold)" opacity="0.95"/>
+  <!-- Runner figure -->
+  <circle cx="300" cy="108" r="11" fill="#FFFFFF"/>
+  <path d="M292 122 L308 122 L314 156 L303 156 L300 139 L297 156 L286 156 Z" fill="#E5E7EB"/>
+  <!-- Distant & Foreground Obsidian/Gold Sky Platforms -->
+  <g>
+    <polygon points="72,262 195,244 218,260 95,278" fill="url(#fa-plat)" stroke="#F5C418" stroke-width="1.8"/>
+    <polygon points="72,262 95,278 95,296 72,280" fill="#090A0F"/>
+    <polygon points="95,278 218,260 218,278 95,296" fill="#111522"/>
+    <!-- Speed Boost Pad -->
+    <polygon points="365,240 492,224 514,242 387,258" fill="#151C34" stroke="#2563EB" stroke-width="2.2"/>
+    <path d="M412 246 L432 234 L446 244 M440 242 L460 230 L474 240" fill="none" stroke="#60A5FA" stroke-width="3" stroke-linecap="round"/>
+    <!-- Center hero platform -->
+    <polygon points="198,296 368,274 402,298 232,320" fill="url(#fa-plat)" stroke="#F5C418" stroke-width="2.5"/>
+    <polygon points="198,296 232,320 232,356 198,332" fill="#07080D"/>
+    <polygon points="232,320 402,298 402,334 232,356" fill="#111420"/>
+    <!-- Gold trim pulse -->
+    <line x1="232" y1="320" x2="402" y2="298" stroke="#F5C418" stroke-width="2.5"/>
+  </g>
+</svg>

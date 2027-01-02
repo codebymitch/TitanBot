@@ -3,12 +3,20 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { logger } from './logger.js';
 import { TitanBotError, ErrorTypes } from './errorHandler.js';
-import { unwrapReplitData } from './database.js';
+import { pgDb } from './postgresDatabase.js';
+import {
+    createGiveaway as createGiveawayDb,
+    getGiveaway as getGiveawayDb,
+    unwrapReplitData,
+    updateGiveaway as updateGiveawayDb,
+} from './database.js';
 import { 
     createGiveawayEmbed as createGiveawayEmbedService,
     createGiveawayButtons as createGiveawayButtonsService,
     selectWinners as selectWinnersService
 } from '../services/giveawayService.js';
+
+export { createGiveawayDb as createGiveaway, getGiveawayDb as getGiveaway, updateGiveawayDb as updateGiveaway };
 
 export function giveawayKey(guildId) {
     return `guild:${guildId}:giveaways`;
@@ -49,7 +57,7 @@ export async function getGuildGiveaways(client, guildId) {
 
 export async function saveGiveaway(client, guildId, giveawayData) {
     try {
-        if (!client.db) {
+        if (!client.db && !pgDb.isAvailable()) {
             logger.warn('Database not available for saveGiveaway');
             return false;
         }
@@ -63,18 +71,53 @@ export async function saveGiveaway(client, guildId, giveawayData) {
             );
         }
 
+        if (pgDb.isAvailable() || client.db?.isAvailable?.()) {
+            const ok = await createGiveawayDb(client, guildId, giveawayData);
+            if (!ok) {
+                logger.error('Giveaway Start DB Error: createGiveaway returned false', {
+                    guildId,
+                    messageId: giveawayData.messageId,
+                });
+                return false;
+            }
+            logger.debug(`Saved giveaway ${giveawayData.messageId} in guild ${guildId}`);
+            return true;
+        }
+
         const key = giveawayKey(guildId);
         const giveaways = await getGuildGiveaways(client, guildId);
 
         const giveawayMap = arrayToGiveawayMap(giveaways);
         giveawayMap[giveawayData.messageId] = giveawayData;
         
-        await client.db.set(key, giveawayMap);
+        const ok = await client.db.set(key, giveawayMap);
+        if (!ok) {
+            logger.error(`Giveaway Start DB Error: db.set returned false for ${giveawayData.messageId} in guild ${guildId}`);
+            return false;
+        }
         
         logger.debug(`Saved giveaway ${giveawayData.messageId} in guild ${guildId}`);
         return true;
     } catch (error) {
-        logger.error(`Error saving giveaway in guild ${guildId}:`, error);
+        const shortCode = error?.code || 'GW_ERR';
+        console.error('[Giveaway Start DB Error]', {
+            message: error?.message,
+            code: error?.code,
+            detail: error?.detail,
+            column: error?.column,
+            guildId,
+            messageId: giveawayData?.messageId,
+        });
+        logger.error(`Giveaway Start DB Error [${shortCode}]:`, {
+            message: error?.message,
+            code: error?.code,
+            detail: error?.detail,
+            column: error?.column,
+            stack: error?.stack,
+            guildId,
+            messageId: giveawayData?.messageId,
+        });
+        logger.debug(`[GW_SAVE:${shortCode}] Failed saving ${giveawayData?.messageId}: ${error?.message}`);
         if (error instanceof TitanBotError) {
             throw error;
         }
@@ -96,6 +139,10 @@ export async function deleteGiveaway(client, guildId, messageId) {
                 'Cannot delete giveaway without a message ID.',
                 { messageId }
             );
+        }
+
+        if (client.db.isAvailable?.() && pgDb.isAvailable()) {
+            return await pgDb.deleteGiveawayRow(guildId, String(messageId));
         }
 
         const key = giveawayKey(guildId);
@@ -158,9 +205,9 @@ export function giveawayEmbed(giveaway, status, winners = []) {
     return createGiveawayEmbed(giveaway, status, winners);
 }
 
-export function giveawayButtons(ended = false) {
+export function giveawayButtons(ended = false, participantCount = 0) {
     try {
-        return createGiveawayButtonsService(ended);
+        return createGiveawayButtonsService(ended, participantCount);
     } catch (error) {
         logger.error('Error creating giveaway buttons:', error);
         
@@ -180,7 +227,7 @@ export function giveawayButtons(ended = false) {
             row.addComponents(
                 new ButtonBuilder()
                     .setCustomId('giveaway_join')
-                    .setLabel('🎉 Join')
+                    .setLabel(`🎉 Join Giveaway (${participantCount})`)
                     .setStyle(ButtonStyle.Primary),
                 new ButtonBuilder()
                     .setCustomId('giveaway_end')

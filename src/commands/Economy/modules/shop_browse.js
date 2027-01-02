@@ -48,11 +48,15 @@ export default {
                 ];
             };
 
-            const message = await interaction.reply({
+            let message = await interaction.reply({
                 embeds: [createShopEmbed(currentPage)],
                 components: createShopComponents(currentPage),
                 flags: 0,
             });
+            if (!message?.createMessageComponentCollector && typeof interaction.fetchReply === 'function') {
+                message = await interaction.fetchReply().catch(() => null);
+            }
+            if (!message?.createMessageComponentCollector) return;
 
             const collector = message.createMessageComponentCollector({
                 componentType: ComponentType.Button,

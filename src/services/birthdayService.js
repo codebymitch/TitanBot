@@ -1,49 +1,83 @@
 // birthdayService.js
 
-import { getGuildConfig } from './config/guildConfig.js';
-import { getGuildBirthdays, setBirthday as dbSetBirthday, deleteBirthday as dbDeleteBirthday, getMonthName, getBirthdayTrackingKey } from '../utils/database.js';
+import { PermissionFlagsBits } from 'discord.js';
+import { getGuildConfig, updateGuildConfig } from './config/guildConfig.js';
+import {
+  getGuildBirthdays,
+  setBirthday as dbSetBirthday,
+  deleteBirthday as dbDeleteBirthday,
+  getMonthName,
+  getBirthdayTrackingKey,
+} from '../utils/database.js';
+import { getEconomyData, incrementEconomyStat, setEconomyData } from '../utils/economy.js';
+import { resolveTimezoneOffsetMinutes } from '../utils/timeFormatter.js';
+import { getGuildChannelLocks } from './channelLockService.js';
 import { logger } from '../utils/logger.js';
 import { TitanBotError, ErrorTypes } from '../utils/errorHandler.js';
 
+export const BIRTHDAY_GIFT_COINS = 1000;
+export const BIRTHDAY_ROLE_NAME = '🎂・Birthday';
+
 export function validateBirthday(month, day) {
-  
-  if (typeof month !== 'number' || typeof day !== 'number') {
+  if (typeof month !== 'number' || typeof day !== 'number' || !Number.isInteger(month) || !Number.isInteger(day)) {
     return {
       isValid: false,
-      error: 'Month and day must be numbers'
+      error: 'Month and day must be whole numbers',
     };
   }
 
   if (month < 1 || month > 12) {
     return {
       isValid: false,
-      error: 'Month must be between 1 and 12'
+      error: 'Month must be between 1 and 12',
     };
   }
 
   if (day < 1 || day > 31) {
     return {
       isValid: false,
-      error: 'Day must be between 1 and 31'
+      error: 'Day must be between 1 and 31',
     };
   }
 
-  const currentYear = new Date().getFullYear();
-  const date = new Date(currentYear, month - 1, day);
-  
-  if (isNaN(date.getTime()) || date.getMonth() !== month - 1 || date.getDate() !== day) {
+  // Use a leap year (2024) for calendar validation so Feb 29 is allowed cleanly
+  const date = new Date(Date.UTC(2024, month - 1, day));
+  if (Number.isNaN(date.getTime()) || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
     return {
       isValid: false,
-      error: 'Invalid date. Please check the month and day combination (e.g., February 29th only exists in leap years)'
+      error: 'Invalid date. Please check the month and day combination (e.g., February only has up to 29 days).',
     };
   }
 
   return { isValid: true };
 }
 
-export async function setBirthday(client, guildId, userId, month, day) {
+export function getNextBirthdayUnix(month, day, timezone = 'UTC', now = new Date()) {
+  const offsetMin = resolveTimezoneOffsetMinutes(timezone, now);
+  const shiftedNow = new Date(now.getTime() + offsetMin * 60_000);
+  const curYear = shiftedNow.getUTCFullYear();
+  const curMonth = shiftedNow.getUTCMonth() + 1;
+  const curDay = shiftedNow.getUTCDate();
+
+  let targetYear = curYear;
+  if (month < curMonth || (month === curMonth && day < curDay)) {
+    targetYear += 1;
+  }
+
+  // Handle Feb 29 on non-leap years by picking next leap year
+  if (month === 2 && day === 29) {
+    while (!((targetYear % 4 === 0 && targetYear % 100 !== 0) || targetYear % 400 === 0)) {
+      targetYear += 1;
+    }
+  }
+
+  // Noon in the user's timezone keeps <t:UNIX:D> on the exact calendar date globally
+  const utcNoonMs = Date.UTC(targetYear, month - 1, day, 12, 0, 0) - offsetMin * 60_000;
+  return Math.floor(utcNoonMs / 1000);
+}
+
+export async function setBirthday(client, guildId, userId, month, day, timezone = null) {
   try {
-    
     const validation = validateBirthday(month, day);
     if (!validation.isValid) {
       logger.warn('Birthday validation failed', {
@@ -51,42 +85,48 @@ export async function setBirthday(client, guildId, userId, month, day) {
         guildId,
         month,
         day,
-        error: validation.error
+        error: validation.error,
       });
-      
+
       throw new TitanBotError(
         validation.error,
         ErrorTypes.VALIDATION,
         validation.error,
-        { month, day, userId, guildId }
+        { month, day, userId, guildId },
       );
     }
 
-    const success = await dbSetBirthday(client, guildId, userId, month, day);
-    
+    const cleanTz = timezone ? String(timezone).trim().slice(0, 64) : null;
+    const success = await dbSetBirthday(client, guildId, userId, month, day, cleanTz);
+
     if (!success) {
       throw new TitanBotError(
         'Failed to save birthday to database',
         ErrorTypes.DATABASE,
         'Failed to set your birthday. Please try again later.',
-        { userId, guildId, month, day }
+        { userId, guildId, month, day },
       );
     }
+
+    const nextUnix = getNextBirthdayUnix(month, day, cleanTz || 'UTC');
 
     logger.info('Birthday set successfully', {
       userId,
       guildId,
       month,
       day,
-      monthName: getMonthName(month)
+      timezone: cleanTz || 'UTC',
+      monthName: getMonthName(month),
     });
 
     return {
       data: {
         month,
         day,
-        monthName: getMonthName(month)
-      }
+        timezone: cleanTz || 'UTC',
+        monthName: getMonthName(month),
+        nextBirthdayUnix: nextUnix,
+      },
     };
   } catch (error) {
     logger.error('Error in setBirthday service', {
@@ -95,9 +135,9 @@ export async function setBirthday(client, guildId, userId, month, day) {
       userId,
       guildId,
       month,
-      day
+      day,
     });
-    
+
     throw error;
   }
 }
@@ -106,7 +146,7 @@ export async function getUserBirthday(client, guildId, userId) {
   try {
     const birthdays = await getGuildBirthdays(client, guildId);
     const birthdayData = birthdays[userId];
-    
+
     if (!birthdayData) {
       return null;
     }
@@ -114,13 +154,15 @@ export async function getUserBirthday(client, guildId, userId) {
     return {
       month: birthdayData.month,
       day: birthdayData.day,
-      monthName: getMonthName(birthdayData.month)
+      timezone: birthdayData.timezone || 'UTC',
+      monthName: getMonthName(birthdayData.month),
+      nextBirthdayUnix: getNextBirthdayUnix(birthdayData.month, birthdayData.day, birthdayData.timezone || 'UTC'),
     };
   } catch (error) {
     logger.error('Error in getUserBirthday service', {
       error: error.message,
       userId,
-      guildId
+      guildId,
     });
     throw error;
   }
@@ -129,7 +171,7 @@ export async function getUserBirthday(client, guildId, userId) {
 export async function getAllBirthdays(client, guildId) {
   try {
     const birthdays = await getGuildBirthdays(client, guildId);
-    
+
     if (!birthdays || Object.keys(birthdays).length === 0) {
       return [];
     }
@@ -139,7 +181,8 @@ export async function getAllBirthdays(client, guildId) {
         userId,
         month: data.month,
         day: data.day,
-        monthName: getMonthName(data.month)
+        timezone: data.timezone || 'UTC',
+        monthName: getMonthName(data.month),
       }))
       .sort((a, b) => {
         if (a.month !== b.month) return a.month - b.month;
@@ -150,7 +193,7 @@ export async function getAllBirthdays(client, guildId) {
   } catch (error) {
     logger.error('Error in getAllBirthdays service', {
       error: error.message,
-      guildId
+      guildId,
     });
     throw error;
   }
@@ -158,9 +201,8 @@ export async function getAllBirthdays(client, guildId) {
 
 export async function deleteBirthday(client, guildId, userId) {
   try {
-    
     const birthday = await getUserBirthday(client, guildId, userId);
-    
+
     if (!birthday) {
       return {
         status: 'not_found',
@@ -168,19 +210,19 @@ export async function deleteBirthday(client, guildId, userId) {
     }
 
     const success = await dbDeleteBirthday(client, guildId, userId);
-    
+
     if (!success) {
       throw new TitanBotError(
         'Failed to delete birthday from database',
         ErrorTypes.DATABASE,
         'Failed to remove your birthday. Please try again.',
-        { userId, guildId }
+        { userId, guildId },
       );
     }
 
     logger.info('Birthday removed successfully', {
       userId,
-      guildId
+      guildId,
     });
 
     return {
@@ -190,41 +232,50 @@ export async function deleteBirthday(client, guildId, userId) {
     logger.error('Error in deleteBirthday service', {
       error: error.message,
       userId,
-      guildId
+      guildId,
     });
     throw error;
   }
 }
 
-export async function getUpcomingBirthdays(client, guildId, limit = 5) {
+export async function getUpcomingBirthdays(client, guildId, limit = 10) {
   try {
     const birthdays = await getGuildBirthdays(client, guildId);
-    
+
     if (!birthdays || Object.keys(birthdays).length === 0) {
       return [];
     }
 
-    const today = new Date();
-    const currentYear = today.getFullYear();
-    
-    const upcomingBirthdays = [];
-    
-    for (const [userId, userData] of Object.entries(birthdays)) {
-      let nextBirthday = new Date(currentYear, userData.month - 1, userData.day);
+    const now = new Date();
+    const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const currentYear = todayUtc.getUTCFullYear();
 
-      if (nextBirthday < today) {
-        nextBirthday = new Date(currentYear + 1, userData.month - 1, userData.day);
+    const upcomingBirthdays = [];
+
+    for (const [userId, userData] of Object.entries(birthdays)) {
+      let nextBirthday = new Date(Date.UTC(currentYear, userData.month - 1, userData.day));
+
+      if (nextBirthday < todayUtc) {
+        nextBirthday = new Date(Date.UTC(currentYear + 1, userData.month - 1, userData.day));
       }
-      
-      const daysUntil = Math.ceil((nextBirthday - today) / (1000 * 60 * 60 * 24));
-      
+
+      const daysUntil = Math.round((nextBirthday - todayUtc) / (1000 * 60 * 60 * 24));
+      const nextBirthdayUnix = getNextBirthdayUnix(
+        userData.month,
+        userData.day,
+        userData.timezone || 'UTC',
+        now,
+      );
+
       upcomingBirthdays.push({
         userId,
         month: userData.month,
         day: userData.day,
+        timezone: userData.timezone || 'UTC',
         monthName: getMonthName(userData.month),
         date: nextBirthday,
-        daysUntil
+        daysUntil,
+        nextBirthdayUnix,
       });
     }
 
@@ -235,7 +286,7 @@ export async function getUpcomingBirthdays(client, guildId, limit = 5) {
     logger.error('Error in getUpcomingBirthdays service', {
       error: error.message,
       guildId,
-      limit
+      limit,
     });
     throw error;
   }
@@ -256,7 +307,7 @@ export async function getTodaysBirthdays(client, guildId) {
           userId,
           month: userData.month,
           day: userData.day,
-          monthName: getMonthName(userData.month)
+          monthName: getMonthName(userData.month),
         });
       }
     }
@@ -265,9 +316,48 @@ export async function getTodaysBirthdays(client, guildId) {
   } catch (error) {
     logger.error('Error in getTodaysBirthdays service', {
       error: error.message,
-      guildId
+      guildId,
     });
     throw error;
+  }
+}
+
+async function resolveOrCreateBirthdayRole(guild, client, config) {
+  if (config?.birthdayRoleId) {
+    const existingConfigured =
+      guild.roles.cache.get(config.birthdayRoleId) ||
+      (await guild.roles.fetch(config.birthdayRoleId).catch(() => null));
+    if (existingConfigured) return existingConfigured;
+  }
+
+  const byName = guild.roles.cache.find(
+    (r) =>
+      r.name.toLowerCase() === BIRTHDAY_ROLE_NAME.toLowerCase() ||
+      r.name.toLowerCase() === 'birthday',
+  );
+  if (byName) {
+    await updateGuildConfig(client, guild.id, { birthdayRoleId: byName.id }).catch(() => {});
+    return byName;
+  }
+
+  const botMember = guild.members?.me;
+  if (!botMember?.permissions?.has(PermissionFlagsBits.ManageRoles)) {
+    return null;
+  }
+
+  try {
+    const created = await guild.roles.create({
+      name: BIRTHDAY_ROLE_NAME,
+      colors: { primaryColor: '#EC4899' },
+      hoist: false,
+      mentionable: false,
+      permissions: [],
+      reason: 'FallenAngel Daily Birthday Celebration Role (24h)',
+    });
+    await updateGuildConfig(client, guild.id, { birthdayRoleId: created.id }).catch(() => {});
+    return created;
+  } catch {
+    return null;
   }
 }
 
@@ -275,6 +365,7 @@ export async function checkBirthdays(client) {
   const today = new Date();
   const currentMonth = today.getUTCMonth() + 1;
   const currentDay = today.getUTCDate();
+  const dateStamp = `${today.getUTCFullYear()}-${String(currentMonth).padStart(2, '0')}-${String(currentDay).padStart(2, '0')}`;
 
   if (process.env.NODE_ENV !== 'production') {
     logger.debug(`🎂 Running daily birthday check for UTC: ${currentMonth}/${currentDay}.`);
@@ -283,42 +374,49 @@ export async function checkBirthdays(client) {
   for (const [guildId, guild] of client.guilds.cache) {
     try {
       const config = await getGuildConfig(client, guildId);
-      const { birthdayChannelId, birthdayRoleId } = config;
+      const locks = await getGuildChannelLocks(client, guildId).catch(() => null);
+      const targetChannelId =
+        config?.birthdayChannelId ||
+        locks?.birthdaysChannelId ||
+        locks?.createdIds?.channels?.birthdaysChannelId ||
+        null;
 
-      // A channel is required for announcements; the birthday role is optional.
-      if (!birthdayChannelId) {
-        if (process.env.NODE_ENV !== 'production') {
-          logger.debug(`Skipping birthday check for ${guild.name}: Missing channel config.`);
-        }
+      if (!targetChannelId) {
         continue;
       }
 
-      const channel = await guild.channels.fetch(birthdayChannelId).catch(() => null);
-      if (!channel) continue;
+      const channel =
+        guild.channels.cache.get(targetChannelId) ||
+        (await guild.channels.fetch(targetChannelId).catch(() => null));
+      if (!channel?.isTextBased?.()) continue;
 
       const trackingKey = getBirthdayTrackingKey(guildId);
       const trackingData = (await client.db.get(trackingKey)) || {};
       const updatedTrackingData = { ...trackingData };
-      
+
+      // Guard against duplicate runs on the same UTC date
+      if (trackingData._lastCelebratedDate === dateStamp) {
+        continue;
+      }
+
+      const birthdayRole = await resolveOrCreateBirthdayRole(guild, client, config);
+
+      // Remove yesterday's 24-hour birthday role
       for (const userId of Object.keys(trackingData)) {
+        if (userId.startsWith('_')) continue;
         try {
-          if (birthdayRoleId) {
+          if (birthdayRole) {
             const member = await guild.members.fetch(userId).catch(() => null);
-            if (member && member.roles.cache.has(birthdayRoleId)) {
-              await member.roles.remove(birthdayRoleId, "Birthday role expired");
+            if (member && member.roles.cache.has(birthdayRole.id)) {
+              await member.roles.remove(birthdayRole, '24-hour birthday role expired').catch(() => {});
             }
           }
           delete updatedTrackingData[userId];
         } catch (error) {
-           logger.error(`Error removing birthday role from ${userId}:`, error);
+          logger.error(`Error removing birthday role from ${userId}:`, error);
         }
       }
 
-      if (Object.keys(updatedTrackingData).length !== Object.keys(trackingData).length) {
-        await client.db.set(trackingKey, updatedTrackingData);
-      }
-
-      // Use the canonical birthday storage (guild:<id>:birthdays) that set/remove commands write to.
       const birthdays = (await getGuildBirthdays(client, guildId)) || {};
       const birthdayMembers = [];
       for (const [userId, userData] of Object.entries(birthdays)) {
@@ -326,30 +424,47 @@ export async function checkBirthdays(client) {
           const member = await guild.members.fetch(userId).catch(() => null);
           if (member) {
             birthdayMembers.push(member);
-            if (birthdayRoleId) {
-              try {
-                await member.roles.add(birthdayRoleId, "Happy Birthday! 🎉");
-                updatedTrackingData[userId] = true;
-              } catch (error) {
-                  logger.error(`Error adding birthday role to ${member.user.tag}:`, error);
+            if (birthdayRole && birthdayRole.position < (guild.members.me?.roles?.highest?.position || 0)) {
+              await member.roles.add(birthdayRole, 'Happy Birthday! 🎉').catch(() => {});
+              updatedTrackingData[userId] = true;
+            }
+            // Award 1,000-coin birthday gift
+            try {
+              const econ = await getEconomyData(client, guildId, userId);
+              if (econ) {
+                econ.wallet = Math.max(0, Math.floor((Number(econ.wallet) || 0) + BIRTHDAY_GIFT_COINS));
+                incrementEconomyStat(econ, 'birthdayGifts', 1);
+                await setEconomyData(client, guildId, userId, econ);
               }
+            } catch (econErr) {
+              logger.debug(`Could not award birthday coins to ${userId}:`, econErr?.message || econErr);
             }
           }
         }
       }
 
+      updatedTrackingData._lastCelebratedDate = dateStamp;
+      await client.db.set(trackingKey, updatedTrackingData);
+
       if (birthdayMembers.length > 0) {
-        await client.db.set(trackingKey, updatedTrackingData);
-        const mentionList = birthdayMembers.map(m => m.toString()).join(', ');
-        
+        const mentionList = birthdayMembers.map((m) => `<@${m.id}>`).join(', ');
+        const roleNote = birthdayRole ? `\n• Awarded ${birthdayRole} for 24 hours` : '';
+
         await channel.send({
+          content: mentionList,
           embeds: [{
-            title: '🎉 Happy Birthday! 🎂',
-            description: `A very happy birthday to ${mentionList}! Wishing you an amazing day! 🎈`,
-            color: 0xff69b4,
-            footer: { text: 'Birthday Bot' },
-            timestamp: new Date()
-          }]
+            title: '🎂 Happy Birthday!',
+            description: [
+              `Wish a huge **Happy Birthday** to ${mentionList}! 🎉🎈`,
+              '',
+              `• Gifted **$${BIRTHDAY_GIFT_COINS.toLocaleString()} coins** to your wallet${roleNote}`,
+            ].join('\n'),
+            color: 0xEC4899,
+            footer: { text: 'Fallen Angel Birthdays • Daily Celebration' },
+            timestamp: new Date(),
+          }],
+        }).catch((err) => {
+          logger.warn(`Failed to post birthday celebration in ${channel.id}:`, err?.message || err);
         });
       }
     } catch (error) {

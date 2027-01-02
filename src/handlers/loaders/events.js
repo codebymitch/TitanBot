@@ -8,6 +8,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 export default async function loadEvents(client) {
+    if (client._eventsLoaded) {
+        logger.debug('Events already loaded; skipping duplicate event registration');
+        return;
+    }
+    client._eventsLoaded = true;
+
     const eventsPath = join(__dirname, '../../events');
     const eventFiles = await readdir(eventsPath).then(files => files.filter(file => file.endsWith('.js')));
 

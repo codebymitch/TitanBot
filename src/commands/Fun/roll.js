@@ -11,11 +11,33 @@ export default {
     .addStringOption((option) =>
       option
         .setName("notation")
-        .setDescription("The dice notation (e.g., 2d6, 1d20 + 4)")
+        .setDescription("Choose dice notation (e.g. 2d6, 1d20, 1d100)")
         .setRequired(true)
-        .setMaxLength(50),
+        .setMaxLength(50)
+        .setAutocomplete(true),
     ),
   category: 'Fun',
+
+  async autocomplete(interaction) {
+    const focused = String(interaction.options.getFocused() || '').trim().toLowerCase();
+    const presets = [
+      { name: '🎲 1d6 — Classic 6-sided die', value: '1d6' },
+      { name: '🎲 2d6 — Two 6-sided dice', value: '2d6' },
+      { name: '⚔️ 1d20 — D20 check', value: '1d20' },
+      { name: '⚔️ 2d20 — Advantage / Disadvantage', value: '2d20' },
+      { name: '💯 1d100 — Percentile roll', value: '1d100' },
+      { name: '🧙 3d6+2 — Stat roll with +2 modifier', value: '3d6+2' },
+      { name: '🔥 4d6 — Four 6-sided dice', value: '4d6' },
+      { name: '🪙 1d2 — Coin flip roll', value: '1d2' },
+    ];
+    const filtered = presets.filter(
+      (p) => !focused || p.name.toLowerCase().includes(focused) || p.value.includes(focused),
+    );
+    if (focused && !filtered.some((p) => p.value === focused)) {
+      filtered.unshift({ name: `🎲 Custom: ${focused}`.slice(0, 100), value: focused });
+    }
+    await interaction.respond(filtered.slice(0, 25)).catch(() => {});
+  },
 
   async execute(interaction, config, client) {
     await InteractionHelper.safeDefer(interaction);

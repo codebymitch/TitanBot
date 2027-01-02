@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 360" width="600" height="360">
+  <defs>
+    <linearGradient id="ch-bg" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#0B0D14"/>
+      <stop offset="55%" stop-color="#151B2E"/>
+      <stop offset="100%" stop-color="#08090E"/>
+    </linearGradient>
+    <radialGradient id="ch-glow" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#F5C418" stop-opacity="0.26"/>
+      <stop offset="60%" stop-color="#2563EB" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#08090E" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ch-king" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF0A8"/>
+      <stop offset="55%" stop-color="#F5C418"/>
+      <stop offset="100%" stop-color="#92400E"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="360" fill="url(#ch-bg)"/>
+  <rect width="600" height="360" fill="url(#ch-glow)"/>
+  <!-- Perspective Chessboard -->
+  <g transform="translate(300, 260)">
+    <polygon points="-240,-20 240,-20 310,95 -310,95" fill="#10131C" stroke="#2563EB" stroke-opacity="0.45" stroke-width="2"/>
+    <g fill="#1E293B" opacity="0.9">
+      <polygon points="-160,-14 -80,-14 -98,35 -192,35"/><polygon points="0,-14 80,-14 98,35 0,35"/>
+      <polygon points="-98,35 0,35 0,88 -118,88"/><polygon points="98,35 192,35 230,88 118,88"/>
+    </g>
+    <g fill="#2563EB" fill-opacity="0.22">
+      <polygon points="-80,-14 0,-14 0,35 -98,35"/><polygon points="80,-14 160,-14 192,35 98,35"/>
+    </g>
+  </g>
+  <!-- White Knight & Golden King -->
+  <g transform="translate(185, 198)" fill="#E2E8F0" stroke="#60A5FA" stroke-opacity="0.5" stroke-width="1.5">
+    <path d="M-24 44 L24 44 L18 30 L12 -18 C16 -34 8 -50 -6 -54 L-10 -66 L-18 -54 C-28 -48 -32 -30 -24 -16 L-10 -20 L-16 30 Z"/>
+  </g>
+  <g transform="translate(316, 154)">
+    <rect x="-5" y="-82" width="10" height="24" rx="2" fill="url(#ch-king)"/>
+    <rect x="-12" y="-75" width="24" height="9" rx="2" fill="url(#ch-king)"/>
+    <path d="M-26 -42 C-34 -56, -10 -62, 0 -58 C10 -62, 34 -56, 26 -42 L18 -14 L24 48 L36 68 L-36 68 L-24 48 L-18 -14 Z" fill="url(#ch-king)" stroke="#FEF08A" stroke-opacity="0.7" stroke-width="1.5"/>
+  </g>
+</svg>

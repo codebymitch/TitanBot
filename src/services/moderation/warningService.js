@@ -117,6 +117,35 @@ class WarningService {
     logger.debug(`Fetched guild warnings for ${guildId} with ${allWarnings.length} total`);
     return allWarnings.slice(0, limit);
   }
+
+  static async resolveWarning(guildId, userId, warningId, { status = 'appealed', resolvedBy = null, resolutionNote = '' } = {}) {
+    const key = getWarningsKey(guildId, userId);
+    const warnings = await getFromDb(key, []);
+    const index = Array.isArray(warnings) ? warnings.findIndex((w) => String(w.id) === String(warningId)) : -1;
+
+    if (index === -1) {
+      throw createError(
+        'Warning not found',
+        ErrorTypes.USER_INPUT,
+        'That warning could not be found.',
+        { guildId, userId, warningId, service: 'warningService', operation: 'resolveWarning' }
+      );
+    }
+
+    const allowedStatuses = new Set(['active', 'appealed', 'resolved', 'deleted']);
+    const nextStatus = allowedStatuses.has(status) ? status : 'appealed';
+
+    warnings[index] = {
+      ...warnings[index],
+      status: nextStatus,
+      resolvedBy,
+      resolvedAt: Date.now(),
+      resolutionNote: String(resolutionNote || '').slice(0, 500),
+    };
+
+    await setInDb(key, warnings);
+    return warnings[index];
+  }
 }
 
 wrapServiceClassMethods(WarningService);

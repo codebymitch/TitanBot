@@ -332,6 +332,7 @@ function buildErrorLogData(interaction, error, errorType, context = {}) {
     const resolvedErrorCode = resolveErrorCode({ error, errorType, context });
     const errorMetadata = getErrorMetadata(resolvedErrorCode);
     const traceId = context.traceId || interaction?.traceContext?.traceId || interaction?.traceId || error?.context?.traceId;
+    const underlyingStack = error?.context?.originalErrorStack || error?.cause?.stack || error?.stack || null;
 
     return {
         logData: {
@@ -340,7 +341,8 @@ function buildErrorLogData(interaction, error, errorType, context = {}) {
             remediationHint: errorMetadata.remediation,
             severity: errorMetadata.severity,
             retryable: errorMetadata.retryable,
-            error: error.message,
+            error: error?.message || String(error),
+            originalError: error?.context?.originalErrorMessage || error?.cause?.message || undefined,
             type: errorType,
             traceId,
             guildId: interaction?.guildId,
@@ -354,7 +356,8 @@ function buildErrorLogData(interaction, error, errorType, context = {}) {
                 guildId: interaction.guildId,
                 channelId: interaction.channelId
             } : undefined,
-            context
+            context,
+            underlyingStack
         },
         traceId,
         resolvedErrorCode,
@@ -371,9 +374,10 @@ function logInteractionError(error, errorType, logData) {
             logger.debug(`User Error [${errorType.toUpperCase()}]: ${error.userMessage || error.message}`, logData);
         }
     } else {
-        logger.error(`System Error [${errorType.toUpperCase()}]`, {
+        const realStack = error?.context?.originalErrorStack || error?.cause?.stack || error?.stack || new Error(error?.message || String(error)).stack;
+        logger.error(`System Error [${errorType.toUpperCase()}] [${logData.errorCode}] [${logData.traceId || 'no-trace'}]: ${error?.message || String(error)}`, {
             ...logData,
-            stack: error.stack
+            stack: realStack
         });
     }
 }
@@ -424,6 +428,11 @@ async function sendErrorResponse(interaction, embed, context = {}) {
         if (interaction.replied) {
             // A visible reply already exists; don't overwrite it — follow up ephemerally.
             await interaction.followUp({ ...errorMessage, flags: MessageFlags.Ephemeral });
+        } else if (interaction.isMessageComponent?.() && interaction.deferred) {
+            // Component handlers typically call deferUpdate(); followUp keeps the panel intact.
+            await interaction.followUp({ ...errorMessage, flags: MessageFlags.Ephemeral }).catch(async () => {
+                await interaction.editReply(errorMessage);
+            });
         } else if (interaction.deferred) {
             await interaction.editReply(errorMessage);
         } else {

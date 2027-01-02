@@ -13,6 +13,7 @@ import {
     moveInQueue,
     clearQueue,
     setTwentyFourSeven,
+    joinVoiceChannel,
     leaveVoiceChannel,
     replyMusicSuccess,
 } from '../../services/music/musicActions.js';
@@ -23,6 +24,9 @@ export default {
     data: new SlashCommandBuilder()
         .setName('music')
         .setDescription('Manage playback, queue, and voice session settings')
+        .addSubcommand((sub) =>
+            sub.setName('join').setDescription('Join your voice channel without starting playback'),
+        )
         .addSubcommand((sub) =>
             sub.setName('pause').setDescription('Pause playback'),
         )
@@ -109,6 +113,11 @@ export default {
         const subcommand = interaction.options.getSubcommand();
 
         switch (subcommand) {
+            case 'join': {
+                const embed = await joinVoiceChannel(client, interaction);
+                await replyMusicSuccess(interaction, embed);
+                break;
+            }
             case 'pause': {
                 const embed = await pausePlayback(client, interaction);
                 await replyMusicSuccess(interaction, embed);

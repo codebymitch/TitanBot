@@ -25,7 +25,136 @@ async function getAllInteractionFiles(directory, fileList = []) {
   return fileList;
 }
 
+const SETUP_HANDLER_ALIASES = [
+  ['setup_sync_approve', 'setup_sync_approve'],
+  ['setup_sync_confirm', 'setup_sync_confirm'],
+  ['setup_quick_sync', 'setup_quick_sync'],
+  ['setup_sync', 'setup_sync'],
+  ['setup_build', 'setup_build'],
+  ['setup_customize', 'setup_customize'],
+  ['setup_dismiss', 'setup_dismiss'],
+  ['setup_card_dismiss', 'setup_card_dismiss'],
+  ['setup_open_wizard', 'setup_open_wizard'],
+  ['setup_toggle', 'setup_toggle'],
+  ['setup_wiz_everyone', 'setup_wiz_everyone'],
+  ['setup_wiz_all', 'setup_wiz_all'],
+  ['setup_wiz_cancel', 'setup_wiz_cancel'],
+  ['setup_wiz_build', 'setup_wiz_build'],
+  ['setup_wizard_everyone', 'setup_wizard_everyone'],
+  ['setup_wizard_all', 'setup_wizard_all'],
+  ['setup_wizard_cancel', 'setup_wizard_cancel'],
+  ['setup_wizard_build', 'setup_wizard_build'],
+];
+
+export function resolveButtonHandler(client, rawCustomId = '') {
+  if (!client?.buttons || !rawCustomId) {
+    return { handler: null, customId: rawCustomId, args: [] };
+  }
+
+  const [baseId, ...colonArgs] = String(rawCustomId).split(':');
+
+  const exactHandler = client.buttons.get(rawCustomId);
+  if (exactHandler) {
+    return { handler: exactHandler, customId: rawCustomId, args: [] };
+  }
+
+  const colonHandler = client.buttons.get(baseId);
+  if (colonHandler) {
+    return { handler: colonHandler, customId: baseId, args: colonArgs };
+  }
+
+  if (rawCustomId.startsWith('setup_') || baseId.startsWith('setup_')) {
+    const keys = [...client.buttons.keys()]
+      .filter((k) => k.startsWith('setup_'))
+      .sort((a, b) => b.length - a.length);
+
+    for (const key of keys) {
+      if (baseId === key || baseId.startsWith(`${key}_`)) {
+        const suffix = baseId.slice(key.length).replace(/^_/, '');
+        const extraArgs = suffix ? suffix.split('_') : [];
+        return {
+          handler: client.buttons.get(key),
+          customId: key,
+          args: colonArgs.length > 0 ? colonArgs : extraArgs,
+        };
+      }
+    }
+
+    for (const [prefix, targetName] of SETUP_HANDLER_ALIASES) {
+      if (baseId.startsWith(prefix)) {
+        const target = client.buttons.get(targetName);
+        if (target) {
+          const suffix = baseId.slice(prefix.length).replace(/^[_:]/, '');
+          const extraArgs = suffix ? suffix.split(/[_:]/) : [];
+          return {
+            handler: target,
+            customId: targetName,
+            args: colonArgs.length > 0 ? colonArgs : extraArgs,
+          };
+        }
+      }
+    }
+  }
+
+  return { handler: null, customId: baseId, args: colonArgs };
+}
+
+export function resolveSelectMenuHandler(client, rawCustomId = '') {
+  if (!client?.selectMenus || !rawCustomId) {
+    return { handler: null, customId: rawCustomId, args: [] };
+  }
+
+  const [baseId, ...colonArgs] = String(rawCustomId).split(':');
+
+  const exactHandler = client.selectMenus.get(rawCustomId);
+  if (exactHandler) {
+    return { handler: exactHandler, customId: rawCustomId, args: [] };
+  }
+
+  const colonHandler = client.selectMenus.get(baseId);
+  if (colonHandler) {
+    return { handler: colonHandler, customId: baseId, args: colonArgs };
+  }
+
+  if (rawCustomId.startsWith('setup_') || rawCustomId.startsWith('sync_')) {
+    const keys = [...client.selectMenus.keys()]
+      .filter((k) => k.startsWith('setup_') || k.startsWith('sync_'))
+      .sort((a, b) => b.length - a.length);
+
+    for (const key of keys) {
+      if (baseId === key || baseId.startsWith(`${key}_`)) {
+        const suffix = baseId.slice(key.length).replace(/^_/, '');
+        const extraArgs = suffix ? suffix.split('_') : [];
+        return {
+          handler: client.selectMenus.get(key),
+          customId: key,
+          args: colonArgs.length > 0 ? colonArgs : extraArgs,
+        };
+      }
+    }
+
+    if (rawCustomId.startsWith('setup_')) {
+      const wizardMenu = client.selectMenus.get('setup_wiz_select') || client.selectMenus.get('setup_wizard_select');
+      if (wizardMenu) {
+        return {
+          handler: wizardMenu,
+          customId: wizardMenu.name,
+          args: colonArgs,
+        };
+      }
+    }
+  }
+
+  return { handler: null, customId: baseId, args: colonArgs };
+}
+
 export default async (client) => {
+  if (client._interactionsLoaded) {
+    logger.debug('Interactions already loaded; skipping duplicate interaction load');
+    return;
+  }
+  client._interactionsLoaded = true;
+
   try {
     const interactionsPath = join(__dirname, '../../interactions');
 

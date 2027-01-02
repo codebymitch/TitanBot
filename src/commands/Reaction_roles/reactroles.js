@@ -182,12 +182,17 @@ async function handleSetup(interaction) {
         );
     }
 
-    const existingPanels = await getAllReactionRoleMessages(interaction.client, interaction.guildId);
-    if (existingPanels && existingPanels.length >= 5) {
+    const [existingPanels, entitlement] = await Promise.all([
+        getAllReactionRoleMessages(interaction.client, interaction.guildId),
+        import('../../services/premiumService.js')
+            .then((m) => m.getGuildEntitlement(interaction.client, interaction.guildId))
+            .catch(() => ({ isPro: false })),
+    ]);
+    if (!entitlement?.isPro && existingPanels && existingPanels.length >= 5) {
         throw createError(
             'Panel limit reached',
             ErrorTypes.VALIDATION,
-            'Your guild has reached the maximum of 5 reaction role panels. Delete an existing panel to create a new one.',
+            'Free servers can have up to 5 reaction role panels (up to 20 roles each). Delete an existing panel or upgrade to Fallen Angel Pro for unlimited panels!',
             { maxPanels: 5, currentPanels: existingPanels.length }
         );
     }

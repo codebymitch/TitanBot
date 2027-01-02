@@ -512,6 +512,16 @@ export async function createTemporaryChannel(guild, member, options = {}) {
             guildName: guild.name
         });
 
+        const memberActivityDenies = guild.roles.cache
+            .filter((r) => {
+                const n = r.name.toLowerCase();
+                return n === 'member' || n === 'members' || n === '👤・member' || n.endsWith('・member');
+            })
+            .map((r) => ({
+                id: r.id,
+                deny: [PermissionFlagsBits.UseEmbeddedActivities]
+            }));
+
         const tempChannel = await guild.channels.create({
             name: channelName,
             type: ChannelType.GuildVoice,
@@ -525,8 +535,10 @@ export async function createTemporaryChannel(guild, member, options = {}) {
                 },
                 {
                     id: guild.id,
-                    allow: [PermissionFlagsBits.Connect, PermissionFlagsBits.Speak]
-                }
+                    allow: [PermissionFlagsBits.Connect, PermissionFlagsBits.Speak],
+                    deny: [PermissionFlagsBits.UseEmbeddedActivities]
+                },
+                ...memberActivityDenies
             ]
         });
 

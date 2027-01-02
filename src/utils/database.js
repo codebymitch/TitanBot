@@ -166,7 +166,7 @@ export async function getGuildBirthdays(client, guildId) {
     }
 }
 
-export async function setBirthday(client, guildId, userId, month, day) {
+export async function setBirthday(client, guildId, userId, month, day, timezone = null) {
     try {
         if (!client.db || typeof client.db.set !== "function") {
             logger.error("Database client is not available for setBirthday.");
@@ -175,7 +175,11 @@ export async function setBirthday(client, guildId, userId, month, day) {
 
         const key = getGuildBirthdaysKey(guildId);
         const birthdays = await getGuildBirthdays(client, guildId);
-        birthdays[userId] = { month, day };
+        birthdays[userId] = {
+            month,
+            day,
+            ...(timezone ? { timezone: String(timezone).trim().slice(0, 64) } : {}),
+        };
         await client.db.set(key, birthdays);
         return true;
     } catch (error) {
@@ -268,6 +272,105 @@ async function getEndedGiveawaysFromKv(client) {
     return ended.sort((a, b) => new Date(a.ends_at) - new Date(b.ends_at));
 }
 
+export async function createGiveaway(client, guildId, giveawayData) {
+    if (!guildId || !giveawayData?.messageId) {
+        return false;
+    }
+
+    const wrapper = client?.db;
+    if (isPostgresSqlReady(wrapper) || pgDb.isAvailable()) {
+        try {
+            const ok = await pgDb.upsertGiveaway(guildId, giveawayData);
+            if (ok) return true;
+        } catch (err) {
+            const shortCode = err?.code || 'SQL_ERR';
+            console.error('[createGiveaway SQL Error]', {
+                message: err?.message,
+                code: err?.code,
+                detail: err?.detail,
+                column: err?.column,
+                guildId,
+                messageId: giveawayData?.messageId,
+            });
+            logger.error(`createGiveaway DB Error [${shortCode}]: ${err?.message}`, {
+                code: err?.code,
+                detail: err?.detail,
+                column: err?.column,
+                guildId,
+                messageId: giveawayData?.messageId,
+            });
+            logger.debug(`[GW_CREATE:${shortCode}] Falling back to giveaways_kv for ${giveawayData?.messageId}`);
+        }
+
+        try {
+            const kvOk = await pgDb.upsertGiveawayKv(guildId, giveawayData);
+            if (kvOk) return true;
+        } catch (kvErr) {
+            console.error('[createGiveaway giveaways_kv Error]', {
+                message: kvErr?.message,
+                code: kvErr?.code,
+                detail: kvErr?.detail,
+                column: kvErr?.column,
+                guildId,
+                messageId: giveawayData?.messageId,
+            });
+        }
+    }
+
+    if (wrapper && typeof wrapper.get === 'function' && typeof wrapper.set === 'function') {
+        const key = `guild:${guildId}:giveaways`;
+        const current = unwrapReplitData(await wrapper.get(key, {})) || {};
+        const map = Array.isArray(current)
+            ? Object.fromEntries(current.filter((g) => g?.messageId).map((g) => [g.messageId, g]))
+            : { ...current };
+        map[giveawayData.messageId] = giveawayData;
+        return Boolean(await wrapper.set(key, map));
+    }
+
+    return false;
+}
+
+export async function getGiveaway(client, guildId, messageId) {
+    if (!messageId) return null;
+    try {
+        if (pgDb.isAvailable()) {
+            const kvHit = await pgDb.getGiveawayKv(guildId, String(messageId));
+            if (kvHit) return kvHit;
+        }
+        const wrapper = client?.db;
+        if (guildId && wrapper && typeof wrapper.get === 'function') {
+            const raw = unwrapReplitData(await wrapper.get(`guild:${guildId}:giveaways`, {})) || {};
+            const list = Array.isArray(raw) ? raw : Object.values(raw);
+            return list.find((g) => String(g?.messageId) === String(messageId)) || null;
+        }
+        return null;
+    } catch (err) {
+        console.error('[getGiveaway SQL Error]', {
+            message: err?.message,
+            code: err?.code,
+            detail: err?.detail,
+            column: err?.column,
+            guildId,
+            messageId,
+        });
+        logger.debug(`[GW_GET:${err?.code || 'ERR'}] ${err?.message}`);
+        return pgDb.isAvailable() ? await pgDb.getGiveawayKv(guildId, String(messageId)).catch(() => null) : null;
+    }
+}
+
+export async function updateGiveaway(client, guildId, messageId, updates = {}) {
+    if (!messageId) return false;
+    const existing = await getGiveaway(client, guildId, messageId).catch(() => null);
+    const merged = {
+        ...(existing || {}),
+        ...(updates || {}),
+        guildId: guildId || existing?.guildId || updates?.guildId,
+        messageId: String(messageId),
+    };
+    if (!merged.guildId) return false;
+    return await createGiveaway(client, merged.guildId, merged);
+}
+
 export async function getEndedGiveaways(client) {
     try {
         const wrapper = client?.db;
@@ -275,18 +378,53 @@ export async function getEndedGiveaways(client) {
             return [];
         }
 
-        if (isPostgresSqlReady(wrapper)) {
+        if (isPostgresSqlReady(wrapper) || pgDb.isAvailable()) {
             const { pgConfig } = await import('../config/database/postgres.js');
+            const pool = wrapper?.db?.pool || pgDb.pool;
+            const now = Date.now();
+            const byMessageId = new Map();
 
-            const result = await wrapper.db.pool.query(
-                `SELECT id, guild_id, message_id, data, ends_at 
-                 FROM ${pgConfig.tables.giveaways} 
-                 WHERE ends_at <= NOW() 
-                 AND COALESCE((data->>'ended')::boolean, false) = false
-                 ORDER BY ends_at ASC`,
-            );
+            try {
+                const result = await pool.query(
+                    `SELECT id, guild_id, message_id, data, ends_at 
+                     FROM ${pgConfig.tables.giveaways} 
+                     WHERE COALESCE(ended, false) = false
+                     AND COALESCE((data->>'ended')::boolean, false) = false`,
+                );
 
-            return result.rows || [];
+                for (const row of result.rows || []) {
+                    const rawEnd = row.data?.endsAt ?? row.data?.endTime ?? row.ends_at;
+                    if (!rawEnd) continue;
+                    const endMs = rawEnd instanceof Date ? rawEnd.getTime() : (Number(rawEnd) || new Date(rawEnd).getTime());
+                    if (Number.isFinite(endMs) && endMs <= now) {
+                        const msgId = String(row.message_id || row.data?.messageId || row.id);
+                        byMessageId.set(msgId, row);
+                    }
+                }
+            } catch (err) {
+                const shortCode = err?.code || 'SQL_ERR';
+                console.error('[getEndedGiveaways SQL Error]', {
+                    message: err?.message,
+                    code: err?.code,
+                    detail: err?.detail,
+                    column: err?.column,
+                });
+                logger.debug(`[GW_ENDED:${shortCode}] Legacy giveaways query failed; reading giveaways_kv fallback`);
+            }
+
+            const kvEnded = await pgDb.getEndedGiveawaysKv(now).catch(() => []);
+            for (const row of kvEnded) {
+                const msgId = String(row.message_id || row.id);
+                if (!byMessageId.has(msgId)) {
+                    byMessageId.set(msgId, row);
+                }
+            }
+
+            return [...byMessageId.values()].sort((a, b) => {
+                const aMs = new Date(a.data?.endsAt ?? a.data?.endTime ?? a.ends_at).getTime();
+                const bMs = new Date(b.data?.endsAt ?? b.data?.endTime ?? b.ends_at).getTime();
+                return aMs - bMs;
+            });
         }
 
         if (wrapper.isDegraded?.()) {
@@ -295,6 +433,12 @@ export async function getEndedGiveaways(client) {
 
         return await getEndedGiveawaysFromKv(client);
     } catch (error) {
+        console.error('[getEndedGiveaways Fatal Error]', {
+            message: error?.message,
+            code: error?.code,
+            detail: error?.detail,
+            column: error?.column,
+        });
         logger.error('Error getting ended giveaways:', error);
         try {
             return await getEndedGiveawaysFromKv(client);
@@ -311,16 +455,29 @@ export async function markGiveawayEnded(client, giveawayId, endedData) {
             return false;
         }
 
-        if (isPostgresSqlReady(wrapper)) {
+        if (isPostgresSqlReady(wrapper) || pgDb.isAvailable()) {
             const { pgConfig } = await import('../config/database/postgres.js');
+            const pool = wrapper?.db?.pool || pgDb.pool;
+            try {
+                await pool.query(
+                    `UPDATE ${pgConfig.tables.giveaways} 
+                     SET data = $1, ended = true, updated_at = NOW() 
+                     WHERE message_id = $2::text OR id::text = $2::text`,
+                    [endedData, String(giveawayId)],
+                );
+            } catch (err) {
+                const shortCode = err?.code || 'SQL_ERR';
+                console.error('[markGiveawayEnded SQL Error]', {
+                    message: err?.message,
+                    code: err?.code,
+                    detail: err?.detail,
+                    column: err?.column,
+                    giveawayId,
+                });
+                logger.debug(`[GW_END_MARK:${shortCode}] Updating giveaways_kv fallback for ${giveawayId}`);
+            }
 
-            await wrapper.db.pool.query(
-                `UPDATE ${pgConfig.tables.giveaways} 
-                 SET data = $1, updated_at = NOW() 
-                 WHERE id = $2`,
-                [endedData, giveawayId],
-            );
-
+            await pgDb.markGiveawayEndedKv(String(giveawayId), endedData).catch(() => false);
             return true;
         }
 
@@ -332,6 +489,13 @@ export async function markGiveawayEnded(client, giveawayId, endedData) {
         const { saveGiveaway } = await import('./giveaways.js');
         return saveGiveaway(client, guildId, endedData);
     } catch (error) {
+        console.error('[markGiveawayEnded Error]', {
+            message: error?.message,
+            code: error?.code,
+            detail: error?.detail,
+            column: error?.column,
+            giveawayId,
+        });
         logger.error('Error marking giveaway as ended:', error);
         return false;
     }
@@ -363,6 +527,7 @@ function normalizeWelcomeConfig(raw = {}) {
     };
 
     const roleIds = Array.isArray(base.roleIds) ? base.roleIds : [];
+    const botRoleIds = Array.isArray(base.botRoleIds) ? base.botRoleIds : [];
 
     return {
         ...base,
@@ -379,13 +544,20 @@ function normalizeWelcomeConfig(raw = {}) {
         dmMessage: base.dmMessage ?? "",
         goodbyePing: Boolean(base.goodbyePing),
         roleIds,
-        autoRoleDelay: base.autoRoleDelay ?? 0,
+        botRoleIds,
+        autoRoleDelay: Number.isFinite(Number(base.autoRoleDelay)) ? Math.max(0, Math.min(300, Number(base.autoRoleDelay))) : 0,
         joinLogs: base.joinLogs ?? { enabled: false, channelId: null },
         leaveLogs: base.leaveLogs ?? { enabled: false, channelId: null }
     };
 }
 
 export async function getWelcomeConfig(client, guildId) {
+    const { welcomeConfigCache, getCachedEntry, setCachedEntry } = await import('../services/config/guildConfigCache.js');
+    const cached = getCachedEntry(welcomeConfigCache, guildId);
+    if (cached !== undefined) {
+        return cached;
+    }
+
     if (!client.db) {
         logger.warn('Database not available for getWelcomeConfig');
         return normalizeWelcomeConfig();
@@ -395,7 +567,9 @@ export async function getWelcomeConfig(client, guildId) {
     try {
         const config = await client.db.get(key, {});
         const unwrapped = unwrapReplitData(config);
-        return normalizeWelcomeConfig(unwrapped);
+        const normalized = normalizeWelcomeConfig(unwrapped);
+        setCachedEntry(welcomeConfigCache, guildId, normalized);
+        return normalized;
     } catch (error) {
         logger.error(`Error getting welcome config for guild ${guildId}:`, error);
         return normalizeWelcomeConfig();
@@ -411,9 +585,11 @@ export async function saveWelcomeConfig(client, guildId, config) {
         }
 
         const existingConfig = await getWelcomeConfig(client, guildId);
-        const mergedConfig = { ...existingConfig, ...config };
+        const mergedConfig = normalizeWelcomeConfig({ ...existingConfig, ...config });
         
         await client.db.set(key, mergedConfig);
+        const { welcomeConfigCache, setCachedEntry } = await import('../services/config/guildConfigCache.js');
+        setCachedEntry(welcomeConfigCache, guildId, mergedConfig);
         return true;
     } catch (error) {
         logger.error(`Error saving welcome config for guild ${guildId}:`, error);
@@ -424,13 +600,90 @@ export async function saveWelcomeConfig(client, guildId, config) {
 export async function updateWelcomeConfig(client, guildId, updates) {
     try {
         const currentConfig = await getWelcomeConfig(client, guildId);
-        const updatedConfig = { ...currentConfig, ...updates };
+        const updatedConfig = normalizeWelcomeConfig({ ...currentConfig, ...updates });
         
         await saveWelcomeConfig(client, guildId, updatedConfig);
         return updatedConfig;
     } catch (error) {
         logger.error(`Error updating welcome config for guild ${guildId}:`, error);
         throw error;
+    }
+}
+
+export async function saveTicketTranscript(client, record) {
+    try {
+        if (db.isAvailable() && typeof pgDb.saveTicketTranscript === 'function') {
+            return await pgDb.saveTicketTranscript(record);
+        }
+        const key = `ticket_transcript:${record.guildId}:${record.channelId}`;
+        await setInDb(key, {
+            ...record,
+            created_at: new Date().toISOString(),
+        });
+        return true;
+    } catch (error) {
+        logger.error('Error saving ticket transcript:', error);
+        return false;
+    }
+}
+
+export async function listTicketTranscripts(client, guildId, options = {}) {
+    try {
+        if (db.isAvailable() && typeof pgDb.listTicketTranscripts === 'function') {
+            return await pgDb.listTicketTranscripts(guildId, options);
+        }
+        const prefix = `ticket_transcript:${guildId}:`;
+        const keys = (await db.list(prefix)) || [];
+        const rows = [];
+        for (const k of keys) {
+            const row = await getFromDb(k, null);
+            if (!row) continue;
+            if (options.ownerUserId && row.ownerUserId !== options.ownerUserId) continue;
+            rows.push({
+                guild_id: row.guildId,
+                channel_id: row.channelId,
+                ticket_number: row.ticketNumber,
+                channel_name: row.channelName,
+                owner_user_id: row.ownerUserId,
+                closed_by_id: row.closedById,
+                message_count: row.messageCount,
+                created_at: row.created_at,
+            });
+        }
+        rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        const offset = Math.max(0, Number(options.offset) || 0);
+        const limit = Math.min(Math.max(1, Number(options.limit) || 50), 100);
+        return rows.slice(offset, offset + limit);
+    } catch (error) {
+        logger.error('Error listing ticket transcripts:', error);
+        return [];
+    }
+}
+
+export async function getTicketTranscript(client, guildId, channelId, ownerUserId = null) {
+    try {
+        if (db.isAvailable() && typeof pgDb.getTicketTranscript === 'function') {
+            return await pgDb.getTicketTranscript(guildId, channelId, ownerUserId);
+        }
+        const key = `ticket_transcript:${guildId}:${channelId}`;
+        const row = await getFromDb(key, null);
+        if (!row) return null;
+        if (ownerUserId && row.ownerUserId !== ownerUserId) return null;
+        return {
+            guild_id: row.guildId,
+            channel_id: row.channelId,
+            ticket_number: row.ticketNumber,
+            channel_name: row.channelName,
+            owner_user_id: row.ownerUserId,
+            closed_by_id: row.closedById,
+            html_content: row.htmlContent,
+            text_content: row.textContent,
+            message_count: row.messageCount,
+            created_at: row.created_at,
+        };
+    } catch (error) {
+        logger.error('Error getting ticket transcript:', error);
+        return null;
     }
 }
 
@@ -1171,22 +1424,29 @@ export async function getTemporaryChannelInfo(client, guildId, channelId) {
 }
 
 export function formatChannelName(template, variables) {
-    let formatted = template;
+    let formatted = String(template || "{username}'s Room");
     
     const replacements = {
         '{username}': variables.username || 'User',
         '{user_tag}': variables.userTag || 'User#0000',
-        '{display_name}': variables.displayName || 'User',
+        '{displayName}': variables.displayName || variables.username || 'User',
+        '{display_name}': variables.displayName || variables.username || 'User',
+        '{guildName}': variables.guildName || 'Server',
         '{guild_name}': variables.guildName || 'Server',
+        '{channelName}': variables.channelName || 'Voice Channel',
         '{channel_name}': variables.channelName || 'Voice Channel'
     };
     
     for (const [placeholder, value] of Object.entries(replacements)) {
-        formatted = formatted.replace(new RegExp(placeholder.replace(/[{}]/g, '\\$&'), 'g'), value);
+        const safeVal = String(value).replace(/[@#:`\x00-\x1F\x7F\u200B-\u200D\uFEFF\r\n\t]/g, '').trim();
+        formatted = formatted.replace(new RegExp(placeholder.replace(/[{}]/g, '\\$&'), 'g'), safeVal);
     }
     
-    formatted = formatted.replace(/[^\w\s-]/g, '').trim();
-formatted = formatted.substring(0, 100);
+    formatted = formatted
+        .replace(/[@#:`\x00-\x1F\x7F\u200B-\u200D\uFEFF\r\n\t]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .substring(0, 100);
     
     return formatted || 'Voice Channel';
 }

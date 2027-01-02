@@ -1,5 +1,7 @@
 import createTicketHandler, {
+  ticketOpenModalHandler,
   closeTicketHandler,
+  saveTranscriptHandler,
   claimTicketHandler,
   priorityTicketHandler,
   pinTicketHandler,
@@ -10,7 +12,9 @@ import createTicketHandler, {
 
 export default [
   createTicketHandler,
+  ticketOpenModalHandler,
   closeTicketHandler,
+  saveTranscriptHandler,
   claimTicketHandler,
   priorityTicketHandler,
   pinTicketHandler,

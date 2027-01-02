@@ -84,6 +84,7 @@ export default {
     category: "moderation",
 
     async execute(interaction, config, client) {
+        await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
         const subcommand = interaction.options.getSubcommand();
         const targetUser = interaction.options.getUser("target");
         const guildId = interaction.guild.id;

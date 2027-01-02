@@ -11,16 +11,76 @@ import { getGuildConfig } from '../services/config/guildConfig.js';
 import { getCommandPrefix, getBotMessage, isBotOwner, isCommandCategoryEnabled, isMaintenanceMode } from '../config/bot.js';
 import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abuseProtection.js';
 import { createEmbed } from '../utils/embeds.js';
-import { isCommandEnabled } from '../services/commandAccessService.js';
+import { getTicketData } from '../utils/database.js';
+import { isCommandEnabled, isCommandAllowedForContext } from '../services/commandAccessService.js';
+import { evaluateMessageAutoMod } from '../services/moderation/autoModService.js';
+import { findMatchingCustomCommand, executeCustomCommand } from '../services/customCommandService.js';
 import {
   getCountingGameConfig,
   saveCountingGameConfig,
   isValidCountingMessage,
   recordCorrectCount,
 } from '../services/countingGameService.js';
+import {
+  buildChannelRestrictionEmbed,
+  checkCommandChannelLock,
+} from '../services/channelLockService.js';
+import {
+  handleRealmMessageCreate,
+  isGuildInPeaceHarmony,
+  HARMONY_XP_MULTIPLIER,
+} from '../services/realmService.js';
 
 const MESSAGE_XP_RATE_LIMIT_ATTEMPTS = 12;
 const MESSAGE_XP_RATE_LIMIT_WINDOW_MS = 10000;
+const ticketHelperCooldowns = new Map();
+
+async function handleProTicketAutoHelper(message, client, guildConfig) {
+  try {
+    const enabled = Boolean(
+      guildConfig?.tickets?.autoHelperEnabled || guildConfig?.proFeatures?.ticketAutoHelperEnabled
+    );
+    if (!enabled || !message?.content) return;
+
+    const now = Date.now();
+    const lastRepliedAt = ticketHelperCooldowns.get(message.channel.id) || 0;
+    if (now - lastRepliedAt < 15_000) return;
+
+    const ticketData = await getTicketData(message.guild.id, message.channel.id).catch(() => null);
+    if (!ticketData || ticketData.status === 'closed') return;
+
+    const { getGuildEntitlement } = await import('../services/premiumService.js');
+    const entitlement = await getGuildEntitlement(client, message.guild.id).catch(() => null);
+    if (!entitlement?.isPro) return;
+
+    const faqs =
+      (Array.isArray(guildConfig?.proFeatures?.ticketFaqEntries) && guildConfig.proFeatures.ticketFaqEntries.length
+        ? guildConfig.proFeatures.ticketFaqEntries
+        : guildConfig?.tickets?.faqEntries) || [];
+
+    const lower = message.content.toLowerCase();
+    const matched = faqs.find((faq) => {
+      const kws = String(faq.keywords || '')
+        .split(',')
+        .map((k) => k.trim().toLowerCase())
+        .filter(Boolean);
+      return kws.some((kw) => lower.includes(kw));
+    });
+
+    if (!matched) return;
+
+    ticketHelperCooldowns.set(message.channel.id, now);
+    const embed = createEmbed({
+      title: '👑 Ticket Auto-Helper',
+      description: matched.answer,
+      color: 'info',
+      footer: { text: 'Automated FAQ Response • Staff will also review your ticket soon.' },
+    });
+    await message.reply({ embeds: [embed], allowedMentions: { repliedUser: false } }).catch(() => {});
+  } catch (err) {
+    logger.debug('Pro Ticket Auto-Helper skipped:', err?.message || err);
+  }
+}
 
 export default {
   name: Events.MessageCreate,
@@ -30,12 +90,26 @@ export default {
 
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
 
+      const guildConfig = await getGuildConfig(client, message.guild.id);
+      const autoModBlocked = await evaluateMessageAutoMod(message, client, guildConfig);
+      if (autoModBlocked) {
+        return;
+      }
+
+      const realmHandled = await handleRealmMessageCreate(message, client);
+      if (realmHandled) {
+        await handleLeveling(message, client);
+        return;
+      }
+
+      await handleProTicketAutoHelper(message, client, guildConfig);
+
       const countingProcessed = await handleCountingGame(message, client);
       if (countingProcessed) {
         return;
       }
 
-      await handlePrefixCommand(message, client);
+      await handlePrefixCommand(message, client, guildConfig);
 
       await handleLeveling(message, client);
     } catch (error) {
@@ -44,9 +118,9 @@ export default {
   }
 };
 
-async function handlePrefixCommand(message, client) {
+async function handlePrefixCommand(message, client, preloadedGuildConfig = null) {
   try {
-    const guildConfig = await getGuildConfig(client, message.guild.id);
+    const guildConfig = preloadedGuildConfig || await getGuildConfig(client, message.guild.id);
     const prefix = guildConfig?.prefix || getCommandPrefix();
     const parsed = parsePrefixCommand(message.content, prefix);
     
@@ -55,11 +129,14 @@ async function handlePrefixCommand(message, client) {
     }
 
     let { commandName, args } = parsed;
-    const musicPrefixShortcut = commandName.toLowerCase();
+    const prefixShortcut = commandName.toLowerCase();
     const MUSIC_PREFIX_SHORTCUTS = new Set(['leave', 'pause', 'resume', 'skip', 'stop', 'volume']);
-    if (MUSIC_PREFIX_SHORTCUTS.has(musicPrefixShortcut)) {
+    if (MUSIC_PREFIX_SHORTCUTS.has(prefixShortcut)) {
       commandName = 'music';
-      args = [musicPrefixShortcut, ...args];
+      args = [prefixShortcut, ...args];
+    } else if (prefixShortcut === 'leveladd' || prefixShortcut === 'levelremove' || prefixShortcut === 'levelset') {
+      commandName = 'level';
+      args = [prefixShortcut.replace('level', ''), ...args];
     }
 
     logger.info(`Prefix command detected: ${commandName}, args: ${args.join(', ')}`);
@@ -69,6 +146,11 @@ async function handlePrefixCommand(message, client) {
     const command = client.commands.get(resolvedCommandName);
 
     if (!command) {
+      const customCmd = findMatchingCustomCommand(guildConfig, commandName);
+      if (customCmd) {
+        await executeCustomCommand(message, customCmd, args, client);
+        return;
+      }
       logger.warn(`Command not found: ${resolvedCommandName}`);
       return; 
     }
@@ -108,13 +190,50 @@ async function handlePrefixCommand(message, client) {
       return;
     }
 
-    if (!(await isCommandEnabled(client, message.guild.id, resolvePrefixAccessKey(command.data, args), command.category))) {
+    const accessKey = resolvePrefixAccessKey(command.data, args);
+    if (!(await isCommandEnabled(client, message.guild.id, accessKey, command.category))) {
       const embed = createEmbed({
         title: 'Command Disabled',
         description: 'This command has been disabled for this server.',
         color: 'error',
       });
       await message.channel.send({ embeds: [embed] }).catch(() => {});
+      return;
+    }
+
+    const accessCheck = isCommandAllowedForContext(guildConfig, accessKey, {
+      member: message.member,
+      channelId: message.channel.id,
+    });
+    if (!accessCheck.allowed) {
+      const embed = createEmbed({
+        title: 'Command Restricted',
+        description: accessCheck.reason || 'You cannot use this command here.',
+        color: 'error',
+      });
+      await message.channel.send({ embeds: [embed] }).catch(() => {});
+      return;
+    }
+
+    const lockCheck = await checkCommandChannelLock(
+      client,
+      message.guild,
+      message.channel.id,
+      resolvedCommandName,
+      { member: message.member, guildConfig },
+    );
+    if (!lockCheck.allowed) {
+      const restrictEmbed = buildChannelRestrictionEmbed(
+        resolvedCommandName,
+        lockCheck.requiredChannelId,
+        lockCheck.channelType,
+        { modOnly: Boolean(lockCheck.modOnly) },
+      );
+      const warnMsg = await message.channel.send({ embeds: [restrictEmbed] }).catch(() => null);
+      if (warnMsg?.deletable) {
+        const timer = setTimeout(() => warnMsg.delete().catch(() => {}), 8000);
+        if (typeof timer.unref === 'function') timer.unref();
+      }
       return;
     }
 
@@ -221,7 +340,8 @@ async function handleLeveling(message, client) {
 
     const cooldownTime = levelingConfig.xpCooldown || 60;
     const now = Date.now();
-    const timeSinceLastMessage = now - (userData.lastMessage || 0);
+    const lastXpAt = Number(userData.lastXpAt || userData.lastMessage || 0);
+    const timeSinceLastMessage = now - lastXpAt;
 
     if (timeSinceLastMessage < cooldownTime * 1000) {
       return;
@@ -238,6 +358,16 @@ async function handleLeveling(message, client) {
     let finalXP = xpToGive;
     if (levelingConfig.xpMultiplier && levelingConfig.xpMultiplier > 1) {
       finalXP = Math.floor(finalXP * levelingConfig.xpMultiplier);
+    }
+
+    const { getGuildEntitlement } = await import('../services/premiumService.js');
+    const entitlement = await getGuildEntitlement(client, message.guild.id).catch(() => null);
+    if (entitlement?.isPro && entitlement.xpMultiplier > 1) {
+      finalXP = Math.floor(finalXP * entitlement.xpMultiplier);
+    }
+
+    if (await isGuildInPeaceHarmony(message.guild.id).catch(() => false)) {
+      finalXP = Math.max(finalXP + 1, Math.round(finalXP * HARMONY_XP_MULTIPLIER));
     }
 
     const result = await addXp(client, message.guild, message.member, finalXP);

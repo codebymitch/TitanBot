@@ -1,5 +1,5 @@
 import { EmbedBuilder } from 'discord.js';
-import { getUserBirthday } from '../../../services/birthdayService.js';
+import { getNextBirthdayUnix, getUserBirthday } from '../../../services/birthdayService.js';
 import { logger } from '../../../utils/logger.js';
 
 import { InteractionHelper } from '../../../utils/interactionHelper.js';
@@ -25,10 +25,11 @@ export default {
             });
         }
 
+        const nextUnix = getNextBirthdayUnix(birthdayData.month, birthdayData.day, birthdayData.timezone);
         const embed = new EmbedBuilder()
-            .setColor(0x00FF00)
-            .setTitle('Birthday Information')
-            .setDescription(`**Date:** ${birthdayData.monthName} ${birthdayData.day}\n**User:** ${targetUser.toString()}`);
+            .setColor(0xEC4899)
+            .setTitle('🎂 Birthday Information')
+            .setDescription(`**Date:** ${birthdayData.monthName} ${birthdayData.day}\n**Next:** <t:${nextUnix}:D> (<t:${nextUnix}:R>)\n**User:** ${targetUser.toString()}`);
 
         await InteractionHelper.safeEditReply(interaction, {
             embeds: [embed]

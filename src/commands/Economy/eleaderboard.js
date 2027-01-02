@@ -3,7 +3,6 @@ import { createEmbed } from '../../utils/embeds.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
-import { getEconomyPrefix } from '../../utils/database.js';
 
 export default {
     data: new SlashCommandBuilder()
@@ -19,42 +18,64 @@ export default {
 
             logger.debug(`[ECONOMY] Leaderboard requested`, { guildId });
 
-            const prefix = getEconomyPrefix(guildId);
+            const { db, pgDb, getEconomyPrefix } = await import('../../utils/database.js');
+            let topUsers = null;
+            let totalEntries = 0;
+            let userRank = 0;
 
-            let allKeys = await client.db.list(prefix);
-
-            if (!Array.isArray(allKeys)) {
-                allKeys = [];
+            if (db.isAvailable() && typeof pgDb.getTopEconomy === 'function') {
+                const topRows = await pgDb.getTopEconomy(guildId, 100);
+                if (Array.isArray(topRows)) {
+                    totalEntries = topRows.length;
+                    userRank = topRows.findIndex((u) => u.userId === interaction.user.id) + 1;
+                    topUsers = topRows.slice(0, 10).map((u) => ({ userId: u.userId, net_worth: u.netWorth }));
+                }
             }
 
-            if (allKeys.length === 0) {
+            if (!topUsers) {
+                const prefix = getEconomyPrefix(guildId);
+
+                let allKeys = await client.db.list(prefix);
+
+                if (!Array.isArray(allKeys)) {
+                    allKeys = [];
+                }
+
+                if (allKeys.length === 0) {
+                    throw createError(
+                        "No economy data found",
+                        ErrorTypes.VALIDATION,
+                        "No economy data found for this server."
+                    );
+                }
+
+                const allUserData = [];
+
+                for (const key of allKeys) {
+                    const userId = key.replace(prefix, "");
+                    const userData = await client.db.get(key);
+
+                    if (userData) {
+                        allUserData.push({
+                            userId: userId,
+                            net_worth: (userData.wallet || 0) + (userData.bank || 0),
+                        });
+                    }
+                }
+
+                allUserData.sort((a, b) => b.net_worth - a.net_worth);
+                totalEntries = allUserData.length;
+                topUsers = allUserData.slice(0, 10);
+                userRank = allUserData.findIndex((u) => u.userId === interaction.user.id) + 1;
+            }
+
+            if (topUsers.length === 0) {
                 throw createError(
                     "No economy data found",
                     ErrorTypes.VALIDATION,
                     "No economy data found for this server."
                 );
             }
-
-            let allUserData = [];
-
-            for (const key of allKeys) {
-                const userId = key.replace(prefix, "");
-                const userData = await client.db.get(key);
-
-                if (userData) {
-                    allUserData.push({
-                        userId: userId,
-                        net_worth: (userData.wallet || 0) + (userData.bank || 0),
-                    });
-                }
-            }
-
-            allUserData.sort((a, b) => b.net_worth - a.net_worth);
-
-            const topUsers = allUserData.slice(0, 10);
-            const userRank =
-                allUserData.findIndex((u) => u.userId === interaction.user.id) +
-                1;
             const rankEmoji = ["🥇", "🥈", "🥉"];
             const leaderboardEntries = [];
 
@@ -70,7 +91,7 @@ export default {
 
             logger.info(`[ECONOMY] Leaderboard generated`, { 
                 guildId, 
-                userCount: allUserData.length,
+                userCount: totalEntries,
                 userRank 
             });
 

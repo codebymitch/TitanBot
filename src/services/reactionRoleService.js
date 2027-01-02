@@ -145,13 +145,19 @@ export async function createReactionRoleMessage(client, guildId, channelId, mess
                 { roleIds }
             );
         }
-        
-        if (roleIds.length > MAX_ROLES_PER_MESSAGE) {
+
+        const { getGuildEntitlement } = await import('./premiumService.js');
+        const entitlement = await getGuildEntitlement(client, guildId).catch(() => ({ isPro: false }));
+        const maxRolesForGuild = entitlement?.isPro ? MAX_ROLES_PER_MESSAGE : 20;
+
+        if (roleIds.length > maxRolesForGuild) {
             throw createError(
                 `Too many roles: ${roleIds.length}`,
                 ErrorTypes.VALIDATION,
-                `You can only add up to ${MAX_ROLES_PER_MESSAGE} roles per reaction role message.`,
-                { roleIds, limit: MAX_ROLES_PER_MESSAGE }
+                entitlement?.isPro
+                    ? `You can only add up to ${MAX_ROLES_PER_MESSAGE} roles per reaction role message.`
+                    : `Free servers can add up to 20 roles per reaction role panel (25 on Pro).`,
+                { roleIds, limit: maxRolesForGuild }
             );
         }
 

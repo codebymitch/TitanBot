@@ -51,9 +51,65 @@ export function getMaxBankCapacity(userData) {
     return capacity;
 }
 
-export function formatCurrency(amount) {
-    const currencyName = ECONOMY_CONFIG.currency?.name || 'coins';
-    return `${amount.toLocaleString()} ${currencyName}`;
+export function formatCurrency(amount, guildConfig = null) {
+    const currencySymbol = guildConfig?.economySettings?.currencySymbol || '';
+    const currencyName = guildConfig?.economySettings?.currencyName || ECONOMY_CONFIG.currency?.name || 'coins';
+    const num = Number(amount || 0).toLocaleString();
+    return currencySymbol && currencySymbol !== '$'
+        ? `${currencySymbol} ${num} ${currencyName}`
+        : `${num} ${currencyName}`;
+}
+
+export function toDiscordTimestamp(ms, style = 'R') {
+    const unix = Math.max(0, Math.floor(Number(ms) / 1000));
+    return `<t:${unix}:${style}>`;
+}
+
+export function getJailStatus(userData, now = Date.now()) {
+    const jailedUntil = Math.max(
+        0,
+        Number(userData?.jailedUntil ?? userData?.jailed_until ?? 0) || 0
+    );
+    const bailAmount = Math.max(0, Number(userData?.bailAmount ?? 0) || 0);
+    const criminalRecord = Math.max(0, Number(userData?.criminalRecord ?? 0) || 0);
+    const isJailed = jailedUntil > now;
+    return {
+        isJailed,
+        jailedUntil,
+        bailAmount,
+        criminalRecord,
+        remainingMs: isJailed ? jailedUntil - now : 0,
+        releaseTimestamp: isJailed ? toDiscordTimestamp(jailedUntil, 'R') : null,
+    };
+}
+
+export function assertNotJailed(userData, actionLabel = 'perform this action', now = Date.now()) {
+    const jail = getJailStatus(userData, now);
+    if (jail.isJailed) {
+        const bailNote = jail.bailAmount > 0
+            ? `\n\n💸 **Bail Cost:** **$${jail.bailAmount.toLocaleString()}** — Ask a friend to run \`/bail\` on you!`
+            : '';
+        throw createError(
+            'User is in jail',
+            ErrorTypes.RATE_LIMIT,
+            `You are currently locked up! You cannot ${actionLabel} until release ${jail.releaseTimestamp}.${bailNote}`,
+            {
+                jailTimeRemaining: jail.remainingMs,
+                jailedUntil: jail.jailedUntil,
+                bailAmount: jail.bailAmount,
+                cooldownType: 'jail',
+            }
+        );
+    }
+}
+
+export function incrementEconomyStat(userData, key, amount = 1) {
+    if (!userData || typeof userData !== 'object') return;
+    if (!userData.stats || typeof userData.stats !== 'object') {
+        userData.stats = {};
+    }
+    const current = Number(userData.stats[key]) || 0;
+    userData.stats[key] = Math.max(0, current + Math.floor(Number(amount) || 0));
 }
 
 export async function getEconomyData(client, guildId, userId) {
@@ -84,6 +140,11 @@ export async function setEconomyData(client, guildId, userId, data) {
 
         const key = getEconomyKey(guildId, userId);
         const normalized = normalizeEconomyData(data, DEFAULT_ECONOMY_DATA);
+        normalized.wallet = Math.max(0, Math.floor(Number(normalized.wallet) || 0));
+        normalized.bank = Math.max(0, Math.floor(Number(normalized.bank) || 0));
+        if (normalized.jailedUntil !== undefined) {
+            normalized.jailedUntil = Math.max(0, Math.floor(Number(normalized.jailedUntil) || 0));
+        }
         await client.db.set(key, normalized);
         return true;
     } catch (error) {

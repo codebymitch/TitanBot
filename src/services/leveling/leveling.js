@@ -58,7 +58,6 @@ export function calculateTotalXp(level, currentXp = 0) {
 
 export async function getLeaderboard(client, guildId, limit = 10) {
   try {
-    
     if (!guildId || typeof guildId !== 'string') {
       throw new TitanBotError(
         'Invalid guild ID',
@@ -71,41 +70,62 @@ export async function getLeaderboard(client, guildId, limit = 10) {
       limit = Math.min(Math.max(limit, 1), 100);
     }
 
-    const guild = client.guilds.cache.get(guildId);
+    const guild = client.guilds?.cache?.get(guildId);
+    const { db, pgDb } = await import('../../utils/database.js');
+
+    if (db.isAvailable() && typeof pgDb.getTopUserLevels === 'function') {
+      const topRows = await pgDb.getTopUserLevels(guildId, limit);
+      if (Array.isArray(topRows)) {
+        const enriched = await Promise.all(topRows.map(async (row) => {
+          const cachedMember = guild?.members?.cache?.get(row.userId);
+          const user = cachedMember?.user || await client.users?.fetch?.(row.userId).catch(() => null);
+          return {
+            userId: row.userId,
+            username: user?.username || `User ${row.userId.slice(-4)}`,
+            discriminator: user?.discriminator || '0',
+            avatar: user?.avatar || null,
+            ...row,
+          };
+        }));
+        return enriched;
+      }
+    }
+
     if (!guild) {
       logger.warn(`Guild ${guildId} not found in cache`);
       return [];
     }
-    
+
     const members = await guild.members.fetch().catch(error => {
       logger.error(`Failed to fetch members for guild ${guildId}:`, error);
       return new Map();
     });
 
     const leaderboard = [];
-    
+
     for (const [userId, member] of members) {
       if (member.user.bot) continue;
-      
+
       const data = await getUserLevelData(client, guildId, userId);
       if (data && (data.totalXp > 0 || data.level > 0)) {
         leaderboard.push({
           userId,
           username: member.user.username,
           discriminator: member.user.discriminator,
+          avatar: member.user.avatar,
           ...data
         });
       }
     }
-    
+
     leaderboard.sort((a, b) => b.totalXp - a.totalXp);
-    
+
     leaderboard.forEach((entry, index) => {
       entry.rank = index + 1;
     });
-    
+
     return leaderboard.slice(0, limit);
-    
+
   } catch (error) {
     logger.error('Error getting leaderboard:', error);
     if (error instanceof TitanBotError) throw error;

@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+        <title>Astray — 3D WebGL Maze</title>
+
+        <script src="Box2dWeb.min.js"></script>
+        <script src="Three.js"></script>
+        <script src="keyboard.js"></script>
+        <script src="jquery.js"></script>
+        <script src="maze.js"></script>
+
+        <script>
+
+            var camera         = undefined, 
+                scene          = undefined, 
+                renderer       = undefined, 
+                light          = undefined,
+                mouseX         = undefined, 
+                mouseY         = undefined,
+                maze           = undefined, 
+                mazeMesh       = undefined,
+                mazeDimension  = 11,
+                planeMesh      = undefined,
+                ballMesh       = undefined,
+                ballRadius     = 0.25,
+                keyAxis        = [0, 0],
+                touchAxis      = [0, 0],
+                ironTexture    = THREE.ImageUtils.loadTexture('ball.png'),
+                planeTexture   = THREE.ImageUtils.loadTexture('concrete.png'),
+                brickTexture   = THREE.ImageUtils.loadTexture('brick.png'),
+                gameState      = undefined,
+
+            // Box2D shortcuts
+                b2World        = Box2D.Dynamics.b2World,
+                b2FixtureDef   = Box2D.Dynamics.b2FixtureDef,
+                b2BodyDef      = Box2D.Dynamics.b2BodyDef,
+                b2Body         = Box2D.Dynamics.b2Body,
+                b2CircleShape  = Box2D.Collision.Shapes.b2CircleShape,
+                b2PolygonShape = Box2D.Collision.Shapes.b2PolygonShape,
+                b2Settings     = Box2D.Common.b2Settings,
+                b2Vec2         = Box2D.Common.Math.b2Vec2,
+
+            // Box2D world variables 
+                wWorld         = undefined,
+                wBall          = undefined;
+
+            
+            function createPhysicsWorld() {
+                // Create the world object.
+                wWorld = new b2World(new b2Vec2(0, 0), true);
+
+                // Create the ball.
+                var bodyDef = new b2BodyDef();
+                bodyDef.type = b2Body.b2_dynamicBody;
+                bodyDef.position.Set(1, 1);
+                wBall = wWorld.CreateBody(bodyDef);
+                var fixDef = new b2FixtureDef();
+                fixDef.density = 1.0;
+                fixDef.friction = 0.0;
+                fixDef.restitution = 0.25;
+                fixDef.shape = new b2CircleShape(ballRadius);
+                wBall.CreateFixture(fixDef);
+
+                // Create the maze.
+                bodyDef.type = b2Body.b2_staticBody;
+                fixDef.shape = new b2PolygonShape();
+                fixDef.shape.SetAsBox(0.5, 0.5);
+                for (var i = 0; i < maze.dimension; i++) {
+                    for (var j = 0; j < maze.dimension; j++) {
+                        if (maze[i][j]) {
+                            bodyDef.position.x = i;
+                            bodyDef.position.y = j;
+                            wWorld.CreateBody(bodyDef).CreateFixture(fixDef);
+                        }
+                    }
+                }
+            }
+            
+            
+            function generate_maze_mesh(field) {
+                var dummy = new THREE.Geometry();
+                for (var i = 0; i < field.dimension; i++) {
+                    for (var j = 0; j < field.dimension; j++) {
+                        if (field[i][j]) {
+                            var geometry = new THREE.CubeGeometry(1,1,1,1,1,1);
+                            var mesh_ij = new THREE.Mesh(geometry);
+                            mesh_ij.position.x = i;
+                            mesh_ij.position.y = j;
+                            mesh_ij.position.z = 0.5;
+                            THREE.GeometryUtils.merge(dummy, mesh_ij);
+                        }
+                    }
+                }
+                var material = new THREE.MeshPhongMaterial({map: brickTexture});
+                var mesh = new THREE.Mesh(dummy, material)
+                return mesh;
+            }
+
+
+            function createRenderWorld() {
+
+                // Create the scene object.
+                scene = new THREE.Scene();
+
+                // Add the light.
+                light= new THREE.PointLight(0xffffff, 1);
+                light.position.set(1, 1, 1.3);
+                scene.add(light);
+                
+                // Add the ball.
+                g = new THREE.SphereGeometry(ballRadius, 32, 16);
+                m = new THREE.MeshPhongMaterial({map:ironTexture});
+                ballMesh = new THREE.Mesh(g, m);
+                ballMesh.position.set(1, 1, ballRadius);
+                scene.add(ballMesh);
+
+                // Add the camera.
+                var aspect = window.innerWidth/window.innerHeight;
+                camera = new THREE.PerspectiveCamera(60, aspect, 1, 1000);
+                camera.position.set(1, 1, 5);
+                scene.add(camera);
+
+                // Add the maze.
+                mazeMesh = generate_maze_mesh(maze);
+                scene.add(mazeMesh);
+
+                // Add the ground.
+                g = new THREE.PlaneGeometry(mazeDimension*10, mazeDimension*10, mazeDimension, mazeDimension);
+                planeTexture.wrapS = planeTexture.wrapT = THREE.RepeatWrapping;
+                planeTexture.repeat.set(mazeDimension*5, mazeDimension*5);
+                m = new THREE.MeshPhongMaterial({map:planeTexture});
+                planeMesh = new THREE.Mesh(g, m);
+                planeMesh.position.set((mazeDimension-1)/2, (mazeDimension-1)/2, 0);
+                planeMesh.rotation.set(Math.PI/2, 0, 0);
+                scene.add(planeMesh);                
+
+            }
+
+
+            function updatePhysicsWorld() {
+
+                // Apply "friction". 
+                var lv = wBall.GetLinearVelocity();
+                lv.Multiply(0.95);
+                wBall.SetLinearVelocity(lv);
+                
+                // Apply user-directed force (keyboard or touch D-pad).
+                var ax = Math.max(-1, Math.min(1, keyAxis[0] + touchAxis[0]));
+                var ay = Math.max(-1, Math.min(1, keyAxis[1] + touchAxis[1]));
+                var f = new b2Vec2(ax*wBall.GetMass()*0.25, ay*wBall.GetMass()*0.25);
+                wBall.ApplyImpulse(f, wBall.GetPosition());          
+                keyAxis = [0,0];
+
+                // Take a time step.
+                wWorld.Step(1/60, 8, 3);
+            }
+            
+
+            function updateRenderWorld() {
+
+                // Update ball position.
+                var stepX = wBall.GetPosition().x - ballMesh.position.x;
+                var stepY = wBall.GetPosition().y - ballMesh.position.y;
+                ballMesh.position.x += stepX;
+                ballMesh.position.y += stepY;
+
+                // Update ball rotation.
+                var tempMat = new THREE.Matrix4();
+                tempMat.makeRotationAxis(new THREE.Vector3(0,1,0), stepX/ballRadius);
+                tempMat.multiplySelf(ballMesh.matrix);
+                ballMesh.matrix = tempMat;
+                tempMat = new THREE.Matrix4();
+                tempMat.makeRotationAxis(new THREE.Vector3(1,0,0), -stepY/ballRadius);
+                tempMat.multiplySelf(ballMesh.matrix);
+                ballMesh.matrix = tempMat;
+                ballMesh.rotation.getRotationFromMatrix(ballMesh.matrix);
+                
+                // Update camera and light positions.
+                camera.position.x += (ballMesh.position.x - camera.position.x) * 0.1;
+                camera.position.y += (ballMesh.position.y - camera.position.y) * 0.1;
+                camera.position.z += (5 - camera.position.z) * 0.1;
+                light.position.x = camera.position.x;
+                light.position.y = camera.position.y;
+                light.position.z = camera.position.z - 3.7;
+            }
+
+
+            function gameLoop() {
+            
+                switch(gameState) {
+                
+                    case 'initialize':
+                        maze = generateSquareMaze(mazeDimension);
+                        maze[mazeDimension-1][mazeDimension-2] = false;
+                        createPhysicsWorld();
+                        createRenderWorld();
+                        camera.position.set(1, 1, 5);
+                        light.position.set(1, 1, 1.3);
+                        light.intensity = 0;
+                        var level = Math.floor((mazeDimension-1)/2 - 4);
+                        $('#level').html('Level ' + level);
+                        gameState = 'fade in';
+                        break;
+                        
+                    case 'fade in':
+                        light.intensity += 0.1 * (1.0 - light.intensity);
+                        renderer.render(scene, camera);
+                        if (Math.abs(light.intensity - 1.0) < 0.05) {
+                            light.intensity = 1.0;
+                            gameState = 'play'
+                        }
+                        break;
+
+                    case 'play':
+                        updatePhysicsWorld();
+                        updateRenderWorld();
+                        renderer.render(scene, camera);
+
+                        // Check for victory.
+                        var mazeX = Math.floor(ballMesh.position.x + 0.5);
+                        var mazeY = Math.floor(ballMesh.position.y + 0.5);
+                        if (mazeX == mazeDimension && mazeY == mazeDimension - 2) { 
+                            mazeDimension += 2;
+                            gameState = 'fade out';
+                        }
+                        break;
+                
+                    case 'fade out':
+                        updatePhysicsWorld();
+                        updateRenderWorld();
+                        light.intensity += 0.1 * (0.0 - light.intensity);
+                        renderer.render(scene, camera);
+                        if (Math.abs(light.intensity - 0.0) < 0.1) {
+                            light.intensity = 0.0;
+                            renderer.render(scene, camera);
+                            gameState = 'initialize'
+                        }
+                        break;
+                        
+                }
+            
+                requestAnimationFrame(gameLoop);
+
+            }
+
+
+            function onResize() {
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                camera.aspect = window.innerWidth/window.innerHeight;
+                camera.updateProjectionMatrix();
+            }
+            
+
+            function onMoveKey(axis) {
+                keyAxis = axis.slice(0);
+            }
+
+            
+            jQuery.fn.centerv = function () {
+                wh = window.innerHeight;
+                h = this.outerHeight();
+                this.css("position", "absolute");
+                this.css("top", Math.max(0, (wh - h)/2) + "px");
+                return this;
+            }            
+
+            
+            jQuery.fn.centerh = function () {
+                ww = window.innerWidth;
+                w = this.outerWidth();
+                this.css("position", "absolute");
+                this.css("left", Math.max(0, (ww - w)/2) + "px");
+                return this;
+            }            
+
+            
+            jQuery.fn.center = function () {
+                this.centerv();
+                this.centerh();
+                return this;
+            }            
+
+            
+            $(document).ready(function() {
+
+                // Prepare the instructions.
+                $('#instructions').center();
+                $('#instructions').hide();
+                KeyboardJS.bind.key('i', function(){$('#instructions').show()}, 
+                                         function(){$('#instructions').hide()});
+    
+                // Create the renderer.
+                renderer = new THREE.WebGLRenderer();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                document.body.appendChild(renderer.domElement);
+
+                // Prevent arrow keys from scrolling inside iframe and ensure focus
+                window.addEventListener('keydown', function(e) {
+                    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].indexOf(e.key) !== -1) {
+                        e.preventDefault();
+                    }
+                }, { passive: false });
+                window.addEventListener('pointerdown', function() { window.focus(); });
+
+                // Bind keyboard and resize events.
+                KeyboardJS.bind.axis('left', 'right', 'down', 'up', onMoveKey);
+                KeyboardJS.bind.axis('a', 'd', 's', 'w', onMoveKey);
+                KeyboardJS.bind.axis('h', 'l', 'j', 'k', onMoveKey);
+                $(window).resize(onResize);
+
+                // Bind touch / pointer D-pad buttons
+                $('.dpad-btn').on('pointerdown', function(e) {
+                    e.preventDefault();
+                    var dx = Number($(this).data('dx')) || 0;
+                    var dy = Number($(this).data('dy')) || 0;
+                    touchAxis = [dx, dy];
+                }).on('pointerup pointerleave pointercancel', function() {
+                    touchAxis = [0, 0];
+                });
+
+                // Set the initial game state.
+                gameState = 'initialize';
+                
+                // Start the game loop.
+                requestAnimationFrame(gameLoop);
+
+            })
+            
+            
+
+        </script>
+    
+        <style>
+            html, body {
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+                background: #050508;
+                margin: 0;
+                padding: 0;
+                font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+                touch-action: none;
+                user-select: none;
+                -webkit-user-select: none;
+            }
+            
+            #instructions {
+                background-color: rgba(8, 10, 18, 0.88);
+                color: #f2f3f7;
+                text-align: center;
+                padding: 24px 30px;
+                margin: 0px;
+                display: inline;
+                border: 1px solid rgba(120, 136, 255, 0.55);
+                border-radius: 12px;
+                font-size: 14px;
+                line-height: 1.6;
+                z-index: 20;
+            }
+
+            #help {
+                position: absolute;
+                left: 12px;
+                bottom: 12px;
+                padding: 6px 10px;
+                border-radius: 8px;
+                background: rgba(8, 10, 18, 0.72);
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                color: #cfd5eb;
+                font-size: 12px;
+                pointer-events: none;
+            }
+
+            #level {
+                position: absolute;
+                left: 12px;
+                top: 12px;
+                padding: 6px 12px;
+                border-radius: 8px;
+                background: rgba(8, 10, 18, 0.78);
+                border: 1px solid rgba(120, 136, 255, 0.4);
+                color: #fbbf24;
+                font-weight: 700;
+                font-size: 14px;
+                letter-spacing: 0.04em;
+                pointer-events: none;
+            }
+
+            #dpad {
+                position: absolute;
+                right: 14px;
+                bottom: 14px;
+                display: grid;
+                grid-template-columns: repeat(3, 40px);
+                grid-template-rows: repeat(3, 40px);
+                gap: 4px;
+                z-index: 15;
+            }
+
+            .dpad-btn {
+                border: 1px solid rgba(120, 136, 255, 0.4);
+                background: rgba(12, 14, 24, 0.72);
+                color: #f4f6ff;
+                border-radius: 8px;
+                font-size: 15px;
+                font-weight: 700;
+                cursor: pointer;
+                touch-action: none;
+                display: grid;
+                place-items: center;
+            }
+
+            .dpad-btn:active {
+                background: rgba(88, 101, 242, 0.65);
+            }
+        </style>
+        
+    </head>
+    
+    <body>
+    
+    <div id="instructions">
+        <strong>How to play Astray</strong>
+        <br><br>
+        Use <strong>Arrow Keys</strong> or <strong>WASD</strong> (or the on-screen D-Pad) to roll the steel ball and find the maze exit.
+        <br><br>
+        Vim trainees: H, J, K, L
+    </div>
+    
+    <div id="help">
+        Arrow Keys / WASD to move · Hold 'I' for help
+    </div>
+
+    <div id="level">
+        Level 1
+    </div>
+
+    <div id="dpad" aria-label="Directional Controls">
+        <div></div>
+        <button type="button" class="dpad-btn" data-dx="0" data-dy="1" aria-label="Up">▲</button>
+        <div></div>
+        <button type="button" class="dpad-btn" data-dx="-1" data-dy="0" aria-label="Left">◀</button>
+        <div></div>
+        <button type="button" class="dpad-btn" data-dx="1" data-dy="0" aria-label="Right">▶</button>
+        <div></div>
+        <button type="button" class="dpad-btn" data-dx="0" data-dy="-1" aria-label="Down">▼</button>
+        <div></div>
+    </div>
+    
+    </body>
+
+</html>
+

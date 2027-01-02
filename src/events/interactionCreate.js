@@ -14,11 +14,49 @@ import { InteractionHelper } from '../utils/interactionHelper.js';
 import { createInteractionTraceContext, runWithTraceContext } from '../utils/logger.js';
 import { validateChatInputPayloadOrThrow } from '../utils/commandInputValidation.js';
 import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abuseProtection.js';
-import { isCommandEnabled } from '../services/commandAccessService.js';
+import { isCommandEnabledInConfig, isCommandAllowedForContext } from '../services/commandAccessService.js';
 import { resolveSlashAccessKey } from '../utils/messageAdapter.js';
 import { isCollectorManagedComponent } from '../utils/collectorComponents.js';
+import { resolveButtonHandler, resolveSelectMenuHandler } from '../handlers/loaders/interactions.js';
 import { ResponseCoordinator } from '../utils/responseCoordinator.js';
 import { enforceDefaultCommandPermissions } from '../utils/permissionGuard.js';
+import {
+  buildChannelRestrictionEmbed,
+  checkCommandChannelLock,
+} from '../services/channelLockService.js';
+
+const MODAL_OPENING_COMMANDS = new Set(['jointocreate', 'apply', 'app-admin']);
+const EPHEMERAL_DEFER_COMMANDS = new Set([
+  'setup',
+  'role',
+  'giveaway',
+  'commands',
+  'configwizard',
+  'economy',
+  'shop-config',
+  'wipedata',
+  'report',
+  'count',
+  'greet',
+  'logging',
+  'serverstats',
+  'verify',
+  'autoverify',
+  'birthday',
+  'verification',
+  'warnings',
+  'cases',
+  'usernotes',
+  'crime',
+  'rob',
+  'bail',
+  'gamble',
+  'roulette',
+  'slots',
+  'mines',
+  'blackjack',
+  'coinflip',
+]);
 
 const COMMAND_ERROR_SUBTYPES = {
   warn: 'warn_failed',
@@ -30,6 +68,7 @@ const COMMAND_ERROR_SUBTYPES = {
   warnings: 'warnings_view_failed',
   ticket: 'ticket_failed',
   serverstats: 'serverstats_failed',
+  giveaway: 'giveaway_failed',
   gcreate: 'giveaway_failed',
   gend: 'giveaway_failed',
   gdelete: 'giveaway_failed',
@@ -102,6 +141,18 @@ export default {
               );
             }
 
+            const cmdLower = String(interaction.commandName || '').toLowerCase();
+            const isModalOpener = MODAL_OPENING_COMMANDS.has(cmdLower);
+            const realmSub = cmdLower === 'realm' ? interaction.options.getSubcommand(false) : null;
+            const isRealmEphemeral = realmSub && new Set(['invite-code', 'challenge', 'link', 'unlink']).has(realmSub);
+            const isEphemeralCmd = Boolean(command.deferEphemeral) || EPHEMERAL_DEFER_COMMANDS.has(cmdLower) || isRealmEphemeral;
+
+            // Acknowledge Discord immediately (<50ms) for ephemeral commands before any DB/permission awaits
+            if (!isModalOpener && isEphemeralCmd && !interaction.deferred && !interaction.replied) {
+              const acked = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
+              if (!acked) return;
+            }
+
             const defaultCooldownSec = Number(botConfig.commands?.defaultCooldown) || 0;
             if (defaultCooldownSec > 0 && !isBotOwner(interaction.user.id)) {
               const cooldownKey = `${interaction.user.id}:${interaction.commandName}`;
@@ -139,14 +190,42 @@ export default {
             }
 
             let guildConfig = null;
+            let lockCheck = { allowed: true };
+
             if (interaction.guild) {
-              guildConfig = await getGuildConfig(client, interaction.guild.id, interactionTraceContext);
               const accessKey = resolveSlashAccessKey(interaction);
-              if (!(await isCommandEnabled(client, interaction.guild.id, accessKey, command.category))) {
+              const [loadedConfig, prelimLockCheck] = await Promise.all([
+                getGuildConfig(client, interaction.guild.id, interactionTraceContext),
+                checkCommandChannelLock(
+                  client,
+                  interaction.guild,
+                  interaction.channelId,
+                  interaction.commandName,
+                  { member: interaction.member, guildConfig: null },
+                ),
+              ]);
+
+              guildConfig = loadedConfig;
+              lockCheck = prelimLockCheck;
+
+              if (!isCommandEnabledInConfig(guildConfig, accessKey, command.category || 'Core')) {
                 throw createError(
                   `Command ${accessKey} is disabled in this guild`,
                   ErrorTypes.CONFIGURATION,
                   'This command has been disabled for this server.',
+                  withTraceContext({ commandName: accessKey, guildId: interaction.guild.id }, interactionTraceContext)
+                );
+              }
+
+              const accessCheck = isCommandAllowedForContext(guildConfig, accessKey, {
+                member: interaction.member,
+                channelId: interaction.channelId,
+              });
+              if (!accessCheck.allowed) {
+                throw createError(
+                  `Command ${accessKey} restricted in context`,
+                  ErrorTypes.PERMISSION,
+                  accessCheck.reason || 'You cannot use this command here.',
                   withTraceContext({ commandName: accessKey, guildId: interaction.guild.id }, interactionTraceContext)
                 );
               }
@@ -158,6 +237,38 @@ export default {
             });
             if (!permissionAllowed) {
               return;
+            }
+
+            if (interaction.guild && !lockCheck.allowed) {
+              // Re-check with guildConfig for configured custom modRole/adminRole
+              if (lockCheck.modOnly) {
+                lockCheck = await checkCommandChannelLock(
+                  client,
+                  interaction.guild,
+                  interaction.channelId,
+                  interaction.commandName,
+                  { member: interaction.member, guildConfig },
+                );
+              }
+              if (!lockCheck.allowed) {
+                const restrictEmbed = buildChannelRestrictionEmbed(
+                  interaction.commandName,
+                  lockCheck.requiredChannelId,
+                  lockCheck.channelType,
+                  { modOnly: Boolean(lockCheck.modOnly) },
+                );
+                await InteractionHelper.safeReply(interaction, {
+                  embeds: [restrictEmbed],
+                  flags: MessageFlags.Ephemeral,
+                });
+                return;
+              }
+            }
+
+            // Guarantee all remaining non-modal public commands are acknowledged before execute()
+            if (!isModalOpener && !interaction.deferred && !interaction.replied) {
+              const acked = await InteractionHelper.safeDefer(interaction);
+              if (!acked) return;
             }
 
             await command.execute(interaction, guildConfig, client);
@@ -209,6 +320,27 @@ export default {
                 guildId: interaction.guildId,
                 commandName: interaction.commandName
               });
+              await interaction.respond([]);
+            }
+          } else if (interaction.commandName === 'app-admin' && focusedOption.name === 'username') {
+            try {
+              if (!isBotOwner(interaction.user.id)) {
+                await interaction.respond([]);
+              } else {
+                const { listInstagramLinkedGuilds } = await import('../services/premiumService.js');
+                const linked = await listInstagramLinkedGuilds();
+                const q = String(focusedOption.value || '').trim().replace(/^@+/, '').toLowerCase();
+                const filtered = linked.filter((r) =>
+                  String(r.instagram_username || '').toLowerCase().includes(q)
+                );
+                await interaction.respond(
+                  filtered.slice(0, 25).map((r) => ({
+                    name: `@${r.instagram_username} (${r.status} • Guild ${r.guild_id})`.slice(0, 100),
+                    value: r.instagram_username,
+                  }))
+                );
+              }
+            } catch {
               await interaction.respond([]);
             }
           } else if (interaction.commandName === 'app-admin' && focusedOption.name === 'application') {
@@ -307,6 +439,10 @@ export default {
             }
           }
         } else if (interaction.isButton()) {
+          if (isCollectorManagedComponent(interaction.customId)) {
+            return;
+          }
+
           if (interaction.customId.startsWith('shared_todo_')) {
             const parts = interaction.customId.split('_');
             const buttonType = parts.slice(0, 3).join('_');
@@ -334,8 +470,7 @@ export default {
             return;
           }
 
-          const [customId, ...args] = interaction.customId.split(':');
-          const button = client.buttons.get(customId);
+          const { handler: button, customId, args } = resolveButtonHandler(client, interaction.customId);
 
           if (!button) {
             if (!interaction.customId.includes(':') || isCollectorManagedComponent(customId)) {
@@ -360,8 +495,11 @@ export default {
             }, interactionTraceContext));
           }
         } else if (interaction.isStringSelectMenu()) {
-          const [customId, ...args] = interaction.customId.split(':');
-          const selectMenu = client.selectMenus.get(customId);
+          if (isCollectorManagedComponent(interaction.customId)) {
+            return;
+          }
+
+          const { handler: selectMenu, customId, args } = resolveSelectMenuHandler(client, interaction.customId);
 
           if (!selectMenu) {
             if (!interaction.customId.includes(':') || isCollectorManagedComponent(customId)) {
@@ -443,7 +581,8 @@ export default {
         logger.error('Unhandled error in interactionCreate:', {
           event: 'interaction.unhandled_error',
           errorCode: ErrorCodes.INTERACTION_UNHANDLED,
-          error,
+          error: error?.message || String(error),
+          stack: error?.stack,
           traceId: interactionTraceContext.traceId,
           interactionId: interaction.id,
           guildId: interaction.guildId,

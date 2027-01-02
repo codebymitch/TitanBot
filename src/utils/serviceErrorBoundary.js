@@ -40,7 +40,7 @@ export function ensureTypedServiceError(error, options = {}) {
     ErrorTypes.RATE_LIMIT,
   ].includes(type);
 
-  return createError(message, type, userMessage, {
+  const wrapped = createError(message, type, userMessage, {
     ...context,
     service,
     operation,
@@ -50,8 +50,16 @@ export function ensureTypedServiceError(error, options = {}) {
     retryable: errorMetadata.retryable,
     originalErrorMessage: error?.message || String(error),
     originalErrorName: error?.name || 'Error',
+    originalErrorStack: error?.stack || null,
     expected: options.expected ?? isExpectedUserFailure,
   });
+  if (error && typeof error === 'object') {
+    wrapped.cause = error;
+    if (error.stack) {
+      wrapped.stack = error.stack;
+    }
+  }
+  return wrapped;
 }
 
 export function wrapServiceBoundary(fn, options = {}) {
